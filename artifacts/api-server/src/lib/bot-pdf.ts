@@ -1,0 +1,240 @@
+import { createHash } from "node:crypto";
+import { existsSync, readFileSync } from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import PDFDocument from "pdfkit";
+import type { BotDocument, BotDocumentSigner, BotRequestRow } from "@workspace/db";
+import {
+  CONTACT_PHONE_LABEL, DECLARATION_CONFIRM_LABEL, DECLARATION_OBLIGATION, DECLARATION_ORGANIZATION_LABEL, DOCUMENT_AREA_LABEL, DOCUMENT_ID_LABEL, DOCUMENT_PAPER_ROWS,
+  DOCUMENT_RESPONSIBLE_LABEL, DOCUMENT_SUBTITLES, DOCUMENT_TITLES, PLATE_LABEL, RELEASE_ORGANIZATION_LABEL, RELEASE_PURPOSES, SIGNER_ROLES,
+  formatQuantity, isReleaseLike, purposeLabel, type DocumentType,
+} from "./bot-document";
+import { formatBakuDateTime } from "./time";
+import { findSignature, type SignatureFound } from "./signatories";
+
+/** The files the PDF needs (a font with the Azerbaijani letters, the logo) live next to the server, not in the system. */
+function assetPath(name: string): string {
+  const here = path.dirname(fileURLToPath(import.meta.url));
+  const candidates = [
+    path.resolve(here, "..", "..", "assets", name), path.resolve(here, "..", "assets", name),
+    path.resolve(process.cwd(), "assets", name), path.resolve(process.cwd(), "artifacts", "api-server", "assets", name),
+  ];
+  const found = candidates.find((c) => existsSync(c));
+  if (!found) throw new Error(`PDF resursu tapılmadı: ${name}`);
+  return found;
+}
+/**
+ * The official stamp of Mərkəzi Anbar: put on a PDF only when the request is APPROVED and an approval marked «final» is recorded as approved
+ * (the server's own record, never the wish of a caller). A waiting, preliminary or cancelled document never carries it, and it is drawn once.
+ * The file lives next to the server (never served over HTTP); the PNG is the supplied stamp, enlarged, sharpened and cleared of its background.
+ */
+export const isStamped = (request: Pick<PdfRequest, "status" | "approvals">): boolean =>
+  request.status === "approved" && request.approvals?.some((a) => a.final === true && a.status === "approved") === true;
+const STATUS_NAMES = { pending: "Gözləmədə", approved: "Təsdiqləndi", cancelled: "Ləğv edildi" } as const;
+
+/**
+ * The filled form as an A4 page set in the layout of the paper original: logo and title, number and date, the data
+ * block, the purposes (release act) or the obligation (declaration), the goods table padded to the paper's line count
+ * (12 / 12) and, for the release act, the signature block.
+ */
+export type PdfRequest = Pick<BotRequestRow, "documentNumber" | "number" | "createdAt" | "sender" | "status" | "approvals" | "decidedAt" | "decidedByName">;
+/** `draft`: the form as filled but not yet sent — no request number, no status, no approval or decision of anybody. */
+export type PdfOptions = { draft?: boolean };
+/** The people named in the two signature rows of a release act, as the signature list knows them (26.11.2026). */
+type Signatures = { chief: SignatureFound | null; handover: SignatureFound | null };
+
+const cache = new Map<string, Buffer>();
+const CACHE_MAX = 40;
+/**
+ * The same data gives the same file: a page is drawn once and reused until something on it changes (an edit of the form,
+ * an approval, a decision), so a repeated opening of the link costs nothing and an edit shows up at once.
+ */
+export async function renderDocumentPdf(request: PdfRequest, type: DocumentType, document: BotDocument, options: PdfOptions = {}): Promise<Buffer> {
+  const signatures: Signatures | null = isReleaseLike(type) && !options.draft && (document.chief || document.handover)
+    ? { chief: document.chief?.name ? await findSignature(document.chief.name) : null, handover: document.handover?.name ? await findSignature(document.handover.name) : null } : null;
+  const key = createHash("sha1").update(JSON.stringify([type, !!options.draft, request.documentNumber, request.number, request.createdAt, request.sender, request.status, request.approvals, request.decidedAt, request.decidedByName, document, signatures && [signatures.chief, signatures.handover].map((f) => f && [f.name, f.organization, f.phone, f.image && createHash("sha1").update(f.image).digest("hex")])])).digest("hex");
+  const known = cache.get(key);
+  if (known) return known;
+  const made = await drawDocumentPdf(request, type, document, options, signatures);
+  if (cache.size >= CACHE_MAX) cache.delete(cache.keys().next().value!);
+  cache.set(key, made);
+  return made;
+}
+
+function drawDocumentPdf(request: PdfRequest, type: DocumentType, document: BotDocument, options: PdfOptions, signatures: Signatures | null): Promise<Buffer> {
+  const draft = !!options.draft;
+  const release = isReleaseLike(type);
+  return new Promise((resolve, reject) => {
+    const pdf = new PDFDocument({ size: "A4", margin: 36, font: assetPath("DejaVuSans.ttf"), info: { Title: draft ? DOCUMENT_TITLES[type] : `${DOCUMENT_TITLES[type]} №${request.documentNumber ?? request.number}` } });
+    const chunks: Buffer[] = [];
+    pdf.on("data", (c: Buffer) => chunks.push(c));
+    pdf.on("end", () => resolve(Buffer.concat(chunks)));
+    pdf.on("error", reject);
+    pdf.registerFont("regular", assetPath("DejaVuSans.ttf"));
+    pdf.registerFont("bold", assetPath("DejaVuSans-Bold.ttf"));
+    const left = 36, width = pdf.page.width - 72, bottom = () => pdf.page.height - 50;
+    const line = (y: number) => pdf.moveTo(left, y).lineTo(left + width, y).lineWidth(0.6).strokeColor("#30465f").stroke();
+    const need = (height: number) => { if (pdf.y + height > bottom()) pdf.addPage(); };
+    const heading = (label: string) => { pdf.font("bold").fontSize(10.5).fillColor("#0b1f3a").text(label, left, pdf.y); pdf.y += 3; };
+
+    // Head: logo, title (and the release act's subtitle).
+    pdf.image(readFileSync(assetPath("logo.png")), left, 36, { height: 38 });
+    pdf.font("bold").fontSize(14).fillColor("#0b1f3a").text(DOCUMENT_TITLES[type], left + 110, 36, { width: width - 110, align: "center" });
+    pdf.font("regular").fontSize(8.5).fillColor("#4b6078").text(DOCUMENT_SUBTITLES[type], left + 110, pdf.y + 2, { width: width - 110, align: "center" });
+    pdf.y = 82;
+    line(pdf.y); pdf.y += 8;
+
+    const pair = (label: string, value: string) => {
+      const y = pdf.y;
+      pdf.font("regular").fontSize(9.5).fillColor("#4b6078").text(label, left, y, { width: 175 });
+      const labelBottom = pdf.y;
+      pdf.font("bold").fontSize(10.5).fillColor("#0b1f3a").text(value || "—", left + 180, y, { width: width - 180 });
+      pdf.y = Math.max(labelBottom, pdf.y) + 5;
+    };
+    if (!draft) pair(release ? "Akt №" : "Bəyannamə №", request.documentNumber == null ? "—" : `№ ${request.documentNumber}`);
+    pair("Tarix", formatBakuDateTime(request.createdAt));
+    pdf.y += 2;
+    if (release) {
+      heading("1. ÜMUMİ MƏLUMATLAR");
+      pair(DOCUMENT_AREA_LABEL[type], document.area);
+      // Acts made before the form of 26.11.2026 have no typed organisation / number: the sender's are shown.
+      pair(RELEASE_ORGANIZATION_LABEL, document.organization ?? request.sender.company);
+      pair(DOCUMENT_RESPONSIBLE_LABEL[type], document.responsible);
+      pair(CONTACT_PHONE_LABEL, document.contactPhone ?? request.sender.phone);
+      pair(PLATE_LABEL, document.plate ?? "");
+    } else {
+      heading("1. BƏYAN EDƏN TƏRƏFİN VƏ GİRİŞİN MƏLUMATLARI");
+      pair(DOCUMENT_AREA_LABEL[type], document.area);
+      // Declarations made before the form of 28.11.2026 have no typed organisation / number / driver: the sender's are shown.
+      pair(DECLARATION_ORGANIZATION_LABEL, document.organization ?? request.sender.company);
+      pair(DOCUMENT_RESPONSIBLE_LABEL[type], document.responsible);
+      pair("Əlaqə nömrəsi", document.contactPhone ?? request.sender.phone);
+      pair("Sürücünün adı, soyadı", document.driverName ?? "");
+      pair("Əlaqə nömrəsi", document.driverPhone ?? "");
+      pair(PLATE_LABEL, document.plate ?? "");
+    }
+    line(pdf.y + 2); pdf.y += 10;
+
+    if (release) {
+      heading("2. ÇIXARIŞ MƏQSƏDİ");
+      const half = width / 2;
+      let rowY = pdf.y;
+      const marks = RELEASE_PURPOSES.map((p, i) => ({ text: `${document.purposes.includes(p.id) ? "☒" : "☐"} ${i + 1}. ${purposeText(p.id, document)}` }));
+      // The choices of an earlier act that the form no longer offers are listed after the eight.
+      const legacy = document.purposes.filter((id) => !RELEASE_PURPOSES.some((p) => p.id === id)).map((id) => ({ text: `☒ ${purposeLabel(id, document)}` }));
+      const all = [...marks, ...legacy];
+      pdf.font("regular").fontSize(9.5).fillColor("#0b1f3a");
+      for (let i = 0; i < all.length; i += 2) {
+        const pairOf = all.slice(i, i + 2);
+        const h = Math.max(...pairOf.map((m) => pdf.heightOfString(m.text, { width: half - 8 })));
+        pairOf.forEach((m, c) => pdf.text(m.text, left + c * half, rowY, { width: half - 8 }));
+        rowY += h + 4;
+      }
+      pdf.y = rowY + 4;
+    }
+
+    // Goods table, padded with empty lines to the paper's count.
+    const cols = release ? [28, 215, 70, 62, width - 28 - 215 - 70 - 62] : [28, 150, 100, 62, 55, width - 28 - 150 - 100 - 62 - 55];
+    const heads = release ? ["№", "Malın/Avadanlığın Adı və Markası", "Ölçü Vahidi", "Miqdarı", "Qeyd"] : ["№", "Malın / Alətin Adı və Markası", "Seriya № / Fərqli əlamət", "Ölçü Vahidi", "Miqdarı", "Qeyd"];
+    const centered = release ? [0, 2, 3] : [0, 3, 4];
+    const rowAt = (cells: string[], bold: boolean, minHeight: number) => {
+      pdf.font(bold ? "bold" : "regular").fontSize(8.5);
+      const heights = cells.map((c, i) => pdf.heightOfString(c || " ", { width: cols[i]! - 8 }));
+      const h = Math.max(minHeight, ...heights.map((x) => x + 4));
+      need(h);
+      let x = left; const y = pdf.y;
+      cells.forEach((c, i) => {
+        pdf.rect(x, y, cols[i]!, h).lineWidth(0.5).strokeColor("#30465f").stroke();
+        pdf.fillColor("#0b1f3a").text(c, x + 4, y + 2.5, { width: cols[i]! - 8, align: centered.includes(i) ? "center" : "left" });
+        x += cols[i]!;
+      });
+      pdf.y = y + h;
+    };
+    heading(release ? "3. ÇIXARILAN MAL-MATERİALLARIN SİYAHISI" : "2. GƏTİRİLƏN MAL-MATERİAL / AVADANLIQ / ŞƏXSİ ƏŞYALARIN SİYAHISI");
+    pdf.y += 1;
+    rowAt(heads, true, 22);
+    const total = Math.max(DOCUMENT_PAPER_ROWS[type], document.items.length);
+    for (let i = 0; i < total; i++) {
+      const item = document.items[i];
+      // Both forms put the unit before the quantity; the declaration has the serial number / distinguishing mark in between (an older declaration has none).
+      const cells = release
+        ? !item ? [String(i + 1), "", "", "", ""] : [String(i + 1), item.name, item.unit, formatQuantity(item.quantity), item.note]
+        : !item ? [String(i + 1), "", "", "", "", ""] : [String(i + 1), item.name, item.serial ?? "", item.unit, formatQuantity(item.quantity), item.note];
+      rowAt(cells, false, 15);
+    }
+
+    // Signatures: the name is chosen on the form; the person's signature picture, contact details and the time the act was made are put in automatically.
+    pdf.y += 12;
+    if (release) {
+      need(14 + 22 + 2 * 40 + 4);
+      heading("4. TƏSDİQ VƏ İMZALAR");
+      pdf.y += 1;
+      const signCols = [86, 96, 96, 92, 56, width - 426];
+      const signRow = (cells: string[], bold: boolean, picture?: Buffer | null) => {
+        pdf.font(bold ? "bold" : "regular").fontSize(8.5);
+        const h = Math.max(bold ? 22 : 40, ...cells.map((c, i) => pdf.heightOfString(c || " ", { width: signCols[i]! - 8 }) + 8));
+        need(h);
+        let x = left; const y = pdf.y;
+        cells.forEach((c, i) => {
+          pdf.rect(x, y, signCols[i]!, h).lineWidth(0.5).strokeColor("#30465f").stroke();
+          pdf.fillColor("#0b1f3a").text(c, x + 4, y + (bold ? 6 : 4), { width: signCols[i]! - 8 });
+          x += signCols[i]!;
+        });
+        if (picture) {
+          try { pdf.image(picture, left + signCols.slice(0, 4).reduce((a, b) => a + b, 0) + 3, y + 3, { fit: [signCols[4]! - 6, h - 6], align: "center", valign: "center" }); }
+          catch { /* a picture the PDF cannot read leaves the place empty; the name and the time are still written */ }
+        }
+        pdf.y = y + h;
+      };
+      signRow(["Məsuliyyət", "Ad və Soyad", "Təşkilatın adı", "Əlaqə №", "İmza", "Tarix/Saat"], true);
+      // Acts of the earlier form named two bot numbers instead: their names (and a recorded approval) are shown the same way.
+      const old = (role: "field_chief" | "storekeeper", person?: { name: string }) => {
+        const approval = request.approvals?.find((a) => a.role === role);
+        return { name: approval?.name ?? person?.name ?? "", phone: approval?.status === "approved" ? approval.phone : "", signed: approval?.status === "approved", at: approval?.status === "approved" && approval.decidedAt ? formatBakuDateTime(new Date(approval.decidedAt)) : "" };
+      };
+      type Who = { name: string; organization: string; phone: string; picture: Buffer | null; at: string; signed?: boolean };
+      const madeAt = draft ? "" : formatBakuDateTime(request.createdAt);
+      // A signer named on the form: the contact details left empty come from the signature list, the picture is put in the signature place.
+      const named = (w: BotDocumentSigner, found: SignatureFound | null): Who => ({
+        name: found?.name || w.name, organization: w.organization || found?.organization || "", phone: w.phone || found?.phone || "", picture: found?.image ?? null, at: w.name ? madeAt : "",
+      });
+      const earlier = (role: "field_chief" | "storekeeper", person?: { name: string }): Who => ({ ...old(role, person), organization: "", picture: null });
+      const rows: [string, Who][] = [
+        [SIGNER_ROLES.chief, document.chief ? named(document.chief, signatures?.chief ?? null) : earlier("field_chief", document.fieldChief)],
+        [SIGNER_ROLES.handover, document.handover ? named(document.handover, signatures?.handover ?? null) : earlier("storekeeper", document.storekeeper)],
+      ];
+      for (const [role, who] of rows) signRow([role, who.name, who.organization, who.phone, who.signed ? "Təsdiqlənib" : "", who.at], false, who.picture);
+      // The official stamp stands in the approval area, right under the signature table (never over the text; the page stays A4).
+      if (!draft && isStamped(request)) {
+        // It overlaps the lower edge of the table a little, as a real stamp does, and shrinks rather than start a second page.
+        const y = pdf.y - 22;
+        const size = Math.max(70, Math.min(104, bottom() - 30 - y));
+        try { pdf.image(readFileSync(assetPath("stamp-central.png")), left + width - size - 14, y, { fit: [size, size] }); }
+        catch { /* a missing stamp file never breaks the document; the approval line below is still written */ }
+        pdf.y = Math.max(pdf.y, y + size);
+      }
+    } else {
+      // 3. The declarant's undertaking and the time it was confirmed electronically.
+      need(70);
+      heading("3. BƏYAN EDƏNİN ÖHDƏLİYİ");
+      pdf.font("regular").fontSize(9.5).fillColor("#0b1f3a").text(DECLARATION_OBLIGATION, left, pdf.y, { width, align: "justify" }); pdf.y += 4;
+      const accepted = document.obligationAcceptedAt ? `   (${formatBakuDateTime(new Date(document.obligationAcceptedAt))})` : "";
+      pdf.font("bold").fontSize(9.5).text(`${document.obligationAcceptedAt ? "☒" : "☐"} ${DECLARATION_CONFIRM_LABEL}${accepted}`, left, pdf.y, { width });
+    }
+    // The final approval, written only once somebody with the right to decide has decided «approved».
+    if (!draft && request.status === "approved" && request.decidedByName) {
+      need(22);
+      pdf.y += 6;
+      pdf.font("bold").fontSize(9.5).fillColor("#0b1f3a").text(`Yekun təsdiq: ${request.decidedByName}${request.decidedAt ? ` · ${formatBakuDateTime(new Date(request.decidedAt))}` : ""}`, left, pdf.y, { width });
+    }
+    pdf.font("regular").fontSize(8).fillColor("#657990").text(draft ? "Göndərilməmiş məlumatlar — təsdiq və imza yoxdur" : `Müraciət №${request.number} · Status: ${STATUS_NAMES[request.status]}`, left, bottom(), { width });
+    pdf.end();
+  });
+}
+
+/** The purpose as the paper line says it, with what was typed in its blank. */
+function purposeText(id: string, document: BotDocument): string {
+  if (id === "other") return `Digər: ${document.purposeOther || "____"}`;
+  if (id === "return") return `Geri qaytarılır (Giriş bəyannaməsi №: ${document.returnDeclarationNo || "____"})`;
+  return purposeLabel(id, document);
+}

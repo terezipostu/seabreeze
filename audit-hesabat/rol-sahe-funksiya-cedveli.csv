@@ -1,0 +1,1107 @@
+Rol,Şöbə,Funksiya,Nəticə,BUG,Təfərrüat
+op_1c,Tərəzi,Qeydlər siyahısı,Keçdi,,icazəli (HTTP 200)
+op_excel,Tərəzi,Qeydlər siyahısı,Keçdi,,icazəli (HTTP 200)
+audit,Tərəzi,Qeydlər siyahısı,Keçdi,,icazəli (HTTP 200)
+admin,Tərəzi,Qeydlər siyahısı,Keçdi,,icazəli (HTTP 200)
+manager,Tərəzi,Qeydlər siyahısı,Keçdi,,icazəli (HTTP 200)
+top_manager,Tərəzi,Qeydlər siyahısı,Keçdi,,icazəli (HTTP 200)
+super_admin,Tərəzi,Qeydlər siyahısı,Keçdi,,icazəli (HTTP 200)
+warehouse_manager,Tərəzi,Qeydlər siyahısı,Keçdi,,bloklanıb (HTTP 403)
+warehouse_clerk,Tərəzi,Qeydlər siyahısı,Keçdi,,bloklanıb (HTTP 403)
+op_1c,Tərəzi,Ərazidəki maşınlar,Keçdi,,icazəli (HTTP 200)
+op_excel,Tərəzi,Ərazidəki maşınlar,Keçdi,,icazəli (HTTP 200)
+audit,Tərəzi,Ərazidəki maşınlar,Keçdi,,icazəli (HTTP 200)
+admin,Tərəzi,Ərazidəki maşınlar,Keçdi,,icazəli (HTTP 200)
+manager,Tərəzi,Ərazidəki maşınlar,Keçdi,,icazəli (HTTP 200)
+top_manager,Tərəzi,Ərazidəki maşınlar,Keçdi,,icazəli (HTTP 200)
+super_admin,Tərəzi,Ərazidəki maşınlar,Keçdi,,icazəli (HTTP 200)
+warehouse_manager,Tərəzi,Ərazidəki maşınlar,Keçdi,,bloklanıb (HTTP 403)
+warehouse_clerk,Tərəzi,Ərazidəki maşınlar,Keçdi,,bloklanıb (HTTP 403)
+op_1c,Tərəzi,Təkrar sənəd yoxlaması,Keçdi,,icazəli (HTTP 200)
+op_excel,Tərəzi,Təkrar sənəd yoxlaması,Keçdi,,icazəli (HTTP 200)
+audit,Tərəzi,Təkrar sənəd yoxlaması,Keçdi,,icazəli (HTTP 200)
+admin,Tərəzi,Təkrar sənəd yoxlaması,Keçdi,,icazəli (HTTP 200)
+manager,Tərəzi,Təkrar sənəd yoxlaması,Keçdi,,icazəli (HTTP 200)
+top_manager,Tərəzi,Təkrar sənəd yoxlaması,Keçdi,,icazəli (HTTP 200)
+super_admin,Tərəzi,Təkrar sənəd yoxlaması,Keçdi,,icazəli (HTTP 200)
+warehouse_manager,Tərəzi,Təkrar sənəd yoxlaması,Keçdi,,bloklanıb (HTTP 403)
+warehouse_clerk,Tərəzi,Təkrar sənəd yoxlaması,Keçdi,,bloklanıb (HTTP 403)
+op_1c,Tərəzi,Qeydlərin Excel ixracı,Keçdi,,icazəli (HTTP 200)
+op_excel,Tərəzi,Qeydlərin Excel ixracı,Keçdi,,icazəli (HTTP 200)
+audit,Tərəzi,Qeydlərin Excel ixracı,Keçdi,,icazəli (HTTP 200)
+admin,Tərəzi,Qeydlərin Excel ixracı,Keçdi,,icazəli (HTTP 200)
+manager,Tərəzi,Qeydlərin Excel ixracı,Keçdi,,bloklanıb (HTTP 403)
+top_manager,Tərəzi,Qeydlərin Excel ixracı,Keçdi,,bloklanıb (HTTP 403)
+super_admin,Tərəzi,Qeydlərin Excel ixracı,Keçdi,,icazəli (HTTP 200)
+warehouse_manager,Tərəzi,Qeydlərin Excel ixracı,Keçdi,,bloklanıb (HTTP 403)
+warehouse_clerk,Tərəzi,Qeydlərin Excel ixracı,Keçdi,,bloklanıb (HTTP 403)
+op_1c,Tərəzi,Qeydin açılması,Keçdi,,icazəli (HTTP 404)
+op_excel,Tərəzi,Qeydin açılması,Keçdi,,icazəli (HTTP 404)
+audit,Tərəzi,Qeydin açılması,Keçdi,,icazəli (HTTP 404)
+admin,Tərəzi,Qeydin açılması,Keçdi,,icazəli (HTTP 404)
+manager,Tərəzi,Qeydin açılması,Keçdi,,icazəli (HTTP 404)
+top_manager,Tərəzi,Qeydin açılması,Keçdi,,icazəli (HTTP 404)
+super_admin,Tərəzi,Qeydin açılması,Keçdi,,icazəli (HTTP 404)
+warehouse_manager,Tərəzi,Qeydin açılması,Keçdi,,bloklanıb (HTTP 403)
+warehouse_clerk,Tərəzi,Qeydin açılması,Keçdi,,bloklanıb (HTTP 403)
+op_1c,Tərəzi,Qeydin redaktəsi,Keçdi,,bloklanıb (HTTP 403)
+op_excel,Tərəzi,Qeydin redaktəsi,Keçdi,,bloklanıb (HTTP 403)
+audit,Tərəzi,Qeydin redaktəsi,Keçdi,,bloklanıb (HTTP 403)
+admin,Tərəzi,Qeydin redaktəsi,Keçdi,,icazəli (HTTP 400)
+manager,Tərəzi,Qeydin redaktəsi,Keçdi,,bloklanıb (HTTP 403)
+top_manager,Tərəzi,Qeydin redaktəsi,Keçdi,,bloklanıb (HTTP 403)
+super_admin,Tərəzi,Qeydin redaktəsi,Keçdi,,icazəli (HTTP 400)
+warehouse_manager,Tərəzi,Qeydin redaktəsi,Keçdi,,bloklanıb (HTTP 403)
+warehouse_clerk,Tərəzi,Qeydin redaktəsi,Keçdi,,bloklanıb (HTTP 403)
+op_1c,Tərəzi,Qeydin fiziki silinməsi,Keçdi,,bloklanıb (HTTP 403)
+op_excel,Tərəzi,Qeydin fiziki silinməsi,Keçdi,,bloklanıb (HTTP 403)
+audit,Tərəzi,Qeydin fiziki silinməsi,Keçdi,,bloklanıb (HTTP 403)
+admin,Tərəzi,Qeydin fiziki silinməsi,Keçdi,,bloklanıb (HTTP 403)
+manager,Tərəzi,Qeydin fiziki silinməsi,Keçdi,,bloklanıb (HTTP 403)
+top_manager,Tərəzi,Qeydin fiziki silinməsi,Keçdi,,bloklanıb (HTTP 403)
+super_admin,Tərəzi,Qeydin fiziki silinməsi,Keçdi,,icazəli (HTTP 404)
+warehouse_manager,Tərəzi,Qeydin fiziki silinməsi,Keçdi,,bloklanıb (HTTP 403)
+warehouse_clerk,Tərəzi,Qeydin fiziki silinməsi,Keçdi,,bloklanıb (HTTP 403)
+op_1c,Tərəzi,Çıxışı qeyd et,Keçdi,,icazəli (HTTP 400)
+op_excel,Tərəzi,Çıxışı qeyd et,Keçdi,,bloklanıb (HTTP 403)
+audit,Tərəzi,Çıxışı qeyd et,Keçdi,,bloklanıb (HTTP 403)
+admin,Tərəzi,Çıxışı qeyd et,Keçdi,,icazəli (HTTP 400)
+manager,Tərəzi,Çıxışı qeyd et,Keçdi,,bloklanıb (HTTP 403)
+top_manager,Tərəzi,Çıxışı qeyd et,Keçdi,,bloklanıb (HTTP 403)
+super_admin,Tərəzi,Çıxışı qeyd et,Keçdi,,icazəli (HTTP 400)
+warehouse_manager,Tərəzi,Çıxışı qeyd et,Keçdi,,bloklanıb (HTTP 403)
+warehouse_clerk,Tərəzi,Çıxışı qeyd et,Keçdi,,bloklanıb (HTTP 403)
+op_1c,Tərəzi,Son çəkilərin seçilməsi,Keçdi,,bloklanıb (HTTP 403)
+op_excel,Tərəzi,Son çəkilərin seçilməsi,Keçdi,,bloklanıb (HTTP 403)
+audit,Tərəzi,Son çəkilərin seçilməsi,Keçdi,,bloklanıb (HTTP 403)
+admin,Tərəzi,Son çəkilərin seçilməsi,Keçdi,,icazəli (HTTP 400)
+manager,Tərəzi,Son çəkilərin seçilməsi,Keçdi,,bloklanıb (HTTP 403)
+top_manager,Tərəzi,Son çəkilərin seçilməsi,Keçdi,,bloklanıb (HTTP 403)
+super_admin,Tərəzi,Son çəkilərin seçilməsi,Keçdi,,icazəli (HTTP 400)
+warehouse_manager,Tərəzi,Son çəkilərin seçilməsi,Keçdi,,bloklanıb (HTTP 403)
+warehouse_clerk,Tərəzi,Son çəkilərin seçilməsi,Keçdi,,bloklanıb (HTTP 403)
+op_1c,Tərəzi,Qəbz çapı,Keçdi,,icazəli (HTTP 404)
+op_excel,Tərəzi,Qəbz çapı,Keçdi,,bloklanıb (HTTP 403)
+audit,Tərəzi,Qəbz çapı,Keçdi,,bloklanıb (HTTP 403)
+admin,Tərəzi,Qəbz çapı,Keçdi,,icazəli (HTTP 404)
+manager,Tərəzi,Qəbz çapı,Keçdi,,bloklanıb (HTTP 403)
+top_manager,Tərəzi,Qəbz çapı,Keçdi,,bloklanıb (HTTP 403)
+super_admin,Tərəzi,Qəbz çapı,Keçdi,,icazəli (HTTP 404)
+warehouse_manager,Tərəzi,Qəbz çapı,Keçdi,,bloklanıb (HTTP 403)
+warehouse_clerk,Tərəzi,Qəbz çapı,Keçdi,,bloklanıb (HTTP 403)
+op_1c,Tərəzi,Qeydin ləğvi,Keçdi,,bloklanıb (HTTP 403)
+op_excel,Tərəzi,Qeydin ləğvi,Keçdi,,bloklanıb (HTTP 403)
+audit,Tərəzi,Qeydin ləğvi,Keçdi,,bloklanıb (HTTP 403)
+admin,Tərəzi,Qeydin ləğvi,Keçdi,,icazəli (HTTP 400)
+manager,Tərəzi,Qeydin ləğvi,Keçdi,,bloklanıb (HTTP 403)
+top_manager,Tərəzi,Qeydin ləğvi,Keçdi,,bloklanıb (HTTP 403)
+super_admin,Tərəzi,Qeydin ləğvi,Keçdi,,icazəli (HTTP 400)
+warehouse_manager,Tərəzi,Qeydin ləğvi,Keçdi,,bloklanıb (HTTP 403)
+warehouse_clerk,Tərəzi,Qeydin ləğvi,Keçdi,,bloklanıb (HTTP 403)
+op_1c,Tərəzi,Ləğvin geri qaytarılması,Keçdi,,bloklanıb (HTTP 403)
+op_excel,Tərəzi,Ləğvin geri qaytarılması,Keçdi,,bloklanıb (HTTP 403)
+audit,Tərəzi,Ləğvin geri qaytarılması,Keçdi,,bloklanıb (HTTP 403)
+admin,Tərəzi,Ləğvin geri qaytarılması,Keçdi,,icazəli (HTTP 404)
+manager,Tərəzi,Ləğvin geri qaytarılması,Keçdi,,bloklanıb (HTTP 403)
+top_manager,Tərəzi,Ləğvin geri qaytarılması,Keçdi,,bloklanıb (HTTP 403)
+super_admin,Tərəzi,Ləğvin geri qaytarılması,Keçdi,,icazəli (HTTP 404)
+warehouse_manager,Tərəzi,Ləğvin geri qaytarılması,Keçdi,,bloklanıb (HTTP 403)
+warehouse_clerk,Tərəzi,Ləğvin geri qaytarılması,Keçdi,,bloklanıb (HTTP 403)
+op_1c,Tərəzi,Dəyişiklik tarixçəsi,Keçdi,,bloklanıb (HTTP 403)
+op_excel,Tərəzi,Dəyişiklik tarixçəsi,Keçdi,,bloklanıb (HTTP 403)
+audit,Tərəzi,Dəyişiklik tarixçəsi,Keçdi,,icazəli (HTTP 404)
+admin,Tərəzi,Dəyişiklik tarixçəsi,Keçdi,,icazəli (HTTP 404)
+manager,Tərəzi,Dəyişiklik tarixçəsi,Keçdi,,icazəli (HTTP 404)
+top_manager,Tərəzi,Dəyişiklik tarixçəsi,Keçdi,,icazəli (HTTP 404)
+super_admin,Tərəzi,Dəyişiklik tarixçəsi,Keçdi,,icazəli (HTTP 404)
+warehouse_manager,Tərəzi,Dəyişiklik tarixçəsi,Keçdi,,bloklanıb (HTTP 403)
+warehouse_clerk,Tərəzi,Dəyişiklik tarixçəsi,Keçdi,,bloklanıb (HTTP 403)
+op_1c,Tərəzi,Yeni qeyd yaratmaq,Keçdi,,icazəli (HTTP 400)
+op_excel,Tərəzi,Yeni qeyd yaratmaq,Keçdi,,icazəli (HTTP 400)
+audit,Tərəzi,Yeni qeyd yaratmaq,Keçdi,,bloklanıb (HTTP 403)
+admin,Tərəzi,Yeni qeyd yaratmaq,Keçdi,,icazəli (HTTP 400)
+manager,Tərəzi,Yeni qeyd yaratmaq,Keçdi,,bloklanıb (HTTP 403)
+top_manager,Tərəzi,Yeni qeyd yaratmaq,Keçdi,,bloklanıb (HTTP 403)
+super_admin,Tərəzi,Yeni qeyd yaratmaq,Keçdi,,icazəli (HTTP 400)
+warehouse_manager,Tərəzi,Yeni qeyd yaratmaq,Keçdi,,bloklanıb (HTTP 403)
+warehouse_clerk,Tərəzi,Yeni qeyd yaratmaq,Keçdi,,bloklanıb (HTTP 403)
+op_1c,Tərəzi,Düzəliş sorğuları siyahısı,Keçdi,,icazəli (HTTP 200)
+op_excel,Tərəzi,Düzəliş sorğuları siyahısı,Keçdi,,icazəli (HTTP 200)
+audit,Tərəzi,Düzəliş sorğuları siyahısı,Keçdi,,icazəli (HTTP 200)
+admin,Tərəzi,Düzəliş sorğuları siyahısı,Keçdi,,icazəli (HTTP 200)
+manager,Tərəzi,Düzəliş sorğuları siyahısı,Keçdi,,icazəli (HTTP 200)
+top_manager,Tərəzi,Düzəliş sorğuları siyahısı,Keçdi,,icazəli (HTTP 200)
+super_admin,Tərəzi,Düzəliş sorğuları siyahısı,Keçdi,,icazəli (HTTP 200)
+warehouse_manager,Tərəzi,Düzəliş sorğuları siyahısı,Keçdi,,bloklanıb (HTTP 403)
+warehouse_clerk,Tərəzi,Düzəliş sorğuları siyahısı,Keçdi,,bloklanıb (HTTP 403)
+op_1c,Tərəzi,Düzəliş sorğusu vermək,Keçdi,,icazəli (HTTP 400)
+op_excel,Tərəzi,Düzəliş sorğusu vermək,Keçdi,,icazəli (HTTP 400)
+audit,Tərəzi,Düzəliş sorğusu vermək,Keçdi,,bloklanıb (HTTP 403)
+admin,Tərəzi,Düzəliş sorğusu vermək,Keçdi,,bloklanıb (HTTP 403)
+manager,Tərəzi,Düzəliş sorğusu vermək,Keçdi,,bloklanıb (HTTP 403)
+top_manager,Tərəzi,Düzəliş sorğusu vermək,Keçdi,,bloklanıb (HTTP 403)
+super_admin,Tərəzi,Düzəliş sorğusu vermək,Keçdi,,bloklanıb (HTTP 403)
+warehouse_manager,Tərəzi,Düzəliş sorğusu vermək,Keçdi,,bloklanıb (HTTP 403)
+warehouse_clerk,Tərəzi,Düzəliş sorğusu vermək,Keçdi,,bloklanıb (HTTP 403)
+op_1c,Tərəzi,Düzəlişi təsdiqləmək,Keçdi,,bloklanıb (HTTP 403)
+op_excel,Tərəzi,Düzəlişi təsdiqləmək,Keçdi,,bloklanıb (HTTP 403)
+audit,Tərəzi,Düzəlişi təsdiqləmək,Keçdi,,bloklanıb (HTTP 403)
+admin,Tərəzi,Düzəlişi təsdiqləmək,Keçdi,,icazəli (HTTP 404)
+manager,Tərəzi,Düzəlişi təsdiqləmək,Keçdi,,bloklanıb (HTTP 403)
+top_manager,Tərəzi,Düzəlişi təsdiqləmək,Keçdi,,bloklanıb (HTTP 403)
+super_admin,Tərəzi,Düzəlişi təsdiqləmək,Keçdi,,icazəli (HTTP 404)
+warehouse_manager,Tərəzi,Düzəlişi təsdiqləmək,Keçdi,,bloklanıb (HTTP 403)
+warehouse_clerk,Tərəzi,Düzəlişi təsdiqləmək,Keçdi,,bloklanıb (HTTP 403)
+op_1c,Tərəzi,Düzəlişi rədd etmək,Keçdi,,bloklanıb (HTTP 403)
+op_excel,Tərəzi,Düzəlişi rədd etmək,Keçdi,,bloklanıb (HTTP 403)
+audit,Tərəzi,Düzəlişi rədd etmək,Keçdi,,bloklanıb (HTTP 403)
+admin,Tərəzi,Düzəlişi rədd etmək,Keçdi,,icazəli (HTTP 404)
+manager,Tərəzi,Düzəlişi rədd etmək,Keçdi,,bloklanıb (HTTP 403)
+top_manager,Tərəzi,Düzəlişi rədd etmək,Keçdi,,bloklanıb (HTTP 403)
+super_admin,Tərəzi,Düzəlişi rədd etmək,Keçdi,,icazəli (HTTP 404)
+warehouse_manager,Tərəzi,Düzəlişi rədd etmək,Keçdi,,bloklanıb (HTTP 403)
+warehouse_clerk,Tərəzi,Düzəlişi rədd etmək,Keçdi,,bloklanıb (HTTP 403)
+op_1c,Tərəzi,Şirkət siyahısı,Keçdi,,icazəli (HTTP 200)
+op_excel,Tərəzi,Şirkət siyahısı,Keçdi,,icazəli (HTTP 200)
+audit,Tərəzi,Şirkət siyahısı,Keçdi,,icazəli (HTTP 200)
+admin,Tərəzi,Şirkət siyahısı,Keçdi,,icazəli (HTTP 200)
+manager,Tərəzi,Şirkət siyahısı,Keçdi,,icazəli (HTTP 200)
+top_manager,Tərəzi,Şirkət siyahısı,Keçdi,,icazəli (HTTP 200)
+super_admin,Tərəzi,Şirkət siyahısı,Keçdi,,icazəli (HTTP 200)
+warehouse_manager,Tərəzi,Şirkət siyahısı,Keçdi,,bloklanıb (HTTP 403)
+warehouse_clerk,Tərəzi,Şirkət siyahısı,Keçdi,,bloklanıb (HTTP 403)
+op_1c,Tərəzi,Layihə siyahısı,Keçdi,,icazəli (HTTP 200)
+op_excel,Tərəzi,Layihə siyahısı,Keçdi,,icazəli (HTTP 200)
+audit,Tərəzi,Layihə siyahısı,Keçdi,,icazəli (HTTP 200)
+admin,Tərəzi,Layihə siyahısı,Keçdi,,icazəli (HTTP 200)
+manager,Tərəzi,Layihə siyahısı,Keçdi,,icazəli (HTTP 200)
+top_manager,Tərəzi,Layihə siyahısı,Keçdi,,icazəli (HTTP 200)
+super_admin,Tərəzi,Layihə siyahısı,Keçdi,,icazəli (HTTP 200)
+warehouse_manager,Tərəzi,Layihə siyahısı,Keçdi,,bloklanıb (HTTP 403)
+warehouse_clerk,Tərəzi,Layihə siyahısı,Keçdi,,bloklanıb (HTTP 403)
+op_1c,Tərəzi,Mal siyahısı,Keçdi,,icazəli (HTTP 200)
+op_excel,Tərəzi,Mal siyahısı,Keçdi,,icazəli (HTTP 200)
+audit,Tərəzi,Mal siyahısı,Keçdi,,icazəli (HTTP 200)
+admin,Tərəzi,Mal siyahısı,Keçdi,,icazəli (HTTP 200)
+manager,Tərəzi,Mal siyahısı,Keçdi,,icazəli (HTTP 200)
+top_manager,Tərəzi,Mal siyahısı,Keçdi,,icazəli (HTTP 200)
+super_admin,Tərəzi,Mal siyahısı,Keçdi,,icazəli (HTTP 200)
+warehouse_manager,Tərəzi,Mal siyahısı,Keçdi,,bloklanıb (HTTP 403)
+warehouse_clerk,Tərəzi,Mal siyahısı,Keçdi,,bloklanıb (HTTP 403)
+op_1c,Tərəzi,Soraqçaya əlavə,Keçdi,,icazəli (HTTP 400)
+op_excel,Tərəzi,Soraqçaya əlavə,Keçdi,,icazəli (HTTP 400)
+audit,Tərəzi,Soraqçaya əlavə,Keçdi,,bloklanıb (HTTP 403)
+admin,Tərəzi,Soraqçaya əlavə,Keçdi,,icazəli (HTTP 400)
+manager,Tərəzi,Soraqçaya əlavə,Keçdi,,bloklanıb (HTTP 403)
+top_manager,Tərəzi,Soraqçaya əlavə,Keçdi,,bloklanıb (HTTP 403)
+super_admin,Tərəzi,Soraqçaya əlavə,Keçdi,,bloklanıb (HTTP 403)
+warehouse_manager,Tərəzi,Soraqçaya əlavə,Keçdi,,bloklanıb (HTTP 403)
+warehouse_clerk,Tərəzi,Soraqçaya əlavə,Keçdi,,bloklanıb (HTTP 403)
+op_1c,Tərəzi,Soraqça sətrini dəyişmək,Keçdi,,bloklanıb (HTTP 403)
+op_excel,Tərəzi,Soraqça sətrini dəyişmək,Keçdi,,bloklanıb (HTTP 403)
+audit,Tərəzi,Soraqça sətrini dəyişmək,Keçdi,,bloklanıb (HTTP 403)
+admin,Tərəzi,Soraqça sətrini dəyişmək,Keçdi,,icazəli (HTTP 500)
+admin,Tərəzi,Soraqça sətrini dəyişmək,Problem tapıldı,BUG-003,PATCH /companies/999999 → 500 server xətası
+manager,Tərəzi,Soraqça sətrini dəyişmək,Keçdi,,bloklanıb (HTTP 403)
+top_manager,Tərəzi,Soraqça sətrini dəyişmək,Keçdi,,bloklanıb (HTTP 403)
+super_admin,Tərəzi,Soraqça sətrini dəyişmək,Keçdi,,bloklanıb (HTTP 403)
+warehouse_manager,Tərəzi,Soraqça sətrini dəyişmək,Keçdi,,bloklanıb (HTTP 403)
+warehouse_clerk,Tərəzi,Soraqça sətrini dəyişmək,Keçdi,,bloklanıb (HTTP 403)
+op_1c,Tərəzi,Soraqça sətrini silmək,Keçdi,,icazəli (HTTP 404)
+op_excel,Tərəzi,Soraqça sətrini silmək,Keçdi,,icazəli (HTTP 404)
+audit,Tərəzi,Soraqça sətrini silmək,Keçdi,,bloklanıb (HTTP 403)
+admin,Tərəzi,Soraqça sətrini silmək,Keçdi,,icazəli (HTTP 404)
+manager,Tərəzi,Soraqça sətrini silmək,Keçdi,,bloklanıb (HTTP 403)
+top_manager,Tərəzi,Soraqça sətrini silmək,Keçdi,,bloklanıb (HTTP 403)
+super_admin,Tərəzi,Soraqça sətrini silmək,Keçdi,,bloklanıb (HTTP 403)
+warehouse_manager,Tərəzi,Soraqça sətrini silmək,Keçdi,,bloklanıb (HTTP 403)
+warehouse_clerk,Tərəzi,Soraqça sətrini silmək,Keçdi,,bloklanıb (HTTP 403)
+op_1c,Tərəzi,Maşın siyahısı,Keçdi,,icazəli (HTTP 200)
+op_excel,Tərəzi,Maşın siyahısı,Keçdi,,icazəli (HTTP 200)
+audit,Tərəzi,Maşın siyahısı,Keçdi,,bloklanıb (HTTP 403)
+admin,Tərəzi,Maşın siyahısı,Keçdi,,icazəli (HTTP 200)
+manager,Tərəzi,Maşın siyahısı,Keçdi,,icazəli (HTTP 200)
+top_manager,Tərəzi,Maşın siyahısı,Keçdi,,icazəli (HTTP 200)
+super_admin,Tərəzi,Maşın siyahısı,Keçdi,,icazəli (HTTP 200)
+warehouse_manager,Tərəzi,Maşın siyahısı,Keçdi,,bloklanıb (HTTP 403)
+warehouse_clerk,Tərəzi,Maşın siyahısı,Keçdi,,bloklanıb (HTTP 403)
+op_1c,Tərəzi,Sürücü siyahısı,Keçdi,,icazəli (HTTP 200)
+op_excel,Tərəzi,Sürücü siyahısı,Keçdi,,icazəli (HTTP 200)
+audit,Tərəzi,Sürücü siyahısı,Keçdi,,bloklanıb (HTTP 403)
+admin,Tərəzi,Sürücü siyahısı,Keçdi,,icazəli (HTTP 200)
+manager,Tərəzi,Sürücü siyahısı,Keçdi,,icazəli (HTTP 200)
+top_manager,Tərəzi,Sürücü siyahısı,Keçdi,,icazəli (HTTP 200)
+super_admin,Tərəzi,Sürücü siyahısı,Keçdi,,icazəli (HTTP 200)
+warehouse_manager,Tərəzi,Sürücü siyahısı,Keçdi,,bloklanıb (HTTP 403)
+warehouse_clerk,Tərəzi,Sürücü siyahısı,Keçdi,,bloklanıb (HTTP 403)
+op_1c,Tərəzi,Maşın axtarışı (forma),Keçdi,,icazəli (HTTP 200)
+op_excel,Tərəzi,Maşın axtarışı (forma),Keçdi,,icazəli (HTTP 200)
+audit,Tərəzi,Maşın axtarışı (forma),Keçdi,,bloklanıb (HTTP 403)
+admin,Tərəzi,Maşın axtarışı (forma),Keçdi,,icazəli (HTTP 200)
+manager,Tərəzi,Maşın axtarışı (forma),Keçdi,,icazəli (HTTP 200)
+top_manager,Tərəzi,Maşın axtarışı (forma),Keçdi,,icazəli (HTTP 200)
+super_admin,Tərəzi,Maşın axtarışı (forma),Keçdi,,icazəli (HTTP 200)
+warehouse_manager,Tərəzi,Maşın axtarışı (forma),Keçdi,,bloklanıb (HTTP 403)
+warehouse_clerk,Tərəzi,Maşın axtarışı (forma),Keçdi,,bloklanıb (HTTP 403)
+op_1c,Tərəzi,Marka siyahısı,Keçdi,,icazəli (HTTP 200)
+op_excel,Tərəzi,Marka siyahısı,Keçdi,,icazəli (HTTP 200)
+audit,Tərəzi,Marka siyahısı,Keçdi,,icazəli (HTTP 200)
+admin,Tərəzi,Marka siyahısı,Keçdi,,icazəli (HTTP 200)
+manager,Tərəzi,Marka siyahısı,Keçdi,,icazəli (HTTP 200)
+top_manager,Tərəzi,Marka siyahısı,Keçdi,,icazəli (HTTP 200)
+super_admin,Tərəzi,Marka siyahısı,Keçdi,,icazəli (HTTP 200)
+warehouse_manager,Tərəzi,Marka siyahısı,Keçdi,,bloklanıb (HTTP 403)
+warehouse_clerk,Tərəzi,Marka siyahısı,Keçdi,,bloklanıb (HTTP 403)
+op_1c,Tərəzi,Maşın kartı yaratmaq,Keçdi,,icazəli (HTTP 400)
+op_excel,Tərəzi,Maşın kartı yaratmaq,Keçdi,,icazəli (HTTP 400)
+audit,Tərəzi,Maşın kartı yaratmaq,Keçdi,,bloklanıb (HTTP 403)
+admin,Tərəzi,Maşın kartı yaratmaq,Keçdi,,icazəli (HTTP 400)
+manager,Tərəzi,Maşın kartı yaratmaq,Keçdi,,bloklanıb (HTTP 403)
+top_manager,Tərəzi,Maşın kartı yaratmaq,Keçdi,,bloklanıb (HTTP 403)
+super_admin,Tərəzi,Maşın kartı yaratmaq,Keçdi,,icazəli (HTTP 400)
+warehouse_manager,Tərəzi,Maşın kartı yaratmaq,Keçdi,,bloklanıb (HTTP 403)
+warehouse_clerk,Tərəzi,Maşın kartı yaratmaq,Keçdi,,bloklanıb (HTTP 403)
+op_1c,Tərəzi,Maşın kartını dəyişmək,Keçdi,,bloklanıb (HTTP 403)
+op_excel,Tərəzi,Maşın kartını dəyişmək,Keçdi,,bloklanıb (HTTP 403)
+audit,Tərəzi,Maşın kartını dəyişmək,Keçdi,,bloklanıb (HTTP 403)
+admin,Tərəzi,Maşın kartını dəyişmək,Keçdi,,icazəli (HTTP 500)
+admin,Tərəzi,Maşın kartını dəyişmək,Problem tapıldı,BUG-003,PATCH /vehicles/999999 → 500 server xətası
+manager,Tərəzi,Maşın kartını dəyişmək,Keçdi,,bloklanıb (HTTP 403)
+top_manager,Tərəzi,Maşın kartını dəyişmək,Keçdi,,bloklanıb (HTTP 403)
+super_admin,Tərəzi,Maşın kartını dəyişmək,Keçdi,,icazəli (HTTP 500)
+super_admin,Tərəzi,Maşın kartını dəyişmək,Problem tapıldı,BUG-003,PATCH /vehicles/999999 → 500 server xətası
+warehouse_manager,Tərəzi,Maşın kartını dəyişmək,Keçdi,,bloklanıb (HTTP 403)
+warehouse_clerk,Tərəzi,Maşın kartını dəyişmək,Keçdi,,bloklanıb (HTTP 403)
+op_1c,Tərəzi,Maşın kartını silmək,Keçdi,,icazəli (HTTP 404)
+op_excel,Tərəzi,Maşın kartını silmək,Keçdi,,icazəli (HTTP 404)
+audit,Tərəzi,Maşın kartını silmək,Keçdi,,bloklanıb (HTTP 403)
+admin,Tərəzi,Maşın kartını silmək,Keçdi,,icazəli (HTTP 404)
+manager,Tərəzi,Maşın kartını silmək,Keçdi,,bloklanıb (HTTP 403)
+top_manager,Tərəzi,Maşın kartını silmək,Keçdi,,bloklanıb (HTTP 403)
+super_admin,Tərəzi,Maşın kartını silmək,Keçdi,,icazəli (HTTP 404)
+warehouse_manager,Tərəzi,Maşın kartını silmək,Keçdi,,bloklanıb (HTTP 403)
+warehouse_clerk,Tərəzi,Maşın kartını silmək,Keçdi,,bloklanıb (HTTP 403)
+op_1c,Tərəzi,Sürücü kartı yaratmaq,Keçdi,,icazəli (HTTP 400)
+op_excel,Tərəzi,Sürücü kartı yaratmaq,Keçdi,,icazəli (HTTP 400)
+audit,Tərəzi,Sürücü kartı yaratmaq,Keçdi,,bloklanıb (HTTP 403)
+admin,Tərəzi,Sürücü kartı yaratmaq,Keçdi,,icazəli (HTTP 400)
+manager,Tərəzi,Sürücü kartı yaratmaq,Keçdi,,bloklanıb (HTTP 403)
+top_manager,Tərəzi,Sürücü kartı yaratmaq,Keçdi,,bloklanıb (HTTP 403)
+super_admin,Tərəzi,Sürücü kartı yaratmaq,Keçdi,,icazəli (HTTP 400)
+warehouse_manager,Tərəzi,Sürücü kartı yaratmaq,Keçdi,,bloklanıb (HTTP 403)
+warehouse_clerk,Tərəzi,Sürücü kartı yaratmaq,Keçdi,,bloklanıb (HTTP 403)
+op_1c,Tərəzi,Sürücü kartını dəyişmək,Keçdi,,bloklanıb (HTTP 403)
+op_excel,Tərəzi,Sürücü kartını dəyişmək,Keçdi,,bloklanıb (HTTP 403)
+audit,Tərəzi,Sürücü kartını dəyişmək,Keçdi,,bloklanıb (HTTP 403)
+admin,Tərəzi,Sürücü kartını dəyişmək,Keçdi,,icazəli (HTTP 500)
+admin,Tərəzi,Sürücü kartını dəyişmək,Problem tapıldı,BUG-003,PATCH /drivers/999999 → 500 server xətası
+manager,Tərəzi,Sürücü kartını dəyişmək,Keçdi,,bloklanıb (HTTP 403)
+top_manager,Tərəzi,Sürücü kartını dəyişmək,Keçdi,,bloklanıb (HTTP 403)
+super_admin,Tərəzi,Sürücü kartını dəyişmək,Keçdi,,icazəli (HTTP 500)
+super_admin,Tərəzi,Sürücü kartını dəyişmək,Problem tapıldı,BUG-003,PATCH /drivers/999999 → 500 server xətası
+warehouse_manager,Tərəzi,Sürücü kartını dəyişmək,Keçdi,,bloklanıb (HTTP 403)
+warehouse_clerk,Tərəzi,Sürücü kartını dəyişmək,Keçdi,,bloklanıb (HTTP 403)
+op_1c,Tərəzi,Sürücü kartını silmək,Keçdi,,icazəli (HTTP 404)
+op_excel,Tərəzi,Sürücü kartını silmək,Keçdi,,icazəli (HTTP 404)
+audit,Tərəzi,Sürücü kartını silmək,Keçdi,,bloklanıb (HTTP 403)
+admin,Tərəzi,Sürücü kartını silmək,Keçdi,,icazəli (HTTP 404)
+manager,Tərəzi,Sürücü kartını silmək,Keçdi,,bloklanıb (HTTP 403)
+top_manager,Tərəzi,Sürücü kartını silmək,Keçdi,,bloklanıb (HTTP 403)
+super_admin,Tərəzi,Sürücü kartını silmək,Keçdi,,icazəli (HTTP 404)
+warehouse_manager,Tərəzi,Sürücü kartını silmək,Keçdi,,bloklanıb (HTTP 403)
+warehouse_clerk,Tərəzi,Sürücü kartını silmək,Keçdi,,bloklanıb (HTTP 403)
+op_1c,Tərəzi,İstifadəçi siyahısı,Keçdi,,bloklanıb (HTTP 403)
+op_excel,Tərəzi,İstifadəçi siyahısı,Keçdi,,bloklanıb (HTTP 403)
+audit,Tərəzi,İstifadəçi siyahısı,Keçdi,,bloklanıb (HTTP 403)
+admin,Tərəzi,İstifadəçi siyahısı,Keçdi,,icazəli (HTTP 200)
+manager,Tərəzi,İstifadəçi siyahısı,Keçdi,,bloklanıb (HTTP 403)
+top_manager,Tərəzi,İstifadəçi siyahısı,Keçdi,,bloklanıb (HTTP 403)
+super_admin,Tərəzi,İstifadəçi siyahısı,Keçdi,,icazəli (HTTP 200)
+warehouse_manager,Tərəzi,İstifadəçi siyahısı,Keçdi,,bloklanıb (HTTP 403)
+warehouse_clerk,Tərəzi,İstifadəçi siyahısı,Keçdi,,bloklanıb (HTTP 403)
+op_1c,Tərəzi,İstifadəçi yaratmaq,Keçdi,,bloklanıb (HTTP 403)
+op_excel,Tərəzi,İstifadəçi yaratmaq,Keçdi,,bloklanıb (HTTP 403)
+audit,Tərəzi,İstifadəçi yaratmaq,Keçdi,,bloklanıb (HTTP 403)
+admin,Tərəzi,İstifadəçi yaratmaq,Keçdi,,icazəli (HTTP 400)
+manager,Tərəzi,İstifadəçi yaratmaq,Keçdi,,bloklanıb (HTTP 403)
+top_manager,Tərəzi,İstifadəçi yaratmaq,Keçdi,,bloklanıb (HTTP 403)
+super_admin,Tərəzi,İstifadəçi yaratmaq,Keçdi,,icazəli (HTTP 400)
+warehouse_manager,Tərəzi,İstifadəçi yaratmaq,Keçdi,,bloklanıb (HTTP 403)
+warehouse_clerk,Tərəzi,İstifadəçi yaratmaq,Keçdi,,bloklanıb (HTTP 403)
+op_1c,Tərəzi,İstifadəçini dəyişmək,Keçdi,,bloklanıb (HTTP 403)
+op_excel,Tərəzi,İstifadəçini dəyişmək,Keçdi,,bloklanıb (HTTP 403)
+audit,Tərəzi,İstifadəçini dəyişmək,Keçdi,,bloklanıb (HTTP 403)
+admin,Tərəzi,İstifadəçini dəyişmək,Keçdi,,icazəli (HTTP 404)
+manager,Tərəzi,İstifadəçini dəyişmək,Keçdi,,bloklanıb (HTTP 403)
+top_manager,Tərəzi,İstifadəçini dəyişmək,Keçdi,,bloklanıb (HTTP 403)
+super_admin,Tərəzi,İstifadəçini dəyişmək,Keçdi,,icazəli (HTTP 404)
+warehouse_manager,Tərəzi,İstifadəçini dəyişmək,Keçdi,,bloklanıb (HTTP 403)
+warehouse_clerk,Tərəzi,İstifadəçini dəyişmək,Keçdi,,bloklanıb (HTTP 403)
+op_1c,Tərəzi,Profil kartına baxmaq (başqasının),Keçdi,,icazəli (HTTP 200)
+op_excel,Tərəzi,Profil kartına baxmaq (başqasının),Keçdi,,icazəli (HTTP 200)
+audit,Tərəzi,Profil kartına baxmaq (başqasının),Keçdi,,icazəli (HTTP 200)
+admin,Tərəzi,Profil kartına baxmaq (başqasının),Keçdi,,icazəli (HTTP 200)
+manager,Tərəzi,Profil kartına baxmaq (başqasının),Keçdi,,icazəli (HTTP 200)
+top_manager,Tərəzi,Profil kartına baxmaq (başqasının),Keçdi,,icazəli (HTTP 200)
+super_admin,Tərəzi,Profil kartına baxmaq (başqasının),Keçdi,,icazəli (HTTP 200)
+warehouse_manager,Tərəzi,Profil kartına baxmaq (başqasının),Keçdi,,bloklanıb (HTTP 403)
+warehouse_clerk,Tərəzi,Profil kartına baxmaq (başqasının),Keçdi,,bloklanıb (HTTP 403)
+op_1c,Tərəzi,Profil şəklini yükləmək,Keçdi,,bloklanıb (HTTP 403)
+op_excel,Tərəzi,Profil şəklini yükləmək,Keçdi,,bloklanıb (HTTP 403)
+audit,Tərəzi,Profil şəklini yükləmək,Keçdi,,bloklanıb (HTTP 403)
+admin,Tərəzi,Profil şəklini yükləmək,Keçdi,,icazəli (HTTP 400)
+manager,Tərəzi,Profil şəklini yükləmək,Keçdi,,bloklanıb (HTTP 403)
+top_manager,Tərəzi,Profil şəklini yükləmək,Keçdi,,bloklanıb (HTTP 403)
+super_admin,Tərəzi,Profil şəklini yükləmək,Keçdi,,icazəli (HTTP 400)
+warehouse_manager,Tərəzi,Profil şəklini yükləmək,Keçdi,,bloklanıb (HTTP 403)
+warehouse_clerk,Tərəzi,Profil şəklini yükləmək,Keçdi,,bloklanıb (HTTP 403)
+op_1c,Tərəzi,Panel (idarəetmə xülasəsi),Keçdi,,bloklanıb (HTTP 403)
+op_excel,Tərəzi,Panel (idarəetmə xülasəsi),Keçdi,,bloklanıb (HTTP 403)
+audit,Tərəzi,Panel (idarəetmə xülasəsi),Keçdi,,icazəli (HTTP 200)
+admin,Tərəzi,Panel (idarəetmə xülasəsi),Keçdi,,icazəli (HTTP 200)
+manager,Tərəzi,Panel (idarəetmə xülasəsi),Keçdi,,icazəli (HTTP 200)
+top_manager,Tərəzi,Panel (idarəetmə xülasəsi),Keçdi,,icazəli (HTTP 200)
+super_admin,Tərəzi,Panel (idarəetmə xülasəsi),Keçdi,,icazəli (HTTP 200)
+warehouse_manager,Tərəzi,Panel (idarəetmə xülasəsi),Keçdi,,bloklanıb (HTTP 403)
+warehouse_clerk,Tərəzi,Panel (idarəetmə xülasəsi),Keçdi,,bloklanıb (HTTP 403)
+op_1c,Tərəzi,Növbə xülasəsi,Keçdi,,icazəli (HTTP 200)
+op_excel,Tərəzi,Növbə xülasəsi,Keçdi,,icazəli (HTTP 200)
+audit,Tərəzi,Növbə xülasəsi,Keçdi,,icazəli (HTTP 200)
+admin,Tərəzi,Növbə xülasəsi,Keçdi,,icazəli (HTTP 200)
+manager,Tərəzi,Növbə xülasəsi,Keçdi,,icazəli (HTTP 200)
+top_manager,Tərəzi,Növbə xülasəsi,Keçdi,,icazəli (HTTP 200)
+super_admin,Tərəzi,Növbə xülasəsi,Keçdi,,icazəli (HTTP 200)
+warehouse_manager,Tərəzi,Növbə xülasəsi,Keçdi,,bloklanıb (HTTP 403)
+warehouse_clerk,Tərəzi,Növbə xülasəsi,Keçdi,,bloklanıb (HTTP 403)
+op_1c,Tərəzi,Hesabatlar,Keçdi,,bloklanıb (HTTP 403)
+op_excel,Tərəzi,Hesabatlar,Keçdi,,bloklanıb (HTTP 403)
+audit,Tərəzi,Hesabatlar,Keçdi,,icazəli (HTTP 400)
+admin,Tərəzi,Hesabatlar,Keçdi,,icazəli (HTTP 400)
+manager,Tərəzi,Hesabatlar,Keçdi,,icazəli (HTTP 400)
+top_manager,Tərəzi,Hesabatlar,Keçdi,,icazəli (HTTP 400)
+super_admin,Tərəzi,Hesabatlar,Keçdi,,icazəli (HTTP 400)
+warehouse_manager,Tərəzi,Hesabatlar,Keçdi,,bloklanıb (HTTP 403)
+warehouse_clerk,Tərəzi,Hesabatlar,Keçdi,,bloklanıb (HTTP 403)
+op_1c,Tərəzi,Hesabat ixracı,Keçdi,,bloklanıb (HTTP 403)
+op_excel,Tərəzi,Hesabat ixracı,Keçdi,,bloklanıb (HTTP 403)
+audit,Tərəzi,Hesabat ixracı,Keçdi,,icazəli (HTTP 400)
+admin,Tərəzi,Hesabat ixracı,Keçdi,,icazəli (HTTP 400)
+manager,Tərəzi,Hesabat ixracı,Keçdi,,bloklanıb (HTTP 403)
+top_manager,Tərəzi,Hesabat ixracı,Keçdi,,bloklanıb (HTTP 403)
+super_admin,Tərəzi,Hesabat ixracı,Keçdi,,icazəli (HTTP 400)
+warehouse_manager,Tərəzi,Hesabat ixracı,Keçdi,,bloklanıb (HTTP 403)
+warehouse_clerk,Tərəzi,Hesabat ixracı,Keçdi,,bloklanıb (HTTP 403)
+op_1c,Tərəzi,Gündəlik icmal,Keçdi,,bloklanıb (HTTP 403)
+op_excel,Tərəzi,Gündəlik icmal,Keçdi,,bloklanıb (HTTP 403)
+audit,Tərəzi,Gündəlik icmal,Keçdi,,icazəli (HTTP 200)
+admin,Tərəzi,Gündəlik icmal,Keçdi,,icazəli (HTTP 200)
+manager,Tərəzi,Gündəlik icmal,Keçdi,,icazəli (HTTP 200)
+top_manager,Tərəzi,Gündəlik icmal,Keçdi,,icazəli (HTTP 200)
+super_admin,Tərəzi,Gündəlik icmal,Keçdi,,icazəli (HTTP 200)
+warehouse_manager,Tərəzi,Gündəlik icmal,Keçdi,,bloklanıb (HTTP 403)
+warehouse_clerk,Tərəzi,Gündəlik icmal,Keçdi,,bloklanıb (HTTP 403)
+op_1c,Tərəzi,TV ekranı,Keçdi,,bloklanıb (HTTP 403)
+op_excel,Tərəzi,TV ekranı,Keçdi,,bloklanıb (HTTP 403)
+audit,Tərəzi,TV ekranı,Keçdi,,icazəli (HTTP 200)
+admin,Tərəzi,TV ekranı,Keçdi,,icazəli (HTTP 200)
+manager,Tərəzi,TV ekranı,Keçdi,,icazəli (HTTP 200)
+top_manager,Tərəzi,TV ekranı,Keçdi,,icazəli (HTTP 200)
+super_admin,Tərəzi,TV ekranı,Keçdi,,icazəli (HTTP 200)
+warehouse_manager,Tərəzi,TV ekranı,Keçdi,,bloklanıb (HTTP 403)
+warehouse_clerk,Tərəzi,TV ekranı,Keçdi,,bloklanıb (HTTP 403)
+op_1c,Tərəzi,Arxiv/Excel idxalı siyahısı,Keçdi,,bloklanıb (HTTP 403)
+op_excel,Tərəzi,Arxiv/Excel idxalı siyahısı,Keçdi,,bloklanıb (HTTP 403)
+audit,Tərəzi,Arxiv/Excel idxalı siyahısı,Keçdi,,bloklanıb (HTTP 403)
+admin,Tərəzi,Arxiv/Excel idxalı siyahısı,Keçdi,,icazəli (HTTP 200)
+manager,Tərəzi,Arxiv/Excel idxalı siyahısı,Keçdi,,bloklanıb (HTTP 403)
+top_manager,Tərəzi,Arxiv/Excel idxalı siyahısı,Keçdi,,bloklanıb (HTTP 403)
+super_admin,Tərəzi,Arxiv/Excel idxalı siyahısı,Keçdi,,icazəli (HTTP 200)
+warehouse_manager,Tərəzi,Arxiv/Excel idxalı siyahısı,Keçdi,,bloklanıb (HTTP 403)
+warehouse_clerk,Tərəzi,Arxiv/Excel idxalı siyahısı,Keçdi,,bloklanıb (HTTP 403)
+op_1c,Tərəzi,İdxal sətirləri,Keçdi,,bloklanıb (HTTP 403)
+op_excel,Tərəzi,İdxal sətirləri,Keçdi,,bloklanıb (HTTP 403)
+audit,Tərəzi,İdxal sətirləri,Keçdi,,bloklanıb (HTTP 403)
+admin,Tərəzi,İdxal sətirləri,Keçdi,,icazəli (HTTP 400)
+manager,Tərəzi,İdxal sətirləri,Keçdi,,bloklanıb (HTTP 403)
+top_manager,Tərəzi,İdxal sətirləri,Keçdi,,bloklanıb (HTTP 403)
+super_admin,Tərəzi,İdxal sətirləri,Keçdi,,icazəli (HTTP 400)
+warehouse_manager,Tərəzi,İdxal sətirləri,Keçdi,,bloklanıb (HTTP 403)
+warehouse_clerk,Tərəzi,İdxal sətirləri,Keçdi,,bloklanıb (HTTP 403)
+op_1c,Tərəzi,Fəaliyyət jurnalı,Keçdi,,bloklanıb (HTTP 403)
+op_excel,Tərəzi,Fəaliyyət jurnalı,Keçdi,,bloklanıb (HTTP 403)
+audit,Tərəzi,Fəaliyyət jurnalı,Keçdi,,bloklanıb (HTTP 403)
+admin,Tərəzi,Fəaliyyət jurnalı,Keçdi,,icazəli (HTTP 200)
+manager,Tərəzi,Fəaliyyət jurnalı,Keçdi,,bloklanıb (HTTP 403)
+top_manager,Tərəzi,Fəaliyyət jurnalı,Keçdi,,bloklanıb (HTTP 403)
+super_admin,Tərəzi,Fəaliyyət jurnalı,Keçdi,,icazəli (HTTP 200)
+warehouse_manager,Tərəzi,Fəaliyyət jurnalı,Keçdi,,bloklanıb (HTTP 403)
+warehouse_clerk,Tərəzi,Fəaliyyət jurnalı,Keçdi,,bloklanıb (HTTP 403)
+op_1c,Tərəzi,Jurnalın təmizlənməsi,Keçdi,,bloklanıb (HTTP 403)
+op_excel,Tərəzi,Jurnalın təmizlənməsi,Keçdi,,bloklanıb (HTTP 403)
+audit,Tərəzi,Jurnalın təmizlənməsi,Keçdi,,bloklanıb (HTTP 403)
+admin,Tərəzi,Jurnalın təmizlənməsi,Keçdi,,bloklanıb (HTTP 403)
+manager,Tərəzi,Jurnalın təmizlənməsi,Keçdi,,bloklanıb (HTTP 403)
+top_manager,Tərəzi,Jurnalın təmizlənməsi,Keçdi,,bloklanıb (HTTP 403)
+super_admin,Tərəzi,Jurnalın təmizlənməsi,Keçdi,,icazəli (HTTP 200)
+warehouse_manager,Tərəzi,Jurnalın təmizlənməsi,Keçdi,,bloklanıb (HTTP 403)
+warehouse_clerk,Tərəzi,Jurnalın təmizlənməsi,Keçdi,,bloklanıb (HTTP 403)
+op_1c,Tərəzi,Parametrlər (oxu),Keçdi,,icazəli (HTTP 200)
+op_excel,Tərəzi,Parametrlər (oxu),Keçdi,,icazəli (HTTP 200)
+audit,Tərəzi,Parametrlər (oxu),Keçdi,,icazəli (HTTP 200)
+admin,Tərəzi,Parametrlər (oxu),Keçdi,,icazəli (HTTP 200)
+manager,Tərəzi,Parametrlər (oxu),Keçdi,,icazəli (HTTP 200)
+top_manager,Tərəzi,Parametrlər (oxu),Keçdi,,icazəli (HTTP 200)
+super_admin,Tərəzi,Parametrlər (oxu),Keçdi,,icazəli (HTTP 200)
+warehouse_manager,Tərəzi,Parametrlər (oxu),Keçdi,,bloklanıb (HTTP 403)
+warehouse_clerk,Tərəzi,Parametrlər (oxu),Keçdi,,bloklanıb (HTTP 403)
+op_1c,Tərəzi,Parametrlər (dəyişmə),Keçdi,,bloklanıb (HTTP 403)
+op_excel,Tərəzi,Parametrlər (dəyişmə),Keçdi,,bloklanıb (HTTP 403)
+audit,Tərəzi,Parametrlər (dəyişmə),Keçdi,,bloklanıb (HTTP 403)
+admin,Tərəzi,Parametrlər (dəyişmə),Keçdi,,icazəli (HTTP 200)
+manager,Tərəzi,Parametrlər (dəyişmə),Keçdi,,bloklanıb (HTTP 403)
+top_manager,Tərəzi,Parametrlər (dəyişmə),Keçdi,,bloklanıb (HTTP 403)
+super_admin,Tərəzi,Parametrlər (dəyişmə),Keçdi,,icazəli (HTTP 200)
+warehouse_manager,Tərəzi,Parametrlər (dəyişmə),Keçdi,,bloklanıb (HTTP 403)
+warehouse_clerk,Tərəzi,Parametrlər (dəyişmə),Keçdi,,bloklanıb (HTTP 403)
+op_1c,Tərəzi,İndikator bağlantısı (baxış),Keçdi,,icazəli (HTTP 200)
+op_excel,Tərəzi,İndikator bağlantısı (baxış),Keçdi,,bloklanıb (HTTP 403)
+audit,Tərəzi,İndikator bağlantısı (baxış),Keçdi,,bloklanıb (HTTP 403)
+admin,Tərəzi,İndikator bağlantısı (baxış),Keçdi,,icazəli (HTTP 200)
+manager,Tərəzi,İndikator bağlantısı (baxış),Keçdi,,bloklanıb (HTTP 403)
+top_manager,Tərəzi,İndikator bağlantısı (baxış),Keçdi,,bloklanıb (HTTP 403)
+super_admin,Tərəzi,İndikator bağlantısı (baxış),Keçdi,,icazəli (HTTP 200)
+warehouse_manager,Tərəzi,İndikator bağlantısı (baxış),Keçdi,,bloklanıb (HTTP 403)
+warehouse_clerk,Tərəzi,İndikator bağlantısı (baxış),Keçdi,,bloklanıb (HTTP 403)
+op_1c,Tərəzi,İndikator parametrləri,Keçdi,,bloklanıb (HTTP 403)
+op_excel,Tərəzi,İndikator parametrləri,Keçdi,,bloklanıb (HTTP 403)
+audit,Tərəzi,İndikator parametrləri,Keçdi,,bloklanıb (HTTP 403)
+admin,Tərəzi,İndikator parametrləri,Keçdi,,icazəli (HTTP 200)
+manager,Tərəzi,İndikator parametrləri,Keçdi,,bloklanıb (HTTP 403)
+top_manager,Tərəzi,İndikator parametrləri,Keçdi,,bloklanıb (HTTP 403)
+super_admin,Tərəzi,İndikator parametrləri,Keçdi,,icazəli (HTTP 200)
+warehouse_manager,Tərəzi,İndikator parametrləri,Keçdi,,bloklanıb (HTTP 403)
+warehouse_clerk,Tərəzi,İndikator parametrləri,Keçdi,,bloklanıb (HTTP 403)
+op_1c,Tərəzi,İndikator bağlantısını təsdiq,Keçdi,,bloklanıb (HTTP 403)
+op_excel,Tərəzi,İndikator bağlantısını təsdiq,Keçdi,,bloklanıb (HTTP 403)
+audit,Tərəzi,İndikator bağlantısını təsdiq,Keçdi,,bloklanıb (HTTP 403)
+admin,Tərəzi,İndikator bağlantısını təsdiq,Keçdi,,icazəli (HTTP 400)
+manager,Tərəzi,İndikator bağlantısını təsdiq,Keçdi,,bloklanıb (HTTP 403)
+top_manager,Tərəzi,İndikator bağlantısını təsdiq,Keçdi,,bloklanıb (HTTP 403)
+super_admin,Tərəzi,İndikator bağlantısını təsdiq,Keçdi,,icazəli (HTTP 400)
+warehouse_manager,Tərəzi,İndikator bağlantısını təsdiq,Keçdi,,bloklanıb (HTTP 403)
+warehouse_clerk,Tərəzi,İndikator bağlantısını təsdiq,Keçdi,,bloklanıb (HTTP 403)
+op_1c,Tərəzi,Cihaz sorğuları,Keçdi,,bloklanıb (HTTP 403)
+op_excel,Tərəzi,Cihaz sorğuları,Keçdi,,bloklanıb (HTTP 403)
+audit,Tərəzi,Cihaz sorğuları,Keçdi,,bloklanıb (HTTP 403)
+admin,Tərəzi,Cihaz sorğuları,Keçdi,,icazəli (HTTP 200)
+manager,Tərəzi,Cihaz sorğuları,Keçdi,,bloklanıb (HTTP 403)
+top_manager,Tərəzi,Cihaz sorğuları,Keçdi,,bloklanıb (HTTP 403)
+super_admin,Tərəzi,Cihaz sorğuları,Keçdi,,icazəli (HTTP 200)
+warehouse_manager,Tərəzi,Cihaz sorğuları,Keçdi,,bloklanıb (HTTP 403)
+warehouse_clerk,Tərəzi,Cihaz sorğuları,Keçdi,,bloklanıb (HTTP 403)
+op_1c,Tərəzi,Cihaz sorğusunu təsdiq,Keçdi,,bloklanıb (HTTP 403)
+op_excel,Tərəzi,Cihaz sorğusunu təsdiq,Keçdi,,bloklanıb (HTTP 403)
+audit,Tərəzi,Cihaz sorğusunu təsdiq,Keçdi,,bloklanıb (HTTP 403)
+admin,Tərəzi,Cihaz sorğusunu təsdiq,Keçdi,,icazəli (HTTP 404)
+manager,Tərəzi,Cihaz sorğusunu təsdiq,Keçdi,,bloklanıb (HTTP 403)
+top_manager,Tərəzi,Cihaz sorğusunu təsdiq,Keçdi,,bloklanıb (HTTP 403)
+super_admin,Tərəzi,Cihaz sorğusunu təsdiq,Keçdi,,icazəli (HTTP 404)
+warehouse_manager,Tərəzi,Cihaz sorğusunu təsdiq,Keçdi,,bloklanıb (HTTP 403)
+warehouse_clerk,Tərəzi,Cihaz sorğusunu təsdiq,Keçdi,,bloklanıb (HTTP 403)
+op_1c,Tərəzi,Bildirişlər (idarə),Keçdi,,bloklanıb (HTTP 403)
+op_excel,Tərəzi,Bildirişlər (idarə),Keçdi,,bloklanıb (HTTP 403)
+audit,Tərəzi,Bildirişlər (idarə),Keçdi,,bloklanıb (HTTP 403)
+admin,Tərəzi,Bildirişlər (idarə),Keçdi,,icazəli (HTTP 200)
+manager,Tərəzi,Bildirişlər (idarə),Keçdi,,bloklanıb (HTTP 403)
+top_manager,Tərəzi,Bildirişlər (idarə),Keçdi,,bloklanıb (HTTP 403)
+super_admin,Tərəzi,Bildirişlər (idarə),Keçdi,,icazəli (HTTP 200)
+warehouse_manager,Tərəzi,Bildirişlər (idarə),Keçdi,,bloklanıb (HTTP 403)
+warehouse_clerk,Tərəzi,Bildirişlər (idarə),Keçdi,,bloklanıb (HTTP 403)
+op_1c,Tərəzi,Bildiriş yaratmaq,Keçdi,,bloklanıb (HTTP 403)
+op_excel,Tərəzi,Bildiriş yaratmaq,Keçdi,,bloklanıb (HTTP 403)
+audit,Tərəzi,Bildiriş yaratmaq,Keçdi,,bloklanıb (HTTP 403)
+admin,Tərəzi,Bildiriş yaratmaq,Keçdi,,icazəli (HTTP 400)
+manager,Tərəzi,Bildiriş yaratmaq,Keçdi,,bloklanıb (HTTP 403)
+top_manager,Tərəzi,Bildiriş yaratmaq,Keçdi,,bloklanıb (HTTP 403)
+super_admin,Tərəzi,Bildiriş yaratmaq,Keçdi,,icazəli (HTTP 400)
+warehouse_manager,Tərəzi,Bildiriş yaratmaq,Keçdi,,bloklanıb (HTTP 403)
+warehouse_clerk,Tərəzi,Bildiriş yaratmaq,Keçdi,,bloklanıb (HTTP 403)
+op_1c,Sistem,İlkin sıfırlama (baxış),Keçdi,,bloklanıb (HTTP 403)
+op_excel,Sistem,İlkin sıfırlama (baxış),Keçdi,,bloklanıb (HTTP 403)
+audit,Sistem,İlkin sıfırlama (baxış),Keçdi,,bloklanıb (HTTP 403)
+admin,Sistem,İlkin sıfırlama (baxış),Keçdi,,bloklanıb (HTTP 403)
+manager,Sistem,İlkin sıfırlama (baxış),Keçdi,,bloklanıb (HTTP 403)
+top_manager,Sistem,İlkin sıfırlama (baxış),Keçdi,,bloklanıb (HTTP 403)
+super_admin,Sistem,İlkin sıfırlama (baxış),Keçdi,,icazəli (HTTP 200)
+warehouse_manager,Sistem,İlkin sıfırlama (baxış),Keçdi,,bloklanıb (HTTP 403)
+warehouse_clerk,Sistem,İlkin sıfırlama (baxış),Keçdi,,bloklanıb (HTTP 403)
+op_1c,Sistem,İlkin sıfırlama (icra),Keçdi,,bloklanıb (HTTP 403)
+op_excel,Sistem,İlkin sıfırlama (icra),Keçdi,,bloklanıb (HTTP 403)
+audit,Sistem,İlkin sıfırlama (icra),Keçdi,,bloklanıb (HTTP 403)
+admin,Sistem,İlkin sıfırlama (icra),Keçdi,,bloklanıb (HTTP 403)
+manager,Sistem,İlkin sıfırlama (icra),Keçdi,,bloklanıb (HTTP 403)
+top_manager,Sistem,İlkin sıfırlama (icra),Keçdi,,bloklanıb (HTTP 403)
+super_admin,Sistem,İlkin sıfırlama (icra),Keçdi,,icazəli (HTTP 400)
+warehouse_manager,Sistem,İlkin sıfırlama (icra),Keçdi,,bloklanıb (HTTP 403)
+warehouse_clerk,Sistem,İlkin sıfırlama (icra),Keçdi,,bloklanıb (HTTP 403)
+op_1c,Bot,Bot vəziyyəti,Keçdi,,bloklanıb (HTTP 403)
+op_excel,Bot,Bot vəziyyəti,Keçdi,,bloklanıb (HTTP 403)
+audit,Bot,Bot vəziyyəti,Keçdi,,bloklanıb (HTTP 403)
+admin,Bot,Bot vəziyyəti,Keçdi,,icazəli (HTTP 200)
+manager,Bot,Bot vəziyyəti,Keçdi,,bloklanıb (HTTP 403)
+top_manager,Bot,Bot vəziyyəti,Keçdi,,bloklanıb (HTTP 403)
+super_admin,Bot,Bot vəziyyəti,Keçdi,,icazəli (HTTP 200)
+warehouse_manager,Bot,Bot vəziyyəti,Keçdi,,bloklanıb (HTTP 403)
+warehouse_clerk,Bot,Bot vəziyyəti,Keçdi,,bloklanıb (HTTP 403)
+op_1c,Bot,Bot nömrələri siyahısı,Keçdi,,bloklanıb (HTTP 403)
+op_excel,Bot,Bot nömrələri siyahısı,Keçdi,,bloklanıb (HTTP 403)
+audit,Bot,Bot nömrələri siyahısı,Keçdi,,bloklanıb (HTTP 403)
+admin,Bot,Bot nömrələri siyahısı,Keçdi,,icazəli (HTTP 200)
+manager,Bot,Bot nömrələri siyahısı,Keçdi,,bloklanıb (HTTP 403)
+top_manager,Bot,Bot nömrələri siyahısı,Keçdi,,bloklanıb (HTTP 403)
+super_admin,Bot,Bot nömrələri siyahısı,Keçdi,,icazəli (HTTP 200)
+warehouse_manager,Bot,Bot nömrələri siyahısı,Keçdi,,bloklanıb (HTTP 403)
+warehouse_clerk,Bot,Bot nömrələri siyahısı,Keçdi,,bloklanıb (HTTP 403)
+op_1c,Bot,Bot nömrəsi əlavə,Keçdi,,bloklanıb (HTTP 403)
+op_excel,Bot,Bot nömrəsi əlavə,Keçdi,,bloklanıb (HTTP 403)
+audit,Bot,Bot nömrəsi əlavə,Keçdi,,bloklanıb (HTTP 403)
+admin,Bot,Bot nömrəsi əlavə,Keçdi,,icazəli (HTTP 400)
+manager,Bot,Bot nömrəsi əlavə,Keçdi,,bloklanıb (HTTP 403)
+top_manager,Bot,Bot nömrəsi əlavə,Keçdi,,bloklanıb (HTTP 403)
+super_admin,Bot,Bot nömrəsi əlavə,Keçdi,,icazəli (HTTP 400)
+warehouse_manager,Bot,Bot nömrəsi əlavə,Keçdi,,bloklanıb (HTTP 403)
+warehouse_clerk,Bot,Bot nömrəsi əlavə,Keçdi,,bloklanıb (HTTP 403)
+op_1c,Bot,Bot nömrəsini dəyişmək,Keçdi,,bloklanıb (HTTP 403)
+op_excel,Bot,Bot nömrəsini dəyişmək,Keçdi,,bloklanıb (HTTP 403)
+audit,Bot,Bot nömrəsini dəyişmək,Keçdi,,bloklanıb (HTTP 403)
+admin,Bot,Bot nömrəsini dəyişmək,Keçdi,,icazəli (HTTP 400)
+manager,Bot,Bot nömrəsini dəyişmək,Keçdi,,bloklanıb (HTTP 403)
+top_manager,Bot,Bot nömrəsini dəyişmək,Keçdi,,bloklanıb (HTTP 403)
+super_admin,Bot,Bot nömrəsini dəyişmək,Keçdi,,icazəli (HTTP 400)
+warehouse_manager,Bot,Bot nömrəsini dəyişmək,Keçdi,,bloklanıb (HTTP 403)
+warehouse_clerk,Bot,Bot nömrəsini dəyişmək,Keçdi,,bloklanıb (HTTP 403)
+op_1c,Bot,Müraciətlər siyahısı,Keçdi,,icazəli (HTTP 200)
+op_excel,Bot,Müraciətlər siyahısı,Keçdi,,icazəli (HTTP 200)
+audit,Bot,Müraciətlər siyahısı,Keçdi,,icazəli (HTTP 200)
+admin,Bot,Müraciətlər siyahısı,Keçdi,,icazəli (HTTP 200)
+manager,Bot,Müraciətlər siyahısı,Keçdi,,icazəli (HTTP 200)
+top_manager,Bot,Müraciətlər siyahısı,Keçdi,,icazəli (HTTP 200)
+super_admin,Bot,Müraciətlər siyahısı,Keçdi,,icazəli (HTTP 200)
+warehouse_manager,Bot,Müraciətlər siyahısı,Keçdi,,bloklanıb (HTTP 403)
+warehouse_clerk,Bot,Müraciətlər siyahısı,Keçdi,,bloklanıb (HTTP 403)
+op_1c,Bot,Müraciət sayı,Keçdi,,icazəli (HTTP 200)
+op_excel,Bot,Müraciət sayı,Keçdi,,icazəli (HTTP 200)
+audit,Bot,Müraciət sayı,Keçdi,,icazəli (HTTP 200)
+admin,Bot,Müraciət sayı,Keçdi,,icazəli (HTTP 200)
+manager,Bot,Müraciət sayı,Keçdi,,icazəli (HTTP 200)
+top_manager,Bot,Müraciət sayı,Keçdi,,icazəli (HTTP 200)
+super_admin,Bot,Müraciət sayı,Keçdi,,icazəli (HTTP 200)
+warehouse_manager,Bot,Müraciət sayı,Keçdi,,bloklanıb (HTTP 403)
+warehouse_clerk,Bot,Müraciət sayı,Keçdi,,bloklanıb (HTTP 403)
+op_1c,Bot,Müraciətə qərar,Keçdi,,bloklanıb (HTTP 403)
+op_excel,Bot,Müraciətə qərar,Keçdi,,bloklanıb (HTTP 403)
+audit,Bot,Müraciətə qərar,Keçdi,,bloklanıb (HTTP 403)
+admin,Bot,Müraciətə qərar,Keçdi,,icazəli (HTTP 400)
+manager,Bot,Müraciətə qərar,Keçdi,,bloklanıb (HTTP 403)
+top_manager,Bot,Müraciətə qərar,Keçdi,,bloklanıb (HTTP 403)
+super_admin,Bot,Müraciətə qərar,Keçdi,,icazəli (HTTP 400)
+warehouse_manager,Bot,Müraciətə qərar,Keçdi,,bloklanıb (HTTP 403)
+warehouse_clerk,Bot,Müraciətə qərar,Keçdi,,bloklanıb (HTTP 403)
+op_1c,Bot,Arxiv sənədləri,Keçdi,,icazəli (HTTP 200)
+op_excel,Bot,Arxiv sənədləri,Keçdi,,icazəli (HTTP 200)
+audit,Bot,Arxiv sənədləri,Keçdi,,icazəli (HTTP 200)
+admin,Bot,Arxiv sənədləri,Keçdi,,icazəli (HTTP 200)
+manager,Bot,Arxiv sənədləri,Keçdi,,icazəli (HTTP 200)
+top_manager,Bot,Arxiv sənədləri,Keçdi,,icazəli (HTTP 200)
+super_admin,Bot,Arxiv sənədləri,Keçdi,,icazəli (HTTP 200)
+warehouse_manager,Bot,Arxiv sənədləri,Keçdi,,bloklanıb (HTTP 403)
+warehouse_clerk,Bot,Arxiv sənədləri,Keçdi,,bloklanıb (HTTP 403)
+op_1c,Mərkəzi Anbar,Yük siyahısı,Keçdi,,icazəli (HTTP 200)
+op_excel,Mərkəzi Anbar,Yük siyahısı,Keçdi,,icazəli (HTTP 200)
+audit,Mərkəzi Anbar,Yük siyahısı,Keçdi,,icazəli (HTTP 200)
+admin,Mərkəzi Anbar,Yük siyahısı,Keçdi,,icazəli (HTTP 200)
+manager,Mərkəzi Anbar,Yük siyahısı,Keçdi,,icazəli (HTTP 200)
+top_manager,Mərkəzi Anbar,Yük siyahısı,Keçdi,,icazəli (HTTP 200)
+super_admin,Mərkəzi Anbar,Yük siyahısı,Keçdi,,icazəli (HTTP 200)
+warehouse_manager,Mərkəzi Anbar,Yük siyahısı,Keçdi,,icazəli (HTTP 200)
+warehouse_clerk,Mərkəzi Anbar,Yük siyahısı,Keçdi,,bloklanıb (HTTP 403)
+op_1c,Mərkəzi Anbar,Yük sayı,Keçdi,,icazəli (HTTP 200)
+op_excel,Mərkəzi Anbar,Yük sayı,Keçdi,,icazəli (HTTP 200)
+audit,Mərkəzi Anbar,Yük sayı,Keçdi,,icazəli (HTTP 200)
+admin,Mərkəzi Anbar,Yük sayı,Keçdi,,icazəli (HTTP 200)
+manager,Mərkəzi Anbar,Yük sayı,Keçdi,,icazəli (HTTP 200)
+top_manager,Mərkəzi Anbar,Yük sayı,Keçdi,,icazəli (HTTP 200)
+super_admin,Mərkəzi Anbar,Yük sayı,Keçdi,,icazəli (HTTP 200)
+warehouse_manager,Mərkəzi Anbar,Yük sayı,Keçdi,,icazəli (HTTP 200)
+warehouse_clerk,Mərkəzi Anbar,Yük sayı,Keçdi,,bloklanıb (HTTP 403)
+op_1c,Mərkəzi Anbar,Yük seçimləri (Tərəzidə bağlama),Keçdi,,icazəli (HTTP 200)
+op_excel,Mərkəzi Anbar,Yük seçimləri (Tərəzidə bağlama),Keçdi,,icazəli (HTTP 200)
+audit,Mərkəzi Anbar,Yük seçimləri (Tərəzidə bağlama),Keçdi,,icazəli (HTTP 200)
+admin,Mərkəzi Anbar,Yük seçimləri (Tərəzidə bağlama),Keçdi,,icazəli (HTTP 200)
+manager,Mərkəzi Anbar,Yük seçimləri (Tərəzidə bağlama),Keçdi,,icazəli (HTTP 200)
+top_manager,Mərkəzi Anbar,Yük seçimləri (Tərəzidə bağlama),Keçdi,,icazəli (HTTP 200)
+super_admin,Mərkəzi Anbar,Yük seçimləri (Tərəzidə bağlama),Keçdi,,icazəli (HTTP 200)
+warehouse_manager,Mərkəzi Anbar,Yük seçimləri (Tərəzidə bağlama),Keçdi,,bloklanıb (HTTP 403)
+warehouse_clerk,Mərkəzi Anbar,Yük seçimləri (Tərəzidə bağlama),Keçdi,,bloklanıb (HTTP 403)
+op_1c,Mərkəzi Anbar,Yükün açılması,Keçdi,,icazəli (HTTP 404)
+op_excel,Mərkəzi Anbar,Yükün açılması,Keçdi,,icazəli (HTTP 404)
+audit,Mərkəzi Anbar,Yükün açılması,Keçdi,,icazəli (HTTP 404)
+admin,Mərkəzi Anbar,Yükün açılması,Keçdi,,icazəli (HTTP 404)
+manager,Mərkəzi Anbar,Yükün açılması,Keçdi,,icazəli (HTTP 404)
+top_manager,Mərkəzi Anbar,Yükün açılması,Keçdi,,icazəli (HTTP 404)
+super_admin,Mərkəzi Anbar,Yükün açılması,Keçdi,,icazəli (HTTP 404)
+warehouse_manager,Mərkəzi Anbar,Yükün açılması,Keçdi,,icazəli (HTTP 404)
+warehouse_clerk,Mərkəzi Anbar,Yükün açılması,Keçdi,,bloklanıb (HTTP 403)
+op_1c,Mərkəzi Anbar,Yük Excel ixracı,Keçdi,,bloklanıb (HTTP 403)
+op_excel,Mərkəzi Anbar,Yük Excel ixracı,Keçdi,,bloklanıb (HTTP 403)
+audit,Mərkəzi Anbar,Yük Excel ixracı,Keçdi,,bloklanıb (HTTP 403)
+admin,Mərkəzi Anbar,Yük Excel ixracı,Keçdi,,icazəli (HTTP 200)
+manager,Mərkəzi Anbar,Yük Excel ixracı,Keçdi,,bloklanıb (HTTP 403)
+top_manager,Mərkəzi Anbar,Yük Excel ixracı,Keçdi,,bloklanıb (HTTP 403)
+super_admin,Mərkəzi Anbar,Yük Excel ixracı,Keçdi,,icazəli (HTTP 200)
+warehouse_manager,Mərkəzi Anbar,Yük Excel ixracı,Keçdi,,icazəli (HTTP 200)
+warehouse_clerk,Mərkəzi Anbar,Yük Excel ixracı,Keçdi,,bloklanıb (HTTP 403)
+op_1c,Mərkəzi Anbar,Yük Excel şablonu,Keçdi,,bloklanıb (HTTP 403)
+op_excel,Mərkəzi Anbar,Yük Excel şablonu,Keçdi,,bloklanıb (HTTP 403)
+audit,Mərkəzi Anbar,Yük Excel şablonu,Keçdi,,bloklanıb (HTTP 403)
+admin,Mərkəzi Anbar,Yük Excel şablonu,Keçdi,,icazəli (HTTP 200)
+manager,Mərkəzi Anbar,Yük Excel şablonu,Keçdi,,bloklanıb (HTTP 403)
+top_manager,Mərkəzi Anbar,Yük Excel şablonu,Keçdi,,bloklanıb (HTTP 403)
+super_admin,Mərkəzi Anbar,Yük Excel şablonu,Keçdi,,icazəli (HTTP 200)
+warehouse_manager,Mərkəzi Anbar,Yük Excel şablonu,Keçdi,,icazəli (HTTP 200)
+warehouse_clerk,Mərkəzi Anbar,Yük Excel şablonu,Keçdi,,bloklanıb (HTTP 403)
+op_1c,Mərkəzi Anbar,Yük Excel idxalı,Keçdi,,bloklanıb (HTTP 403)
+op_excel,Mərkəzi Anbar,Yük Excel idxalı,Keçdi,,bloklanıb (HTTP 403)
+audit,Mərkəzi Anbar,Yük Excel idxalı,Keçdi,,bloklanıb (HTTP 403)
+admin,Mərkəzi Anbar,Yük Excel idxalı,Keçdi,,icazəli (HTTP 400)
+manager,Mərkəzi Anbar,Yük Excel idxalı,Keçdi,,bloklanıb (HTTP 403)
+top_manager,Mərkəzi Anbar,Yük Excel idxalı,Keçdi,,bloklanıb (HTTP 403)
+super_admin,Mərkəzi Anbar,Yük Excel idxalı,Keçdi,,icazəli (HTTP 400)
+warehouse_manager,Mərkəzi Anbar,Yük Excel idxalı,Keçdi,,icazəli (HTTP 400)
+warehouse_clerk,Mərkəzi Anbar,Yük Excel idxalı,Keçdi,,bloklanıb (HTTP 403)
+op_1c,Mərkəzi Anbar,Anbar müraciətləri (şöbə),Keçdi,,bloklanıb (HTTP 403)
+op_excel,Mərkəzi Anbar,Anbar müraciətləri (şöbə),Keçdi,,bloklanıb (HTTP 403)
+audit,Mərkəzi Anbar,Anbar müraciətləri (şöbə),Keçdi,,bloklanıb (HTTP 403)
+admin,Mərkəzi Anbar,Anbar müraciətləri (şöbə),Keçdi,,icazəli (HTTP 200)
+manager,Mərkəzi Anbar,Anbar müraciətləri (şöbə),Keçdi,,bloklanıb (HTTP 403)
+top_manager,Mərkəzi Anbar,Anbar müraciətləri (şöbə),Keçdi,,bloklanıb (HTTP 403)
+super_admin,Mərkəzi Anbar,Anbar müraciətləri (şöbə),Keçdi,,icazəli (HTTP 200)
+warehouse_manager,Mərkəzi Anbar,Anbar müraciətləri (şöbə),Keçdi,,icazəli (HTTP 200)
+warehouse_clerk,Mərkəzi Anbar,Anbar müraciətləri (şöbə),Keçdi,,bloklanıb (HTTP 403)
+op_1c,Mərkəzi Anbar,Anbar müraciət sayı,Keçdi,,bloklanıb (HTTP 403)
+op_excel,Mərkəzi Anbar,Anbar müraciət sayı,Keçdi,,bloklanıb (HTTP 403)
+audit,Mərkəzi Anbar,Anbar müraciət sayı,Keçdi,,bloklanıb (HTTP 403)
+admin,Mərkəzi Anbar,Anbar müraciət sayı,Keçdi,,icazəli (HTTP 200)
+manager,Mərkəzi Anbar,Anbar müraciət sayı,Keçdi,,bloklanıb (HTTP 403)
+top_manager,Mərkəzi Anbar,Anbar müraciət sayı,Keçdi,,bloklanıb (HTTP 403)
+super_admin,Mərkəzi Anbar,Anbar müraciət sayı,Keçdi,,icazəli (HTTP 200)
+warehouse_manager,Mərkəzi Anbar,Anbar müraciət sayı,Keçdi,,icazəli (HTTP 200)
+warehouse_clerk,Mərkəzi Anbar,Anbar müraciət sayı,Keçdi,,bloklanıb (HTTP 403)
+op_1c,Mərkəzi Anbar,Yükün statusuna qərar,Keçdi,,bloklanıb (HTTP 403)
+op_excel,Mərkəzi Anbar,Yükün statusuna qərar,Keçdi,,bloklanıb (HTTP 403)
+audit,Mərkəzi Anbar,Yükün statusuna qərar,Keçdi,,bloklanıb (HTTP 403)
+admin,Mərkəzi Anbar,Yükün statusuna qərar,Keçdi,,icazəli (HTTP 400)
+manager,Mərkəzi Anbar,Yükün statusuna qərar,Keçdi,,bloklanıb (HTTP 403)
+top_manager,Mərkəzi Anbar,Yükün statusuna qərar,Keçdi,,bloklanıb (HTTP 403)
+super_admin,Mərkəzi Anbar,Yükün statusuna qərar,Keçdi,,icazəli (HTTP 400)
+warehouse_manager,Mərkəzi Anbar,Yükün statusuna qərar,Keçdi,,bloklanıb (HTTP 403)
+warehouse_clerk,Mərkəzi Anbar,Yükün statusuna qərar,Keçdi,,bloklanıb (HTTP 403)
+op_1c,Mərkəzi Anbar,Qeydi yükə bağlamaq,Keçdi,,bloklanıb (HTTP 403)
+op_excel,Mərkəzi Anbar,Qeydi yükə bağlamaq,Keçdi,,bloklanıb (HTTP 403)
+audit,Mərkəzi Anbar,Qeydi yükə bağlamaq,Keçdi,,bloklanıb (HTTP 403)
+admin,Mərkəzi Anbar,Qeydi yükə bağlamaq,Keçdi,,icazəli (HTTP 400)
+manager,Mərkəzi Anbar,Qeydi yükə bağlamaq,Keçdi,,bloklanıb (HTTP 403)
+top_manager,Mərkəzi Anbar,Qeydi yükə bağlamaq,Keçdi,,bloklanıb (HTTP 403)
+super_admin,Mərkəzi Anbar,Qeydi yükə bağlamaq,Keçdi,,icazəli (HTTP 400)
+warehouse_manager,Mərkəzi Anbar,Qeydi yükə bağlamaq,Keçdi,,bloklanıb (HTTP 403)
+warehouse_clerk,Mərkəzi Anbar,Qeydi yükə bağlamaq,Keçdi,,bloklanıb (HTTP 403)
+op_1c,Mərkəzi Anbar,Qeydin yükdən ayrılması,Keçdi,,bloklanıb (HTTP 403)
+op_excel,Mərkəzi Anbar,Qeydin yükdən ayrılması,Keçdi,,bloklanıb (HTTP 403)
+audit,Mərkəzi Anbar,Qeydin yükdən ayrılması,Keçdi,,bloklanıb (HTTP 403)
+admin,Mərkəzi Anbar,Qeydin yükdən ayrılması,Keçdi,,icazəli (HTTP 404)
+manager,Mərkəzi Anbar,Qeydin yükdən ayrılması,Keçdi,,bloklanıb (HTTP 403)
+top_manager,Mərkəzi Anbar,Qeydin yükdən ayrılması,Keçdi,,bloklanıb (HTTP 403)
+super_admin,Mərkəzi Anbar,Qeydin yükdən ayrılması,Keçdi,,icazəli (HTTP 404)
+warehouse_manager,Mərkəzi Anbar,Qeydin yükdən ayrılması,Keçdi,,bloklanıb (HTTP 403)
+warehouse_clerk,Mərkəzi Anbar,Qeydin yükdən ayrılması,Keçdi,,bloklanıb (HTTP 403)
+op_1c,Daşınma,Vəziyyət,Keçdi,,bloklanıb (HTTP 403)
+op_excel,Daşınma,Vəziyyət,Keçdi,,bloklanıb (HTTP 403)
+audit,Daşınma,Vəziyyət,Keçdi,,bloklanıb (HTTP 403)
+admin,Daşınma,Vəziyyət,Keçdi,,icazəli (HTTP 200)
+manager,Daşınma,Vəziyyət,Keçdi,,icazəli (HTTP 200)
+top_manager,Daşınma,Vəziyyət,Keçdi,,icazəli (HTTP 200)
+super_admin,Daşınma,Vəziyyət,Keçdi,,icazəli (HTTP 200)
+warehouse_manager,Daşınma,Vəziyyət,Keçdi,,bloklanıb (HTTP 403)
+warehouse_clerk,Daşınma,Vəziyyət,Keçdi,,bloklanıb (HTTP 403)
+op_1c,Daşınma,Fon oxuması,Keçdi,,bloklanıb (HTTP 403)
+op_excel,Daşınma,Fon oxuması,Keçdi,,bloklanıb (HTTP 403)
+audit,Daşınma,Fon oxuması,Keçdi,,bloklanıb (HTTP 403)
+admin,Daşınma,Fon oxuması,Keçdi,,icazəli (HTTP 200)
+manager,Daşınma,Fon oxuması,Keçdi,,icazəli (HTTP 200)
+top_manager,Daşınma,Fon oxuması,Keçdi,,icazəli (HTTP 200)
+super_admin,Daşınma,Fon oxuması,Keçdi,,icazəli (HTTP 200)
+warehouse_manager,Daşınma,Fon oxuması,Keçdi,,bloklanıb (HTTP 403)
+warehouse_clerk,Daşınma,Fon oxuması,Keçdi,,bloklanıb (HTTP 403)
+op_1c,Daşınma,Panel,Keçdi,,bloklanıb (HTTP 403)
+op_excel,Daşınma,Panel,Keçdi,,bloklanıb (HTTP 403)
+audit,Daşınma,Panel,Keçdi,,bloklanıb (HTTP 403)
+admin,Daşınma,Panel,Keçdi,,icazəli (HTTP 200)
+manager,Daşınma,Panel,Keçdi,,icazəli (HTTP 200)
+top_manager,Daşınma,Panel,Keçdi,,icazəli (HTTP 200)
+super_admin,Daşınma,Panel,Keçdi,,icazəli (HTTP 200)
+warehouse_manager,Daşınma,Panel,Keçdi,,bloklanıb (HTTP 403)
+warehouse_clerk,Daşınma,Panel,Keçdi,,bloklanıb (HTTP 403)
+op_1c,Daşınma,Çeklər siyahısı,Keçdi,,bloklanıb (HTTP 403)
+op_excel,Daşınma,Çeklər siyahısı,Keçdi,,bloklanıb (HTTP 403)
+audit,Daşınma,Çeklər siyahısı,Keçdi,,bloklanıb (HTTP 403)
+admin,Daşınma,Çeklər siyahısı,Keçdi,,icazəli (HTTP 200)
+manager,Daşınma,Çeklər siyahısı,Keçdi,,icazəli (HTTP 200)
+top_manager,Daşınma,Çeklər siyahısı,Keçdi,,icazəli (HTTP 200)
+super_admin,Daşınma,Çeklər siyahısı,Keçdi,,icazəli (HTTP 200)
+warehouse_manager,Daşınma,Çeklər siyahısı,Keçdi,,bloklanıb (HTTP 403)
+warehouse_clerk,Daşınma,Çeklər siyahısı,Keçdi,,bloklanıb (HTTP 403)
+op_1c,Daşınma,Çeklər ixracı,Keçdi,,bloklanıb (HTTP 403)
+op_excel,Daşınma,Çeklər ixracı,Keçdi,,bloklanıb (HTTP 403)
+audit,Daşınma,Çeklər ixracı,Keçdi,,bloklanıb (HTTP 403)
+admin,Daşınma,Çeklər ixracı,Keçdi,,icazəli (HTTP 200)
+manager,Daşınma,Çeklər ixracı,Keçdi,,icazəli (HTTP 200)
+top_manager,Daşınma,Çeklər ixracı,Keçdi,,icazəli (HTTP 200)
+super_admin,Daşınma,Çeklər ixracı,Keçdi,,icazəli (HTTP 200)
+warehouse_manager,Daşınma,Çeklər ixracı,Keçdi,,bloklanıb (HTTP 403)
+warehouse_clerk,Daşınma,Çeklər ixracı,Keçdi,,bloklanıb (HTTP 403)
+op_1c,Daşınma,Çek detalı,Keçdi,,bloklanıb (HTTP 403)
+op_excel,Daşınma,Çek detalı,Keçdi,,bloklanıb (HTTP 403)
+audit,Daşınma,Çek detalı,Keçdi,,bloklanıb (HTTP 403)
+admin,Daşınma,Çek detalı,Keçdi,,icazəli (HTTP 404)
+manager,Daşınma,Çek detalı,Keçdi,,icazəli (HTTP 404)
+top_manager,Daşınma,Çek detalı,Keçdi,,icazəli (HTTP 404)
+super_admin,Daşınma,Çek detalı,Keçdi,,icazəli (HTTP 404)
+warehouse_manager,Daşınma,Çek detalı,Keçdi,,bloklanıb (HTTP 403)
+warehouse_clerk,Daşınma,Çek detalı,Keçdi,,bloklanıb (HTTP 403)
+op_1c,Daşınma,Yoxlama siyahısı,Keçdi,,bloklanıb (HTTP 403)
+op_excel,Daşınma,Yoxlama siyahısı,Keçdi,,bloklanıb (HTTP 403)
+audit,Daşınma,Yoxlama siyahısı,Keçdi,,bloklanıb (HTTP 403)
+admin,Daşınma,Yoxlama siyahısı,Keçdi,,icazəli (HTTP 200)
+manager,Daşınma,Yoxlama siyahısı,Keçdi,,bloklanıb (HTTP 403)
+top_manager,Daşınma,Yoxlama siyahısı,Keçdi,,bloklanıb (HTTP 403)
+super_admin,Daşınma,Yoxlama siyahısı,Keçdi,,icazəli (HTTP 200)
+warehouse_manager,Daşınma,Yoxlama siyahısı,Keçdi,,bloklanıb (HTTP 403)
+warehouse_clerk,Daşınma,Yoxlama siyahısı,Keçdi,,bloklanıb (HTTP 403)
+op_1c,Daşınma,Yoxlama qərarı,Keçdi,,bloklanıb (HTTP 403)
+op_excel,Daşınma,Yoxlama qərarı,Keçdi,,bloklanıb (HTTP 403)
+audit,Daşınma,Yoxlama qərarı,Keçdi,,bloklanıb (HTTP 403)
+admin,Daşınma,Yoxlama qərarı,Keçdi,,icazəli (HTTP 400)
+manager,Daşınma,Yoxlama qərarı,Keçdi,,bloklanıb (HTTP 403)
+top_manager,Daşınma,Yoxlama qərarı,Keçdi,,bloklanıb (HTTP 403)
+super_admin,Daşınma,Yoxlama qərarı,Keçdi,,icazəli (HTTP 400)
+warehouse_manager,Daşınma,Yoxlama qərarı,Keçdi,,bloklanıb (HTTP 403)
+warehouse_clerk,Daşınma,Yoxlama qərarı,Keçdi,,bloklanıb (HTTP 403)
+op_1c,Daşınma,Növbələr,Keçdi,,bloklanıb (HTTP 403)
+op_excel,Daşınma,Növbələr,Keçdi,,bloklanıb (HTTP 403)
+audit,Daşınma,Növbələr,Keçdi,,bloklanıb (HTTP 403)
+admin,Daşınma,Növbələr,Keçdi,,icazəli (HTTP 200)
+manager,Daşınma,Növbələr,Keçdi,,icazəli (HTTP 200)
+top_manager,Daşınma,Növbələr,Keçdi,,icazəli (HTTP 200)
+super_admin,Daşınma,Növbələr,Keçdi,,icazəli (HTTP 200)
+warehouse_manager,Daşınma,Növbələr,Keçdi,,bloklanıb (HTTP 403)
+warehouse_clerk,Daşınma,Növbələr,Keçdi,,bloklanıb (HTTP 403)
+op_1c,Daşınma,Hesabat ümumi baxış,Keçdi,,bloklanıb (HTTP 403)
+op_excel,Daşınma,Hesabat ümumi baxış,Keçdi,,bloklanıb (HTTP 403)
+audit,Daşınma,Hesabat ümumi baxış,Keçdi,,bloklanıb (HTTP 403)
+admin,Daşınma,Hesabat ümumi baxış,Keçdi,,icazəli (HTTP 200)
+manager,Daşınma,Hesabat ümumi baxış,Keçdi,,icazəli (HTTP 200)
+top_manager,Daşınma,Hesabat ümumi baxış,Keçdi,,icazəli (HTTP 200)
+super_admin,Daşınma,Hesabat ümumi baxış,Keçdi,,icazəli (HTTP 200)
+warehouse_manager,Daşınma,Hesabat ümumi baxış,Keçdi,,bloklanıb (HTTP 403)
+warehouse_clerk,Daşınma,Hesabat ümumi baxış,Keçdi,,bloklanıb (HTTP 403)
+op_1c,Daşınma,Detallı hesabat,Keçdi,,bloklanıb (HTTP 403)
+op_excel,Daşınma,Detallı hesabat,Keçdi,,bloklanıb (HTTP 403)
+audit,Daşınma,Detallı hesabat,Keçdi,,bloklanıb (HTTP 403)
+admin,Daşınma,Detallı hesabat,Keçdi,,icazəli (HTTP 200)
+manager,Daşınma,Detallı hesabat,Keçdi,,icazəli (HTTP 200)
+top_manager,Daşınma,Detallı hesabat,Keçdi,,icazəli (HTTP 200)
+super_admin,Daşınma,Detallı hesabat,Keçdi,,icazəli (HTTP 200)
+warehouse_manager,Daşınma,Detallı hesabat,Keçdi,,bloklanıb (HTTP 403)
+warehouse_clerk,Daşınma,Detallı hesabat,Keçdi,,bloklanıb (HTTP 403)
+op_1c,Daşınma,Detallı hesabat ixracı,Keçdi,,bloklanıb (HTTP 403)
+op_excel,Daşınma,Detallı hesabat ixracı,Keçdi,,bloklanıb (HTTP 403)
+audit,Daşınma,Detallı hesabat ixracı,Keçdi,,bloklanıb (HTTP 403)
+admin,Daşınma,Detallı hesabat ixracı,Keçdi,,icazəli (HTTP 200)
+manager,Daşınma,Detallı hesabat ixracı,Keçdi,,icazəli (HTTP 200)
+top_manager,Daşınma,Detallı hesabat ixracı,Keçdi,,icazəli (HTTP 200)
+super_admin,Daşınma,Detallı hesabat ixracı,Keçdi,,icazəli (HTTP 200)
+warehouse_manager,Daşınma,Detallı hesabat ixracı,Keçdi,,bloklanıb (HTTP 403)
+warehouse_clerk,Daşınma,Detallı hesabat ixracı,Keçdi,,bloklanıb (HTTP 403)
+op_1c,Daşınma,Podratçı faylları (siyahı),Keçdi,,bloklanıb (HTTP 403)
+op_excel,Daşınma,Podratçı faylları (siyahı),Keçdi,,bloklanıb (HTTP 403)
+audit,Daşınma,Podratçı faylları (siyahı),Keçdi,,bloklanıb (HTTP 403)
+admin,Daşınma,Podratçı faylları (siyahı),Keçdi,,icazəli (HTTP 200)
+manager,Daşınma,Podratçı faylları (siyahı),Keçdi,,icazəli (HTTP 200)
+top_manager,Daşınma,Podratçı faylları (siyahı),Keçdi,,icazəli (HTTP 200)
+super_admin,Daşınma,Podratçı faylları (siyahı),Keçdi,,icazəli (HTTP 200)
+warehouse_manager,Daşınma,Podratçı faylları (siyahı),Keçdi,,bloklanıb (HTTP 403)
+warehouse_clerk,Daşınma,Podratçı faylları (siyahı),Keçdi,,bloklanıb (HTTP 403)
+op_1c,Daşınma,Podratçı faylı yükləmək,Keçdi,,bloklanıb (HTTP 403)
+op_excel,Daşınma,Podratçı faylı yükləmək,Keçdi,,bloklanıb (HTTP 403)
+audit,Daşınma,Podratçı faylı yükləmək,Keçdi,,bloklanıb (HTTP 403)
+admin,Daşınma,Podratçı faylı yükləmək,Keçdi,,icazəli (HTTP 400)
+manager,Daşınma,Podratçı faylı yükləmək,Keçdi,,bloklanıb (HTTP 403)
+top_manager,Daşınma,Podratçı faylı yükləmək,Keçdi,,bloklanıb (HTTP 403)
+super_admin,Daşınma,Podratçı faylı yükləmək,Keçdi,,icazəli (HTTP 400)
+warehouse_manager,Daşınma,Podratçı faylı yükləmək,Keçdi,,bloklanıb (HTTP 403)
+warehouse_clerk,Daşınma,Podratçı faylı yükləmək,Keçdi,,bloklanıb (HTTP 403)
+op_1c,Daşınma,Podratçı faylını silmək,Keçdi,,bloklanıb (HTTP 403)
+op_excel,Daşınma,Podratçı faylını silmək,Keçdi,,bloklanıb (HTTP 403)
+audit,Daşınma,Podratçı faylını silmək,Keçdi,,bloklanıb (HTTP 403)
+admin,Daşınma,Podratçı faylını silmək,Keçdi,,icazəli (HTTP 404)
+manager,Daşınma,Podratçı faylını silmək,Keçdi,,bloklanıb (HTTP 403)
+top_manager,Daşınma,Podratçı faylını silmək,Keçdi,,bloklanıb (HTTP 403)
+super_admin,Daşınma,Podratçı faylını silmək,Keçdi,,icazəli (HTTP 404)
+warehouse_manager,Daşınma,Podratçı faylını silmək,Keçdi,,bloklanıb (HTTP 403)
+warehouse_clerk,Daşınma,Podratçı faylını silmək,Keçdi,,bloklanıb (HTTP 403)
+op_1c,Daşınma,Podratçı sətirləri,Keçdi,,bloklanıb (HTTP 403)
+op_excel,Daşınma,Podratçı sətirləri,Keçdi,,bloklanıb (HTTP 403)
+audit,Daşınma,Podratçı sətirləri,Keçdi,,bloklanıb (HTTP 403)
+admin,Daşınma,Podratçı sətirləri,Keçdi,,icazəli (HTTP 200)
+manager,Daşınma,Podratçı sətirləri,Keçdi,,icazəli (HTTP 200)
+top_manager,Daşınma,Podratçı sətirləri,Keçdi,,icazəli (HTTP 200)
+super_admin,Daşınma,Podratçı sətirləri,Keçdi,,icazəli (HTTP 200)
+warehouse_manager,Daşınma,Podratçı sətirləri,Keçdi,,bloklanıb (HTTP 403)
+warehouse_clerk,Daşınma,Podratçı sətirləri,Keçdi,,bloklanıb (HTTP 403)
+op_1c,Daşınma,Podratçı xülasəsi,Keçdi,,bloklanıb (HTTP 403)
+op_excel,Daşınma,Podratçı xülasəsi,Keçdi,,bloklanıb (HTTP 403)
+audit,Daşınma,Podratçı xülasəsi,Keçdi,,bloklanıb (HTTP 403)
+admin,Daşınma,Podratçı xülasəsi,Keçdi,,icazəli (HTTP 200)
+manager,Daşınma,Podratçı xülasəsi,Keçdi,,icazəli (HTTP 200)
+top_manager,Daşınma,Podratçı xülasəsi,Keçdi,,icazəli (HTTP 200)
+super_admin,Daşınma,Podratçı xülasəsi,Keçdi,,icazəli (HTTP 200)
+warehouse_manager,Daşınma,Podratçı xülasəsi,Keçdi,,bloklanıb (HTTP 403)
+warehouse_clerk,Daşınma,Podratçı xülasəsi,Keçdi,,bloklanıb (HTTP 403)
+op_1c,Daşınma,Podratçı xülasəsi sıfırlama,Keçdi,,bloklanıb (HTTP 403)
+op_excel,Daşınma,Podratçı xülasəsi sıfırlama,Keçdi,,bloklanıb (HTTP 403)
+audit,Daşınma,Podratçı xülasəsi sıfırlama,Keçdi,,bloklanıb (HTTP 403)
+admin,Daşınma,Podratçı xülasəsi sıfırlama,Keçdi,,icazəli (HTTP 200)
+manager,Daşınma,Podratçı xülasəsi sıfırlama,Keçdi,,bloklanıb (HTTP 403)
+top_manager,Daşınma,Podratçı xülasəsi sıfırlama,Keçdi,,bloklanıb (HTTP 403)
+super_admin,Daşınma,Podratçı xülasəsi sıfırlama,Keçdi,,icazəli (HTTP 200)
+warehouse_manager,Daşınma,Podratçı xülasəsi sıfırlama,Keçdi,,bloklanıb (HTTP 403)
+warehouse_clerk,Daşınma,Podratçı xülasəsi sıfırlama,Keçdi,,bloklanıb (HTTP 403)
+(hamı),Giriş,Yanlış şifrə,Keçdi,,"status 401 {""error"":""İstifadəçi adı və ya şifrə yanlışdır""}"
+(hamı),Giriş,Boş sahələr,Keçdi,,"status 400 {""error"":""İstifadəçi adı və şifrə tələb olunur""}"
+(hamı),Giriş,İstifadəçi adı böyük hərf/boşluqla,Keçdi,,status 200
+audit,Giriş,Çıxışdan sonra sessiya bağlanır,Keçdi,,"before 200, logout 204, after 401"
+manager,Giriş,8 uğursuz cəhddən sonra blok (5 dəq),Keçdi,,"8-ci cəhd 401, düzgün şifrə 401"
+admin,İstifadəçilər,Hesabı deaktiv edəndə açıq sessiya bağlanır,Keçdi,,deaktiv 200; sessiya əvvəl 200 sonra 401
+op_1c,Giriş,Deaktiv hesabla giriş olmur,Keçdi,,status 401
+audit,Profil,Şifrə dəyişmə: yanlış cari şifrə,Keçdi,,"400 {""error"":""Cari şifrə yanlışdır""}"
+audit,Profil,Şifrə dəyişmə: qısa yeni şifrə,Keçdi,,"400 {""error"":""Yeni şifrə ən azı 6 simvol olmalıdır""}"
+admin,İstifadəçilər,Admin Super Admin yarada bilmir,Keçdi,,"403 {""error"":""Super Admin hesabını yalnız Super Admin yarada bilər""}"
+admin,İstifadəçilər,Yanlış istifadəçi adı formatı,Keçdi,,"400 {""error"":""İstifadəçi adı yalnız latın hərfləri, rəqəm, nöqtə, tire və alt xətt ola bilər""}"
+admin,İstifadəçilər,Təkrar istifadəçi adı,Keçdi,,"409 {""error"":""Bu istifadəçi adı artıq mövcuddur""}"
+admin,İstifadəçilər,Qısa şifrə (<6),Keçdi,,"400 {""error"":""İstifadəçi adı (min 3), şifrə (min 6), ad, soyad və rol tələb olunur""}"
+admin,İstifadəçilər,Yeni istifadəçi yaratmaq,Keçdi,,"201 {""id"":12,""username"":""qa_new"",""language"":""az"",""fullName"":""Yeni İstifadəçi"",""firstName"":""Yeni"",""lastName"":""İstifadəçi"",""position"":null,""phone"":null,""photoVersion"":null,""role"":""audit"",""isActive"":true"
+admin,İstifadəçilər,Admin Super Admin hesabını görmür/dəyişə bilmir,Keçdi,,"404 {""error"":""İstifadəçi tapılmadı""}"
+admin,İstifadəçilər,Admin öz rolunu dəyişir,Problem tapıldı,BUG-005,status 200
+op_excel,Tərəzi,Soraqça: yeni şirkət əlavə,Keçdi,,"201 {""id"":1,""name"":""QA Şirkət Bir MMC"",""isActive"":true,""createdAt"":""2026-11-24T06:55:43.553Z"",""usageCount"":0}"
+op_excel,Tərəzi,Soraqça: eyni ad (hərf registri fərqli) təkrar,Keçdi,,"409 {""error"":""Bu adda şirkət artıq mövcuddur""}"
+op_excel,Tərəzi,Soraqça: boş ad,Keçdi,,"400 {""error"":""Şirkət adı tələb olunur""}"
+op_excel,Tərəzi,Soraqça: 400 simvolluq ad,Keçdi,,"201 {""id"":2,""name"":""AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+admin,Tərəzi,Soraqça: ad dəyişmək,Keçdi,,"200 {""id"":1,""name"":""QA Şirkət Bir (düz.) MMC"",""isActive"":true,""createdAt"":""2026-11-24T06:55:43.553Z"",""usageCount"":0}"
+admin,Tərəzi,Soraqça: boş dəyişiklik (heç nə dəyişmədən saxla),Problem tapıldı,BUG-003,"PATCH {} → 500 {""error"":""Daxili server xətası""}"
+op_excel,Tərəzi,Soraqça: operator dəyişə bilmir,Keçdi,,403
+op_1c,Tərəzi,Soraqça /projects: əlavə,Keçdi,,"201 {""id"":1,""name"":""QA Layihə"",""isActive"":true,""createdAt"":""2026-11-24T06:55:43.649Z"",""usageCount"":0}"
+admin,Tərəzi,Soraqça /projects: boş PATCH,Problem tapıldı,BUG-003,"500 {""error"":""Daxili server xətası""}"
+op_1c,Tərəzi,Soraqça /products: əlavə,Keçdi,,"201 {""id"":1,""name"":""QA Mal"",""defaultUnit"":null,""isActive"":true,""createdAt"":""2026-11-24T06:55:43.676Z"",""usageCount"":0}"
+admin,Tərəzi,Soraqça /products: boş PATCH,Problem tapıldı,BUG-003,"500 {""error"":""Daxili server xətası""}"
+op_excel,Tərəzi,Maşın kartı yaratmaq,Keçdi,,"201 {""id"":1,""plateNumber"":""10QA001"",""make"":""MAN"",""ownerCompanyId"":null,""ownerCompanyName"":null,""lastDriverId"":null,""lastDriverName"":null,""lastDriverPhone"":null,""note"":null,""tripCount"":0,""lastTripAt"":n"
+op_excel,Tərəzi,Maşın kartı: eyni nömrə başqa yazılışda,Keçdi,,"409 {""error"":""Bu nömrəli NV artıq mövcuddur""}"
+op_excel,Tərəzi,Maşın kartı: 1 simvolluq nömrə,Keçdi,,"400 {""error"":""NV nömrəsi tələb olunur""}"
+op_excel,Tərəzi,Maşın kartı: boş nömrə,Keçdi,,"400 {""error"":""NV nömrəsi tələb olunur""}"
+admin,Tərəzi,Maşın kartı: marka dəyişmək,Keçdi,,"200 {""id"":1,""plateNumber"":""10QA001"",""make"":""Mercedes-Benz"",""ownerCompanyId"":null,""ownerCompanyName"":null,""lastDriverId"":null,""lastDriverName"":null,""lastDriverPhone"":null,""note"":null,""tripCount"":0,""las"
+admin,Tərəzi,Maşın kartı: boş PATCH,Problem tapıldı,BUG-003,"500 {""error"":""Daxili server xətası""}"
+op_excel,Tərəzi,Sürücü kartı yaratmaq,Keçdi,,"201 {""id"":1,""fullName"":""Qa Sürücü"",""phone"":null,""tripCount"":0,""lastTripAt"":null,""createdAt"":""2026-11-24T06:55:43.765Z""}"
+admin,Tərəzi,Sürücü kartı: boş PATCH,Problem tapıldı,BUG-003,"500 {""error"":""Daxili server xətası""}"
+op_excel,Tərəzi,Sürücü kartı: istifadəsiz kartı silmək,Keçdi,,204 null
+op_1c,Tərəzi,Bağlantı təsdiqlənməyibsə çəki qeydi qəbul edilmir,Keçdi,,"400 {""error"":""İndikator bağlantısı hələ təsdiqlənməyib. Admin və ya Super Admin «İndikator bağlantısı» ekranında «Bağlantı yoxlanıldı» təsdiqini verənədək tərəzidən çəki qəbul edilmir""}"
+admin,Tərəzi,İndikator bağlantısını təsdiqləmək,Keçdi,,"200 {""baudRate"":9600,""dataBits"":8,""stopBits"":1,""parity"":""none"",""flowControl"":""none"",""requestMode"":""stream"",""deviceId"":0,""confirmedAt"":""2026-11-24T06:55:43.819Z"",""confirmedByName"":""admin Test"",""confirm"
+op_1c,Tərəzi,Tərəzi çəkisi qeydi yaratmaq (Giriş),Keçdi,,"201 {""id"":1,""operationType"":""scale"",""direction"":""in"",""status"":""active"",""origin"":""panel"",""operationDate"":null,""entryAt"":""2026-11-24T06:53:43.835Z"",""exitAt"":null,""plateNumber"":""10AA100"",""vehicleId"":2,""v"
+op_1c,Tərəzi,Ərazidə olan eyni nömrəli ikinci giriş,Problem tapıldı,BUG-009,"201 {""id"":2,""operationType"":""scale"",""direction"":""in"",""status"":""active"",""origin"":""panel"",""operationDate"":null,""entryAt"":""2026-11-24T06:53:43.953Z"",""exitAt"":null,""plateNumber"":""10AA100"",""vehicleId"":2,""v"
+op_1c,Tərəzi,Çəkisiz giriş qəbul edilmir,Keçdi,,"400 {""error"":""Girişdə Brutto və ya Tara tərəzidən oxunmalıdır""}"
+op_1c,Tərəzi,Çəki xam sətirlə uyğun gəlmirsə qəbul edilmir,Keçdi,,"400 {""error"":""1-ci oxunuş (Brutto) qəbul edilmədi: göndərilən çəki indikatorun sətri ilə üst-üstə düşmür""}"
+op_1c,Tərəzi,NV nömrəsi boş,Keçdi,,"400 {""error"":""Forma məlumatları düzgün deyil: plateNumber""}"
+op_1c,Tərəzi,Malın adı yoxdur,Keçdi,,"400 {""error"":""Ən azı bir mal sətri olmalıdır""}"
+op_1c,Tərəzi,Göndərən şirkət boş,Keçdi,,"400 {""error"":""Göndərən şirkət məcburidir""}"
+op_1c,Tərəzi,Yanlış tarix formatı,Keçdi,,"400 {""error"":""Forma məlumatları düzgün deyil: entryAt""}"
+op_excel,Tərəzi,Qeydiyyat operatoru çəki qeydi yarada bilmir,Keçdi,,403
+op_1c,Tərəzi,Tərəzi operatoru Qaimə yarada bilmir,Keçdi,,403
+op_1c,Tərəzi,Tara oxunmadan çıxış qeydi refuzu,Keçdi,,"400 {""error"":""Çıxışı tamamlamaq üçün Tara tərəzidən oxunmalıdır""}"
+op_1c,Tərəzi,Brutto < Tara olanda çıxış qəbul edilmir,Keçdi,,"400 {""error"":""Brutto Taradan kiçik ola bilməz""}"
+op_1c,Tərəzi,"Çıxış: Tara oxunur, Netto = 24500−9500 = 15000",Keçdi,,"200 net=15000 {""id"":1,""operationType"":""scale"",""direction"":""in"",""status"":""active"",""origin"":""panel"",""operationDate"":null,""entryAt"":""2026"
+op_1c,Tərəzi,Eyni çıxışın təkrar icrası,Keçdi,,"400 {""error"":""Bu qeyd üzrə maşın ərazidə deyil""}"
+op_1c,Tərəzi,Çıxış vaxtı girişdən əvvəl,Keçdi,,"400 {""error"":""Çıxış vaxtı giriş vaxtından əvvəl ola bilməz""}"
+op_1c,Tərəzi,Eyni rolun başqa operatoru bütün çəki qeydlərini görür,Keçdi,,200 count=3
+op_excel,Tərəzi,Qaimə yaratmaq,Keçdi,,"201 {""id"":4,""operationType"":""invoice"",""direction"":""in"",""status"":""active"",""origin"":""panel"",""operationDate"":null,""entryAt"":""2026-11-24T06:55:44.286Z"",""exitAt"":null,""plateNumber"":""20BB001"",""vehicleId"":4,"
+op_excel,Tərəzi,Qaimə: təkrar sənəd nömrəsi,Keçdi,,"409 {""error"":""Bu Qaimə nömrəsi artıq mövcuddur (qeyd №4)"",""existingRecordId"":4}"
+op_excel,Tərəzi,Qaimə: sənəd nömrəsi boş,Keçdi,,"400 {""error"":""Sənəd № məcburidir""}"
+op_excel,Tərəzi,Qaimə: miqdar və qəbul edən boş,Keçdi,,"400 {""error"":""Qəbul edən şirkət məcburidir""}"
+op_excel,Tərəzi,Qaimə: mənfi miqdar,Keçdi,,"400 {""error"":""1-ci sətir: Miqdar mənfi ola bilməz""}"
+op_excel,Tərəzi,Qaimə: yanlış ölçü vahidi,Keçdi,,"400 {""error"":""Forma məlumatları düzgün deyil: lines.0.unit""}"
+op_excel,Tərəzi,Qaimə: çıxış vaxtı girişdən əvvəl,Keçdi,,"400 {""error"":""Çıxış vaxtı giriş vaxtından əvvəl ola bilməz""}"
+op_excel,Tərəzi,Akt yaratmaq,Keçdi,,"201 {""id"":5,""operationType"":""act"",""direction"":""in"",""status"":""active"",""origin"":""panel"",""operationDate"":null,""entryAt"":""2026-11-24T06:55:44.391Z"",""exitAt"":null,""plateNumber"":""30CC011"",""vehicleId"":5,""veh"
+op_excel,Tərəzi,Texnika yaratmaq,Keçdi,,"201 {""id"":6,""operationType"":""machinery"",""direction"":""in"",""status"":""active"",""origin"":""panel"",""operationDate"":null,""entryAt"":""2026-11-24T06:55:44.440Z"",""exitAt"":null,""plateNumber"":""30CC012"",""vehicleId"":"
+op_excel,Tərəzi,Texnika: miqdar avtomatik 1 ədəd,Keçdi,,"[{""id"":6,""productId"":5,""productName"":""Ekskavator"",""quantity"":1,""unit"":""pcs"",""unitText"":null,""documentWeightKg"":null,""sortOrder"":0}]"
+op_excel,Tərəzi,Gömrük bəyannaməsi yaratmaq,Keçdi,,"201 {""id"":7,""operationType"":""customs"",""direction"":""in"",""status"":""active"",""origin"":""panel"",""operationDate"":null,""entryAt"":""2026-11-24T06:55:44.497Z"",""exitAt"":null,""plateNumber"":""30CC013"",""vehicleId"":7,"
+op_excel,Tərəzi,Giriş deklarasiyası yaratmaq,Keçdi,,"201 {""id"":8,""operationType"":""entry_decl"",""direction"":""in"",""status"":""active"",""origin"":""panel"",""operationDate"":null,""entryAt"":""2026-11-24T06:55:44.547Z"",""exitAt"":null,""plateNumber"":""30CC014"",""vehicleId"""
+op_excel,Tərəzi,Giriş deklarasiyası: istiqamət avtomatik «Giriş»,Keçdi,,direction=in
+op_excel,Tərəzi,Buraxılış aktı yaratmaq,Keçdi,,"201 {""id"":9,""operationType"":""release_act"",""direction"":""out"",""status"":""active"",""origin"":""panel"",""operationDate"":null,""entryAt"":null,""exitAt"":""2026-11-24T06:55:43.600Z"",""plateNumber"":""30CC015"",""vehicleI"
+op_excel,Tərəzi,Buraxılış aktı: istiqamət avtomatik «Çıxış»,Keçdi,,direction=out
+admin,Tərəzi,Admin Qaimə yaradır,Keçdi,,201
+super_admin,Tərəzi,Super Admin Qaimə yaradır,Keçdi,,201
+audit,Tərəzi,Qeyd yaratmaq cəhdi,Keçdi,,403 — rola icazə verilmir
+manager,Tərəzi,Qeyd yaratmaq cəhdi,Keçdi,,403 — rola icazə verilmir
+top_manager,Tərəzi,Qeyd yaratmaq cəhdi,Keçdi,,403 — rola icazə verilmir
+warehouse_manager,Tərəzi,Qeyd yaratmaq cəhdi,Keçdi,,403 — rola icazə verilmir
+warehouse_clerk,Tərəzi,Qeyd yaratmaq cəhdi,Keçdi,,403 — rola icazə verilmir
+op_excel,Tərəzi,Qeydiyyat operatoru çəki qeydlərini görmür,Keçdi,,"types=invoice,entry_decl,customs,machinery,act,release_act"
+op_1c,Tərəzi,Tərəzi operatoru yalnız çəki qeydlərini görür,Keçdi,,types=scale
+op_1c,Tərəzi,Tərəzi operatoru başqa növün qeydini birbaşa ünvanla açır?,Keçdi,,GET /records/4 → 404
+op_excel,Tərəzi,Operator tarixçəni görmür,Keçdi,,403
+admin,Tərəzi,Qeydin redaktəsi (Admin),Keçdi,,200 v1→v2 driver=Yeni Sürücü
+admin,Tərəzi,Köhnə versiya ilə saxlamaq 409 verir,Keçdi,,"409 {""error"":""Qeyd başqa istifadəçi tərəfindən dəyişdirilib. Səhifəni yeniləyin.""}"
+op_excel,Tərəzi,Operator birbaşa redaktə edə bilmir,Keçdi,,403
+admin,Tərəzi,Redaktə: NV nömrəsini boşaltmaq,Keçdi,,"400 {""error"":""Forma məlumatları düzgün deyil""}"
+admin,Tərəzi,Redaktə: mal sətrini dəyişmək,Keçdi,,"200 [{""id"":12,""productId"":9,""productName"":""Y"",""quantity"":3,""unit"":""ton"",""unitText"":null,""documentWeightKg"":null,""sortOrder"":0}]"
+admin,Tərəzi,"İki Admin eyni anda eyni qeydi saxlayır: biri qəbul, biri 409",Keçdi,,200/409
+audit,Tərəzi,Tarixçə: dəyişikliklər yazılıb,Keçdi,,200 rows=4
+admin,Tərəzi,Ləğv: səbəbsiz,Keçdi,,"400 {""error"":""Ləğv səbəbi (ən azı 3 simvol) tələb olunur""}"
+admin,Tərəzi,Qeydin ləğvi,Keçdi,,"200 {""id"":12,""operationType"":""invoice"",""direction"":""in"",""status"":""cancelled"",""origin"":""panel"",""operationDate"":null,""entryAt"":""2026-11-24T06:55:45.082Z"",""exitAt"":nul"
+admin,Tərəzi,Ləğv edilmişi təkrar ləğv,Keçdi,,"400 {""error"":""Qeyd artıq ləğv edilib""}"
+admin,Tərəzi,Ləğvin geri qaytarılması,Keçdi,,"200 {""id"":12,""operationType"":""invoice"",""direction"":""in"",""status"":""active"",""origin"":""panel"",""operationDate"":null,""entryAt"":""2"
+admin,Tərəzi,Admin fiziki silə bilmir,Keçdi,,403
+super_admin,Tərəzi,Super Admin fiziki silir,Keçdi,,204
+super_admin,Tərəzi,Silinmiş qeyd açılmır,Keçdi,,404
+op_excel,Tərəzi,Düzəliş sorğusu vermək,Keçdi,,"201 {""id"":1,""recordId"":4,""recordPlateNumber"":""20BB001"",""recordOperationType"":""invoice"",""field"":""driverName"",""fieldLabel"":""Sürücü"",""beforeValue"":""Yeni Sürücü"",""afterValue"":""Düzəliş Sürücü"",""reason"":""Sə"
+op_excel,Tərəzi,Düzəliş sorğusu: səbəbsiz,Keçdi,,400
+op_excel,Tərəzi,Düzəliş sorğusu: çəki sahəsi yoxdur,Keçdi,,"400 {""error"":""Bu sahə düzəliş üçün açıq deyil: grossKg""}"
+op_1c,Tərəzi,Operator başqa növün qeydinə düzəliş verə bilmir,Problem tapıldı,BUG-001,"201 {""id"":2,""recordId"":4,""recordPlateNumber"":""20BB001"",""recordOperationType"":""invoice"",""field"":""driverName"",""fieldLabel"":""Sürücü"",""beforeValue"":""Yeni Sürücü"",""afterValue"":""X"",""reason"":""səbəb yazıldı"","
+admin,Tərəzi,Düzəlişi iki Admin eyni anda təsdiqləyir: yalnız biri keçir,Keçdi,,"200/409 {""id"":1,""recordId"":4,""recordPlateNumber"":""20BB001"",""recordOperationType"":""invoice"",""field"":""driverName"",""fieldLabel"":""Sürücü"",""beforeValue"":""Yeni Sürücü"",""afterValue"":""Düzəliş Sürücü"",""reason"""
+admin,Tərəzi,Təsdiqlənmiş düzəliş qeydə tətbiq olunub,Keçdi,,driver=Düzəliş Sürücü
+admin,Tərəzi,Təsdiqlənmişi rədd etmək olmur,Keçdi,,"400 {""error"":""Sorğuya artıq baxılıb""}"
+op_1c,Tərəzi,Qəbz çapı qeydə alınır,Keçdi,,"200 [{""id"":1,""printedAt"":""2026-11-24T06:55:45.475Z"",""printedByName"":""op_1c Test""}]"
+admin,Tərəzi,Qaimə qeydinin qəbzi yoxdur (xəta mesajı),Keçdi,,"400 {""error"":""Bu qeydin qəbz nömrəsi yoxdur""}"
+admin,Tərəzi,"Səhifələmə: səhifələr kəsişmir, cəm düzgün",Keçdi,,"p1=13,12,10,8,7 p2=6,5,4,9,3 total=12/12"
+admin,Tərəzi,Süzgəc: növ=Qaimə,Keçdi,,total=4
+admin,Tərəzi,Axtarış: sənəd nömrəsi QM-001,Keçdi,,found=1
+admin,Tərəzi,"Axtarış: NV nömrəsi (kiçik hərf, tiresiz)",Keçdi,,found=2
+admin,Tərəzi,Süzgəclərin birləşməsi (növ+status+tarix+nömrə),Keçdi,,total=3
+admin,Tərəzi,"Tarix aralığı tərsdir → boş nəticə, xəta yox",Keçdi,,200 total=0
+admin,Tərəzi,Excel ixracı açılır,Keçdi,,200 bytes=8091
+op_excel,Tərəzi,Operator öz 7 günlük ixracını alır,Keçdi,,200
+(Rəhbərlik),Tərəzi,Panel: Admin / Super Admin / Audit / Rəhbər eyni rəqəmləri görür,Keçdi,,"admin={""date"":""2026-11-24"",""dateFrom"":""2026-11-24"",""dateTo"":""2026-11-24"",""recordsToday"":7,""entriesToday"":7 sa-same=true audit-same=true mg-same=true"
+Standart nömrə,WhatsApp bot,Salam → ada görə salamlama,Keçdi,,"200 «Salam, Ad Soyad!»"
+Standart nömrə,WhatsApp bot,Əraziyə giriş: tam müraciət yaranır,Keçdi,,"form 200 row={""id"":1,""number"":1,""status"":""pending"",""kind"":""entry""}"
+Departament Müdiri,WhatsApp bot,Müraciət «Salam» yazmadan gəlir (24 saat pəncərəsi yoxdur),Keçdi,,"full=1 template=0 (test serverdə pəncərə vəziyyəti: ""2026-11-24T06:56:10.844Z"")"
+Standart nömrə,WhatsApp bot,Əraziyə çıxış: tam müraciət,Keçdi,,"{""n"":2,""kind"":""exit"",""type"":""regular"",""status"":""pending""} (+6 mesaj)"
+Standart nömrə,WhatsApp bot,Giriş Deklarasiyası: tam müraciət,Keçdi,,"{""n"":3,""kind"":""entry"",""type"":""declaration"",""status"":""pending""} (+7 mesaj)"
+Standart nömrə,WhatsApp bot,Buraxılış aktı: tam müraciət,Keçdi,,"{""n"":4,""kind"":""entry"",""type"":""release_act"",""status"":""pending""} (+7 mesaj)"
+Standart nömrə,WhatsApp bot,«2 şəkil göndərin» bir dəfə,Keçdi,,«2 şəkil göndərin.»
+Standart nömrə,WhatsApp bot,1 şəkildən sonra link verilmir,Keçdi,,«2 şəkil göndərin.»
+Standart nömrə,WhatsApp bot,2 şəkildən əvvəl forma saxlanmır,Keçdi,,status 404
+Standart nömrə,WhatsApp bot,Forma: Layihə boş → rədd,Keçdi,,"status 400 {""error"":""«Hardan» sahəsi mütləq doldurulmalıdır"",""fields"":{""project"":""«Hardan» sahəsi mütləq doldurulmalıdır""}}"
+Standart nömrə,WhatsApp bot,Forma: Material boş → rədd,Keçdi,,"status 400 {""error"":""«Materialın adı» sahəsi mütləq doldurulmalıdır"",""fields"":{""material"":""«Materialın adı» sahəsi mütləq doldurulmalıdır""}}"
+Standart nömrə,WhatsApp bot,Forma: NV nömrəsi boş → rədd,Keçdi,,"status 400 {""error"":""«Nəqliyyat vasitəsinin nömrə nişanı» sahəsi mütləq doldurulmalıdır"",""fields"":{""plate"":""«Nəqliyyat vasitəsinin nömrə nişanı» sahəsi mütləq doldurulmalıdır""}}"
+Standart nömrə,WhatsApp bot,Forma: Haraya boş → rədd,Keçdi,,"status 400 {""error"":""«Haraya» sahəsi mütləq doldurulmalıdır"",""fields"":{""destination"":""«Haraya» sahəsi mütləq doldurulmalıdır""}}"
+Standart nömrə,WhatsApp bot,Forma: Məqsəd boş → rədd,Keçdi,,"status 400 {""error"":""«İstifadə məqsədi» sahəsi mütləq doldurulmalıdır"",""fields"":{""purpose"":""«İstifadə məqsədi» sahəsi mütləq doldurulmalıdır""}}"
+Standart nömrə,WhatsApp bot,Forma: Sahələr yoxdur → rədd,Keçdi,,"status 400 {""error"":""«Hardan» sahəsi mütləq doldurulmalıdır"",""fields"":{""project"":""«Hardan» sahəsi mütləq doldurulmalıdır"",""material"":""«Materialın adı» sahəsi mütləq doldurulmalıdır"",""plate"":""«Nəqliyya"
+Standart nömrə,WhatsApp bot,Forma: Çox uzun mətn (5000) → rədd,Keçdi,,"status 400 {""error"":""«İstifadə məqsədi» sahəsi 2000 simvoldan uzun ola bilməz"",""fields"":{""purpose"":""«İstifadə məqsədi» sahəsi 2000 simvoldan uzun ola bilməz""}}"
+Standart nömrə,WhatsApp bot,Dəyişdirilmiş forma linki açılmır,Keçdi,,status 404
+Standart nömrə,WhatsApp bot,Forma düzgün doldurulanda saxlanır,Keçdi,,status 200
+Standart nömrə,WhatsApp bot,«Bitdi» yalnız «Əminsiniz?» soruşur,Keçdi,,«Müraciəti göndərməyə əminsiniz?» requests 4/4
+Standart nömrə,WhatsApp bot,«Ləğv et» göndəriş başlatmır,Keçdi,,"requests 4/4, outbox 12/12"
+Standart nömrə,WhatsApp bot,Ləğvdən sonra köhnə link/düymə zərərsizdir,Keçdi,,form 404
+Standart nömrə,WhatsApp bot,Ləğvdən sonra köhnə «Əminəm» müraciət yaratmır,Keçdi,,"requests 4/4; reply «Bu düymə artıq aktiv deyil.
+Salam, Ad Soyad!»"
+Standart nömrə,WhatsApp bot,Növbəti mesaj yeni müraciət başladır,Keçdi,,"«Salam, Ad Soyad!»"
+Standart nömrə,WhatsApp bot,«Əminəm» iki dəfə basılanda ikinci müraciət yaranmır,Keçdi,,5 → 5
+Standart nömrə,WhatsApp bot,20 dəqiqədən sonra forma linki işləmir,Keçdi,,status 404
+Standart nömrə,WhatsApp bot,20 dəqiqədən sonra «Bitdi» müraciət yaratmır,Keçdi,,reply «Vaxt bitdi. Yeni müraciət yaradın.»
+Sistem,WhatsApp bot,"Müraciət bütün aktiv səlahiyyətlilərə (T, M, M2) göndərilir, başqasına yox",Keçdi,,"recipients=[[""+994500000055"",""sent"",null],[""+994500000098"",""sent"",null],[""+994500000099"",""sent"",null]]"
+Sistem,WhatsApp bot,"Digər rollar (Sahə rəisi, Layihə rəhbəri, Anbardar, passiv, Standart) müraciəti almır",Keçdi,,
+Departament Müdiri,WhatsApp bot,Eyni anda 3 qərar: yalnız biri qüvvədədir,Keçdi,,cancelled / Müdir Müdirov
+Departament Müdiri,WhatsApp bot,Digər 2 səlahiyyətli qərar verənin adını (ad+soyad) eşidir,Keçdi,,told=2
+Standart nömrə,WhatsApp bot,"Müraciətçi nəticəni 1 dəfə alır, qərar verənin adı ilə",Keçdi,,"[""№6 müraciətiniz Müdir Müdirov tərəfindən ləğv edildi.""]"
+Texniki Admin,WhatsApp bot,Panelin siyahısı bot nəticəsi ilə eynidir,Keçdi,,"panel [[6,""cancelled"",""Müdir Müdirov""]]"
+Departament Müdiri,WhatsApp bot,Köhnə/əks düymə qərarı dəyişmir,Keçdi,,reply «№6 müraciəti üzrə qərar artıq verilib: Ləğv edildi (Müdir Müdirov).»
+Texniki Admin,WhatsApp bot,Panel artıq qərar verilmiş müraciəti dəyişmir (409),Keçdi,,"409 {""error"":""Bu müraciət üzrə artıq qərar verilib""}"
+Departament Müdiri,WhatsApp bot,Yaratma yoxdur: «Salam»-a menyu verilmir,Keçdi,,«Gözləyən müraciətlərin sayı: 5. Qərar vermək üçün müraciətin altındakı düymələrdən istifadə edin.»
+Departament Müdiri,WhatsApp bot,Yaratma cəhdi heç nə yaratmır,Keçdi,,
+Texniki Admin,WhatsApp bot,Yaratma: menyu verilir,Keçdi,,"«Salam, Texnik Adminov!»"
+Texniki Admin,WhatsApp bot,Özünün müraciətini yaradır və təsdiq düyməsi alır,Keçdi,,own buttons 1
+Texniki Admin,WhatsApp bot,Özünün müraciətini təsdiqləyə bilir,Keçdi,,status approved
+Sahə rəisi,WhatsApp bot,«Salam»/yaratma cəhdi,Keçdi,,heç nə yaranmadı; cavab: «Siz Sahə rəisi kimi tanındınız. Bu rol üçün botda hələ heç bir əməliyyat müəyyən edilməyib.» ; menyu var: false
+Sahə rəisi,WhatsApp bot,Rola bot hüququ təyin edilməyib,Tələb dəqiqləşdirilməyib,,"Tələb dəqiqləşdirilməyib: yalnız tanınır, heç bir əməl yoxdur"
+Layihə rəhbəri,WhatsApp bot,«Salam»/yaratma cəhdi,Keçdi,,heç nə yaranmadı; cavab: «Siz Layihə rəhbəri kimi tanındınız. Bu rol üçün botda hələ heç bir əməliyyat müəyyən edilməyib.» ; menyu var: false
+Layihə rəhbəri,WhatsApp bot,Rola bot hüququ təyin edilməyib,Tələb dəqiqləşdirilməyib,,"Tələb dəqiqləşdirilməyib: yalnız tanınır, heç bir əməl yoxdur"
+Anbardar,WhatsApp bot,«Salam»/yaratma cəhdi,Keçdi,,heç nə yaranmadı; cavab: «Siz Anbardar kimi tanındınız. Bu rol üçün botda hələ heç bir əməliyyat müəyyən edilməyib.» ; menyu var: false
+Anbardar,WhatsApp bot,Rola bot hüququ təyin edilməyib,Tələb dəqiqləşdirilməyib,,"Tələb dəqiqləşdirilməyib: yalnız tanınır, heç bir əməl yoxdur"
+Qəbz nömrəsi,WhatsApp bot,«Salam»/yaratma cəhdi,Keçdi,,heç nə yaranmadı; cavab: «Tərəzi qəbzinin şəklini və ya PDF sənədini göndərin.» ; menyu var: false
+Qəbz nömrəsi,WhatsApp bot,Rola bot hüququ təyin edilməyib,Tələb dəqiqləşdirilməyib,,"Tələb dəqiqləşdirilməyib: yalnız tanınır, heç bir əməl yoxdur"
+Passiv nömrə,WhatsApp bot,«Salam»/yaratma cəhdi,Keçdi,,heç nə yaranmadı; cavab: «Bu nömrə üçün xidmət əlçatan deyil.» ; menyu var: false
+Passiv nömrə,WhatsApp bot,Rola bot hüququ təyin edilməyib,Tələb dəqiqləşdirilməyib,,"Tələb dəqiqləşdirilməyib: yalnız tanınır, heç bir əməl yoxdur"
+Naməlum nömrə,WhatsApp bot,«Salam»/yaratma cəhdi,Keçdi,,heç nə yaranmadı; cavab: «Bu nömrə üçün xidmət əlçatan deyil.» ; menyu var: false
+Naməlum nömrə,WhatsApp bot,Rola bot hüququ təyin edilməyib,Tələb dəqiqləşdirilməyib,,"Tələb dəqiqləşdirilməyib: yalnız tanınır, heç bir əməl yoxdur"
+Sistem,WhatsApp bot,Səhv imzalı sorğu rədd edilir,Keçdi,,status 403
+Texniki Admin,Bot nömrələri,Təkrar nömrə əlavə edilmir,Keçdi,,"409 {""error"":""Bu nömrə artıq qeydiyyatdadır"",""field"":""phone""}"
+Texniki Admin,Bot nömrələri,Yanlış telefon formatı rədd,Keçdi,,"400 {""error"":""Əlaqə nömrəsi beynəlxalq formatda olmalıdır, məsələn +994 50 123 45 67"",""field"":""phone""}"
+Texniki Admin,Bot nömrələri,Boş ad/soyad rədd,Keçdi,,"400 {""error"":""Nömrə və şəxsin məlumatlarını düzgün doldurun""}"
+Texniki Admin,Bot nömrələri,Yeni nömrə əlavə,Keçdi,,"201 {""phone"":""+994500001235"",""firstName"":""Yeni"",""lastName"":""Nömrə"",""position"":""V"",""company"":""Ş"",""kind"":""standard"",""isActive"":true,""id"":13}"
+Texniki Admin,Bot müraciətləri,Siyahı və say uyğundur,Keçdi,,list pending 5 vs count 5
+Anbar müdiri,WhatsApp bot,Öz axını: tam müraciət,Keçdi,,"{""n"":8,""src"":""warehouse"",""status"":""pending""}"
+Anbar müdiri,Mərkəzi Anbar / Tərəzi,Eyni müraciət iki şöbədə eyni nömrə/status ilə görünür,Keçdi,,"warehouse=[[8,8,""pending""]] scale=[[8,8,""pending""],[5,5,""pending""],[4,4,""pending""],[3,3,""pending""],[2,2,""pending""],[1,1,""pending""]]"
+Anbar müdiri,WhatsApp bot,Qərar verə bilmir (düymə işləmir),Keçdi,,reply «Bu düymə artıq aktiv deyil.»
+Anbar müdiri,Mərkəzi Anbar,Qərar paneldə canlı görünür,Keçdi,,status approved
+Anbar müdiri,WhatsApp bot,Nəticə bildirişi alır,Keçdi,,"[""Bu düymə artıq aktiv deyil."",""№8 müraciətiniz Müdir Müdirov tərəfindən təsdiqləndi.""]"
+op_1c,Oflayn,Qəbz nömrə bloku verilir,Keçdi,,"200 {""from"":1,""to"":200}"
+op_1c,Oflayn,Eyni sorğu açarı ilə bloku təkrar istəmək eyni bloku qaytarır,Keçdi,,"{""from"":1,""to"":200}"
+op_1c,Oflayn,Oflayn qeyd göndərilir,Keçdi,,"200 {""clientKey"":""audit-op-0001-abcdef"",""state"":""applied"",""duplicate"":false,""recordId"":1,""receiptNo"":""26-000001"",""reason"":null,""note"":null}"
+op_1c,Oflayn,Eyni əməliyyat təkrar göndəriləndə ikinci qeyd düşmür,Keçdi,,records=1 duplicate=true
+op_1c,Oflayn,Başqa hesabın sessiyası ilə göndəriş 409 wrong_account,Keçdi,,"409 {""error"":""Bu əməliyyat başqa hesabla edilib; onu yalnız həmin hesab göndərə bilər"",""code"":""wrong_account""}"
+op_1c,Oflayn,Boş NV nömrəsi ilə oflayn qeyd qəbul edilmir,Keçdi,,"400 {""error"":""Göndərilən məlumat düzgün deyil: record.plateNumber""}"
+op_excel,Oflayn,Qeydiyyat operatoru oflayn çəki qeydi göndərə bilmir,Keçdi,,403
+op_1c,Oflayn,Eyni əməliyyatın eyni anda iki göndərilişi: bir qeyd,Keçdi,,200/500 records=1
+op_1c,Oflayn,"Oflayn çıxış: Netto 22000−8000 = 14000, təkrar göndəriş ikiqat yazmır",Keçdi,,"net=14000; resend 200 {""clientKey"":""audit-op-0006-abcdef"",""state"":""applied"",""duplicate"":true,""recordId"":1,""receiptNo"":""26-000001"",""reason"":null,""note"":null}"
+admin,Bildirişlər,Texniki iş bildirişi yaratmaq,Keçdi,,"201 {""id"":1,""phase"":""announced"",""startsAt"":""2026-11-24T07:56:26.144Z"",""endsAt"":""2026-11-24T08:56:26.144Z"",""publishAt"":""2026-11-24T06:56:26.150Z"",""createdAt"":""2026-11-24T06:56:26.150Z"",""createdByName"":"
+admin,Bildirişlər,Bitmə vaxtı başlanğıcdan əvvəl → rədd,Keçdi,,"400 {""error"":""Bitmə vaxtı başlama vaxtından sonra olmalıdır"",""field"":""endsAt""}"
+admin,Bildirişlər,Keçmiş tarixli bildiriş → rədd,Keçdi,,"400 {""error"":""Bitmə vaxtı keçmişdə ola bilməz"",""field"":""endsAt""}"
+admin,Bildirişlər,Bildirişi ləğv etmək,Keçdi,,"200 {""id"":1,""phase"":""cancelled"",""startsAt"":""2026-11-24T07:56:26.144Z"",""endsAt"":""2026-11-24T08:56:26.144Z"",""publishAt"":""2026-11-24T06:56:26.150Z"",""createdAt"":""2026-11-24T06:56:26.150Z"",""createdByName"":"
+admin,Bildirişlər,Ləğv edilmişi təkrar ləğv etmək rədd,Keçdi,,"409 {""error"":""Bildiriş artıq bağlanıb""}"
+op_1c,Bildirişlər,Operator bildiriş yarada bilmir,Keçdi,,403
+admin,Parametrlər,Boş şirkət adı saxlanmır,Problem tapıldı,BUG-007,"200 {""companyName"":"""",""checkpointName"":""Dolğu, Daşınma və Tərəzi Nəzarəti Departamenti"",""receiptFooter"":"""",""journalHidden"":false,""updatedAt"":""2026-11-24T06:56:26.219Z""}"
+admin,Parametrlər,10 000 simvolluq qəbz alt yazısı,Problem tapıldı,BUG-007,200
+admin,Jurnal,Jurnal gizlədiləndə Admin onu görmür,Keçdi,,admin 403
+admin,Jurnal,Jurnal açılır və yazılar var,Keçdi,,200 total=18
+admin,Jurnal,Admin jurnalı təmizləyə bilmir,Keçdi,,403
+admin,Cihazlar,Cihaz siyahısı açılır,Keçdi,,200 []
+super_admin,Sistem,İlkin sıfırlama təsdiqsiz icra olunmur,Keçdi,,"400 {""error"":""Yanlış sorğu""}; qeyd sayı 2"
+admin,Sistem,Admin sıfırlama edə bilmir,Keçdi,,403
+op_excel,Tərəzi,Qeydiyyat operatoru başqa növün (çəki) qeydinə düzəliş sorğusu verə bilmir,Problem tapıldı,BUG-001,"201 {""id"":1,""recordId"":1,""recordPlateNumber"":""50PR001"",""recordOperationType"":""scale"",""field"":""driverName"",""fieldLabel"":""Sürücü"",""beforeValue"":""Gizli Sürücü"",""afterValue"":""X"",""reason"":""səbəb yazıldı"","""
+op_1c,Tərəzi,Olmayan qeyd üçün düzəliş → 404,Keçdi,,404
+admin,Tərəzi,Bugünkü tarix aralığı bütün bugünkü qeydləri qaytarır,Keçdi,,4 vs 4
+admin,Tərəzi,Yanlış tarix süzgəci (dateFrom=abc),Problem tapıldı,BUG-008,"status 200, total 4 (süzgəc səssizcə atılır, bütün siyahı qayıdır)"
+admin,Tərəzi,Tərsinə tarix aralığı (başlanğıc > son),Keçdi,,status 200 total 0
+admin,Tərəzi,Excel ixracı (süzgəc: Qaimə) ekran siyahısı ilə uyğundur,Keçdi,,Excel sətri 3; ekranda 3 qeyd / 3 mal sətri
+admin,Tərəzi,pageSize=0 rədd,Keçdi,,400
+op_excel,Tərəzi,Eyni qaiməni eyni anda iki dəfə göndərmək: bir qeyd,Problem tapıldı,BUG-002,201/201
+op_1c,Tərəzi,Eyni çəki qeydini eyni anda iki dəfə göndərmək (eyni oxuma açarı): bir qeyd,Keçdi,,201/500
+super_admin,İstifadəçilər,Son aktiv Admin hesabının deaktivi,Problem tapıldı,BUG-005,aktiv Admin sayı: 0 (iki Admin də deaktiv edilə bilir — Super Admin hələ də var)
+admin,Tərəzi,Excel ixracı: «Sənəd üzrə çəki» sütununun cəmi hesabatla uyğundur,Problem tapıldı,BUG-004,"Qaimə QM-1 (2 mal sətri, sənəd çəkisi 2600) ixracda hər iki sətirdə 2600 yazılır → sütun cəmi 5200, hesabat 2600"
+admin,Tərəzi,Gündəlik icmal ilə Panel/TV/Dövr hesabatının eyni tarix üçün eyni rəqəm göstərməsi,Problem tapıldı,BUG-006,"24.11: Gündəlik icmal 4 qeyd/çəki 0; Panel, TV, Dövr: 7 qeyd/46900 kq (icmal istehsalat günü 08:00→08:00, digərləri təqvim günü)"
+(hamı),Giriş,Başqasının hesabını kilidləmək mümkün deyil,Problem tapıldı,BUG-010,8 yanlış şifrə ilə istifadəçi adı 5 dəqiqə kilidlənir (düzgün şifrə də qəbul edilmir)
+warehouse_clerk,Hamısı,Rolun hüququ,Tələb dəqiqləşdirilməyib,,Heç bir icazə təyin edilməyib; tələb dəqiqləşdirilməyib
+(hamı),Nəqliyyat,Şöbə funksiyaları,Tətbiq edilmir,,"Şöbə boş, yalnız oxuma — yoxlanılası funksiya yoxdur"
+(hamı),Brauzer ekranları,"Düymələr, mobil görünüş, canlı yenilənmə, iki brauzerdə eyni qeyd",Bloklandı,,Brauzer testi icra olunmadı (yalnız server və bot yoxlandı)
+(hamı),WhatsApp bot,Real WhatsApp çatdırılması və real cavab müddəti,Bloklandı,,Yalnız test serveri ilə; real operator cavabı müşahidə edilmədi
+(hamı),WhatsApp bot,Meta şablonunun təsdiqi,Bloklandı,,"Təsdiq Meta tərəfindədir, yoxlamaq mümkün deyil"
+(hamı),Daşınma,Canlı mənbədən (real API) qəbul,Bloklandı,,Canlı mənbə açarı mövcud deyil; yalnız saxta mənbə və ehtiyat nüsxə ilə
+(hamı),Dərc olunmuş sistem,Dərcdən sonrakı davranış,Bloklandı,,Dərc olunmuş versiya yenilənməyib; yalnız işçi mühit yoxlandı
+(hamı),Tarixi Excel idxalı,Real arxiv faylının idxalı (İstehsal məlumatı),Bloklandı,,İstehsal məlumatına toxunmamaq üçün yalnız mövcud avtomatik testlər və kiçik test faylları

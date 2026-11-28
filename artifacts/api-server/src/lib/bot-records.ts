@@ -1,0 +1,199 @@
+import { and, count, desc, eq, gte, ilike, inArray, lte, or, sql } from "drizzle-orm";
+import {
+  db, botMediaTable, botNumbersTable, botOutboxTable, botRequestsTable, activityLogTable, type BotMediaRow, type BotOutboxRow, type BotRequestRow, type User,
+} from "@workspace/db";
+import { HttpError } from "./http-error";
+import { FIELD_ROLE_KIND, hasPermission } from "./permissions";
+import { botServices } from "./bot-intake";
+import { enqueueDecisionNotices, kickBotOutbox } from "./bot-outbox";
+import { bakuDayStart, bakuDayEnd, isValidDateString } from "./time";
+
+export function serializeBotMedia(row: BotMediaRow) {
+  return { id: row.id, mimeType: row.mimeType, size: row.size, caption: row.caption, createdAt: row.createdAt };
+}
+function serializeNotice(row: BotOutboxRow | undefined) {
+  return row ? {
+    state: row.status, reason: row.reason, delivery: row.delivery, deliveryError: row.deliveryError,
+    attempts: row.attempts, sentAt: row.sentAt, deliveredAt: row.deliveredAt,
+  } : null;
+}
+/**
+ * The request goes to several people: the panel shows the notice that needs attention first (one that is waiting or
+ * failing), otherwise one that went out. Rows made unnecessary (decided before they went out) count last.
+ */
+function managerNoticeOf(rows: BotOutboxRow[]): BotOutboxRow | undefined {
+  const rank = (n: BotOutboxRow) => (n.status === "waiting" ? 0 : n.status === "pending" ? 1 : n.delivery === "failed" ? 2 : n.status === "sent" ? 3 : 4);
+  return [...rows].sort((a, b) => rank(a) - rank(b) || a.id - b.id)[0];
+}
+/** The request's status and its notices are separate facts: a notice that did not arrive never changes the status. */
+/**
+ * Whom a waiting Mərkəzi Anbar request is waiting for: `chief` (the Baş anbardar), `leadership` (the second approver of a leadership act) or
+ * `final` (the old final approvers, Departament Müdiri / Texniki Admin). Null for every other request and once it is decided.
+ */
+function waitingForOf(row: BotRequestRow): "chief" | "leadership" | "final" | null {
+  if (row.status !== "pending" || !row.centralRelated) return null;
+  if (row.approvalStage === "final") return "final";
+  const open = (row.approvals ?? []).filter((a) => a.role === "central" && a.status === "pending" && !a.superseded);
+  if (open.some((a) => !a.hidden)) return "chief";
+  return open.length ? "leadership" : null;
+}
+function serializeRequest(row: BotRequestRow, media: BotMediaRow[], notices: BotOutboxRow[]) {
+  const { decidedByPhone: _phone, decidedByNumberId: _number, decidedByUserId: _user, ...rest } = row;
+  return {
+    // An internal approver (hidden) is never written to the panel: his decision lives only in the stored history.
+    ...rest, waitingFor: waitingForOf(row),
+    approvals: row.approvals ? row.approvals.filter((a) => !a.hidden).map(({ group: _group, superseded: _superseded, final: _final, step: _step, ...a }) => a) : row.approvals, media: media.map(serializeBotMedia),
+    managerNotice: serializeNotice(managerNoticeOf(notices.filter((n) => n.requestId === row.id && n.kind === "manager_request"))),
+    requesterNotice: serializeNotice(notices.find((n) => n.requestId === row.id && n.kind === "requester_decision")),
+  };
+}
+const noticesOf = (ids: number[]) => ids.length ? db.select().from(botOutboxTable).where(inArray(botOutboxTable.requestId, ids)) : Promise.resolve([] as BotOutboxRow[]);
+type Filters = { search?: string; dateFrom?: string; dateTo?: string; page?: number };
+function period(input: Filters) {
+  for (const date of [input.dateFrom, input.dateTo]) {
+    if (date && !isValidDateString(date)) throw new HttpError(400, "Tarix düzgün deyil");
+  }
+  if (input.dateFrom && input.dateTo && input.dateFrom > input.dateTo) throw new HttpError(400, "Tarix aralığı düzgün deyil");
+  return { from: input.dateFrom ? bakuDayStart(input.dateFrom) : undefined, to: input.dateTo ? bakuDayEnd(input.dateTo) : undefined };
+}
+function pattern(search: string) { return `%${search.replace(/[\\%_]/g, "\\$&")}%`; }
+
+export async function listBotRequests(input: Filters & {
+  status?: "pending" | "approved" | "cancelled"; sourceKind?: "warehouse";
+  /** One kind of request: an ordinary one, one of the two document types, or any sent from an Anbar müdiri number. */
+  requestType?: "regular" | "declaration" | "release_act" | "leadership_act" | "warehouse";
+  /** The direction: entry or exit. */
+  kind?: "entry" | "exit";
+}) {
+  const range = period(input), page = input.page ?? 1, pageSize = 20;
+  const warehouseScope = or(eq(botRequestsTable.sourceKind, "warehouse"), eq(botRequestsTable.centralRelated, true));
+  const query = input.search ? pattern(input.search) : undefined;
+  const where = and(
+    // A release act still waiting for its first approvals (Anbardar, Sahə rəisi) is not a request of the panel yet — except in Mərkəzi Anbar,
+    // whose people follow their department's requests from the moment they are sent.
+    input.sourceKind ? or(eq(botRequestsTable.approvalStage, "final"), eq(botRequestsTable.centralRelated, true)) : eq(botRequestsTable.approvalStage, "final"),
+    eq(botRequestsTable.status, input.status ?? "pending"),
+    input.sourceKind ? warehouseScope : undefined,
+    input.requestType === "warehouse" ? eq(botRequestsTable.sourceKind, "warehouse")
+      : input.requestType ? and(eq(botRequestsTable.requestType, input.requestType), eq(botRequestsTable.sourceKind, "standard")) : undefined,
+    input.kind ? eq(botRequestsTable.kind, input.kind) : undefined,
+    range.from ? gte(botRequestsTable.createdAt, range.from) : undefined,
+    range.to ? lte(botRequestsTable.createdAt, range.to) : undefined,
+    query ? or(
+      // The note and every answer of the bot's questions are searchable on their own.
+      ilike(botRequestsTable.rawText, query), ilike(botRequestsTable.project, query), ilike(botRequestsTable.material, query),
+      ilike(botRequestsTable.plate, query), ilike(botRequestsTable.destination, query), ilike(botRequestsTable.purpose, query),
+      ilike(sql`${botRequestsTable.sender}::text`, query),
+      ilike(sql`${botRequestsTable.number}::text`, query),
+      ilike(sql`${botRequestsTable.documentNumber}::text`, query),
+    ) : undefined,
+  );
+  const [total] = await db.select({ n: count() }).from(botRequestsTable).where(where);
+  const rows = await db.select().from(botRequestsTable).where(where).orderBy(desc(botRequestsTable.createdAt), desc(botRequestsTable.id)).limit(pageSize).offset((page - 1) * pageSize);
+  const media = rows.length ? await db.select().from(botMediaTable).where(inArray(botMediaTable.requestId, rows.map((r) => r.id))).orderBy(botMediaTable.id) : [];
+  const notices = await noticesOf(rows.map((r) => r.id));
+  return { items: rows.map((r) => serializeRequest(r, media.filter((m) => m.requestId === r.id), notices)), total: total!.n, page, pageSize };
+}
+export type MyRequestType = "entry" | "exit" | "declaration" | "release_act";
+/**
+ * «Mənim müraciətlərim» of a Layihə Rəhbəri, Sahə Rəisi or Sahə Anbardarı: only the requests made from the bot number linked to the account
+ * (by id), in every stage — a release act still waiting for its first approvals included — with the figures of the chosen period.
+ * A different account never gets any other row: the number comes from the session's account, never from the request.
+ */
+export async function listMyRequests(actor: User, input: Filters & { type?: MyRequestType }) {
+  const ROLE_NOT_LINKED = "Hesabınız bot nömrənizə düzgün bağlanmayıb. Administrator ilə əlaqə saxlayın.";
+  const kind = FIELD_ROLE_KIND[actor.role as keyof typeof FIELD_ROLE_KIND];
+  if (!hasPermission(actor, "myrequests.view") || !kind || actor.botNumberId === null) throw new HttpError(409, ROLE_NOT_LINKED);
+  const [number] = await db.select({ kind: botNumbersTable.kind }).from(botNumbersTable).where(eq(botNumbersTable.id, actor.botNumberId));
+  // Since 26.11.2026 the old field kinds are cancelled and their numbers became «Müraciət» ones: that still counts as linked.
+  if (number?.kind !== kind && number?.kind !== "request") throw new HttpError(409, ROLE_NOT_LINKED);
+  const range = period(input), page = input.page ?? 1, pageSize = 20;
+  const warehouseScope = or(eq(botRequestsTable.sourceKind, "warehouse"), eq(botRequestsTable.centralRelated, true));
+  const mine = and(
+    eq(botRequestsTable.createdByNumberId, actor.botNumberId),
+    range.from ? gte(botRequestsTable.createdAt, range.from) : undefined,
+    range.to ? lte(botRequestsTable.createdAt, range.to) : undefined,
+  );
+  const grouped = await db.select({ requestType: botRequestsTable.requestType, kind: botRequestsTable.kind, status: botRequestsTable.status, n: count() })
+    .from(botRequestsTable).where(mine).groupBy(botRequestsTable.requestType, botRequestsTable.kind, botRequestsTable.status);
+  const stats = { total: 0, pending: 0, approved: 0, cancelled: 0, entry: 0, exit: 0, declaration: 0, releaseAct: 0 };
+  for (const g of grouped) {
+    stats.total += g.n; stats[g.status] += g.n;
+    if (g.requestType === "declaration") stats.declaration += g.n;
+    else if (g.requestType === "release_act") stats.releaseAct += g.n;
+    else stats[g.kind] += g.n;
+  }
+  const typed = input.type === "entry" || input.type === "exit" ? and(eq(botRequestsTable.requestType, "regular"), eq(botRequestsTable.kind, input.type))
+    : input.type ? eq(botRequestsTable.requestType, input.type) : undefined;
+  const where = and(mine, typed);
+  const [total] = await db.select({ n: count() }).from(botRequestsTable).where(where);
+  const rows = await db.select().from(botRequestsTable).where(where).orderBy(desc(botRequestsTable.createdAt), desc(botRequestsTable.id)).limit(pageSize).offset((page - 1) * pageSize);
+  const media = rows.length ? await db.select().from(botMediaTable).where(inArray(botMediaTable.requestId, rows.map((r) => r.id))).orderBy(botMediaTable.id) : [];
+  // The delivery details of the managers' notices are no business of the requester.
+  return { stats, items: rows.map((r) => serializeRequest(r, media.filter((m) => m.requestId === r.id), [])), total: total!.n, page, pageSize };
+}
+export async function countBotRequests(sourceKind?: "warehouse") {
+  const [row] = await db.select({ pending: count() }).from(botRequestsTable)
+    .where(and(sourceKind ? or(eq(botRequestsTable.approvalStage, "final"), eq(botRequestsTable.centralRelated, true)) : eq(botRequestsTable.approvalStage, "final"), eq(botRequestsTable.status, "pending"), sourceKind ? or(eq(botRequestsTable.sourceKind, sourceKind), eq(botRequestsTable.centralRelated, true)) : undefined));
+  return row!;
+}
+export async function decideBotRequest(id: number, status: "approved" | "cancelled", actor: User) {
+  if (!hasPermission(actor, "bot.requests.decide")) throw new HttpError(403, "Bu əməliyyata icazə yoxdur");
+  const decided = await db.transaction(async (tx) => {
+    const [current] = await tx.select().from(botRequestsTable).where(eq(botRequestsTable.id, id)).for("update");
+    if (!current || current.approvalStage !== "final") throw new HttpError(404, "Müraciət tapılmadı");
+    if (current.status !== "pending") throw new HttpError(409, "Bu müraciət üzrə artıq qərar verilib");
+    const [updated] = await tx.update(botRequestsTable).set({
+      status, decidedAt: new Date(), decidedByName: actor.role === "super_admin" ? null : actor.fullName, decidedVia: "panel",
+      decidedByUserId: actor.role === "super_admin" ? null : actor.id,
+    }).where(eq(botRequestsTable.id, id)).returning();
+    if (actor.role !== "super_admin") {
+      await tx.insert(activityLogTable).values({
+        actorId: actor.id, actorName: actor.fullName, actorRole: actor.role,
+        action: `bot.request.${status}`, entityType: "bot_request", entityId: id,
+        summary: `Müraciət №${current.number} ${status === "approved" ? "təsdiqləndi" : "ləğv edildi"}`, details: {},
+      });
+    }
+    // Written with the decision: a refused (already decided) click never reaches this line, so one decision, one notice.
+    return { row: updated!, notices: await enqueueDecisionNotices(tx, updated!, null) };
+  });
+  // After the commit. A notice that cannot go out stays queued; the decision is already final.
+  if (decided.notices.length) await kickBotOutbox(decided.notices, botServices);
+  const row = decided.row;
+  const media = await db.select().from(botMediaTable).where(eq(botMediaTable.requestId, id)).orderBy(botMediaTable.id);
+  return serializeRequest(row, media, await noticesOf([id]));
+}
+export async function listBotArchive(input: Filters) {
+  const range = period(input), page = input.page ?? 1, pageSize = 20;
+  const warehouseScope = or(eq(botRequestsTable.sourceKind, "warehouse"), eq(botRequestsTable.centralRelated, true));
+  const query = input.search ? pattern(input.search) : undefined;
+  const where = and(
+    eq(botMediaTable.archive, true),
+    range.from ? gte(botMediaTable.createdAt, range.from) : undefined,
+    range.to ? lte(botMediaTable.createdAt, range.to) : undefined,
+    query ? or(ilike(botMediaTable.caption, query), ilike(sql`${botMediaTable.sender}::text`, query)) : undefined,
+  );
+  const [total] = await db.select({ n: count() }).from(botMediaTable).where(where);
+  const rows = await db.select().from(botMediaTable).where(where).orderBy(desc(botMediaTable.createdAt), desc(botMediaTable.id)).limit(pageSize).offset((page - 1) * pageSize);
+  return { items: rows.map((r) => ({ sender: r.sender, media: serializeBotMedia(r) })), total: total!.n, page, pageSize };
+}
+export async function loadBotMedia(id: number, actor: User) {
+  const [row] = await db.select().from(botMediaTable).where(eq(botMediaTable.id, id));
+  if (!row || (!row.archive && row.requestId === null && row.cargoId === null)) throw new HttpError(404, "Sənəd tapılmadı");
+  // A page of a Mərkəzi Anbar invoice opens for whoever reads the cargo — in Tərəzi or in the department itself.
+  let allowed = row.cargoId !== null
+    ? hasPermission(actor, "cargo.view") || hasPermission(actor, "warehouse.view")
+    : hasPermission(actor, row.archive ? "bot.archive.view" : "bot.requests.view");
+  // A photo of a request sent from an «Anbar müdiri» number opens in Mərkəzi Anbar «Müraciətlər» too — only those.
+  if (!allowed && row.requestId !== null && hasPermission(actor, "warehouse.view")) {
+    const [request] = await db.select({ sourceKind: botRequestsTable.sourceKind, central: botRequestsTable.centralRelated }).from(botRequestsTable).where(eq(botRequestsTable.id, row.requestId));
+    allowed = request?.sourceKind === "warehouse" || request?.central === true;
+  }
+  // A Layihə Rəhbəri / Sahə Rəisi / Sahə Anbardarı opens the photos of his OWN requests, nobody else's.
+  if (!allowed && row.requestId !== null && hasPermission(actor, "myrequests.view") && actor.botNumberId !== null) {
+    const [request] = await db.select({ by: botRequestsTable.createdByNumberId }).from(botRequestsTable).where(eq(botRequestsTable.id, row.requestId));
+    allowed = request?.by === actor.botNumberId;
+  }
+  if (!allowed) throw new HttpError(403, "Bu sənədə baxmağa icazə yoxdur");
+  return row;
+}

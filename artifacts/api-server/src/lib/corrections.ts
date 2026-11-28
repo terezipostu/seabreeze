@@ -1,0 +1,198 @@
+import { inArray } from "drizzle-orm";
+import {
+  db,
+  recordsTable,
+  type CorrectionRequestRow,
+  type User,
+  type Direction,
+  type Unit,
+} from "@workspace/db";
+import { loadUserNames, updateRecord, HttpError, getRecordRow, loadLines, requireBothWeights, type RecordUpdateInput } from "./records";
+import { fieldLabel, CORRECTABLE_FIELDS, DIRECTION_LABELS, UNIT_LABELS } from "./meta";
+import { parseBakuDateTime } from "./time";
+
+export async function serializeCorrectionRequests(rows: CorrectionRequestRow[]) {
+  const recordIds = [...new Set(rows.map((r) => r.recordId))];
+  const records = recordIds.length
+    ? await db
+        .select({
+          id: recordsTable.id,
+          plateNumber: recordsTable.plateNumber,
+          operationType: recordsTable.operationType,
+        })
+        .from(recordsTable)
+        .where(inArray(recordsTable.id, recordIds))
+    : [];
+  const rMap = new Map(records.map((r) => [r.id, r]));
+  const users = await loadUserNames(rows.flatMap((r) => [r.requestedById, r.reviewedById]));
+  return rows.map((r) => {
+    const rec = rMap.get(r.recordId);
+    return {
+      id: r.id,
+      recordId: r.recordId,
+      recordPlateNumber: rec?.plateNumber ?? "",
+      recordOperationType: rec?.operationType ?? "unassigned",
+      field: r.field,
+      fieldLabel: fieldLabel(r.field),
+      beforeValue: r.beforeValue,
+      afterValue: r.afterValue,
+      reason: r.reason,
+      status: r.status,
+      requestedById: r.requestedById,
+      requestedByName: users.get(r.requestedById) ?? "",
+      createdAt: r.createdAt,
+      reviewedById: r.reviewedById,
+      reviewedByName: r.reviewedById ? (users.get(r.reviewedById) ?? null) : null,
+      reviewedAt: r.reviewedAt,
+      reviewComment: r.reviewComment,
+    };
+  });
+}
+
+function parseNumber(v: string | null): number | null {
+  if (v === null || v.trim() === "") return null;
+  const n = Number(v.replace(/\s|\u00a0/g, "").replace(",", "."));
+  if (Number.isNaN(n)) throw new HttpError(400, `"${v}" rəqəm deyil`);
+  return n;
+}
+
+function parseDirection(v: string | null): Direction {
+  if (!v) throw new HttpError(400, "İstiqamət boş ola bilməz");
+  const key = (Object.keys(DIRECTION_LABELS) as Direction[]).find(
+    (k) => k === v || DIRECTION_LABELS[k].toLowerCase() === v.trim().toLowerCase(),
+  );
+  if (!key) throw new HttpError(400, `İstiqamət tanınmadı: ${v}`);
+  return key;
+}
+
+function parseUnit(v: string | null): Unit | null {
+  if (!v) return null;
+  const key = (Object.keys(UNIT_LABELS) as Unit[]).find(
+    (k) => k === v || UNIT_LABELS[k].toLowerCase() === v.trim().toLowerCase(),
+  );
+  if (!key) throw new HttpError(400, `Vahid tanınmadı: ${v}`);
+  return key;
+}
+
+function parseDate(v: string | null): Date | null {
+  if (v === null || v.trim() === "") return null;
+  const d = parseBakuDateTime(v);
+  if (!d) throw new HttpError(400, `Tarix tanınmadı: ${v}`);
+  return d;
+}
+
+/**
+ * Builds the record patch for a single-field correction.
+ * `field` must be one of CORRECTABLE_FIELDS; values are plain strings from the request.
+ * Weights are not correctable: they only come from the indicator.
+ */
+export async function buildCorrectionPatch(
+  recordId: number,
+  field: string,
+  afterValue: string | null,
+): Promise<RecordUpdateInput> {
+  if (!CORRECTABLE_FIELDS.includes(field)) throw new HttpError(400, `Bu sahə düzəliş üçün açıq deyil: ${field}`);
+  const existing = await getRecordRow(recordId);
+  if (!existing) throw new HttpError(404, "Qeyd tapılmadı");
+  const patch: RecordUpdateInput = { version: existing.version };
+  const v = afterValue === null ? null : afterValue.trim() === "" ? null : afterValue.trim();
+  switch (field) {
+    case "direction":
+      patch.direction = parseDirection(v);
+      break;
+    case "entryAt":
+      patch.entryAt = parseDate(v);
+      break;
+    case "exitAt":
+      patch.exitAt = parseDate(v);
+      break;
+    case "plateNumber":
+      if (!v) throw new HttpError(400, "NV nömrəsi boş ola bilməz");
+      patch.plateNumber = v;
+      break;
+    case "driverName":
+      patch.driverId = null;
+      patch.driverName = v;
+      break;
+    case "driverPhone":
+      patch.driverPhone = v;
+      break;
+    case "senderCompany":
+      patch.senderCompanyId = null;
+      patch.senderCompanyName = v;
+      break;
+    case "receiverCompany":
+      patch.receiverCompanyId = null;
+      patch.receiverCompanyName = v;
+      break;
+    case "project":
+      patch.projectId = null;
+      patch.projectName = v;
+      break;
+    case "documentNo":
+      patch.documentNo = v;
+      break;
+    case "documentWeightKg":
+      patch.documentWeightKg = parseNumber(v);
+      break;
+    case "receivedBy":
+      patch.receivedBy = v;
+      break;
+    case "note":
+      patch.note = v;
+      break;
+    case "productName":
+    case "quantity":
+    case "unit": {
+      const lines = (await loadLines([recordId])).get(recordId) ?? [];
+      if (!lines.length) throw new HttpError(400, "Qeyddə mal sətri yoxdur");
+      const mapped = lines.map((l) => ({
+        productId: l.productId,
+        productName: l.productName,
+        quantity: l.quantity,
+        unit: l.unit,
+        documentWeightKg: l.documentWeightKg,
+      }));
+      const first = mapped[0]!;
+      if (field === "productName") {
+        if (!v) throw new HttpError(400, "Malın adı boş ola bilməz");
+        first.productId = null;
+        first.productName = v;
+      } else if (field === "quantity") {
+        first.quantity = parseNumber(v);
+      } else {
+        first.unit = parseUnit(v);
+      }
+      patch.lines = mapped;
+      break;
+    }
+  }
+  return patch;
+}
+
+/**
+ * Refuses, already when it is asked for, a correction that could not be
+ * approved as the record stands: an exit time for a weighbridge trip that
+ * still lacks a weight. The missing weight is read at «Çıxışı qeyd et»; the
+ * rule itself is applied again on approval (updateRecord).
+ */
+export function checkCorrectionRequest(
+  record: { operationType: string; status: string; exitAt: Date | null; grossKg: number | null; tareKg: number | null },
+  field: string,
+  afterValue: string | null,
+): void {
+  if (field !== "exitAt" || !afterValue?.trim()) return;
+  if (record.operationType !== "scale" || record.status === "archive_import" || record.exitAt !== null) return;
+  requireBothWeights(record.grossKg, record.tareKg);
+}
+
+export async function applyCorrection(
+  recordId: number,
+  field: string,
+  afterValue: string | null,
+  reviewer: User,
+  reason: string,
+) {
+  const patch = await buildCorrectionPatch(recordId, field, afterValue);
+  return updateRecord(recordId, patch, reviewer, { changeType: "correction", reason });
+}

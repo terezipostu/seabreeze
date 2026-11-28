@@ -1,0 +1,402 @@
+import { and, asc, count, desc, eq, gte, inArray, lt, ne, or, isNull, sql, type SQL } from "drizzle-orm";
+import {
+  db,
+  activityLogTable,
+  botMediaTable,
+  recordsTable,
+  warehouseCargoTable,
+  warehouseCargoRecordsTable,
+  warehouseCargoHistoryTable,
+  type CargoDirection,
+  type CargoRow,
+  type CargoStatus,
+  type RecordRow,
+  type User,
+} from "@workspace/db";
+import { HttpError } from "./http-error";
+import { hasPermission } from "./permissions";
+import { recordScope } from "./records";
+import { serializeBotMedia } from "./bot-records";
+import { notifyBotSender } from "./bot-notify";
+import { cargoApprovedText, cargoCancelledText } from "./bot-messages";
+import { uniqueViolation } from "./readings";
+import { bakuDayEnd, bakuDayStart, isValidDateString } from "./time";
+import {
+  CARGO_NOT_FOUND,
+  addCargoHistory,
+  cargoName,
+  linkRecordInTx,
+  logCargoLink,
+  type CargoChoice,
+} from "./cargo-links";
+import { logActivity } from "./activity";
+
+/**
+ * Mərkəzi Anbar (v2.6) — the cargo as both departments read it.
+ *
+ * Tərəzi («Anbar müraciətləri») and the Mərkəzi Anbar department are answered
+ * by the same functions from the same rows, so the number, the invoice, the
+ * linked records and the current status cannot differ between them. A cargo
+ * sits in exactly one list: its request status, or «Paneldə açılan yüklər»
+ * when it was opened in the panel and has no request status.
+ */
+
+export type CargoList = CargoStatus | "panel";
+export const CARGO_PAGE_SIZE = 20;
+
+export function cargoListOf(row: Pick<CargoRow, "origin" | "status">): CargoList {
+  return row.origin === "panel" || row.status === null ? "panel" : row.status;
+}
+
+function listCondition(list: CargoList): SQL {
+  return list === "panel"
+    ? or(eq(warehouseCargoTable.origin, "panel"), isNull(warehouseCargoTable.status))!
+    : and(eq(warehouseCargoTable.origin, "bot"), eq(warehouseCargoTable.status, list))!;
+}
+
+export type CargoFilters = {
+  list?: CargoList;
+  direction?: CargoDirection;
+  search?: string;
+  dateFrom?: string;
+  dateTo?: string;
+};
+
+/** Without `list` every cargo of the department is meant. */
+function cargoConditions(input: CargoFilters): SQL | undefined {
+  for (const date of [input.dateFrom, input.dateTo]) {
+    if (date && !isValidDateString(date)) throw new HttpError(400, "Tarix düzgün deyil");
+  }
+  if (input.dateFrom && input.dateTo && input.dateFrom > input.dateTo)
+    throw new HttpError(400, "Tarix aralığı düzgün deyil");
+  // The number is searched as written: «12» finds №12, №112 and №120.
+  const digits = input.search?.replace(/\D/g, "") ?? "";
+  if (input.search?.trim() && !digits) throw new HttpError(400, "Axtarışa yükün nömrəsini yazın");
+  return and(
+    input.list ? listCondition(input.list) : undefined,
+    input.direction ? eq(warehouseCargoTable.direction, input.direction) : undefined,
+    digits ? sql`${warehouseCargoTable.number}::text like ${`%${digits}%`}` : undefined,
+    input.dateFrom ? gte(warehouseCargoTable.createdAt, bakuDayStart(input.dateFrom)) : undefined,
+    input.dateTo ? lt(warehouseCargoTable.createdAt, bakuDayEnd(input.dateTo)) : undefined,
+  );
+}
+
+const newestFirst = [desc(warehouseCargoTable.createdAt), desc(warehouseCargoTable.number)] as const;
+
+/**
+ * Which linked records a reader is shown. The Mərkəzi Anbar department sees
+ * everything that is linked to its cargo; a Tərəzi role sees what it sees in
+ * «Qeydlər» — an operator only the records of its own kind of work.
+ */
+function linkedRecordScope(reader: Pick<User, "role" | "botNumberId">): SQL | undefined {
+  return hasPermission(reader, "warehouse.view") ? undefined : recordScope(reader);
+}
+
+export function canReadCargo(reader: Pick<User, "role" | "botNumberId">): boolean {
+  return hasPermission(reader, "cargo.view") || hasPermission(reader, "warehouse.view");
+}
+
+async function countsFor(ids: number[], reader: Pick<User, "role" | "botNumberId">) {
+  const pages = new Map<number, number>();
+  const records = new Map<number, number>();
+  if (!ids.length) return { pages, records };
+  const pageRows = await db
+    .select({ cargoId: botMediaTable.cargoId, n: count() })
+    .from(botMediaTable)
+    .where(inArray(botMediaTable.cargoId, ids))
+    .groupBy(botMediaTable.cargoId);
+  for (const r of pageRows) if (r.cargoId !== null) pages.set(r.cargoId, r.n);
+  const recordRows = await db
+    .select({ cargoId: warehouseCargoRecordsTable.cargoId, n: count() })
+    .from(warehouseCargoRecordsTable)
+    .innerJoin(recordsTable, eq(recordsTable.id, warehouseCargoRecordsTable.recordId))
+    .where(and(inArray(warehouseCargoRecordsTable.cargoId, ids), linkedRecordScope(reader)))
+    .groupBy(warehouseCargoRecordsTable.cargoId);
+  for (const r of recordRows) records.set(r.cargoId, r.n);
+  return { pages, records };
+}
+
+function serializeCargo(row: CargoRow, pageCount: number, recordCount: number) {
+  return {
+    id: row.id,
+    number: row.number,
+    direction: row.direction,
+    origin: row.origin,
+    status: row.origin === "panel" ? null : row.status,
+    list: cargoListOf(row),
+    sender: row.sender,
+    openedByName: row.openedByName,
+    createdAt: row.createdAt,
+    statusAt: row.statusAt,
+    pageCount,
+    recordCount,
+  };
+}
+
+async function serializeCargoRows(rows: CargoRow[], reader: Pick<User, "role" | "botNumberId">) {
+  const { pages, records } = await countsFor(
+    rows.map((r) => r.id),
+    reader,
+  );
+  return rows.map((r) => serializeCargo(r, pages.get(r.id) ?? 0, records.get(r.id) ?? 0));
+}
+
+export async function listCargo(input: CargoFilters & { page?: number }, reader: Pick<User, "role" | "botNumberId">) {
+  const where = cargoConditions({ ...input, list: input.list ?? "pending" });
+  const page = input.page ?? 1;
+  const [total] = await db.select({ n: count() }).from(warehouseCargoTable).where(where);
+  const rows = await db
+    .select()
+    .from(warehouseCargoTable)
+    .where(where)
+    .orderBy(...newestFirst)
+    .limit(CARGO_PAGE_SIZE)
+    .offset((page - 1) * CARGO_PAGE_SIZE);
+  return { items: await serializeCargoRows(rows, reader), total: total!.n, page, pageSize: CARGO_PAGE_SIZE };
+}
+
+export async function countCargo() {
+  const rows = await db
+    .select({ origin: warehouseCargoTable.origin, status: warehouseCargoTable.status, n: count() })
+    .from(warehouseCargoTable)
+    .groupBy(warehouseCargoTable.origin, warehouseCargoTable.status);
+  const counts = { pending: 0, inReview: 0, cancelled: 0, panel: 0 };
+  for (const r of rows) {
+    const list = cargoListOf(r);
+    if (list === "in_review") counts.inReview += r.n;
+    else counts[list] += r.n;
+  }
+  return counts;
+}
+
+/** Cargo a Tərəzi record can be linked to: every cargo but a cancelled request, newest first. */
+export async function listCargoOptions(search: string | undefined, reader: Pick<User, "role" | "botNumberId">) {
+  const digits = search?.replace(/\D/g, "") ?? "";
+  const rows = await db
+    .select()
+    .from(warehouseCargoTable)
+    .where(
+      and(
+        or(isNull(warehouseCargoTable.status), ne(warehouseCargoTable.status, "cancelled")),
+        digits ? sql`${warehouseCargoTable.number}::text like ${`%${digits}%`}` : undefined,
+      ),
+    )
+    .orderBy(...newestFirst)
+    .limit(50);
+  return serializeCargoRows(rows, reader);
+}
+
+/** What a cargo shows of a linked record. Read from the record itself — nothing of it is stored with the cargo. */
+function serializeLinkedRecord(record: RecordRow, linkedAt: Date) {
+  return {
+    recordId: record.id,
+    operationType: record.operationType,
+    status: record.status,
+    plateNumber: record.plateNumber,
+    documentNo: record.documentNo,
+    receiptNo: record.receiptNo,
+    grossKg: record.grossKg,
+    tareKg: record.tareKg,
+    netKg: record.netKg,
+    documentWeightKg: record.documentWeightKg,
+    at: record.entryAt ?? record.exitAt ?? record.operationDate ?? record.createdAt,
+    entryAt: record.entryAt,
+    exitAt: record.exitAt,
+    linkedAt,
+  };
+}
+
+async function linkedRecords(cargoIds: number[], reader: Pick<User, "role" | "botNumberId">) {
+  if (!cargoIds.length) return [];
+  return db
+    .select({ cargoId: warehouseCargoRecordsTable.cargoId, linkedAt: warehouseCargoRecordsTable.linkedAt, record: recordsTable })
+    .from(warehouseCargoRecordsTable)
+    .innerJoin(recordsTable, eq(recordsTable.id, warehouseCargoRecordsTable.recordId))
+    .where(and(inArray(warehouseCargoRecordsTable.cargoId, cargoIds), linkedRecordScope(reader)))
+    .orderBy(asc(warehouseCargoRecordsTable.linkedAt), asc(warehouseCargoRecordsTable.id));
+}
+
+export async function getCargo(id: number, reader: Pick<User, "role" | "botNumberId">) {
+  const [row] = await db.select().from(warehouseCargoTable).where(eq(warehouseCargoTable.id, id));
+  if (!row) throw new HttpError(404, CARGO_NOT_FOUND);
+  const [media, records, history] = await Promise.all([
+    db.select().from(botMediaTable).where(eq(botMediaTable.cargoId, id)).orderBy(asc(botMediaTable.id)),
+    linkedRecords([id], reader),
+    db
+      .select()
+      .from(warehouseCargoHistoryTable)
+      .where(eq(warehouseCargoHistoryTable.cargoId, id))
+      .orderBy(asc(warehouseCargoHistoryTable.id)),
+  ]);
+  return {
+    ...serializeCargo(row, media.length, records.length),
+    media: media.map(serializeBotMedia),
+    records: records.map((r) => serializeLinkedRecord(r.record, r.linkedAt)),
+    history: history.map((h) => ({
+      id: h.id,
+      action: h.action,
+      at: h.at,
+      actorName: h.actorName,
+      recordId: h.recordId,
+      direction: h.direction,
+    })),
+  };
+}
+
+// ---------------------------------------------------------------- the request status (Tərəzi, Admin / Super Admin)
+
+export type CargoDecision = "review" | "cancel";
+
+/**
+ * «Təsdiq et» (action `review`, status `in_review` = «Təsdiqdə olan müraciət») and «Ləğv et». There are three statuses and two steps:
+ * pending → in_review, and pending or in_review → cancelled. Nothing leads
+ * back. The row is locked and the step is judged by the status found then,
+ * so two decisions taken at once cannot both go through.
+ */
+export async function decideCargo(id: number, decision: CargoDecision, actor: User) {
+  if (!hasPermission(actor, "cargo.decide")) throw new HttpError(403, "Bu əməliyyat üçün icazəniz yoxdur");
+  const decided = await db.transaction(async (tx) => {
+    const [current] = await tx.select().from(warehouseCargoTable).where(eq(warehouseCargoTable.id, id)).for("update");
+    if (!current) throw new HttpError(404, CARGO_NOT_FOUND);
+    if (current.origin !== "bot" || current.status === null)
+      throw new HttpError(409, "Paneldə açılan yükün müraciət statusu yoxdur");
+    if (current.status === "cancelled") throw new HttpError(409, "Bu müraciət artıq ləğv edilib");
+    if (decision === "review" && current.status !== "pending")
+      throw new HttpError(409, "Bu müraciət artıq təsdiq edilib");
+    const status: CargoStatus = decision === "review" ? "in_review" : "cancelled";
+    const now = new Date();
+    await tx.update(warehouseCargoTable).set({ status, statusAt: now }).where(eq(warehouseCargoTable.id, id));
+    await addCargoHistory(tx, id, decision, actor, { at: now });
+    // Super Admin leaves no trace: the status changes, nothing says who changed it.
+    if (actor.role !== "super_admin") {
+      await tx.insert(activityLogTable).values({
+        actorId: actor.id,
+        actorName: actor.fullName,
+        actorRole: actor.role,
+        action: `cargo.${decision}`,
+        entityType: "cargo",
+        entityId: id,
+        summary:
+          decision === "review"
+            ? `${cargoName(current)} təsdiq edildi — Təsdiqdə olan müraciət`
+            : `${cargoName(current)} ləğv edildi — Ləğv edilmiş müraciət`,
+        details: { cargoNumber: current.number, from: current.status, to: status },
+      });
+    }
+    return current;
+  });
+  // After the commit, and only for a decision that went through: the sender of the invoice is told once.
+  const sender = decided.sender;
+  await notifyBotSender(sender?.phone, (decision === "review" ? cargoApprovedText : cargoCancelledText)(decided.number));
+  return getCargo(id, actor);
+}
+
+// ---------------------------------------------------------------- linking a saved record (Tərəzi, Admin / Super Admin)
+
+function serializeRecordCargo(row: CargoRow) {
+  return {
+    id: row.id,
+    number: row.number,
+    direction: row.direction,
+    origin: row.origin,
+    status: row.origin === "panel" ? null : row.status,
+    list: cargoListOf(row),
+  };
+}
+
+/** The cargo a record belongs to, for the record's card. */
+export async function recordCargo(recordId: number) {
+  const [row] = await db
+    .select({ cargo: warehouseCargoTable })
+    .from(warehouseCargoRecordsTable)
+    .innerJoin(warehouseCargoTable, eq(warehouseCargoTable.id, warehouseCargoRecordsTable.cargoId))
+    .where(eq(warehouseCargoRecordsTable.recordId, recordId));
+  return row ? serializeRecordCargo(row.cargo) : null;
+}
+
+const RECORD_NOT_FOUND = "Qeyd tapılmadı";
+
+/**
+ * Links a saved record to a cargo — one that exists, or a new one opened here
+ * with the chosen direction. A record has one cargo at most, so an earlier
+ * link is replaced, and the cargo it leaves keeps a line about it.
+ */
+export async function linkRecord(recordId: number, choice: CargoChoice, actor: User) {
+  if (!hasPermission(actor, "cargo.link")) throw new HttpError(403, "Bu əməliyyat üçün icazəniz yoxdur");
+  let outcome;
+  try {
+    outcome = await db.transaction(async (tx) => {
+      // The record row is locked, so two links of one record are made one after the other.
+      const [record] = await tx.select().from(recordsTable).where(eq(recordsTable.id, recordId)).for("update");
+      if (!record) throw new HttpError(404, RECORD_NOT_FOUND);
+      if (record.status === "cancelled") throw new HttpError(409, "Ləğv edilmiş qeyd yükə bağlanmır");
+      const [existing] = await tx
+        .select()
+        .from(warehouseCargoRecordsTable)
+        .where(eq(warehouseCargoRecordsTable.recordId, recordId));
+      if (existing && "cargoId" in choice && existing.cargoId === choice.cargoId) {
+        const [same] = await tx.select().from(warehouseCargoTable).where(eq(warehouseCargoTable.id, existing.cargoId));
+        return { cargo: same!, changed: false as const };
+      }
+      if (existing) {
+        await tx.delete(warehouseCargoRecordsTable).where(eq(warehouseCargoRecordsTable.id, existing.id));
+        await addCargoHistory(tx, existing.cargoId, "record_unlinked", actor, { recordId });
+      }
+      const linked = await linkRecordInTx(tx, recordId, choice, actor);
+      if (!linked.linked) throw new HttpError(409, linked.reason);
+      return { cargo: linked.cargo, changed: true as const, linked };
+    });
+  } catch (err) {
+    if (uniqueViolation(err) === "warehouse_cargo_records_record_uq")
+      throw new HttpError(409, "Bu qeyd elə indi başqa yükə bağlandı — səhifəni yeniləyin");
+    throw err;
+  }
+  if (outcome.changed) await logCargoLink(actor, recordId, outcome.linked);
+  return serializeRecordCargo(outcome.cargo);
+}
+
+export async function unlinkRecord(recordId: number, actor: User): Promise<void> {
+  if (!hasPermission(actor, "cargo.link")) throw new HttpError(403, "Bu əməliyyat üçün icazəniz yoxdur");
+  const removed = await db.transaction(async (tx) => {
+    const [record] = await tx.select({ id: recordsTable.id }).from(recordsTable).where(eq(recordsTable.id, recordId)).for("update");
+    if (!record) throw new HttpError(404, RECORD_NOT_FOUND);
+    const [existing] = await tx
+      .select({ link: warehouseCargoRecordsTable, cargo: warehouseCargoTable })
+      .from(warehouseCargoRecordsTable)
+      .innerJoin(warehouseCargoTable, eq(warehouseCargoTable.id, warehouseCargoRecordsTable.cargoId))
+      .where(eq(warehouseCargoRecordsTable.recordId, recordId));
+    if (!existing) return null;
+    await tx.delete(warehouseCargoRecordsTable).where(eq(warehouseCargoRecordsTable.id, existing.link.id));
+    await addCargoHistory(tx, existing.cargo.id, "record_unlinked", actor, { recordId });
+    return existing.cargo;
+  });
+  if (!removed) return;
+  await logActivity(actor, {
+    action: "cargo.unlink",
+    entityType: "cargo",
+    entityId: removed.id,
+    recordId,
+    summary: `Qeyd №${recordId} yükdən ayrıldı: ${cargoName(removed)}`,
+    details: { cargoNumber: removed.number },
+  });
+}
+
+// ---------------------------------------------------------------- export (Mərkəzi Anbar)
+
+/** Every cargo of the filter with the records linked to it, newest first — the rows of the Excel file. */
+export async function cargoForExport(input: CargoFilters, reader: Pick<User, "role" | "botNumberId">) {
+  const rows = await db
+    .select()
+    .from(warehouseCargoTable)
+    .where(cargoConditions(input))
+    .orderBy(...newestFirst);
+  const ids = rows.map((r) => r.id);
+  const { pages } = await countsFor(ids, reader);
+  const byCargo = new Map<number, RecordRow[]>();
+  for (const link of await linkedRecords(ids, reader)) {
+    const list = byCargo.get(link.cargoId) ?? [];
+    list.push(link.record);
+    byCargo.set(link.cargoId, list);
+  }
+  return rows.map((cargo) => ({ cargo, pageCount: pages.get(cargo.id) ?? 0, records: byCargo.get(cargo.id) ?? [] }));
+}

@@ -1,0 +1,188 @@
+Sea Breeze idarəetmə paneli və WhatsApp botu
+Yenilənmiş texniki tapşırıq | Yekun struktur v2.6 | 18.11.2026
+
+Sea Breeze idarəetmə panelini aşağıdakı tələblərə uyğun təkmilləşdir və WhatsApp botunu panelə inteqrasiya et. Mövcud ekranlar, qeyd növləri və rol səlahiyyətləri üçün 18.11.2026 tarixli «Yekun struktur» sənədinin 2.6 versiyasını əsas götür. Rəsmi tərəzi uçotu ilk gündən birbaşa indikator və Sea Breeze paneli ilə aparılsın. 1C sistemin əməliyyat axınından və gələcək inteqrasiya planından çıxarılıb. Panelin yeni ekran və əməliyyatlarında da istifadəçinin səlahiyyətini serverdə yoxla.
+
+1. Hesabatlar, gündəlik icmal və dillər
+
+Panelə «Hesabatlar» və «Gündəlik icmal» bölmələri əlavə edilsin. Əsas göstəriciləri televizorda rahat oxumaq üçün «TV ekranı» rejimi yaradılsın.
+İnterfeys Azərbaycan, rus və ingilis dillərində işləsin. Menyular, düymələr, statuslar və bildirişlər seçilmiş dildə göstərilsin.
+Daşınma şöbəsində podratçı hesabatları ayrıca saxlanılsın. Podratçıların təqdim etdiyi məlumatlar Excel fayllarından idxal edilsin. Hesabatın qalan göstəriciləri paneldəki müvafiq qeydlərdən götürülsün.
+
+2. İstifadəçi profilləri və əlaqə
+
+Hər istifadəçinin profilində şəkli, adı, soyadı, vəzifəsi və əlaqə nömrəsi göstərilsin.
+Nömrəyə kliklədikdə sistem həmin şəxslə WhatsApp söhbətini açmağa çalışsın. Sistem WhatsApp-ın əlçatan olmadığını və ya nömrənin WhatsApp-da qeydiyyatdan keçmədiyini müəyyən edə bildikdə, nömrə əvvəlcədən daxil edilmiş şəkildə telefonun zəng ekranı açılsın. Avtomatik keçidin mümkün olmadığı hallar üçün nömrənin yanında «Zəng et» düyməsi də olsun.
+
+3. Əsas səhifədə profil və şöbə seçimi
+
+Sea Breeze loqosunun altında sistemə daxil olmuş istifadəçinin profil məlumatları göstərilsin. Dairəvi profil şəkli solda yerləşsin. Şəklin sağında birinci sətirdə istifadəçinin adı və soyadı, ikinci sətirdə isə vəzifəsi yazılsın. Şəkil və məlumatlar profildən avtomatik götürülsün.
+Siçan göstəricisi «Şöbələr» bölməsinin üzərinə gətirildikdə onun sağında seçim paneli açılsın. Hər şöbə öz adı ilə ayrıca kartda göstərilsin. Həm girişdən sonrakı seçim pəncərəsində, həm də sağda açılan menyuda ilk dörd kart bu sıra ilə yerləşsin: Daşınma → Tərəzi → Mərkəzi Anbar → Nəqliyyat. İcazəsi olmayan istifadəçi üçün kart öz yerində kilidli görünsün. Mövcud səkkizxanalı düzülüşdə ehtiyat üçün ayrılan dörd xana bu kartlardan sonra gəlsin. Göstərici bölmədən kartlara keçirilərkən panel açıq qalsın. İstifadəçi giriş icazəsi olan şöbənin kartına kliklədikdə həmin şöbənin səhifəsi açılsın.
+Dörd şöbənin hər kartında yeganə mətn şöbənin öz adı olsun. Bu qaydanı həm girişdən sonra açılan seçim pəncərəsinə, həm də «Şöbələr» menyusundakı kartlara tətbiq et. «Tərəzi nəzarəti paneli» kimi alt izahları bütün şöbə kartlarından və bütün interfeys dillərindən çıxar. Kilidli vəziyyəti işarə ilə göstər.
+Dörd şöbənin hər birində «Şöbələr» seçiminin altındakı «Sistem fəaliyyətdədir» yazısı onu müşayiət edən tarix və saatla birlikdə çıxarılsın. Bu blokun silinməsi əməliyyatların öz tarix və saatlarına və planlı təkmilləşdirmə bildirişlərinə şamil edilmir.
+
+«16:20:25-də yeniləndi» tipli bütün son yenilənmə yazılarını və «Canlı · 30 san.» nişanını bütün səhifələrdən çıxar. Qaydanı istənilən saat və intervala, hər üç interfeys dilinə, mobil görünüşə və TV rejiminə tətbiq et. Məlumatlar arxa planda yenilənməyə davam etsin. Qəbzin, reysin, ölçünün və müraciətin əməliyyat tarixləri öz sahələrində göstərilsin. Səhifə öz-özünə yeniləndikdə silinmiş yazılar yenidən görünməsin.
+
+4. Daşınma və Tərəzi üzrə ilkin keçid və tarixi Excel idxalı
+
+İstismara keçid. Sıfırlamadan əvvəl bərpa nüsxəsi çıxar və tarixçə üçün istifadə ediləcək mənbə fayllarını qoru. Əvvəlki ilkin təmizləməni Daşınma və Tərəzidə bir dəfə, tarixi Excel idxalından əvvəl icra et. Əvvəllər yalnız arxivə yüklənmiş real sətirlərin ilkin məlumatlarını da təmizləmədən öncə qoru. Sonra sistem qurulanadək bu iki şöbədə aparılmış bütün uçotu Excel üzrə tutuşdurub müvafiq əməliyyat bölmələrinə köçür. Uğurla idxal olunan qeydlər növbəti açılışda saxlanılsın.
+
+Sütun uyğunluğu. İdxal səlahiyyəti olan istifadəçi faylı və vərəqləri seçsin. Sistem tarix, şöbə, əməliyyat və sənəd növü, nömrə nişanı, şirkət, layihə, çəki, reys, miqdar və vahid kimi sütunları uyğunlaşdırsın. İstifadəçi ilkin baxışda uyğunluğu düzəldə bilsin. Təsdiqdən sonra sistem hər etibarlı əməliyyat sətrini növünə görə avtomatik bölüşdürsün.
+
+Sətirlərin avtomatik bölgüsü
+• Tərəzi çəkisi və qəbz — Tarixi çəki qeydi, mövcud qəbz, «Qeydlər» və dövr üzrə tonnaj. Brutto, tara, netto, vahid, qəbz nömrəsi və tarix mənbədə olduğu həcmdə saxlanılır.
+• Tərəzi sənədləri — Qaimə, akt, texnika, gömrük bəyannaməsi, giriş deklarasiyası və buraxılış aktı öz qeyd növünə düşür. Mərkəzi Anbarla bağlı qaimə hər iki şöbədə eyni qeyddən açılır.
+• Daşınma reysi və boşaltma — Reys və varsa çek müvafiq siyahıda görünür. Mənbədə göstərilən növbə, layihə, məntəqə, maşın, miqdar və vahid əlaqələndirilir. Panel və detallı hesabatlar bu qeydləri oxuyur.
+• Podratçı hesabatının sətri — Podratçının ayrıca hesabatına və «Sətirlər» siyahısına düşür. Reys və həcm seçilmiş podratçı, layihə və dövr üzrə əsas paneldə də nəzərə alınır. Eyni daşınma bir dəfə sayılır.
+
+Görünüş və süzgəclər. Qeyd ilkin əməliyyat tarixi ilə əsas paneldə, şöbə panelində, uyğun siyahı və detal səhifəsində, gündəlik icmalda, hesabatda və icazəli ixracda nəzərə alınsın. Tarix aralığı, maşın nömrəsi, sürücü, layihə, podratçı, material, istiqamət və qeyd növü üzrə mövcud sahələrə uyğun süzgəclər tarixi və cari qeydlərdə eyni qaydada işləsin. İstifadəçinin şöbə və rol səlahiyyətlərini hər görünüşdə tətbiq et.
+
+Mənşə və keyfiyyət. Hər idxal sətrinin ilkin dəyərlərini, faylını, vərəqini və sətir nömrəsini saxla. Tarixi tərəzi çəkisində məlumat mənbəyini «Tarixi Excel idxalı» göstər. Tarixi çəki öz dövrünün hesabatında ölçü vahidinə uyğun nəzərə alınsın. İndikator oxunuşu və yeni rəsmi qəbz yalnız istismardan sonrakı faktiki ölçü ilə yaradılsın. Mənbədə sahə çatışmadıqda dəyər uydurma. Növün və ya nəticənin düzgün müəyyənləşməsinə mane olan sətirləri səbəbi ilə ayır, düzəldib təkrar emal etmək imkanı ver. Yekun sətirlərini detal sətirlərinin üzərinə toplama. Faylda yalnız dövr üzrə cəmlər varsa, onları ayrıca reyslər yaratmadan müvafiq dövr və vahid üzrə hesabata daxil et. Eyni dövr və əməliyyatlar üzrə detal da mövcuddursa, cəmi tutuşdurma üçün istifadə et.
+
+Təkrarların qarşısı. Eyni faylın və ya üst-üstə düşən dövrün təkrar idxalı, eləcə də Excel və ADS-də eyni reysin olması əlavə reys, tonnaj və ya həcm yaratmasın. Mənbənin etibarlı identifikatoru varsa, onu əsas götür. Digər hallarda tarix, nəqliyyat vasitəsi, sənəd və əməliyyat üzrə uyğunluğu yoxla. Təkcə qaimə nömrəsi və ya sətir nömrəsi əsasında fərqli reysləri birləşdirmə. Şübhəli uyğunluqları baxışa çıxar. Orijinal fayl və idxal jurnalı uçot qeydlərinin mənşəyini izləmək üçün saxlanılsın.
+
+Qəbul sınağı. Hər iki şöbə üzrə əvvəlki bir tarix seç. Mənbədəki bir çəki və ya qaiməni, bir daşınma reysini tap. Hər sətri əməliyyat siyahısı, əsas panel və ixracla tutuşdur. Reys sayı, çəki və həcm müvafiq vahid üzrə fayldakı nəticəyə uyğun gəlsin. Eyni fayl yenidən idxal edildikdə və üst-üstə düşən ADS qeydi gələndə yekunlar artmasın. Səhv sətir düzəldilib yenidən işlənəndə yalnız həmin əməliyyat əlavə olunsun.
+
+5. Tərəzidə yeni qeyd və indikatordan birbaşa ölçü
+
+İşə başlama. Rəsmi çəki uçotunu CAS CI-200A indikatorunun post kompüterindəki yerli bağlantısı (COM1) üzərindən birbaşa Sea Breeze panelinə qur. İstismara başladıqdan sonra alınan yeni rəsmi çəkinin yeganə mənbəyi işlək indikatordur. Əvvəlki əməliyyatların Excel-dən daxil edilməsi 4-cü bölmə üzrə aparılsın. İlk rəsmi qeyd yerli bağlantı real göstərici ilə yoxlanıldıqdan sonra yaradılsın. İndikatorla əlaqə olmadıqda yeni ölçü tələb edən əməliyyat dayansın və operatora səbəb göstərilsin. Nümunə, əl ilə yazılan və ya əvvəlki reysdən qalan çəki ilə yeni rəsmi qəbz verilməsin.
+
+Rol və menyular. Fiziki çəkini qəbul edən rol bütün menyu, icazə cədvəli və hesabatlarda «Tərəzi operatoru» adlansın. Operator tərəzi qeydi yarada, çıxışı tamamlaya, qəbzi çap və təkrar çap edə bilsin. «Excel operatoru» altı sənəd növü üzrə qeydiyyatı aparsın. Arxiv üçün «Arxiv / Excel idxalı» adı istifadə edilsin. Çəki qeydinin yaradılması, qəbzi və hesabatı tamamilə paneldə idarə edilsin.
+
+Sürücünün adı. «Sürücü» sahəsində operator boşluq düyməsini basdıqdan sonra yazdığı növbəti sözün ilk hərfi Azərbaycan əlifbasına uyğun avtomatik böyüsün. Məsələn, «Əli ismayılov» yazıldıqda sahədə «Əli İsmayılov» görünsün və bu şəkildə saxlanılsın. Sözün digər hərfləri və kursorun mövqeyi qorunsun.
+
+Markanın seçilməsi. «Maşının markası» sahəsi sərbəst mətn qəbul etsin. Sağ kənardakı aşağı oxa basanda sahənin altında hazır markaların kiçik siyahısı açılsın. Seçilən marka həmin sahəyə yazılsın. Parkın marka siyahısı varsa, ondan istifadə et. İlkin şablonlar üçün MAN, Mercedes-Benz və KAMAZ nəzərdə tutulsun. Operator siyahıda olmayan markanı yaza və ya avtomobilin kartından gələn dəyəri redaktə edə bilsin.
+
+Oxunuşların saxlanması. Girişdə ən azı bir faktiki brutto və ya tara oxunuşu qeydə alınsın. Çıxışın tamamlanması üçün hər iki çəki mövcud olsun. Hər oxunuşun dəyəri və vahidi (kq), növü, vaxtı, operatoru və aid olduğu qeyd saxlanılsın. Eyni növ çəki təkrar oxunsa, ilkin və bütün sonrakı dəyərlər ayrıca qalsın. Panel yekun hesablamada seçilmiş brutto və tara oxunuşlarını işarələsin. Brutto taradan az olmamalıdır. Netto = brutto − tara. Qəbz nömrəsi ilə ilkin ölçü, sonrakı oxunuşlar və yekun seçilmiş cüt görünməlidir.
+
+Oflayn iş. İnternet kəsiləndə indikatorla yerli bağlantı işləyirsə, operator yeni tərəzi qeydi yaradıb qəbzi çap edə bilsin. Qeyd və oxunuşlar yerli saxlanılsın. İnternet bərpa ediləndə həmin qeyd eyni qəbz nömrəsi ilə panelə yalnız bir dəfə ötürülsün.
+
+Qəbul sınağı. Real avtomobil üzrə indikatorun göstərdiyi hər faktiki çəki paneldəki rəqəmlə tutuşdurulsun. Qəbzdəki brutto və tara seçilmiş oxunuşlara, netto isə onların fərqinə uyğun gəlsin. Təkrar oxunuş ilkin ölçünü saxlamalıdır. Oflayn qeyd, sonrakı sinxronizasiya və təkrar çap nəticəsində bir reys, bir qəbz nömrəsi və hesabatda eyni tonnaj qalmalıdır.
+
+Forma sınağı. Sürücünün adını klaviatura ilə yazaraq yoxla. Marka siyahısından bir seçimlə və siyahıda olmayan əl ilə yazılmış marka ilə ayrı-ayrılıqda qeyd yarat. Hər iki halda seçilən və ya yazılan dəyər qeyd kartında düzgün oxunmalıdır.
+
+6. Fasiləsiz iş və ehtiyat nüsxələr
+
+Sistem sutka boyu işləsin. Hər gün Bakı vaxtı ilə saat 00:00-da və 12:00-da bütün sistemin tam ehtiyat nüsxəsi avtomatik yaradılsın. Bu əməliyyat istifadəçinin həmin vaxt sayta daxil olmasından asılı olmasın.
+Nüsxəyə məlumat bazası, yüklənmiş sənədlər və sistemin bərpası üçün lazım olan fayllar daxil edilsin. Hazır nüsxə WhatsApp botu vasitəsilə yalnız ehtiyat nüsxələri almaq üçün əvvəlcədən təyin edilmiş admin nömrələrinə göndərilsin.
+
+7. WhatsApp botunda əraziyə giriş və çıxış müraciətləri
+
+Botun profili. WhatsApp botunun istifadəçilərə görünən adı «SeaBreeze Construction» olsun. Profil şəkli kimi şirkətin rəsmi loqosundan istifadə edilsin.
+
+7.1. Nömrələrin əvvəlcədən qeydiyyatı
+Hər qeydiyyatlı WhatsApp nömrəsi üçün şəxsin adı, soyadı, vəzifəsi və çalışdığı şirkətin adı saxlanılsın. Bot göndərəni həmin nömrəyə əsasən tanısın. Aşağıdakı ardıcıllıq standart giriş və çıxış müraciətləri üçün təyin edilmiş nömrələrə aiddir. Qəbz göndərmək üçün ayrılmış operator nömrələri botdan yalnız tərəzi qəbzlərini göndərmək üçün istifadə etsin. Bot sənədi panelin «Arxiv sənədləri» bölməsində «Tərəzi qəbzi» kimi saxlasın. Sənədin arxivə əlavə edilməsi yeni reys və ya çəki qeydi yaratmasın. Anbar müdirinin qeydiyyatlı WhatsApp nömrəsindən gələn qaimələri 13-cü bölməyə uyğun olaraq həm Tərəzi, həm də Mərkəzi Anbar şöbəsinə yönləndir. Digər xüsusi nömrələrin menyuları və müraciət qaydaları ayrıca təqdim ediləcək.
+
+7.2. Qarşılama və müraciət növü
+Qeydiyyatlı istifadəçi bota yazdıqda bot «Salam, {ad} {soyad}! Müraciətinizin növünü seçin.» mesajını göndərsin. Mesajın altında «Əraziyə giriş» və «Ərazidən çıxış» düymələri göstərilsin. Seçilmiş növ həmin müraciət üçün yadda saxlanılsın.
+
+7.3. Sənədin və əlavə şəkillərin göndərilməsi
+Bot bu mesajı göstərsin.
+«Sənədin şəklini göndərin. Varsa, mal-materialın və ya nəqliyyat vasitəsinin şəkillərini də əlavə edin. Bütün şəkilləri göndərdikdən sonra “Bitdi” düyməsinə basın.»
+İstifadəçi sənədin şəklini və istədiyi sayda əlavə şəkli eyni müraciətə yükləyə bilsin. «Bitdi» düyməsinə basdıqda birbaşa müraciət mətninə keçilsin.
+
+7.4. Müraciət mətni
+Bot istifadəçiyə aşağıdakı beş məlumatı doldurmaq üçün mətn şablonu göstərsin.
+• Layihənin adı
+• Materialın adı
+• Təyinat yeri
+• İstifadə məqsədi
+• Nəqliyyat vasitəsinin dövlət qeydiyyat nişanı
+İstifadəçi məlumatları göndərib «Bitdi» düyməsinə basdıqda bot müraciəti avtomatik olaraq panelə ötürsün.
+
+7.5. Panelə ötürülən məlumatlar
+Seçilmiş müraciət növü, bütün şəkillər, beş sahə üzrə müraciət mətni və müraciətçinin qeydiyyat məlumatları vahid qeyd kimi göndərilsin. Ad, soyad, vəzifə, şirkət və əlaqə nömrəsi göndərənin qeydiyyatlı WhatsApp nömrəsinə bağlı məlumatlardan avtomatik doldurulsun. Paneldə nömrə «Müraciəti yaradan şəxsin əlaqə nömrəsi» sahəsində göstərilsin.
+
+8. Paneldə «Müraciətlər» bölməsi
+
+Standart «Əraziyə giriş» və «Ərazidən çıxış» müraciətləri üçün «Müraciətlər» bölməsi yaradılsın. Hər standart müraciət bütün məlumatları və şəkilləri ilə cari statusuna uyğun yalnız bir alt bölmədə göstərilsin. Anbar müdirinin qaimə ilə göndərdiyi müraciətləri 13-cü bölmədəki üç status üzrə Tərəzi və Mərkəzi Anbarda göstər.
+• «Gözləmədə olan müraciətlər». Yeni müraciət «Gözləmədə» statusu ilə burada görünsün. Müraciət açıldıqda «Təsdiqlə» və «Ləğv et» düymələri göstərilsin.
+• «Təsdiqlənən müraciətlər». «Təsdiqlə» seçildikdə müraciət «Təsdiqlənib» statusunu alsın və bu alt bölməyə keçirilsin.
+• «Ləğv edilən müraciətlər». «Ləğv et» seçildikdə müraciət «Ləğv edilib» statusunu alsın və bu alt bölməyə keçirilsin.
+
+9. Hesabın cihaza bağlanması (Device Binding)
+
+Admin bu funksiyanı seçdiyi profillər üçün aktivləşdirə bilsin. Eyni profil üzrə təsdiqlənmiş iki, üç və ya daha çox cihaz eyni anda işləyə bilsin. Hər cihazın ayrıca sessiyası olsun. Yeni cihazın təsdiqi, həmin cihazdan giriş və ya bir cihazdan çıxış digər təsdiqlənmiş cihazların açıq sessiyalarına təsir etməsin.
+
+İlk uğurlu giriş. Funksiya aktivləşdirildikdən sonra ilk uğurlu girişdə cihazın identifikatoru və əlçatan texniki məlumatlar saxlanılsın. Cihaz hesaba bağlansın və paneldə profil adının yanında mavi təsdiq nişanı göstərilsin. Təsdiqlənmiş cihazdan sonrakı girişlərdə təkrar admin təsdiqi tələb olunmasın.
+
+Tanınmayan cihaz. Hesab məlumatları düzgün olsa belə, tanınmayan cihazdan giriş cəhdi zamanı admin qərar verənədək həmin cihaza giriş açılmasın. «Cihaz üzrə giriş sorğuları» adlı ayrıca bölmədə «Gözləmədə» statuslu sorğu yaradılsın. Sorğu baxıldığı vaxt bütün əvvəlki təsdiqlənmiş cihazlar hesabla işləməyə davam etsin.
+
+Sorğuda göstərilən məlumatlar. Profilin adı və identifikatoru, giriş cəhdinin tarixi və saatı, IP ünvanı və cihaz identifikatoru göstərilsin. Əlçatan olduqda cihazın növü və modeli, əməliyyat sistemi, brauzer və ya tətbiq versiyası əlavə edilsin. IP ünvanına əsasən müəyyən edilən şəhər və ölkə təxmini məkan kimi qeyd olunsun. Koordinatlar və müəyyən edilə bilən ünvan yalnız istifadəçi məkanını paylaşmağa razılıq verdikdə əlavə edilsin.
+
+«Təsdiq edirəm». Yeni cihazın icazəsini həmin hesabın təsdiqlənmiş cihazlar siyahısına əlavə et. Əvvəlki cihazların icazələri və aktiv sessiyaları qüvvədə qalsın. Hər girişdə icazəni serverdə profil və cihaz üzrə yoxla. Təsdiqli cihaz növbəti girişdə yenidən təsdiq tələb etməsin.
+
+«Rədd edirəm». Sorğu rədd edilsin və həmin cihazın bu profilə girişi müddətsiz bloklansın. Admin bloku qaldıranadək həmin cihazdan təkrar giriş cəhdləri avtomatik rədd edilsin.
+«Bloku qaldır». Admin bloku götürdükdən sonra həmin cihazdan növbəti giriş cəhdi yeni sorğu kimi təsdiqə göndərilsin.
+İcazə və blok qərarları serverdə profil və cihaz identifikatoru üzrə saxlanılsın. Sonrakı mərhələdə əlavə giriş təsdiqi və panelin şirkət serverinə köçürülməsi ayrıca qiymətləndirilsin.
+
+Qəbul sınağı. Eyni hesabla iki, sonra üç təsdiqlənmiş cihazda eyni vaxtda işləyərək hər cihazdan icazəli səhifəni yenilə. Dördüncü tanınmayan cihaz təsdiqədək gözləsin. Bir cihazdan çıxış etdikdən və yeni cihaz təsdiqləndikdən sonra digər açıq sessiyalar işləməyə davam etməlidir.
+
+10. Təkmilləşdirmə zamanı giriş və bildirişlər
+
+İşlərdən əvvəl admin paneldən istifadəçilərə əvvəlcədən bildiriş göndərə bilsin. Bildirişdə işlərin başlanacağı tarix və saat, həmçinin bu müddətdə sayta girişin açıq qalacağı göstərilsin. Admin bildirişi dərhal göndərə və ya göndərişi seçdiyi tarix və saata planlaşdıra bilsin.
+İşlər davam edərkən istifadəçilər hesablarına daxil ola və saytdan istifadə edə bilsinlər. Sayta giriş zamanı Sea Breeze loqosu ilə birlikdə bu mətn yüngül animasiya ilə göstərilsin.
+«Proqramın təkmilləşdirilməsi ilə bağlı yaranan müvəqqəti narahatlığa görə üzr istəyirik.»
+Bildiriş giriş düymələrini və naviqasiyanı örtməyən məlumat zolağında yerləşdirilsin. İşlər bitdikdə zolaq avtomatik gizlədilsin və səhifə adi görünüşünə qayıtsın.
+
+11. Daşınma şöbəsinin ADS API v1 ilə birbaşa bağlantısı
+
+11.1. Mənbə və giriş
+Panelin serverindən yalnız oxuma sorğuları göndər. Swagger görünüşü http://161.97.82.97/swagger/index.html, onun istinad etdiyi maşınla oxunan sxem http://161.97.82.97/openapi/v1.json ünvanındadır. Sxemin 18.11.2026-da götürülmüş nüsxəsi ADS_API_v1_OpenAPI.json faylıdır. Sxemin versiyası OpenAPI 3.1.1, xidmətin versiyası ADS API v1-dir.
+
+ADS üçün təqdim olunan kök ünvan https://161.97.82.97, portalın giriş keçidi isə https://161.97.82.97/Account/Login?ReturnUrl=%2Findex.html ünvanıdır. Məlumat üçün aşağıdakı API yollarını istifadə et. Sxemdə giriş mexanizmi sorğu başlığında apiKey kimi göstərilib. Başlığın adı tam olaraq X-Api-Key, dəyəri isə DASINMA_API_KEY məxfi server parametrindən alınan açardır. Portalın istifadəçi adı və parolu bu sorğulara daxil edilməsin. Açıq sənədə, tətbiq koduna, brauzerə, jurnala və ya ixraca giriş məlumatı yazma.
+
+DASINMA_API_BASE_URL yerləşdirmə serveri üçün TLS ilə doğrulanan ADS xidmətinin kök ünvanı olsun. Bu yoxlamada açıqlanan OpenAPI sxemi HTTP server ünvanını göstərdi, verilən IP ilə HTTPS bağlantısında isə sertifikat adı uyğun gəlmədi. Qorunan ünvan yerləşdirmə mühitində təsdiqləndikdən sonra açarlı canlı sınaq aparılsın. Açarı açıq HTTP bağlantısı ilə və ya TLS yoxlamasını söndürərək ötürmə.
+
+11.2. Panel üçün yeddi oxuma sorğusu
+• Çeklər — GET /api/v1/receipts. id, receiptNumber, unloadedAt, quantity, unit.
+• Növbələr — GET /api/v1/shifts. rows içində id, number, receiptCount, totals.
+• Boşaltma məntəqələri — GET /api/v1/points. id, name, address, status.
+• Layihələr — GET /api/v1/projects. id, name, goodsTypeId, status.
+• Daşıma növləri — GET /api/v1/goods-types. id, name, unitId, unit, pointIds.
+• Ölçü vahidləri — GET /api/v1/units. id, name, status.
+• Peredoklar (ox növləri) — GET /api/v1/axle-types. id, name, quantity, status.
+
+Sxemdə GET /api/v1/cards və GET /api/v1/cardless-cards sorğuları da mövcuddur. Mövcud Daşınma tələbləri üçün yuxarıdakı yeddi sorğu kifayətdir. «Kartlar» və «İnteqrasiya» bölmələrini, onlara aparan düymə və keçidləri şöbənin istifadəçi ekranlarından çıxar. Çekin daxilindəki plateNumber, driverName, axleType, operator, projectName və pointName sahələrini aid olduğu hesabatda istifadə et. Podratçıların Excel idxalı və ayrıca hesabatları əvvəlki qaydada işləsin.
+
+11.3. Cavabların emalı və hesabatlar
+Çeklər və beş soraqça JSON siyahısı qaytarır. GET /api/v1/receipts üçün sxemdə sorğu parametrləri göstərilmir. Növbələrə aid page, pageSize, from və to parametrlərini çeklərə tətbiq etmə. Çekləri mənbənin id-si üzrə yenilə, panelin tarix süzgəcini faktiki boşaltma vaxtı olan unloadedAt üzrə tətbiq et. createdAt qeydin yaranma vaxtıdır. receiptNumber, tripNumber və printCount ayrı məlumatlardır. printCount və lastPrintedAt dəyişdikdə eyni çek yenilənsin. Təkrar oxunuş və təkrar çap hesabatda yeni reys yaratmasın.
+
+GET /api/v1/shifts üçün from və to tarixləri YYYY-MM-DD formatındadır. Digər ixtiyari parametrlər pointId, status, page və pageSize-dır. Standart page=1, pageSize=100. Cavab obyekti total, page, pageSize və rows qaytarır. Eyni süzgəclərlə səhifələri ardıcıl oxu, identifikatorları təkrarsız saxla. Səhifələr bitməmiş sorğu uğursuz olarsa, həmin sinxronizasiyanı tam başa çatmış kimi qeyd etmə. Bir növbənin receiptCount göstəricisi ilə onun fərdi çeklərini iki dəfə sayma. totals siyahısında hər sətir unit və quantity verir.
+
+Çeklər pointId ilə məntəqəyə, shiftId ilə növbəyə, projectId ilə layihəyə, goodsTypeId ilə daşıma növünə və mövcud olduqda axleTypeId ilə ox növünə bağlansın. Sxemin icazə verdiyi rəqəm və rəqəm-mətn variantlarını müqayisə və hesablamadan əvvəl uyğun tipə çevir. Null gələn ad və ya əlaqə məlumatı üçün dəyər uydurma. Miqdarları yalnız eyni ölçü vahidi daxilində cəmlə.
+
+11.4. Sinxronizasiya və qəbul sınağı
+Qeydi mənbə resursu və həmin resursdakı id ilə tanı. Uğursuz cavab və ya yarımçıq oxunuş mövcud düzgün nəticəni boş siyahı ilə əvəz etməsin. Keçiddən əvvəlki dövrün tarixçəsini 4-cü bölməyə uyğun Excel-dən götür. ADS-də də gələn eyni əməliyyatla əlaqə qur və onu ümumi nəticədə bir dəfə say. Son uğurlu oxunuşun vaxtını serverin texniki jurnalında saxla. Saytın səhifələrində yenilənmə vaxtı və canlı yenilənmə nişanı göstərilməsin. Xəta məxfi məlumat daxil edilmədən qeydə alınsın.
+
+1) Qorunan ünvandan, serverdə saxlanılan açarla GET /api/v1/units sorğusu göndər. HTTP 200 və gözlənilən JSON siyahısı birlikdə alınanda açarlı oxunuşu təsdiqlə. 18.11.2026-da açarsız sorğuya HTTP 401 cavabı müşahidə olunub.
+2) GET /api/v1/shifts?page=1&pageSize=1 ilə cavabın total, page, pageSize və rows sahələrini yoxla. Məlumat varsa ən azı bir növbəni ADS-dəki qeydlə tutuşdur. Əlavə səhifə olduqda onun da emalını sına.
+3) Bir mövcud çeki mənbə və panel arasında id, receiptNumber, unloadedAt, quantity və unit üzrə müqayisə et. Eyni məlumatı təkrar sinxronlaşdır. Çekin nömrəsi, reys sayı və hər vahid üzrə cəm sabit qalmalıdır. Yekun monitorinq və hesabatları yalnız canlı qəbul nəticəsinə əsasən işlək kimi işarələ.
+
+12. Tərəzi qəbzinin təkrar çapı
+
+Printerdə problem olduqda qəbz çap etmək səlahiyyəti olan istifadəçi «Təkrar çap» düyməsi ilə mövcud qəbzi eyni nömrə və məlumatlarla yenidən çap edə bilsin. Təkrar çap əməliyyatı mövcud qeydə aid olsun. Hesabatlarda həmin reys və onun çəkisi yalnız bir dəfə hesablansın.
+
+13. Mərkəzi Anbar qaimələri və anbar müdirinin səlahiyyətləri
+
+Şöbə seçimində ardıcıllığı belə saxla: Daşınma → Tərəzi → Mərkəzi Anbar → Nəqliyyat.
+
+Qaimənin qəbulu. Anbar müdiri Mərkəzi Anbara gələcək və ya oradan göndəriləcək yükün qaiməsini qeydiyyatlı WhatsApp nömrəsindən bota göndərsin. Bot qaiməni qəbul edən kimi onu eyni yük qeydi ilə həm Tərəzi, həm də Mərkəzi Anbar şöbəsində göstərsin. İstiqaməti «Anbara gələn yük» və ya «Anbardan gedən yük» kimi saxla. Lazım olduqda müdir istiqaməti botda həmin qaimə üzrə seçə bilsin.
+
+Anbar müraciətinin statusları. Anbar müdirinin botdan göndərdiyi hər müraciət üçün yalnız bu üç cari statusdan biri istifadə olunsun.
+• «Gözləmədə olan müraciət». Botdan daxil olan yeni müraciət hər iki şöbədə bu statusla açılsın.
+• «Təsdiqdə olan müraciət». Tərəzidə müraciət təsdiq üçün baxışa götürüldükdə Mərkəzi Anbar da bu statusu göstərsin.
+• «Ləğv edilmiş müraciət». Tərəzidə ləğv qərarı qeydə alındıqda eyni müraciət hər iki şöbənin ləğv edilmiş müraciətlər siyahısında görünsün.
+Status Tərəzidə səlahiyyətli istifadəçi tərəfindən dəyişdirilsin. Hər iki şöbənin siyahısı, qeyd kartı və anbar ixracı həmin vahid qeydin cari statusunu göstərsin. Müraciət bir şöbənin daxilində eyni vaxtda yalnız bir status siyahısında yer alsın. Anbar müdiri WhatsApp-dan qaiməni təqdim edir, paneldə isə ona yalnız öz şöbəsi üzrə baxış və ixrac icazəsi verilir.
+
+Bütün əlaqəli proseslər. Qaydanı Mərkəzi Anbarla bağlı bütün yük proseslərinə tətbiq et. Proses botda və ya paneldə başladıqda, yaxud sonradan Mərkəzi Anbarla əlaqələndirildikdə hər iki şöbə eyni qeyd nömrəsini, qaiməni, bağlı sənədləri və cari vəziyyəti görsün. Tərəzi operatorunun həmin yük üzrə faktiki ölçüsü, tərəzi qəbzi, əlavə sənəd və digər əməliyyatlar müvafiq qeyddə yenilənsin və hər iki şöbədə avtomatik görünsün. Eyni göndəriş təkrar emal olunanda əlavə yük qeydi və ya reys yaratma.
+
+Paneldə baxış və ixrac. «Anbar müdiri» roluna paneldə yalnız Mərkəzi Anbar şöbəsini açmaq, həmin şöbəyə aid gələn və gedən yüklərin qeydlərinə, qaimələrinə, bağlı sənədlərinə və tarixçəsinə baxmaq, görünən məlumatları ixrac etmək icazəsi ver. Şöbə, qeyd və ixrac üzrə icazəni serverdə yoxla. Bu rola Tərəzi, Daşınma və Nəqliyyat şöbələrinə giriş, paneldə qeyd yaratmaq, dəyişmək, təsdiqləmək, ləğv etmək və ya silmək səlahiyyəti vermə. Qaimənin təqdim edildiyi kanal WhatsApp botudur.
+
+Qəbul nümunəsi. Gələn və gedən yüklərin hər biri üçün müdirin bot vasitəsilə göndərdiyi qaimə hər iki şöbədə eyni qeyd nömrəsi ilə görünsün. Tərəzi şöbəsində əlavə edilən qəbz avtomatik olaraq həmin yükün Mərkəzi Anbar qeydində də açılsın. Müdir bu qeydə öz şöbəsindən baxa və məlumatlarını ixrac edə bilsin. İxracda yalnız Mərkəzi Anbara aid qeydlər və onların cari statusu yer alsın. Bir test müraciətini Tərəzidə təsdiq üçün baxışa götür, digərini ləğv et. Hər birinin eyni nömrə və uyğun statusla Mərkəzi Anbarda avtomatik göründüyünü, anbar müdirinin bu statusları dəyişə bilmədiyini yoxla.
+
+14. Nəqliyyat şöbəsində demo məlumatlarının tam sıfırlanması
+
+Nəqliyyat şöbəsinin panelindən, texnika parkından, icarə sifarişlərindən, iş saatlarından və hesabatlarından bütün demo qeydlərini və onlardan hesablanan göstəriciləri təmizlə. Kodla əvvəlcədən doldurulan nümunə siyahılarını, ehtiyat nümunə cavablarını və brauzerdə saxlanmış demo qeydlərini də əhatə et. Bazada nümunələr varsa, onları mənşəyinə görə ayır. Faktiki qeydlər, şöbənin menyuları və giriş səlahiyyətləri qorunsun. Səhifə yenilənəndə, yenidən giriş ediləndə və tətbiq yenidən başladıldıqda nümunələr geri qayıtmasın. Faktiki məlumatı olmayan ekranda boş siyahı, say göstəricisində isə 0 göstərilsin.
+
+Qəbul sınağı. Beş ekranın hər birini əvvəlki brauzer sessiyasında və yeni girişdə aç. Demo texnika, sifariş və iş saatları görünməməlidir. Əgər real qeyd varsa, o, məlumatları və əlaqələri ilə görünməli, hesabata yalnız faktiki nəticələr daxil edilməlidir.

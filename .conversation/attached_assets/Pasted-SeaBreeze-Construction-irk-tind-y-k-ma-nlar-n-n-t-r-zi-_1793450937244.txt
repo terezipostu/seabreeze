@@ -1,0 +1,100 @@
+SeaBreeze Construction şirkətində yük maşınlarının tərəzi və giriş-çıxış qeydiyyatını elektronlaşdırmaq üçün peşəkar veb idarəetmə paneli hazırlamaq istəyirəm.
+
+**Panelin adı: SeaBreeze Construction**
+
+Şirkətin orijinal loqosunu ayrıca fayl şəklində göndərəcəyəm.
+
+**1. Mövcud iş prosesi**
+
+SeaBreeze Construction ərazisində “Tərəzi postu” adlanan məntəqə var. Burada yük tərəzisi yerləşir. Əraziyə daxil olan və ərazidən çıxan yük maşınlarının çəkiləri ölçülür, məlumatları 1C proqramında və Excel fayllarında qeydə alınır.
+
+Bu postun idarə edilməsinə yeni təyin olunmuşuq. Mövcud strukturla bağlı aşağıdakı qeydləri aparmışıq:
+
+- Bir operator tərəzidən keçən maşınların giriş və çıxış çəkilərini, qaimə məlumatlarını və digər müvafiq qeydləri 1C proqramına daxil edir.
+- Digər operator tərəziyə çıxmayan maşınların, texnikaların və gömrükdən gələn malların qeydiyyatını Excel-də aparır.
+- Excel qeydiyyatında müxtəlif sənədlər əsas götürülür: qaimə, gömrük sənədi və tərəzi çeki.
+- Bəzi şirkətlərin gətirdiyi yüklər tərəzidə çəkilmir. Sürücü qaiməni təqdim edir və qaimədə göstərilən çəki Excel-ə daxil edilir.
+
+Sistemi layihələndirərkən bu fərqli qeydiyyat üsullarını nəzərə al. Tərəzidə faktiki ölçülən çəki ilə sənəddə göstərilən çəkinin mənbəyi aydın fərqləndirilsin.
+
+**2. Məqsədimiz**
+
+Mövcud qeydiyyat işini vahid elektron panel üzərindən idarə etmək istəyirik.
+
+Operatorlar məlumatları panelə daxil etməli, rəhbərlik isə istənilən vaxt — həftənin 7 günü, günün 24 saatı — əməliyyatları və hesabatları canlı izləyə bilməlidir.
+
+Panel gündəlik istifadəyə uyğun, sürətli, rahat və böyük həcmdə məlumatla işləməyə hazır olmalıdır.
+
+**3. Məlumatların daxil edilməsi və idarə olunması**
+
+Sistemdə aşağıdakı imkanlar olmalıdır:
+
+- Məlumatların əl ilə daxil edilməsi.
+- Excel fayllarından məlumatların idxalı.
+- Qeydlərin axtarılması, filtrlənməsi və çeşidlənməsi.
+- Səlahiyyətə uyğun olaraq qeydlərə baxılması və düzəliş edilməsi.
+- Gündəlik və seçilmiş dövrlər üzrə hesabatların hazırlanması.
+- Məlumatların Excel formatında ixracı.
+
+Excel idxalı zamanı sütunların uyğunlaşdırılması, məlumatların yoxlanması, səhv və mümkün təkrar qeydlərin aşkarlanması nəzərdə tutulsun. İdxalın nəticəsi istifadəçiyə aydın göstərilsin.
+
+Dəqiq qeydiyyat sahələrini, sənəd formalarını və hesablama qaydalarını mənimlə dəqiqləşdir. 1C ilə inteqrasiyanın lazım olub-olmadığını ayrıca soruş.
+
+**4. Məlumatların təhlükəsizliyi və davamlı saxlanması**
+
+Məlumat bazamız böyükdür. Hər gün çoxsaylı qeydlər aparılır və iş ilboyu, 365 gün davam edir.
+
+Məlumatların itirilməsinin, korlanmasının, icazəsiz dəyişdirilməsinin və təsadüfən silinməsinin qarşısının alınması layihənin əsas prioritetidir.
+
+Bunun üçün aşağıdakıları nəzərdə tut:
+
+- Böyük həcmli və çoxistifadəçili işə uyğun, etibarlı məlumat bazası.
+- Avtomatik ehtiyat nüsxələmə və ayrıca qorunan ehtiyat surətlər.
+- Məlumatların bərpası proseduru və onun işləkliyinin yoxlanması.
+- İşçi məlumatlarla sınaq məlumatlarının ayrılması.
+- İstifadəçi səlahiyyətlərinin server tərəfində yoxlanması.
+- Qeydlərin yaradılması, dəyişdirilməsi və ləğvi üzrə fəaliyyət tarixçəsi.
+- Dəyişikliyi edən istifadəçinin, vaxtın, əvvəlki və yeni məlumatın saxlanması.
+- Eyni məlumat üzərində paralel əməliyyatlar zamanı məlumat itkisinə qarşı qoruma.
+- Sistemin yenilənməsi zamanı mövcud məlumatların qorunması.
+
+Təhlükəsizlik və davamlılıq barədə ümumi vədlərlə kifayətlənmə. Təklif etdiyin həllərin necə işləyəcəyini, hansı əlavə xidmət və xərclər tələb edəcəyini aydın izah et. Məlumat itkisi riskinə dair təmin edə bilmədiyin mütləq zəmanətlər vermə.
+
+**5. İstifadəçi hesabları**
+
+Paneldə ən azı iki hesab növü olmalıdır:
+
+- **User**
+- **Admin**
+
+Hər hesab növünün hansı məlumatları görə, əlavə edə, dəyişdirə, ləğv edə və ixrac edə biləcəyini ayrıca bildirəcəyəm.
+
+Rəhbərlik üçün yalnız baxış səlahiyyəti olan ayrıca rol faydalı olacaqsa, bunu seçim kimi təklif et. Rolların dəqiq səlahiyyətlərini mənim cavablarım əsasında qur.
+
+**6. İnterfeys və dizayn**
+
+İnterfeys peşəkar, müasir, səliqəli və uzunmüddətli gündəlik istifadədə rahat olmalıdır.
+
+Dizayna başlamazdan əvvəl mənə bir neçə fərqli interfeys variantı təqdim et. Variantların görünüşünü və istifadə baxımından fərqlərini göstər ki, birini seçim.
+
+Panel kompüter və mobil cihazlarda istifadəyə uyğun olsun. Şirkətin göndərəcəyim orijinal loqosundan istifadə et.
+
+**7. Səndən gözlədiyim iş qaydası**
+
+Əvvəlcə təqdim etdiyim məlumatları təhlil et. Sonra panelin düzgün qurulması üçün bütün vacib sualları mövzular üzrə qruplaşdıraraq mənə ver.
+
+Suallar aşağıdakı mövzuları əhatə etsin:
+
+- Postun iş axını və qeydiyyat qaydaları.
+- Maşınların giriş-çıxışı və çəki hesablamaları.
+- Sənəd növləri və məlumat sahələri.
+- Excel formaları və mövcud məlumatların köçürülməsi.
+- 1C və tərəzi avadanlığı ilə mümkün əlaqə.
+- User və Admin səlahiyyətləri.
+- Rəhbərliyin canlı izləmə və hesabat ehtiyacları.
+- Məlumat həcmi, təhlükəsizlik, ehtiyat nüsxələmə və bərpa.
+- İnterfeys, istifadə cihazları və sistemin istismar xərcləri.
+
+Mən sualları cavablandıracağam. Cavablarımdan sonra yekun struktur və mərhələli hazırlama planını formalaşdır.
+
+Layihənin məqsədinə uyğun texniki həlləri və faydalı funksiyaları təklif etməkdə sənə tam səlahiyyət verirəm. Dəqiqləşdirilməmiş biznes qaydalarını isə özbaşına qəbul etmə; onları sual və ya açıq göstərilmiş təklif şəklində təqdim et.

@@ -1,0 +1,27 @@
+import { t } from "@/i18n";
+
+const logo = `${import.meta.env.BASE_URL}images/seabreeze-logo-alpha.png`;
+
+export function Splash({ error, onRetry }: { error?: boolean; onRetry?: () => void }) {
+  return (
+    <div className="flex min-h-[100dvh] flex-col items-center justify-center bg-[#F3F7FC] px-6" data-testid="screen-splash">
+      <div className="sb-enter flex flex-col items-center px-6 py-8">
+        <img src={logo} alt="SeaBreeze Construction" width={720} height={226} className="h-[72px] w-auto" />
+        <div className="mt-5 max-w-[320px] text-center text-[12.5px] font-semibold leading-snug text-[#687d97]">{t("app.name")}</div>
+        {error ? (
+          <div className="mt-4 text-center">
+            <p className="text-[12.5px] text-[#a4413a]">{t("common.errorText")}</p>
+            <button onClick={onRetry} className="mt-3 text-[12.5px] font-semibold text-[#1e6fd9]" data-testid="button-splash-retry">
+              {t("common.retry")}
+            </button>
+          </div>
+        ) : (
+          <div className="mt-5 h-[3px] w-40 overflow-hidden rounded bg-[#e3ecf7]">
+            <div className="h-full w-1/3 animate-[sb-slide_1.1s_ease-in-out_infinite] rounded bg-[#1e6fd9]" />
+          </div>
+        )}
+      </div>
+      <style>{`@keyframes sb-slide{0%{transform:translateX(-100%)}100%{transform:translateX(300%)}}`}</style>
+    </div>
+  );
+}

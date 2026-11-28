@@ -1,0 +1,215 @@
+import { Router, type IRouter, type Response } from "express";
+import {
+  ListCargoQueryParams,
+  ListCargoResponse,
+  CountCargoResponse,
+  ListCargoOptionsQueryParams,
+  ListCargoOptionsResponse,
+  ExportCargoQueryParams,
+  GetCargoParams,
+  GetCargoResponse,
+  DecideCargoParams,
+  DecideCargoBody,
+  DecideCargoResponse,
+  LinkRecordCargoParams,
+  LinkRecordCargoBody,
+  LinkRecordCargoResponse,
+  UnlinkRecordCargoParams,
+  ListWarehouseRequestsQueryParams,
+  ListWarehouseRequestsResponse,
+  CountWarehouseRequestsResponse,
+} from "@workspace/api-zod";
+import multer from "multer";
+import { requirePermission } from "../lib/auth";
+import { logFromRequest } from "../lib/activity";
+import { HttpError } from "../lib/http-error";
+import { getSettings } from "../lib/settings";
+import { bakuDateString } from "../lib/time";
+import { readCargoChoice } from "../lib/cargo-links";
+import {
+  cargoForExport,
+  countCargo,
+  decideCargo,
+  getCargo,
+  linkRecord,
+  listCargo,
+  listCargoOptions,
+  unlinkRecord,
+} from "../lib/cargo";
+import { countBotRequests, listBotRequests } from "../lib/bot-records";
+import { CARGO_IMPORT_MAX_ROWS, importCargoXlsx, streamCargoImportTemplate } from "../lib/cargo-import";
+import { CARGO_ALL_LISTS_LABEL, CARGO_LIST_LABELS, cargoFilterTexts, streamCargoXlsx } from "../lib/cargo-excel";
+
+/**
+ * Mərkəzi Anbar (v2.6). The cargo is read by two departments through the same
+ * routes: Tərəzi roles come with `cargo.view` («Anbar müraciətləri»), the
+ * warehouse manager with `warehouse.view` (the Mərkəzi Anbar department). The
+ * status is decided and a saved record is linked in Tərəzi only; the export
+ * belongs to the Mərkəzi Anbar department only.
+ */
+const router: IRouter = Router();
+const READ = ["cargo.view", "warehouse.view"] as const;
+
+function sendError(res: Response, err: unknown): void {
+  if (!(err instanceof HttpError)) throw err;
+  res.status(err.status).json({ error: err.message, ...err.extra });
+}
+
+router.get("/cargo", requirePermission(...READ), async (req, res): Promise<void> => {
+  const query = ListCargoQueryParams.safeParse(req.query);
+  if (!query.success) {
+    res.status(400).json({ error: "Süzgəc düzgün deyil" });
+    return;
+  }
+  try {
+    res.json(ListCargoResponse.parse(await listCargo(query.data, req.user!)));
+  } catch (err) {
+    sendError(res, err);
+  }
+});
+
+// Static paths before `:id`.
+router.get("/cargo/count", requirePermission(...READ), async (_req, res): Promise<void> => {
+  res.json(CountCargoResponse.parse(await countCargo()));
+});
+
+router.get("/cargo/options", requirePermission("cargo.view"), async (req, res): Promise<void> => {
+  const query = ListCargoOptionsQueryParams.safeParse(req.query);
+  if (!query.success) {
+    res.status(400).json({ error: "Süzgəc düzgün deyil" });
+    return;
+  }
+  res.json(ListCargoOptionsResponse.parse(await listCargoOptions(query.data.search, req.user!)));
+});
+
+router.get("/cargo/export", requirePermission("warehouse.export"), async (req, res): Promise<void> => {
+  const query = ExportCargoQueryParams.safeParse(req.query);
+  if (!query.success) {
+    res.status(400).json({ error: "Süzgəc düzgün deyil" });
+    return;
+  }
+  const filters = query.data;
+  let rows;
+  try {
+    rows = await cargoForExport(filters, req.user!);
+  } catch (err) {
+    sendError(res, err);
+    return;
+  }
+  const settings = await getSettings();
+  const texts = cargoFilterTexts(filters);
+  await logFromRequest(req, {
+    action: "export.cargo",
+    entityType: "export",
+    summary: `Mərkəzi Anbar — Excel ixrac (${filters.list ? CARGO_LIST_LABELS[filters.list] : CARGO_ALL_LISTS_LABEL}${texts.length ? `; ${texts.join("; ")}` : ""})`,
+    details: { ...filters, cargo: rows.length },
+  });
+  await streamCargoXlsx(
+    res,
+    { companyName: settings.companyName, generatedBy: req.user!.fullName, generatedAt: new Date() },
+    `merkezi-anbar-yukler-${bakuDateString(new Date())}.xlsx`,
+    filters,
+    rows,
+  );
+});
+
+router.get("/cargo/import/template", requirePermission("warehouse.import"), async (_req, res): Promise<void> => {
+  await streamCargoImportTemplate(res, "merkezi-anbar-idxal-sablonu.xlsx");
+});
+
+const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 5 * 1024 * 1024, files: 1 } });
+/** `?mode=check` judges the file and stores nothing; `?mode=import` stores the accepted rows. */
+router.post("/cargo/import", requirePermission("warehouse.import"), (req, res, next) => {
+  upload.single("file")(req, res, (err) => {
+    if (err) { res.status(400).json({ error: "Fayl qəbul edilmədi (ən çoxu 5 MB, bir .xlsx faylı)" }); return; }
+    next();
+  });
+}, async (req, res): Promise<void> => {
+  const file = req.file;
+  if (!file) { res.status(400).json({ error: "Fayl seçilməyib" }); return; }
+  if (!/\.xlsx$/i.test(file.originalname)) { res.status(400).json({ error: "Yalnız .xlsx faylları dəstəklənir" }); return; }
+  const mode = req.query["mode"] === "import" ? "import" : "check";
+  try {
+    const result = await importCargoXlsx(file.buffer, mode, req.user!);
+    if (mode === "import") {
+      await logFromRequest(req, {
+        action: "import.cargo", entityType: "import",
+        summary: `Mərkəzi Anbar — Excel idxal: ${result.accepted} yük əlavə edildi, ${result.duplicates} təkrar, ${result.errors} xətalı sətir`,
+        details: { totalRows: result.totalRows, accepted: result.accepted, duplicates: result.duplicates, errors: result.errors, limit: CARGO_IMPORT_MAX_ROWS },
+      });
+    }
+    res.json(result);
+  } catch (err) {
+    sendError(res, err);
+  }
+});
+
+/** Mərkəzi Anbar «Müraciətlər»: the requests sent from an «Anbar müdiri» number — the same rows Tərəzi lists, read-only here. */
+router.get("/warehouse/requests", requirePermission("warehouse.view"), async (req, res): Promise<void> => {
+  const query = ListWarehouseRequestsQueryParams.safeParse(req.query);
+  if (!query.success) { res.status(400).json({ error: "Süzgəc düzgün deyil" }); return; }
+  try { res.json(ListWarehouseRequestsResponse.parse(await listBotRequests({ ...query.data, sourceKind: "warehouse" }))); }
+  catch (err) { sendError(res, err); }
+});
+router.get("/warehouse/requests/count", requirePermission("warehouse.view"), async (_req, res): Promise<void> => {
+  res.json(CountWarehouseRequestsResponse.parse(await countBotRequests("warehouse")));
+});
+
+router.get("/cargo/:id", requirePermission(...READ), async (req, res): Promise<void> => {
+  const params = GetCargoParams.safeParse(req.params);
+  if (!params.success) {
+    res.status(400).json({ error: "Yanlış ID" });
+    return;
+  }
+  try {
+    res.json(GetCargoResponse.parse(await getCargo(params.data.id, req.user!)));
+  } catch (err) {
+    sendError(res, err);
+  }
+});
+
+router.post("/cargo/:id/decision", requirePermission("cargo.decide"), async (req, res): Promise<void> => {
+  const params = DecideCargoParams.safeParse(req.params);
+  const body = DecideCargoBody.safeParse(req.body);
+  if (!params.success || !body.success) {
+    res.status(400).json({ error: "Qərar düzgün deyil" });
+    return;
+  }
+  try {
+    res.json(DecideCargoResponse.parse(await decideCargo(params.data.id, body.data.action, req.user!)));
+  } catch (err) {
+    sendError(res, err);
+  }
+});
+
+router.put("/records/:id/cargo", requirePermission("cargo.link"), async (req, res): Promise<void> => {
+  const params = LinkRecordCargoParams.safeParse(req.params);
+  const body = LinkRecordCargoBody.safeParse(req.body);
+  if (!params.success || !body.success) {
+    res.status(400).json({ error: "Yükü düzgün seçin" });
+    return;
+  }
+  try {
+    const choice = readCargoChoice(body.data);
+    if (!choice) throw new HttpError(400, "Mövcud yükü və ya yeni yükün istiqamətini seçin");
+    res.json(LinkRecordCargoResponse.parse(await linkRecord(params.data.id, choice, req.user!)));
+  } catch (err) {
+    sendError(res, err);
+  }
+});
+
+router.delete("/records/:id/cargo", requirePermission("cargo.link"), async (req, res): Promise<void> => {
+  const params = UnlinkRecordCargoParams.safeParse(req.params);
+  if (!params.success) {
+    res.status(400).json({ error: "Yanlış ID" });
+    return;
+  }
+  try {
+    await unlinkRecord(params.data.id, req.user!);
+    res.status(204).end();
+  } catch (err) {
+    sendError(res, err);
+  }
+});
+
+export default router;

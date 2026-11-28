@@ -1,0 +1,439 @@
+import { useState, type ReactNode } from "react";
+import { Link, useLocation, useSearch } from "wouter";
+import { useQueryClient, type QueryClient } from "@tanstack/react-query";
+import { ArrowDownToLine, ArrowUpFromLine, ChevronRight, FileSpreadsheet, Package, X } from "lucide-react";
+import {
+  getCountCargoQueryKey, getGetCargoQueryKey, getListCargoQueryKey,
+  useCountCargo, useDecideCargo, useGetCargo, useListCargo,
+  type Cargo, type CargoDecisionInputAction, type CargoDetail, type CargoDirection, type CargoList, type CargoRecord, type ListCargoParams,
+} from "@workspace/api-client-react";
+import { useToast } from "@/hooks/use-toast";
+import { useLabels } from "@/lib/meta";
+import { apiBase, apiErrorMessage, apiStatus, fmtDT, fmtKg } from "@/lib/format";
+import { t, tk } from "@/i18n";
+import { cn } from "@/lib/utils";
+import { Btn, EmptyState, ErrorState, Field, FormError, Input, Modal, ModalFooter, Page, Pager, Pill, SkeletonRows, Tabs, btnClass } from "@/components/sb/ui";
+import { Info, MediaTile, dash, senderName } from "@/components/sb/bot";
+
+/**
+ * Mərkəzi Anbar (v2.6) — the cargo as both departments show it.
+ *
+ * «Anbar müraciətləri» in Tərəzi and «Yüklər» in the Mərkəzi Anbar department
+ * are the same board over the same answers of the server, so the number, the
+ * invoice, the linked records and the current status cannot read differently
+ * in the two places. What differs is what each may do: Tərəzi decides the
+ * status and opens the linked record, Mərkəzi Anbar exports the list.
+ */
+
+export const CARGO_LISTS = ["pending", "in_review", "cancelled", "panel"] as const satisfies readonly CargoList[];
+export const CARGO_DIRECTIONS = ["incoming", "outgoing"] as const satisfies readonly CargoDirection[];
+
+/** The address of the cargo list in Tərəzi — a type of the one «Müraciətlər» section; `?cargo=ID` opens that cargo's card. */
+export const CARGO_REQUESTS_PATH = "/requests";
+export const cargoCardHref = (id: number) => `${CARGO_REQUESTS_PATH}?cargo=${id}`;
+
+const LIST_TONE: Record<CargoList, string> = { pending: "pending", in_review: "onsite", cancelled: "rejected", panel: "archive_import" };
+
+/** Everything the server was asked about cargo — the lists, the counts, the choices of a form, an open card — is asked again. */
+export function invalidateCargo(qc: QueryClient) {
+  return qc.invalidateQueries({ predicate: (q) => typeof q.queryKey[0] === "string" && q.queryKey[0].startsWith("/api/cargo") });
+}
+
+export const cargoTitle = (c: { number: number }) => t("wh.cargo.title", { n: c.number });
+export const cargoStatusText = (list: CargoList) => tk("wh.status", list);
+export const cargoDirectionText = (d: CargoDirection | null | undefined) => (d ? tk("wh.dir", d) : t("wh.dir.none"));
+
+export function CargoStatusPill({ list, testId }: { list: CargoList; testId?: string }) {
+  return <Pill tone={LIST_TONE[list]} testId={testId}>{cargoStatusText(list)}</Pill>;
+}
+
+export function CargoDirectionTag({ direction, testId }: { direction: CargoDirection | null | undefined; testId?: string }) {
+  if (!direction) return <span className="text-[#8a99aa]" data-testid={testId}>{t("wh.dir.none")}</span>;
+  const Icon = direction === "incoming" ? ArrowDownToLine : ArrowUpFromLine;
+  return (
+    <span className="inline-flex items-center gap-1.5 font-semibold" data-testid={testId}>
+      <Icon size={12} className={direction === "incoming" ? "text-[#26775e]" : "text-[#1763c5]"} />
+      {tk("wh.dir", direction)}
+    </span>
+  );
+}
+
+type Variant = "scale" | "warehouse";
+type Filter = { direction: "" | CargoDirection; search: string; dateFrom: string; dateTo: string };
+const NO_FILTER: Filter = { direction: "", search: "", dateFrom: "", dateTo: "" };
+
+/** What the list and the Excel file are narrowed by; empty fields are left out. */
+function filterQuery(f: Filter) {
+  return {
+    ...(f.direction ? { direction: f.direction } : {}),
+    ...(f.search ? { search: f.search } : {}),
+    ...(f.dateFrom ? { dateFrom: f.dateFrom } : {}),
+    ...(f.dateTo ? { dateTo: f.dateTo } : {}),
+  };
+}
+
+function FilterBar({ value, onChange }: { value: Filter; onChange: (v: Filter) => void }) {
+  const empty = !value.direction && !value.search && !value.dateFrom && !value.dateTo;
+  const directions: { key: "" | CargoDirection; label: string }[] = [
+    { key: "", label: t("common.all") },
+    ...CARGO_DIRECTIONS.map((d) => ({ key: d, label: tk("wh.dir", d) })),
+  ];
+  return (
+    <div className="sb-card mb-3 flex flex-col gap-3 p-3 xl:flex-row xl:items-end">
+      <div className="min-w-0">
+        <span className="sb-label mb-1 block">{t("wh.f.direction")}</span>
+        <div className="flex flex-wrap gap-1.5" role="group" aria-label={t("wh.f.direction")}>
+          {directions.map((d) => (
+            <button
+              key={d.key || "all"}
+              type="button"
+              aria-pressed={value.direction === d.key}
+              onClick={() => onChange({ ...value, direction: d.key })}
+              data-testid={`filter-direction-${d.key || "all"}`}
+              className={cn(
+                "h-[33px] whitespace-nowrap rounded-md border px-3 text-[13px] font-semibold transition-colors",
+                value.direction === d.key ? "border-[#1e6fd9] bg-[#e9f1fc] text-[#1e6fd9]" : "border-[#d7e1ed] bg-[#fcfdff] text-[#30465f] hover:bg-[#eaf2fc]",
+              )}
+            >
+              {d.label}
+            </button>
+          ))}
+        </div>
+      </div>
+      <div className="grid min-w-0 flex-1 grid-cols-1 gap-3 sm:grid-cols-[1fr_150px_150px_auto] sm:items-end">
+        <Field label={t("wh.f.search")}>
+          {/* The number is all a cargo is searched by, so nothing but digits can be typed. */}
+          <Input value={value.search} inputMode="numeric" maxLength={20} placeholder={t("wh.f.searchPh")} onChange={(e) => onChange({ ...value, search: e.target.value.replace(/\D/g, "") })} data-testid="input-cargo-search" />
+        </Field>
+        <Field label={t("wh.f.dateFrom")}>
+          <Input type="date" value={value.dateFrom} onChange={(e) => onChange({ ...value, dateFrom: e.target.value })} data-testid="input-date-from" />
+        </Field>
+        <Field label={t("wh.f.dateTo")}>
+          <Input type="date" value={value.dateTo} onChange={(e) => onChange({ ...value, dateTo: e.target.value })} data-testid="input-date-to" />
+        </Field>
+        <Btn disabled={empty} onClick={() => onChange(NO_FILTER)} testId="button-clear-filter">
+          <X size={12} />{t("wh.f.clear")}
+        </Btn>
+      </div>
+    </div>
+  );
+}
+
+/** Who a cargo came from: the sender of the invoice, or whoever opened it in the panel. */
+function CargoFrom({ cargo }: { cargo: Cargo }) {
+  if (cargo.sender) {
+    return (
+      <>
+        <div className="font-semibold">{senderName(cargo.sender)}</div>
+        <div className="text-[11.5px] text-[#788da7]">{cargo.sender.company}</div>
+      </>
+    );
+  }
+  return <span className="font-semibold">{dash(cargo.openedByName)}</span>;
+}
+
+type Ask = { cargo: Cargo; action: CargoDecisionInputAction };
+
+/** The page of a cargo list, or — inside «Müraciətlər» — just its content under the page that is already there. */
+function BoardFrame({ embedded, title, sub, actions, children }: { embedded: boolean; title: string; sub: string; actions: ReactNode; children: ReactNode }) {
+  return embedded ? <div>{actions && <div className="mb-3 flex justify-end">{actions}</div>}{children}</div> : <Page title={title} sub={sub} actions={actions}>{children}</Page>;
+}
+
+export function CargoBoard({ variant, title, sub, canDecide = false, canExport = false, embedded = false }: { variant: Variant; title: string; sub: string; canDecide?: boolean; canExport?: boolean; embedded?: boolean }) {
+  const qc = useQueryClient();
+  const { toast } = useToast();
+  const search = useSearch();
+  const [location, go] = useLocation();
+  const [list, setList] = useState<CargoList>("pending");
+  const [filter, setFilter] = useState<Filter>(NO_FILTER);
+  const [page, setPage] = useState(1);
+  // A record card of Tərəzi sends here with `?cargo=ID`: that cargo's card opens over the list.
+  const [openId, setOpenId] = useState<number | null>(() => {
+    const id = Number(new URLSearchParams(search).get("cargo"));
+    return Number.isInteger(id) && id > 0 ? id : null;
+  });
+  const [ask, setAsk] = useState<Ask | null>(null);
+  const [err, setErr] = useState<string | null>(null);
+
+  const narrowed = filterQuery(filter);
+  const params: ListCargoParams = { list, ...narrowed, page };
+  // Both lists and the open card are read again every half a minute, so a status decided or a weight read in Tərəzi shows without anyone asking for it.
+  const q = useListCargo(params, { query: { queryKey: getListCargoQueryKey(params), refetchInterval: 30_000 } });
+  const count = useCountCargo({ query: { queryKey: getCountCargoQueryKey(), refetchInterval: 30_000 } });
+  const detail = useGetCargo(openId ?? 0, { query: { enabled: openId !== null, queryKey: getGetCargoQueryKey(openId ?? 0), refetchInterval: 30_000 } });
+  const decide = useDecideCargo();
+
+  const refresh = () => void invalidateCargo(qc);
+
+  const close = () => {
+    setOpenId(null);
+    if (search) go(location, { replace: true });
+  };
+
+  const confirm = () => {
+    if (!ask || decide.isPending) return;
+    setErr(null);
+    const { cargo, action } = ask;
+    decide.mutate({ id: cargo.id, data: { action } }, {
+      onSuccess: (updated) => {
+        // The card stays open and shows the new status at once.
+        qc.setQueryData(getGetCargoQueryKey(cargo.id), updated);
+        toast({ title: t(action === "review" ? "wh.act.reviewed" : "wh.act.cancelled") });
+        setAsk(null);
+        refresh();
+      },
+      // A status somebody else changed in the meantime: the server says which, and the card is read again.
+      onError: (e) => { setErr(apiErrorMessage(e)); refresh(); },
+    });
+  };
+
+  const items = q.data?.items ?? [];
+  const row = items.find((c) => c.id === openId) ?? null;
+  const current = detail.data ?? null;
+  const pending = count.data?.pending ?? 0;
+  const tabs: { key: CargoList; label: ReactNode }[] = CARGO_LISTS.map((key) => ({
+    key,
+    label: key === "pending"
+      ? <>{t("wh.tab.pending")}{pending > 0 && <span className="rounded bg-[#fff0cf] px-1.5 py-0.5 text-[11.5px] font-semibold leading-none text-[#9b6b14]" data-testid="badge-tab-pending">{pending}</span>}</>
+      : tk("wh.tab", key),
+  }));
+  const panel = list === "panel";
+  const decided = list === "in_review" || list === "cancelled";
+  const recordsLabel = t(variant === "scale" ? "wh.col.records" : "wh.col.documents");
+  const exportHref = `${apiBase}/cargo/export?${new URLSearchParams({ list, ...narrowed }).toString()}`;
+  const steps: CargoDecisionInputAction[] = !canDecide || !current || current.origin !== "bot" ? [] : current.status === "pending" ? ["cancel", "review"] : current.status === "in_review" ? ["cancel"] : [];
+
+  return (
+    <BoardFrame
+      embedded={embedded}
+      title={title}
+      sub={sub}
+      actions={canExport && (
+        <a href={exportHref} target="_blank" rel="noreferrer" className={btnClass("default")} data-testid="link-cargo-export">
+          <FileSpreadsheet size={13} />{t("wh.export")}
+        </a>
+      )}
+    >
+      <Tabs value={list} onChange={(v) => { setList(v); setPage(1); }} items={tabs} />
+      <FilterBar value={filter} onChange={(f) => { setFilter(f); setPage(1); }} />
+      <section className="sb-card overflow-hidden" data-testid={`list-cargo-${list}`}>
+        {q.isLoading ? <SkeletonRows rows={6} /> : !q.data ? (
+          <ErrorState onRetry={() => q.refetch()} text={apiStatus(q.error) === 400 ? apiErrorMessage(q.error) : undefined} />
+        ) : !items.length ? (
+          <EmptyState title={t("wh.empty")} text={t("wh.emptyText")} icon={<Package size={20} strokeWidth={1.6} />} />
+        ) : (
+          <>
+            <div className="hidden overflow-x-auto md:block">
+              <table className="sb-table w-full">
+                <thead><tr>
+                  <th className="px-4 py-2">{t("wh.col.number")}</th>
+                  <th className="px-4 py-2">{t("wh.col.direction")}</th>
+                  <th className="px-4 py-2">{t("wh.col.createdAt")}</th>
+                  <th className="px-4 py-2">{t(panel ? "wh.col.openedBy" : "wh.col.sender")}</th>
+                  {decided && <th className="px-4 py-2">{t("wh.col.statusAt")}</th>}
+                  {!panel && <th className="px-4 py-2 text-right">{t("wh.col.pages")}</th>}
+                  <th className="px-4 py-2 text-right">{recordsLabel}</th>
+                  <th className="px-4 py-2" />
+                </tr></thead>
+                <tbody>
+                  {items.map((c) => (
+                    <tr key={c.id} className="sb-click" onClick={() => setOpenId(c.id)} data-testid={`row-cargo-${c.id}`}>
+                      <td className="px-4 py-2.5 font-bold" data-testid={`text-cargo-number-${c.id}`}>{c.number}</td>
+                      <td className="px-4 py-2.5"><CargoDirectionTag direction={c.direction} /></td>
+                      <td className="px-4 py-2.5">{fmtDT(c.createdAt)}</td>
+                      <td className="px-4 py-2.5"><CargoFrom cargo={c} /></td>
+                      {decided && <td className="px-4 py-2.5">{fmtDT(c.statusAt)}</td>}
+                      {!panel && <td className="px-4 py-2.5 text-right tabular-nums">{c.pageCount}</td>}
+                      <td className="px-4 py-2.5 text-right font-semibold tabular-nums" data-testid={`text-cargo-records-${c.id}`}>{c.recordCount}</td>
+                      <td className="px-4 py-2.5 text-[#8a99aa]"><ChevronRight size={14} /></td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            <div className="divide-y divide-[#e7edf4] md:hidden">
+              {items.map((c) => (
+                <button key={c.id} type="button" onClick={() => setOpenId(c.id)} className="block w-full p-3.5 text-left hover:bg-[#edf4fe]" data-testid={`card-cargo-${c.id}`}>
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="text-[14.5px] font-bold">{cargoTitle(c)}</span>
+                    <span className="text-[12.5px]"><CargoDirectionTag direction={c.direction} /></span>
+                  </div>
+                  <div className="mt-1 text-[12.5px]"><CargoFrom cargo={c} /></div>
+                  <div className="mt-1 flex flex-wrap gap-x-3 gap-y-0.5 text-[12px] text-[#60758e]">
+                    <span>{fmtDT(c.createdAt)}</span>
+                    {!panel && <span>{t("wh.col.pages")}: <b className="text-[#0b1f3a]">{c.pageCount}</b></span>}
+                    <span>{recordsLabel}: <b className="text-[#0b1f3a]">{c.recordCount}</b></span>
+                  </div>
+                </button>
+              ))}
+            </div>
+            <Pager page={q.data.page} pageSize={q.data.pageSize} total={q.data.total} shown={items.length} onPage={setPage} summary={t("wh.paging", { shown: items.length, total: q.data.total })} />
+          </>
+        )}
+      </section>
+
+      <Modal open={openId !== null} onClose={close} title={current ? cargoTitle(current) : row ? cargoTitle(row) : t("wh.cargo.one")} wide>
+        {openId !== null && (
+          <div className="max-h-[75dvh] overflow-y-auto pr-1" data-testid="card-cargo">
+            {current ? (
+              <>
+                <CargoCard cargo={current} variant={variant} />
+                {steps.length > 0 && (
+                  <ModalFooter>
+                    {steps.map((action) => (
+                      <Btn key={action} variant={action === "review" ? "primary" : "danger"} onClick={() => { setErr(null); setAsk({ cargo: current, action }); }} testId={`button-cargo-${action}`}>
+                        {t(action === "review" ? "wh.act.review" : "wh.act.cancel")}
+                      </Btn>
+                    ))}
+                  </ModalFooter>
+                )}
+              </>
+            ) : detail.isError ? (
+              apiStatus(detail.error) === 404 ? <EmptyState title={t("wh.card.notFound")} icon={<Package size={20} strokeWidth={1.6} />} /> : <ErrorState onRetry={() => detail.refetch()} />
+            ) : <SkeletonRows rows={5} />}
+          </div>
+        )}
+      </Modal>
+
+      <Modal open={!!ask} onClose={() => setAsk(null)} title={ask ? t(ask.action === "review" ? "wh.act.reviewTitle" : "wh.act.cancelTitle") : ""}>
+        {ask && (
+          <>
+            <p className="text-[13px] leading-relaxed text-[#30465f]" data-testid="text-cargo-confirm">
+              {t(ask.action === "review" ? "wh.act.reviewText" : "wh.act.cancelText", { n: ask.cargo.number })}
+            </p>
+            <FormError message={err} />
+            <ModalFooter>
+              <Btn onClick={() => setAsk(null)}>{t("common.cancel")}</Btn>
+              <Btn variant={ask.action === "review" ? "primary" : "danger"} disabled={decide.isPending} onClick={confirm} testId="button-cargo-confirm">
+                {t(ask.action === "review" ? "wh.act.review" : "wh.act.cancel")}
+              </Btn>
+            </ModalFooter>
+          </>
+        )}
+      </Modal>
+    </BoardFrame>
+  );
+}
+
+/** One cargo: who sent it, the invoice pages, the Tərəzi records linked to it with their weights, and what happened to it. */
+function CargoCard({ cargo, variant }: { cargo: CargoDetail; variant: Variant }) {
+  const bot = cargo.origin === "bot";
+  return (
+    <>
+      <div className="mb-3 flex flex-wrap items-center gap-x-3 gap-y-2">
+        <CargoStatusPill list={cargo.list} testId="pill-cargo-status" />
+        <span className="text-[13px]"><CargoDirectionTag direction={cargo.direction} testId="text-cargo-direction" /></span>
+        <span className="text-[12px] text-[#788da7]">{t(bot ? "wh.card.origin.bot" : "wh.card.origin.panel")}</span>
+      </div>
+      <div className="grid grid-cols-1 gap-x-5 gap-y-3 sm:grid-cols-2">
+        {cargo.sender ? (
+          <>
+            <Info label={t("wh.col.sender")} testId="text-cargo-sender">{senderName(cargo.sender)}</Info>
+            <Info label={t("wh.card.senderPhone")}><span className="font-mono">{cargo.sender.phone}</span></Info>
+            <Info label={t("bot.field.position")}>{dash(cargo.sender.position)}</Info>
+            <Info label={t("bot.field.company")}>{dash(cargo.sender.company)}</Info>
+          </>
+        ) : (
+          <Info label={t("wh.col.openedBy")} testId="text-cargo-opened-by">{dash(cargo.openedByName)}</Info>
+        )}
+        <Info label={t("wh.col.createdAt")}>{fmtDT(cargo.createdAt)}</Info>
+        {bot && <Info label={t("wh.col.statusAt")}>{fmtDT(cargo.statusAt)}</Info>}
+      </div>
+
+      <div className="mt-3 border-t border-[#e7edf4] pt-3" data-testid="section-cargo-pages">
+        <div className="sb-label mb-2 text-[11.5px]">{t("wh.card.pages")} · {cargo.media.length}</div>
+        {cargo.media.length ? (
+          <div className="flex flex-wrap gap-2.5">{cargo.media.map((m, i) => <MediaTile key={m.id} media={m} label={t("wh.card.page", { n: i + 1 })} />)}</div>
+        ) : <div className="text-[12.5px] text-[#8a99aa]">{t(bot ? "wh.card.noPages" : "wh.card.noPagesPanel")}</div>}
+      </div>
+
+      <div className="mt-3 border-t border-[#e7edf4] pt-3" data-testid="section-cargo-records">
+        <div className="sb-label mb-2 text-[11.5px]">{t(variant === "scale" ? "wh.col.records" : "wh.col.documents")} · {cargo.records.length}</div>
+        {cargo.records.length ? <LinkedRecords records={cargo.records} variant={variant} /> : (
+          <div className="text-[12.5px] text-[#8a99aa]">{t(variant === "scale" ? "wh.card.noRecords" : "wh.card.noDocuments")}</div>
+        )}
+      </div>
+    </>
+  );
+}
+
+/**
+ * The Tərəzi records of a cargo with what the weighbridge receipt says: its
+ * number, Brutto, Tara, Netto and the time. The figures are the record's own,
+ * read with every answer of the server — a weight read later shows here by
+ * itself. In Tərəzi the line opens the record; in Mərkəzi Anbar it is read only.
+ */
+function LinkedRecords({ records, variant }: { records: CargoRecord[]; variant: Variant }) {
+  const L = useLabels();
+  const name = (r: CargoRecord) => {
+    const text = t("wh.card.record", { id: r.recordId });
+    return variant === "scale"
+      ? <Link href={`/records/${r.recordId}`} className="font-bold text-[#1e6fd9] hover:underline" data-testid={`link-cargo-record-${r.recordId}`}>{text}</Link>
+      : <span className="font-bold">{text}</span>;
+  };
+  const about = (r: CargoRecord) => (
+    <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-[11.5px] text-[#788da7]">
+      <span>{L.op(r.operationType)}</span>
+      {r.documentNo && <span>{t("rec.documentNo")}: {r.documentNo}</span>}
+      {r.documentWeightKg != null && <span>{t("rec.docWeight")}: {fmtKg(r.documentWeightKg)}</span>}
+      {r.status === "cancelled" && <Pill tone="rejected">{t("wh.card.recordCancelled")}</Pill>}
+    </div>
+  );
+  return (
+    <>
+      <div className="hidden overflow-x-auto rounded-md border border-[#e3eaf3] sm:block">
+        <table className="sb-table w-full">
+          <thead><tr>
+            <th className="px-3 py-2">{t("wh.card.recordCol")}</th>
+            <th className="px-3 py-2">{t("rec.plate")}</th>
+            <th className="px-3 py-2">{t("rec.receiptNo")}</th>
+            <th className="px-3 py-2 text-right">{t("rec.gross")}</th>
+            <th className="px-3 py-2 text-right">{t("rec.tare")}</th>
+            <th className="px-3 py-2 text-right">{t("rec.net")}</th>
+            <th className="px-3 py-2">{t("wh.card.time")}</th>
+          </tr></thead>
+          <tbody>
+            {records.map((r) => (
+              <tr key={r.recordId} data-testid={`row-cargo-record-${r.recordId}`}>
+                <td className="px-3 py-2">{name(r)}{about(r)}</td>
+                <td className="px-3 py-2 font-mono font-semibold">{r.plateNumber}</td>
+                <td className="px-3 py-2 font-semibold" data-testid={`text-cargo-receipt-${r.recordId}`}>{dash(r.receiptNo)}</td>
+                <td className="px-3 py-2 text-right tabular-nums" data-testid={`text-cargo-gross-${r.recordId}`}>{fmtKg(r.grossKg)}</td>
+                <td className="px-3 py-2 text-right tabular-nums" data-testid={`text-cargo-tare-${r.recordId}`}>{fmtKg(r.tareKg)}</td>
+                <td className="px-3 py-2 text-right font-bold tabular-nums" data-testid={`text-cargo-net-${r.recordId}`}>{fmtKg(r.netKg)}</td>
+                <td className="px-3 py-2">{fmtDT(r.at)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <div className="space-y-2 sm:hidden">
+        {records.map((r) => (
+          <div key={r.recordId} className="rounded-md border border-[#e3eaf3] p-2.5" data-testid={`card-cargo-record-${r.recordId}`}>
+            <div className="flex flex-wrap items-baseline justify-between gap-2 text-[13.5px]">
+              {name(r)}
+              <span className="font-mono text-[12.5px] font-semibold">{r.plateNumber}</span>
+            </div>
+            {about(r)}
+            <dl className="mt-2 grid grid-cols-2 gap-x-3 gap-y-1.5 text-[12.5px]">
+              <Fact label={t("rec.receiptNo")}>{dash(r.receiptNo)}</Fact>
+              <Fact label={t("wh.card.time")}>{fmtDT(r.at)}</Fact>
+              <Fact label={t("rec.gross")}>{fmtKg(r.grossKg)}</Fact>
+              <Fact label={t("rec.tare")}>{fmtKg(r.tareKg)}</Fact>
+              <Fact label={t("rec.net")}><b>{fmtKg(r.netKg)}</b></Fact>
+            </dl>
+          </div>
+        ))}
+      </div>
+    </>
+  );
+}
+
+function Fact({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <div className="min-w-0">
+      <dt className="text-[11.5px] text-[#788da7]">{label}</dt>
+      <dd className="font-semibold tabular-nums">{children}</dd>
+    </div>
+  );
+}

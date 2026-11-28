@@ -1,0 +1,345 @@
+import { lazy, Suspense, useEffect, useRef, type ReactNode } from 'react';
+import { QueryClientProvider } from '@tanstack/react-query';
+import { ErrorBoundary } from '@/components/error-boundary';
+import { Toaster } from '@/components/ui/toaster';
+import { TooltipProvider } from '@/components/ui/tooltip';
+import { Redirect, Route, Switch, useLocation, Router as WouterRouter } from 'wouter';
+import { AuthProvider, useAuth } from '@/lib/auth';
+import { DepartmentProvider, useDepartment } from '@/lib/department';
+import { useOffline } from '@/lib/offline/hooks';
+import { newerVersionReady } from '@/lib/offline/sw-register';
+import { queryClient } from '@/lib/query-client';
+import { TV_PATH } from '@/lib/tv';
+import { t, useLang } from '@/i18n';
+import { DepartmentNoAccess } from '@/components/sb/department-no-access';
+import { OfflineDepartment, OfflinePlaceholder } from '@/components/sb/offline-placeholder';
+import { Shell } from '@/components/sb/shell';
+import { MyShell } from '@/components/sb/my-shell';
+import { SkeletonBlock } from '@/components/sb/ui';
+import NotFound from '@/pages/not-found';
+import Home from '@/pages/home';
+import Records from '@/pages/records';
+import DepartmentPicker from '@/pages/departments';
+
+/**
+ * Only the two screens every role lands on (dashboard, records) ship with the
+ * first paint; the rest are split per route and fetched in the background
+ * right after the shell is up (`PrefetchPages`), so the first load stays light
+ * and later navigation is still instant.
+ */
+const pageModules = {
+  recordNew: () => import('@/pages/record-new'),
+  recordDetail: () => import('@/pages/record-detail'),
+  receipt: () => import('@/pages/receipt'),
+  onSite: () => import('@/pages/on-site'),
+  corrections: () => import('@/pages/corrections'),
+  vehicles: () => import('@/pages/vehicles'),
+  catalogs: () => import('@/pages/catalogs'),
+  journal: () => import('@/pages/journal'),
+  imports: () => import('@/pages/imports'),
+  users: () => import('@/pages/users'),
+  settings: () => import('@/pages/settings'),
+  scaleConnection: () => import('@/pages/scale-connection'),
+  waiting: () => import('@/pages/waiting'),
+  reports: () => import('@/pages/reports'),
+  daily: () => import('@/pages/daily'),
+  deviceRequests: () => import('@/pages/device-requests'),
+  notices: () => import('@/pages/notices'),
+  botNumbers: () => import('@/pages/bot-numbers'),
+  signatories: () => import('@/pages/signatories'),
+  botRequests: () => import('@/pages/bot-requests'),
+  botArchive: () => import('@/pages/bot-archive'),
+};
+const RecordNew = lazy(pageModules.recordNew);
+const RecordDetailPage = lazy(pageModules.recordDetail);
+const Receipt = lazy(pageModules.receipt);
+const OnSite = lazy(pageModules.onSite);
+const Corrections = lazy(pageModules.corrections);
+const Vehicles = lazy(pageModules.vehicles);
+const VehicleCard = lazy(() => pageModules.vehicles().then((m) => ({ default: m.VehicleCard })));
+const DriverCard = lazy(() => pageModules.vehicles().then((m) => ({ default: m.DriverCard })));
+const Catalogs = lazy(pageModules.catalogs);
+const Journal = lazy(pageModules.journal);
+const Imports = lazy(pageModules.imports);
+const Users = lazy(pageModules.users);
+const SettingsPage = lazy(pageModules.settings);
+const ScaleConnectionPage = lazy(pageModules.scaleConnection);
+const Waiting = lazy(pageModules.waiting);
+const WaitingReceipt = lazy(() => pageModules.waiting().then((m) => ({ default: m.WaitingReceipt })));
+const Reports = lazy(pageModules.reports);
+const Daily = lazy(pageModules.daily);
+const DeviceRequests = lazy(pageModules.deviceRequests);
+const Notices = lazy(pageModules.notices);
+const BotNumbers = lazy(pageModules.botNumbers);
+const Signatories = lazy(pageModules.signatories);
+const BotRequests = lazy(pageModules.botRequests);
+const BotArchive = lazy(pageModules.botArchive);
+// The only screen of the three field roles (Layihə Rəhbəri, Sahə Rəisi, Sahə Anbardarı).
+const MyRequests = lazy(() => import('@/pages/my-requests'));
+// The wall screen stands outside every department's shell and is loaded only when it is opened.
+const Tv = lazy(() => import('@/pages/tv'));
+// The form behind the link the WhatsApp bot sends: public, outside the session and the departments.
+const BotForm = lazy(() => import('@/pages/bot-form'));
+// Nəqliyyat and Daşınma are separate shells + pages; each is only loaded once that department is chosen.
+const TransportApp = lazy(() => import('@/neqliyyat/app'));
+const HaulingApp = lazy(() => import('@/dasinma/app'));
+const WarehouseApp = lazy(() => import('@/anbar/app'));
+
+function PrefetchPages() {
+  useEffect(() => {
+    const run = () => { for (const load of Object.values(pageModules)) void load().catch(() => undefined); };
+    if (typeof window.requestIdleCallback === 'function') {
+      const id = window.requestIdleCallback(run, { timeout: 4000 });
+      return () => window.cancelIdleCallback(id);
+    }
+    const id = window.setTimeout(run, 1500);
+    return () => window.clearTimeout(id);
+  }, []);
+  return null;
+}
+
+function PageFallback() {
+  return (
+    <div className="space-y-3" data-testid="page-loading">
+      <SkeletonBlock className="h-10 w-[260px]" />
+      <SkeletonBlock className="h-[320px]" />
+    </div>
+  );
+}
+
+function Guard({ perms, children }: { perms: string[]; children: ReactNode }) {
+  const { canAny } = useAuth();
+  return canAny(...perms) ? <>{children}</> : <NotFound />;
+}
+
+/** The live "on site" list only exists for roles that track weighbridge trips. */
+function TripsGuard({ children }: { children: ReactNode }) {
+  const { tracksTrips } = useAuth();
+  return tracksTrips ? <>{children}</> : <NotFound />;
+}
+
+/**
+ * Without connection only the weighbridge work goes on: a new scale record,
+ * the trucks on site with their exit, and the records kept on this computer
+ * with their receipts. Every other screen is filled by the server and shows a
+ * short note instead of an error until the connection is back.
+ */
+function useWorksOffline(): boolean {
+  const { can, tracksTrips } = useAuth();
+  const [location] = useLocation();
+  if (!tracksTrips) return false;
+  if (location === '/records/new') return can('records.create.scale');
+  return location === '/on-site' || location === '/waiting' || location.startsWith('/waiting/');
+}
+
+/** A newer version that was fetched in the background is taken up when the user moves to another screen — never in the middle of one. */
+function useNewerVersion() {
+  const [location] = useLocation();
+  const first = useRef(location);
+  useEffect(() => {
+    if (location !== first.current && newerVersionReady()) window.location.reload();
+  }, [location]);
+}
+
+function Router() {
+  const { online } = useOffline();
+  const worksOffline = useWorksOffline();
+  useNewerVersion();
+  return (
+    <Shell>
+      <PrefetchPages />
+      <RoutedErrorBoundary>
+        <Suspense fallback={<PageFallback />}>
+        {!online && !worksOffline ? <OfflinePlaceholder /> : (
+        <Switch>
+          <Route path="/" component={Home} />
+          <Route path="/daily">
+            <Guard perms={['dashboard.full', 'hauling.view']}><Daily /></Guard>
+          </Route>
+          <Route path="/reports">
+            <Guard perms={['dashboard.full']}><Reports /></Guard>
+          </Route>
+          <Route path="/records/new">
+            <Guard perms={['records.create.scale', 'records.create.other']}><RecordNew /></Guard>
+          </Route>
+          <Route path="/records" component={Records} />
+          <Route path="/records/:id/receipt">
+            <Guard perms={['records.print']}><Receipt /></Guard>
+          </Route>
+          <Route path="/records/:id" component={RecordDetailPage} />
+          <Route path="/on-site">
+            <TripsGuard><OnSite /></TripsGuard>
+          </Route>
+          <Route path="/waiting">
+            <TripsGuard><Waiting /></TripsGuard>
+          </Route>
+          <Route path="/waiting/:key">
+            <TripsGuard><WaitingReceipt /></TripsGuard>
+          </Route>
+          <Route path="/sync-conflicts">
+            <Redirect to="/waiting" />
+          </Route>
+          <Route path="/corrections">
+            <Guard perms={['corrections.create', 'corrections.review']}><Corrections /></Guard>
+          </Route>
+          <Route path="/vehicles">
+            <Guard perms={['vehicles.view']}><Vehicles /></Guard>
+          </Route>
+          <Route path="/vehicles/:id">
+            <Guard perms={['vehicles.view']}><VehicleCard /></Guard>
+          </Route>
+          <Route path="/drivers/:id">
+            <Guard perms={['vehicles.view']}><DriverCard /></Guard>
+          </Route>
+          <Route path="/catalogs">
+            <Guard perms={['catalogs.view']}><Catalogs /></Guard>
+          </Route>
+          <Route path="/journal">
+            <Guard perms={['journal.view', 'journal.manage']}><Journal /></Guard>
+          </Route>
+          <Route path="/imports">
+            <Guard perms={['imports.run']}><Imports /></Guard>
+          </Route>
+          <Route path="/users">
+            <Guard perms={['users.manage']}><Users /></Guard>
+          </Route>
+          <Route path="/device-requests">
+            <Guard perms={['devices.review']}><DeviceRequests /></Guard>
+          </Route>
+          <Route path="/notices">
+            <Guard perms={['notices.manage']}><Notices /></Guard>
+          </Route>
+          <Route path="/bot-numbers">
+            <Guard perms={['bot.manage']}><BotNumbers /></Guard>
+          </Route>
+          <Route path="/signatories">
+            <Guard perms={['bot.manage']}><Signatories /></Guard>
+          </Route>
+          <Route path="/requests">
+            <Guard perms={['bot.requests.view', 'bot.requests.decide', 'cargo.view']}><BotRequests /></Guard>
+          </Route>
+          <Route path="/archive-documents">
+            <Guard perms={['bot.archive.view']}><BotArchive /></Guard>
+          </Route>
+          {/* «Anbar müraciətləri» is no section any more: its address (old links, `?cargo=ID`) leads to the one «Müraciətlər». */}
+          <Route path="/warehouse-requests">
+            <Redirect to={`/requests${window.location.search}`} />
+          </Route>
+          <Route path="/settings">
+            <Guard perms={['settings.receipt']}><SettingsPage /></Guard>
+          </Route>
+          <Route path="/scale-connection">
+            <Guard perms={['scale.view']}><ScaleConnectionPage /></Guard>
+          </Route>
+          <Route component={NotFound} />
+        </Switch>
+        )}
+        </Suspense>
+      </RoutedErrorBoundary>
+    </Shell>
+  );
+}
+
+function RoutedErrorBoundary({ children }: { children: ReactNode }) {
+  const [location] = useLocation();
+  return <ErrorBoundary resetKey={location}>{children}</ErrorBoundary>;
+}
+
+/**
+ * After login the user picks a department (feedback 02.11.2026): Tərəzi is the
+ * weighbridge panel built in Phase 1, Nəqliyyat the transport department's
+ * read-only screens (no records yet), Daşınma the hauling monitoring section,
+ * Mərkəzi Anbar the cargo of the central warehouse (v2.6).
+ * Until a department is chosen only the picker window is rendered, whatever
+ * the URL says.
+ */
+/**
+ * The field roles have no department and no menu: whatever the address says, they get their own requests and nothing else
+ * (the server refuses everything else for them as well).
+ */
+function FieldRoleApp() {
+  return (
+    <MyShell>
+      <RoutedErrorBoundary>
+        <Suspense fallback={<PageFallback />}><MyRequests /></Suspense>
+      </RoutedErrorBoundary>
+    </MyShell>
+  );
+}
+
+function DepartmentGate() {
+  const { department } = useDepartment();
+  const { online } = useOffline();
+  const { can } = useAuth();
+  if (can('myrequests.view') && !can('records.view')) return <FieldRoleApp />;
+  if (!department) return <DepartmentPicker />;
+  if (department !== 'scale') {
+    // Everything these departments show comes from the server.
+    if (!online) return <OfflineDepartment />;
+    return (
+      <Suspense fallback={<div className="min-h-[100dvh] bg-[#F3F7FC]" />}>
+        {department === 'transport' ? <TransportApp /> : department === 'hauling' ? <HaulingApp /> : <WarehouseApp />}
+      </Suspense>
+    );
+  }
+  // Tərəzi is closed to the one role that has nothing in it («Anbar müdiri»); the server refuses its every request the same way.
+  if (!can('records.view')) return <DepartmentNoAccess title={t('wh.scaleNoAccess')} text={t('wh.scaleNoAccessText')} testId="screen-scale-no-access" />;
+  return <Router />;
+}
+
+/**
+ * «TV ekranı» belongs to no department and is drawn without a menu, so its
+ * address is looked at before the department is: inside a department it would
+ * be an unknown address (Daşınma sends such an address back to its own panel).
+ * It opens for an account that may see the figures of either department; any
+ * other account falls through to the usual screens.
+ */
+function Root() {
+  const [location] = useLocation();
+  const { canAny } = useAuth();
+  if (location === TV_PATH && canAny('dashboard.full', 'hauling.view')) {
+    return (
+      <RoutedErrorBoundary>
+        <Suspense fallback={<div className="fixed inset-0 bg-[#0b1f3a]" />}>
+          <Tv />
+        </Suspense>
+      </RoutedErrorBoundary>
+    );
+  }
+  return <DepartmentGate />;
+}
+
+function App() {
+  /*
+   * A change of language re-creates everything below: no text of the previous
+   * language stays on screen, and the address, the session and the chosen
+   * department are where they were. What was typed into a form and not saved
+   * is gone with the old screen.
+   */
+  const lang = useLang();
+  return (
+    <QueryClientProvider client={queryClient}>
+      <TooltipProvider>
+        <WouterRouter base={import.meta.env.BASE_URL.replace(/\/$/, '')}>
+          <Switch>
+            <Route path="/bot-form/:token">
+              <Suspense fallback={<div className="min-h-[100dvh] bg-[#F3F7FC]" />}>
+                <BotForm />
+              </Suspense>
+            </Route>
+            <Route>
+              <AuthProvider key={lang}>
+                <DepartmentProvider>
+                  <Root />
+                </DepartmentProvider>
+              </AuthProvider>
+            </Route>
+          </Switch>
+        </WouterRouter>
+        <Toaster />
+      </TooltipProvider>
+    </QueryClientProvider>
+  );
+}
+
+export default App;

@@ -1,0 +1,63 @@
+/**
+ * The few answers of the server the weighbridge screens cannot work without,
+ * kept in the browser's own database: who is signed in, the labels and field
+ * rules, the receipt settings, the indicator connection, the lists the record
+ * form offers, and the trucks on site. With them the panel opens and a record
+ * can be written while the server cannot be reached. Everything else is only
+ * ever shown from the server.
+ *
+ * They belong to the signed-in user: signing out, or a session that the
+ * server no longer knows, removes them.
+ */
+import type { QueryClient } from "@tanstack/react-query";
+import type { OfflineStorage } from "./types";
+
+export const KEPT_QUERIES = [
+  "/api/auth/me",
+  "/api/meta",
+  "/api/settings",
+  "/api/scale/connection",
+  "/api/companies",
+  "/api/projects",
+  "/api/products",
+  "/api/drivers",
+  "/api/vehicles/makes",
+  "/api/records/on-site",
+] as const;
+
+const kept = new Set<string>(KEPT_QUERIES);
+const kvKey = (key: string) => `rq:${key}`;
+
+type Kept = { data: unknown; at: number };
+
+/** Puts the kept answers back before the first screen is drawn. Each is asked for again as soon as the server answers. */
+export async function restoreQueries(s: OfflineStorage, qc: QueryClient): Promise<void> {
+  const rows = await s.tx((tx) => Promise.all(KEPT_QUERIES.map(async (key) => [key, await tx.kvGet<Kept>(kvKey(key))] as const)));
+  for (const [key, row] of rows) {
+    // A kept answer must not be dropped from memory just because no screen shows it at the moment.
+    qc.setQueryDefaults([key], { gcTime: Infinity });
+    if (row && qc.getQueryData([key]) === undefined) qc.setQueryData([key], row.data, { updatedAt: row.at });
+  }
+  await qc.invalidateQueries({ predicate: (q) => isKept(q.queryKey), refetchType: "none" });
+}
+
+function isKept(queryKey: readonly unknown[]): queryKey is readonly [string] {
+  return queryKey.length === 1 && typeof queryKey[0] === "string" && kept.has(queryKey[0]);
+}
+
+/** From now on every fresh answer to one of these requests is written down. */
+export function keepQueries(s: OfflineStorage, qc: QueryClient): void {
+  qc.getQueryCache().subscribe((event) => {
+    if (event.type !== "updated" || event.action.type !== "success") return;
+    const { queryKey, state } = event.query;
+    if (!isKept(queryKey) || state.data === undefined) return;
+    const row: Kept = { data: state.data, at: state.dataUpdatedAt };
+    void s.tx(async (tx) => tx.kvSet(kvKey(queryKey[0]), row)).catch(() => undefined);
+  });
+}
+
+export function forgetQueries(s: OfflineStorage): Promise<void> {
+  return s.tx(async (tx) => {
+    for (const key of KEPT_QUERIES) tx.kvDelete(kvKey(key));
+  });
+}

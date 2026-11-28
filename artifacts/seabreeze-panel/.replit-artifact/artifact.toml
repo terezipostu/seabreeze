@@ -1,0 +1,28 @@
+kind = "web"
+previewPath = "/"
+title = "SeaBreeze Construction paneli"
+description = "Web management panel for the SeaBreeze Construction weighbridge checkpoint: operators register truck entries/exits and scale weights per operation type, Admin supervises via correction requests and an activity journal, management and Audit watch live dashboards, vehicles on site, and Excel export/import of the archive."
+version = "1.0.0"
+id = "artifacts/seabreeze-panel"
+router = "path"
+
+[[services]]
+name = "web"
+paths = [ "/" ]
+localPort = 22399
+
+[services.development]
+run = "pnpm --filter @workspace/seabreeze-panel run dev"
+
+[services.production]
+build = [ "pnpm", "--filter", "@workspace/seabreeze-panel", "run", "build" ]
+serve = "static"
+publicDir = "artifacts/seabreeze-panel/dist/public"
+
+[[services.production.rewrites]]
+from = "/*"
+to = "/index.html"
+
+[services.env]
+PORT = "22399"
+BASE_PATH = "/"

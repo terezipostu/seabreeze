@@ -1,0 +1,29 @@
+kind = "video"
+videoAspectRatio = "16:9"
+previewPath = "/seabreeze-tanitim/"
+title = "SeaBreeze paneli — tanıtım videosu"
+description = "Short animated presentation video (Azerbaijani) introducing the SeaBreeze Construction weighbridge control panel to company management: what the panel replaces, how trips and scale weights are registered, live site overview, departments and reports."
+version = "1.0.0"
+id = "artifacts/seabreeze-tanitim"
+router = "path"
+
+[[services]]
+name = "web"
+paths = [ "/seabreeze-tanitim/" ]
+localPort = 19954
+
+[services.development]
+run = "pnpm --filter @workspace/seabreeze-tanitim run dev"
+
+[services.production]
+build = [ "pnpm", "--filter", "@workspace/seabreeze-tanitim", "run", "build" ]
+serve = "static"
+publicDir = "artifacts/seabreeze-tanitim/dist/public"
+
+[[services.production.rewrites]]
+from = "/*"
+to = "/index.html"
+
+[services.env]
+PORT = "19954"
+BASE_PATH = "/seabreeze-tanitim/"

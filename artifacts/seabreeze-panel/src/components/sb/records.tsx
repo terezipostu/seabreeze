@@ -1,0 +1,128 @@
+import { useLocation } from "wouter";
+import { ArrowDownLeft, ArrowUpRight, ArrowLeftRight } from "lucide-react";
+import type { TripRecord } from "@workspace/api-client-react";
+import { useLabels } from "@/lib/meta";
+import { useAuth } from "@/lib/auth";
+import { fmtD, fmtDT, fmtNum } from "@/lib/format";
+import { t } from "@/i18n";
+import { Pill } from "./ui";
+
+/**
+ * Human status of a trip. The stored status only says whether the record is
+ * valid (active / cancelled / archive / pending check); for active weighbridge
+ * records the operator wants to see where the trip stands: still on site, or
+ * completed. Document records are plain registrations — no entry/exit tracking.
+ */
+export function tripStatus(r: Pick<TripRecord, "status" | "isOnSite" | "operationType">): { tone: string; label: string } {
+  if (r.status === "active") {
+    if (r.operationType !== "scale") return { tone: "active", label: t("status.registered") };
+    return r.isOnSite ? { tone: "onsite", label: t("status.onSite") } : { tone: "active", label: t("status.completed") };
+  }
+  return { tone: r.status, label: "" };
+}
+
+export function StatusBadge({ record, id }: { record: Pick<TripRecord, "status" | "isOnSite" | "operationType">; id?: number }) {
+  const L = useLabels();
+  const st = tripStatus(record);
+  return <Pill tone={st.tone} testId={id ? `status-record-${id}` : "status-record"}>{st.label || L.status(record.status)}</Pill>;
+}
+
+export function DirectionTag({ dir }: { dir: string | null }) {
+  const L = useLabels();
+  if (!dir) return <span className="text-[#8292a8]">—</span>;
+  const Icon = dir === "in" ? ArrowDownLeft : dir === "out" ? ArrowUpRight : ArrowLeftRight;
+  const color = dir === "in" ? "text-[#368a73]" : dir === "out" ? "text-[#9a7740]" : "text-[#5b74a0]";
+  return (
+    <span className={`inline-flex items-center gap-1 text-[11.5px] ${color}`}>
+      <Icon size={12} />
+      {L.dir(dir)}
+    </span>
+  );
+}
+
+export function recordNet(r: TripRecord): number | null {
+  if (r.netKg != null) return r.netKg;
+  if (r.documentWeightKg != null) return r.documentWeightKg;
+  return null;
+}
+
+export function lineSummary(r: TripRecord): string {
+  if (!r.lines.length) return "—";
+  const first = r.lines[0].productName;
+  return r.lines.length > 1 ? `${first} +${r.lines.length - 1}` : first;
+}
+
+export function RecordsTable({ items, extra = false }: { items: TripRecord[]; extra?: boolean }) {
+  const L = useLabels();
+  const { tracksTrips } = useAuth();
+  const [, go] = useLocation();
+  // The status column (on site / completed) is meaningless for a user who only registers documents.
+  const cols = [t("rec.number"), t("rec.entryAt"), t("rec.plate"), t("rec.type"), t("rec.sender"), t("rec.product"), t("rec.direction"), t("rec.net")];
+  if (tracksTrips) cols.push(t("common.status"));
+  if (extra) cols.push(t("rec.project"), t("rec.documentNo"));
+  return (
+    <div className="overflow-x-auto">
+      <table className="sb-table w-full">
+        <thead>
+          <tr>
+            {cols.map((c, i) => (
+              <th key={c} className={`px-3 py-2.5 ${i === 7 ? "text-right" : ""}`}>{c}</th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {items.map((r) => (
+            <tr
+              key={r.id}
+              tabIndex={0}
+              className="sb-click"
+              data-testid={`row-record-${r.id}`}
+              onClick={() => go(`/records/${r.id}`)}
+              onKeyDown={(e) => e.key === "Enter" && go(`/records/${r.id}`)}
+            >
+              <td className="px-3 py-[8px] text-[11.5px] text-[#8292a8]">#{r.id}</td>
+              <td className="px-3 text-[#657990]">{r.entryAt || r.exitAt ? fmtDT(r.entryAt ?? r.exitAt) : fmtD(r.operationDate)}</td>
+              <td className="px-3 font-semibold tracking-[.3px]">
+                {r.plateNumber}
+                {r.isOnSite && <span className="ml-1.5 inline-block h-1.5 w-1.5 rounded-full bg-[#23a17c] align-middle" title={t("rec.onSite")} />}
+              </td>
+              <td className="px-3 !text-[11.5px] text-[#637a94]">{L.op(r.operationType)}{r.origin === "historical_excel" && <span className="mt-1 block text-[10px]">{t("hist.origin.historical_excel")}</span>}</td>
+              <td className="max-w-[170px] truncate px-3 !text-[11.5px]">{r.senderCompanyName ?? "—"}</td>
+              <td className="max-w-[150px] truncate px-3 !text-[11.5px]">{lineSummary(r)}</td>
+              <td className="px-3"><DirectionTag dir={r.direction} /></td>
+              <td className="px-3 text-right font-semibold">{fmtNum(recordNet(r))}</td>
+              {tracksTrips && <td className="px-3"><StatusBadge record={r} id={r.id} /></td>}
+              {extra && (
+                <>
+                  <td className="max-w-[160px] truncate px-3 !text-[11.5px]">{r.projectName ?? "—"}</td>
+                  <td className="px-3 !text-[11.5px]">{r.documentNo ?? "—"}</td>
+                </>
+              )}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+export function RecordsCards({ items }: { items: TripRecord[] }) {
+  const [, go] = useLocation();
+  return (
+    <div className="px-4 pb-2">
+      {items.map((r) => (
+        <button key={r.id} onClick={() => go(`/records/${r.id}`)} data-testid={`card-record-${r.id}`} className="flex w-full justify-between border-t border-[#e7edf4] py-3 text-left">
+          <div className="min-w-0 space-y-1">
+            <b className="tracking-[.3px]">{r.plateNumber}</b>
+            <p className="truncate text-[11.5px] text-[#74869e]">{lineSummary(r)} · {r.entryAt || r.exitAt ? fmtDT(r.entryAt ?? r.exitAt) : fmtD(r.operationDate)}</p>
+            {r.origin === "historical_excel" && <p className="text-[10px] text-[#74869e]">{t("hist.origin.historical_excel")}</p>}
+          </div>
+          <div className="text-right">
+            <b>{fmtNum(recordNet(r))} {t("common.kg")}</b>
+            <p className="mt-1"><DirectionTag dir={r.direction} /></p>
+          </div>
+        </button>
+      ))}
+    </div>
+  );
+}

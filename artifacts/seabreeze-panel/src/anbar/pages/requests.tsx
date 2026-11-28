@@ -1,0 +1,92 @@
+import { useState, type ReactNode } from "react";
+import { ChevronRight, MessageSquareText } from "lucide-react";
+import {
+  getCountWarehouseRequestsQueryKey, getListWarehouseRequestsQueryKey,
+  useCountWarehouseRequests, useListWarehouseRequests, type BotRequest,
+} from "@workspace/api-client-react";
+import { fmtDT } from "@/lib/format";
+import { t, tk } from "@/i18n";
+import { EmptyState, ErrorState, Modal, Page, Pager, Pill, SkeletonRows, Tabs } from "@/components/sb/ui";
+import { FilterBar, Info, MediaTile, RequestHistory, dash, filterParams, senderName, warehouseStatusKey, type DateFilter } from "@/components/sb/bot";
+import { DocumentDetail } from "@/components/sb/bot-document";
+
+type Status = "pending" | "approved" | "cancelled";
+/** The status is read again this often: a decision made in WhatsApp or in Tərəzi shows here without a refresh. */
+const LIVE_MS = 5_000;
+
+/**
+ * «Müraciətlər» of Mərkəzi Anbar: the requests sent from an «Anbar müdiri» number. They are the very rows Tərəzi
+ * lists (one id, one status); here they are read only — the decision is the Departament Müdiri's, in WhatsApp.
+ */
+export default function WarehouseRequestsPage() {
+  const [status, setStatus] = useState<Status>("pending");
+  const [filter, setFilter] = useState<DateFilter>({ search: "", dateFrom: "", dateTo: "" });
+  const [page, setPage] = useState(1);
+  const [openId, setOpenId] = useState<number | null>(null);
+  const params = { status, ...filterParams(filter, filter.search, page) };
+  const q = useListWarehouseRequests(params, { query: { queryKey: getListWarehouseRequestsQueryKey(params), refetchInterval: LIVE_MS } });
+  const count = useCountWarehouseRequests({ query: { queryKey: getCountWarehouseRequestsQueryKey(), refetchInterval: LIVE_MS } });
+  const items = q.data?.items ?? [];
+  const current = items.find((r) => r.id === openId) ?? null;
+  const pending = count.data?.pending ?? 0;
+  const tabs: { key: Status; label: ReactNode }[] = [
+    { key: "pending", label: <>{t("bot.req.tab.pending")}{pending > 0 && <span className="rounded bg-[#fff0cf] px-1.5 py-0.5 text-[11.5px] font-semibold leading-none text-[#9b6b14]" data-testid="badge-wh-pending">{pending}</span>}</> },
+    { key: "approved", label: t("bot.req.tab.approved") },
+    { key: "cancelled", label: t("bot.req.tab.cancelled") },
+  ];
+
+  return (
+    <Page title={t("wh.nav.requests")} sub={t("wh.requests.sub")}>
+      <Tabs value={status} onChange={(s) => { setStatus(s); setPage(1); setOpenId(null); }} items={tabs} />
+      <FilterBar value={filter} onChange={(f) => { setFilter(f); setPage(1); }} placeholder={t("bot.req.searchPh")} />
+      <section className="sb-card overflow-hidden" data-testid={`list-wh-requests-${status}`}>
+        {q.isLoading ? <SkeletonRows rows={6} /> : !q.data ? <ErrorState onRetry={() => q.refetch()} /> : !items.length ? (
+          <EmptyState title={t("bot.req.empty")} text={t("bot.req.emptyText")} icon={<MessageSquareText size={20} />} />
+        ) : (
+          <>
+            <div className="divide-y divide-[#e7edf4]">
+              {items.map((r) => <Row key={r.id} r={r} onOpen={() => setOpenId(r.id)} />)}
+            </div>
+            <Pager page={q.data.page} pageSize={q.data.pageSize} total={q.data.total} shown={items.length} onPage={setPage} />
+          </>
+        )}
+      </section>
+      <Modal open={!!current} onClose={() => setOpenId(null)} title={current ? t("bot.req.title", { n: current.number }) : ""} wide>
+        {current && (
+          <div className="max-h-[75dvh] overflow-y-auto pr-1">
+            <div className="mb-3"><Pill tone={current.status === "cancelled" ? "rejected" : current.status} testId="pill-wh-request-status">{t(warehouseStatusKey(current))}</Pill></div>
+            {current.document && <div className="mb-3 border-b border-[#e7edf4] pb-3"><DocumentDetail request={current} /></div>}
+            <div className="grid grid-cols-1 gap-x-5 gap-y-3 sm:grid-cols-2">
+              <Info label={t("bot.req.sender")}>{senderName(current.sender)}</Info>
+              <Info label={t("bot.req.kind")}>{tk("bot.req.kind", current.kind)}</Info>
+              {current.requestType !== "regular" && <Info label={t("bot.req.type")} testId="text-wh-request-type">{tk("bot.req.type", current.requestType)}</Info>}
+              <Info label={t("bot.req.plate")}><span className="font-mono">{dash(current.plate)}</span></Info>
+              <Info label={t("bot.req.project")}>{dash(current.project)}</Info>
+              <Info label={t("bot.req.material")}>{dash(current.material)}</Info>
+              <Info label={t("bot.req.destination")}>{dash(current.destination)}</Info>
+              <Info label={t("bot.req.purpose")} className="sm:col-span-2">{dash(current.purpose)}</Info>
+            </div>
+            <RequestHistory request={current} />
+            <div className="mt-3 border-t border-[#e7edf4] pt-3">
+              <div className="sb-label mb-2 text-[11.5px]">{t("bot.req.media")}</div>
+              {current.media.length ? <div className="flex flex-wrap gap-2.5">{current.media.map((m) => <MediaTile key={m.id} media={m} />)}</div> : <div className="text-[12.5px] text-[#8a99aa]">{t("bot.req.noMedia")}</div>}
+            </div>
+          </div>
+        )}
+      </Modal>
+    </Page>
+  );
+}
+
+function Row({ r, onOpen }: { r: BotRequest; onOpen: () => void }) {
+  return (
+    <button type="button" onClick={onOpen} className="flex w-full items-center justify-between gap-3 p-3.5 text-left hover:bg-[#edf4fe]" data-testid={`row-wh-request-${r.id}`}>
+      <div className="min-w-0">
+        <div className="text-[14.5px] font-bold">{t("bot.req.title", { n: r.number })}</div>
+        <div className="mt-0.5 truncate text-[12.5px] font-semibold">{senderName(r.sender)} · <span className="font-normal text-[#60758e]">{dash(r.material)} · {dash(r.destination)}</span></div>
+        <div className="mt-0.5 text-[12px] text-[#60758e]">{fmtDT(r.createdAt)}{r.decidedAt ? ` → ${fmtDT(r.decidedAt)}` : ""}</div>
+      </div>
+      <div className="flex shrink-0 items-center gap-2"><Pill tone={r.status === "cancelled" ? "rejected" : r.status} testId={`pill-wh-status-${r.id}`}>{t(warehouseStatusKey(r))}</Pill><ChevronRight size={14} className="text-[#8a99aa]" /></div>
+    </button>
+  );
+}

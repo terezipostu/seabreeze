@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="az">
+<head>
+<meta charset="utf-8" />
+<title>SeaBreeze tanıtım — kompozisiya</title>
+<link rel="stylesheet" href="comp.css" />
+</head>
+<body>
+<!-- Deterministic frame renderer: render.mjs calls window.seek(seconds) and screenshots the 1920×1080 stage. -->
+<div id="stage">
+  <div id="layerPrev" class="layer"></div>
+  <div id="layerCur" class="layer"></div>
+  <div id="hud">
+    <div id="caption" class="chip"></div>
+    <div id="demo" class="demo">NÜMUNƏ MƏLUMAT (DEMO)</div>
+    <div id="note" class="note"></div>
+    <div id="sub" class="sub"></div>
+  </div>
+</div>
+<script src="comp.js"></script>
+</body>
+</html>

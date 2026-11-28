@@ -1,0 +1,1356 @@
+import { and, asc, desc, eq, inArray, ne, sql, type SQL } from "drizzle-orm";
+import {
+  db,
+  recordsTable,
+  recordLinesTable,
+  recordVersionsTable,
+  correctionRequestsTable,
+  usersTable,
+  vehiclesTable,
+  receiptPrintsTable,
+  importRowsTable,
+  type WeightSource,
+  type RecordRow,
+  type RecordLineRow,
+  type InsertRecord,
+  type InsertRecordLine,
+  type FieldChange,
+  type OperationType,
+  type Direction,
+  type Unit,
+  type User,
+  type ChangeType,
+  type CargoDirection,
+} from "@workspace/db";
+import {
+  FIELD_RULES,
+  AUTO_WEIGHT_SOURCE,
+  RECORD_FIELD_LABELS,
+  DIRECTION_LABELS,
+  UNIT_LABELS,
+  WEIGHT_SOURCE_LABELS,
+  OPERATION_TYPE_LABELS,
+  type RecordFieldKey,
+} from "./meta";
+import {
+  resolveCompany,
+  resolveDriver,
+  resolveProduct,
+  resolveProject,
+  resolveVehicle,
+  cleanName,
+  normalizePlate,
+} from "./catalogs";
+import { formatBakuDateTime } from "./time";
+import { hasPermission, visibleOperationTypes } from "./permissions";
+import { HttpError } from "./http-error";
+import { FIELD_MAX, phoneProblem, timeProblem, tooLong } from "./field-limits";
+import { linkRecordInTx, readCargoChoice, type CargoChoice, type CargoLinkOutcome } from "./cargo-links";
+import {
+  type ReadingInput,
+  type VerifiedReading,
+  verifyReadings,
+  requireConfirmedConnection,
+  rejectStoredReadings,
+  storingReadings,
+  insertReadings,
+  lastOfKind,
+  loadReadingRows,
+  finalPair,
+  readingChanges,
+  nextReceiptNo,
+  loadReceiptPrints,
+} from "./readings";
+
+export { HttpError } from "./http-error";
+export type { ReadingInput } from "./readings";
+
+// ---------------------------------------------------------------- types
+
+export type LineInput = {
+  productId?: number | null;
+  productName: string;
+  quantity?: number | null;
+  unit?: Unit | null;
+  /** Historical records only: the unit as the source writes it, sent back unchanged when the unit was not edited. */
+  unitText?: string | null;
+  documentWeightKg?: number | null;
+};
+
+export type RecordInput = {
+  operationType: OperationType;
+  direction?: Direction | null;
+  entryAt?: Date | null;
+  exitAt?: Date | null;
+  plateNumber: string;
+  vehicleMake?: string | null;
+  driverId?: number | null;
+  driverName?: string | null;
+  driverPhone?: string | null;
+  senderCompanyId?: number | null;
+  senderCompanyName?: string | null;
+  receiverCompanyId?: number | null;
+  receiverCompanyName?: string | null;
+  projectId?: number | null;
+  projectName?: string | null;
+  documentNo?: string | null;
+  /**
+   * Weighbridge records only: every weight taken from the indicator, in the
+   * order taken. A weight never arrives as a plain number, and an edit never
+   * carries readings — only creation and exit do.
+   */
+  readings?: ReadingInput[] | null;
+  documentWeightKg?: number | null;
+  receivedBy?: string | null;
+  note?: string | null;
+  lines: LineInput[];
+  /**
+   * Mərkəzi Anbar: the cargo a new record belongs to — one that exists, or a
+   * new one opened with this direction. Creation only; a saved record is
+   * linked from its card.
+   */
+  cargo?: { cargoId?: number | null; direction?: CargoDirection | null } | null;
+};
+
+export type SerializedLine = {
+  id: number;
+  productId: number | null;
+  productName: string;
+  quantity: number | null;
+  unit: Unit | null;
+  unitText: string | null;
+  documentWeightKg: number | null;
+  sortOrder: number;
+};
+
+export type SerializedRecord = ReturnType<typeof serializeOne>;
+
+// ---------------------------------------------------------------- helpers
+
+/**
+ * "On site" (entry registered, exit not yet) is tracked only for weighbridge
+ * records: the truck is weighed on the way in and again on the way out, in
+ * every direction (loaded in → empty out, or empty in → loaded out). Document
+ * records (Qaimə, Akt, Texnika, customs…) are plain registrations made by the
+ * Excel operator — nobody registers an exit for them, so they must never pile
+ * up in the live list (feedback round 2, 02.11.2026).
+ *
+ * Only an entry opened in the panel counts: a row of the historical Excel
+ * bookkeeping whose exit time is empty is not a truck on site (v2.6).
+ */
+export function isOnSite(r: Pick<RecordRow, "status" | "exitAt" | "operationType" | "origin">): boolean {
+  return (
+    r.origin === "panel" &&
+    r.operationType === "scale" &&
+    (r.status === "active" || r.status === "pending_check") &&
+    r.exitAt === null
+  );
+}
+
+export const onSiteCondition: SQL = and(
+  eq(recordsTable.origin, "panel"),
+  eq(recordsTable.operationType, "scale"),
+  inArray(recordsTable.status, ["active", "pending_check"]),
+  sql`${recordsTable.exitAt} IS NULL`,
+)!;
+
+/** A record taken from the Excel bookkeeping kept before the system — an old «arxiv (idxal)» row included. */
+export function isHistorical(r: Pick<RecordRow, "origin" | "status">): boolean {
+  return r.origin === "historical_excel" || r.status === "archive_import";
+}
+
+/**
+ * Where the stored weight of a historical record comes from. It is never an
+ * indicator reading: a row with Tara, Brutto or Netto carries the weight of
+ * the old bookkeeping, a row with only a document weight — the document's.
+ */
+export function historicalWeightSource(r: {
+  tareKg: number | null;
+  grossKg: number | null;
+  netKg: number | null;
+  documentWeightKg: number | null;
+}): WeightSource {
+  if (r.tareKg !== null || r.grossKg !== null || r.netKg !== null) return "onec";
+  return r.documentWeightKg !== null ? "document" : "none";
+}
+
+/**
+ * Row filter for what a user may see: operators only see the records of their
+ * own kind of work (weighbridge → scale, Excel → documents), everyone else sees all.
+ * Returns `undefined` when no restriction applies.
+ */
+export function recordScope(user: Pick<User, "role">): SQL | undefined {
+  const types = visibleOperationTypes(user.role);
+  if (!types) return undefined;
+  return types.length ? inArray(recordsTable.operationType, types) : sql`false`;
+}
+
+export function canSeeRecord(user: Pick<User, "role">, r: Pick<RecordRow, "operationType">): boolean {
+  const types = visibleOperationTypes(user.role);
+  return !types || types.includes(r.operationType);
+}
+
+/**
+ * Effective date of a record: entry time, or exit time when no entry. A
+ * historical record whose source gives no time for either is placed by its
+ * operation date.
+ */
+export const effectiveAt: SQL = sql`coalesce(${recordsTable.entryAt}, ${recordsTable.exitAt}, ${recordsTable.operationDate}, ${recordsTable.createdAt})`;
+
+export function autoDirection(type: OperationType, given: Direction | null | undefined): Direction {
+  if (type === "entry_decl") return "in";
+  if (type === "release_act") return "out";
+  return given ?? "in";
+}
+
+export function computeNet(
+  type: OperationType,
+  tare: number | null,
+  gross: number | null,
+): number | null {
+  if (type !== "scale") return null;
+  if (tare === null || gross === null) return null;
+  return Math.round((gross - tare) * 1000) / 1000;
+}
+
+function numOrNull(v: number | null | undefined): number | null {
+  return v === undefined || v === null || Number.isNaN(v) ? null : v;
+}
+
+// ---------------------------------------------------------------- validation
+
+/**
+ * `kept` is the stored record of an edit: a text or a time that the edit leaves exactly as stored is not asked again,
+ * so an old record with an odd value stays editable in its other fields.
+ */
+export function validateRecordInput(input: RecordInput, kept?: Partial<Pick<RecordRow, "driverName" | "driverPhone" | "senderCompanyName" | "receiverCompanyName" | "projectName" | "documentNo" | "receivedBy" | "note" | "vehicleMake" | "entryAt" | "exitAt" | "documentWeightKg">>): string[] {
+  const type = input.operationType;
+  const rules = FIELD_RULES[type];
+  const direction = autoDirection(type, input.direction);
+  const errors: string[] = [];
+  const req = (key: RecordFieldKey, present: boolean) => {
+    if (rules[key] === "required" && !present)
+      errors.push(`${RECORD_FIELD_LABELS[key]} məcburidir`);
+    if (rules[key] === "absent" && present && key !== "direction")
+      errors.push(`${RECORD_FIELD_LABELS[key]} bu əməliyyat növündə doldurulmur`);
+  };
+  const has = (s: string | null | undefined) => !!cleanName(s);
+  const hasN = (n: number | null | undefined) => n !== null && n !== undefined && !Number.isNaN(n);
+
+  req("plateNumber", has(input.plateNumber));
+  if (has(input.plateNumber) && normalizePlate(input.plateNumber).length < 2)
+    errors.push("NV nömrəsi düzgün deyil");
+  req("driverName", has(input.driverName) || !!input.driverId);
+  req("senderCompany", has(input.senderCompanyName) || !!input.senderCompanyId);
+  req("receiverCompany", has(input.receiverCompanyName) || !!input.receiverCompanyId);
+  req("project", has(input.projectName) || !!input.projectId);
+  req("documentNo", has(input.documentNo));
+  // A weight is an indicator reading: only weighbridge records may carry one.
+  // (How many and which — at least one at entry, both after exit — is checked
+  // where the readings are stored: createRecord and registerExit.)
+  const readingKinds = new Set((input.readings ?? []).map((r) => r.kind));
+  req("tareKg", readingKinds.has("tare"));
+  req("grossKg", readingKinds.has("gross"));
+  req("documentWeightKg", hasN(input.documentWeightKg));
+
+  // Sizes: a name, a number or a note has a sensible length, a phone is a phone, a weight is not below zero.
+  const same = (key: keyof NonNullable<typeof kept>, value: unknown) => kept !== undefined && (kept[key] ?? null) === (value ?? null);
+  const textLimit = (key: keyof NonNullable<typeof kept>, label: string, value: string | null | undefined, max: number) => {
+    const v = cleanName(value);
+    const problem = same(key, value) || same(key, v) ? null : tooLong(label, v, max);
+    if (problem) errors.push(problem);
+  };
+  textLimit("vehicleMake", RECORD_FIELD_LABELS.vehicleMake, input.vehicleMake, FIELD_MAX.make);
+  textLimit("driverName", RECORD_FIELD_LABELS.driverName, input.driverName, FIELD_MAX.name);
+  textLimit("senderCompanyName", RECORD_FIELD_LABELS.senderCompany, input.senderCompanyName, FIELD_MAX.name);
+  textLimit("receiverCompanyName", RECORD_FIELD_LABELS.receiverCompany, input.receiverCompanyName, FIELD_MAX.name);
+  textLimit("projectName", RECORD_FIELD_LABELS.project, input.projectName, FIELD_MAX.name);
+  textLimit("documentNo", RECORD_FIELD_LABELS.documentNo, input.documentNo, FIELD_MAX.documentNo);
+  textLimit("receivedBy", RECORD_FIELD_LABELS.receivedBy, input.receivedBy, FIELD_MAX.receivedBy);
+  textLimit("note", RECORD_FIELD_LABELS.note, input.note, FIELD_MAX.note);
+  if (!same("driverPhone", input.driverPhone) && !same("driverPhone", cleanName(input.driverPhone))) {
+    const problem = phoneProblem(RECORD_FIELD_LABELS.driverPhone, cleanName(input.driverPhone));
+    if (problem) errors.push(problem);
+  }
+  if (hasN(input.documentWeightKg) && input.documentWeightKg! < 0 && !same("documentWeightKg", input.documentWeightKg))
+    errors.push(`${RECORD_FIELD_LABELS.documentWeightKg} mənfi ola bilməz`);
+  for (const [key, label, value] of [["entryAt", RECORD_FIELD_LABELS.entryAt, input.entryAt], ["exitAt", RECORD_FIELD_LABELS.exitAt, input.exitAt]] as const) {
+    if (same(key, value ?? null) || (value && kept?.[key] && value.getTime() === kept[key]!.getTime())) continue;
+    const problem = timeProblem(label, value);
+    if (problem) errors.push(problem);
+  }
+
+  // Direction-dependent times. A weighbridge trip always starts with an entry,
+  // whatever the direction; document records in the "out" direction are
+  // registered at the moment the truck leaves.
+  if (type === "scale") {
+    if (!input.entryAt) errors.push("Giriş vaxtı məcburidir");
+  } else if (direction === "out") {
+    if (!input.exitAt) errors.push("Çıxış vaxtı məcburidir");
+  } else if (rules.entryAt === "required" && !input.entryAt) {
+    errors.push("Giriş vaxtı məcburidir");
+  }
+  if (input.entryAt && input.exitAt && input.exitAt < input.entryAt)
+    errors.push("Çıxış vaxtı giriş vaxtından əvvəl ola bilməz");
+
+  // Lines
+  if (!input.lines || input.lines.length === 0) {
+    errors.push("Ən azı bir mal sətri olmalıdır");
+  } else {
+    if (type === "machinery" && input.lines.length > 1)
+      errors.push("Texnika qeydində yalnız bir sətir ola bilər");
+    input.lines.forEach((line, i) => {
+      const n = i + 1;
+      if (!has(line.productName)) errors.push(`${n}-ci sətir: Malın adı məcburidir`);
+      if (rules.quantity === "required" && !hasN(line.quantity))
+        errors.push(`${n}-ci sətir: Miqdar məcburidir`);
+      if (hasN(line.quantity) && line.quantity! < 0)
+        errors.push(`${n}-ci sətir: Miqdar mənfi ola bilməz`);
+      if (hasN(line.documentWeightKg) && line.documentWeightKg! < 0)
+        errors.push(`${n}-ci sətir: Sənəd üzrə çəki mənfi ola bilməz`);
+      const lineName = cleanName(line.productName);
+      if (lineName && lineName.length > FIELD_MAX.name) errors.push(`${n}-ci sətir: ${RECORD_FIELD_LABELS.productName} ən çoxu ${FIELD_MAX.name} simvol ola bilər`);
+      if (rules.unit === "required" && !line.unit)
+        errors.push(`${n}-ci sətir: Vahid məcburidir`);
+      if (rules.documentWeightKg === "absent" && hasN(line.documentWeightKg))
+        errors.push(`${n}-ci sətir: Sənəd üzrə çəki bu növdə doldurulmur`);
+    });
+  }
+  return errors;
+}
+
+// ---------------------------------------------------------------- duplicate Qaimə
+
+export async function findDuplicateInvoice(
+  documentNo: string,
+  excludeId?: number,
+  exec: Pick<typeof db, "select"> = db,
+): Promise<RecordRow | null> {
+  const no = cleanName(documentNo);
+  if (!no) return null;
+  const conds: SQL[] = [
+    eq(recordsTable.operationType, "invoice"),
+    ne(recordsTable.status, "cancelled"),
+    sql`lower(${recordsTable.documentNo}) = ${no.toLowerCase()}`,
+  ];
+  if (excludeId) conds.push(ne(recordsTable.id, excludeId));
+  const [row] = await exec
+    .select()
+    .from(recordsTable)
+    .where(and(...conds))
+    .orderBy(desc(recordsTable.id))
+    .limit(1);
+  return row ?? null;
+}
+
+/**
+ * Inside the transaction that stores a Qaimə: waits for any other transaction storing the same number, then looks again.
+ * The check made before the transaction cannot see a record another request is just committing; this one can.
+ */
+async function assertInvoiceNoFree(tx: Parameters<Parameters<typeof db.transaction>[0]>[0], documentNo: string, excludeId?: number): Promise<void> {
+  const no = cleanName(documentNo);
+  if (!no) return;
+  await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${"invoice:" + no.toLowerCase()}, 760033))`);
+  const dup = await findDuplicateInvoice(no, excludeId, tx);
+  if (dup)
+    throw new HttpError(409, `Bu Qaimə nömrəsi artıq mövcuddur (qeyd №${dup.id})`, { existingRecordId: dup.id });
+}
+
+/**
+ * Inside the transaction that stores an entry: waits for any other entry of the same plate, then looks for an open trip.
+ * Two entries sent at the same moment cannot both pass.
+ */
+async function assertNotOnSite(tx: Parameters<Parameters<typeof db.transaction>[0]>[0], plateNumber: string): Promise<void> {
+  await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${"onsite:" + plateNumber}, 760034))`);
+  const [open] = await tx
+    .select({ id: recordsTable.id })
+    .from(recordsTable)
+    .where(and(onSiteCondition, eq(recordsTable.plateNumber, plateNumber)))
+    .orderBy(desc(recordsTable.id))
+    .limit(1);
+  if (open)
+    throw new HttpError(409, `Bu maşın artıq ərazidədir (qeyd №${open.id}). Əvvəlcə onun çıxışını qeyd edin`, { existingRecordId: open.id });
+}
+
+// ---------------------------------------------------------------- building rows
+
+/**
+ * The columns a form decides. Weights, the readings they come from, the
+ * receipt number and the old order number are not among them: creation and
+ * exit set the first three from indicator readings, an edit leaves all of
+ * them exactly as they are.
+ */
+export type RecordFormValues = Omit<
+  InsertRecord,
+  "order1cNo" | "receiptNo" | "tareKg" | "grossKg" | "netKg" | "grossReadingId" | "tareReadingId"
+>;
+
+export async function buildRecordValues(
+  input: RecordInput,
+  actor: User,
+): Promise<{ record: RecordFormValues; lines: Omit<InsertRecordLine, "recordId">[]; vehicleId: number }> {
+  const type = input.operationType;
+  const rules = FIELD_RULES[type];
+  const direction = autoDirection(type, input.direction);
+
+  // The operator may type the make when the vehicle card has none (or override it for this record).
+  const typedMake = rules.vehicleMake === "absent" ? null : cleanName(input.vehicleMake);
+  const vehicle = await resolveVehicle(input.plateNumber, typedMake, actor.id);
+  const driver = await resolveDriver(
+    input.driverId,
+    input.driverName,
+    input.driverPhone,
+    actor.id,
+  );
+  const sender = await resolveCompany(input.senderCompanyId, input.senderCompanyName, actor.id);
+  const receiver = await resolveCompany(
+    input.receiverCompanyId,
+    input.receiverCompanyName,
+    actor.id,
+  );
+  const project = await resolveProject(input.projectId, input.projectName, actor.id);
+
+  const lines: Omit<InsertRecordLine, "recordId">[] = [];
+  let lineDocWeight = 0;
+  let anyLineDocWeight = false;
+  for (let i = 0; i < input.lines.length; i++) {
+    const l = input.lines[i]!;
+    let unit: Unit | null = l.unit ?? null;
+    let quantity = numOrNull(l.quantity);
+    if (type === "scale" && !unit) unit = "kg";
+    if (type === "machinery") {
+      unit = "pcs";
+      quantity = quantity ?? 1;
+    }
+    const product = await resolveProduct(l.productId, l.productName, unit, actor.id);
+    const docW = rules.documentWeightKg === "absent" ? null : numOrNull(l.documentWeightKg);
+    if (docW !== null) {
+      lineDocWeight += docW;
+      anyLineDocWeight = true;
+    }
+    lines.push({
+      productId: product?.id ?? null,
+      productName: product?.name ?? cleanName(l.productName) ?? "",
+      quantity,
+      unit,
+      documentWeightKg: docW,
+      sortOrder: i,
+    });
+  }
+
+  let documentWeightKg =
+    rules.documentWeightKg === "absent" ? null : numOrNull(input.documentWeightKg);
+  if (documentWeightKg === null && anyLineDocWeight) documentWeightKg = lineDocWeight;
+
+  const record: RecordFormValues = {
+    operationType: type,
+    direction,
+    status: "active",
+    entryAt: input.entryAt ?? null,
+    exitAt: input.exitAt ?? null,
+    plateNumber: vehicle.plateNumber,
+    vehicleId: vehicle.id,
+    vehicleMake: typedMake ?? vehicle.make,
+    driverId: driver?.id ?? null,
+    driverName: driver?.name ?? null,
+    // The phone is not part of any form any more; keep what a record already has, but do not copy it from the driver card.
+    driverPhone: rules.driverPhone === "absent" ? cleanName(input.driverPhone) : driver?.phone ?? cleanName(input.driverPhone),
+    senderCompanyId: sender?.id ?? null,
+    senderCompanyName: sender?.name ?? null,
+    receiverCompanyId: receiver?.id ?? null,
+    receiverCompanyName: receiver?.name ?? null,
+    projectId: project?.id ?? null,
+    projectName: project?.name ?? null,
+    documentNo: rules.documentNo === "absent" ? null : cleanName(input.documentNo),
+    documentWeightKg,
+    weightSource: AUTO_WEIGHT_SOURCE[type],
+    receivedBy: cleanName(input.receivedBy),
+    note: cleanName(input.note),
+    createdById: actor.id,
+    version: 1,
+  };
+  return { record, lines, vehicleId: vehicle.id };
+}
+
+// ---------------------------------------------------------------- snapshot & diff
+
+export type Snapshot = Record<string, string | null>;
+
+function fmtNum(n: number | null | undefined): string | null {
+  if (n === null || n === undefined) return null;
+  return Number.isInteger(n) ? String(n) : String(Math.round(n * 1000) / 1000);
+}
+
+/** The unit of a line as shown: the source spelling of a historical row as it is written, else the panel's own unit. */
+export function lineUnitText(l: Pick<RecordLineRow, "unit"> & { unitText?: string | null }): string | null {
+  return l.unitText ?? (l.unit ? UNIT_LABELS[l.unit] : null);
+}
+
+export function linesToText(
+  lines: (Pick<RecordLineRow, "productName" | "quantity" | "unit" | "documentWeightKg"> & { unitText?: string | null })[],
+): string {
+  return lines
+    .map((l) => {
+      let s = l.productName;
+      if (l.quantity !== null) s += ` × ${fmtNum(l.quantity)}`;
+      const unit = lineUnitText(l);
+      if (unit) s += ` ${unit}`;
+      if (l.documentWeightKg !== null) s += ` (${fmtNum(l.documentWeightKg)} kq)`;
+      return s;
+    })
+    .join("; ");
+}
+
+export function snapshot(r: RecordRow, lines: RecordLineRow[]): Snapshot {
+  const first = lines[0];
+  return {
+    operationType: OPERATION_TYPE_LABELS[r.operationType],
+    direction: r.direction ? DIRECTION_LABELS[r.direction] : null,
+    status: r.status,
+    entryAt: r.entryAt ? formatBakuDateTime(r.entryAt) : null,
+    exitAt: r.exitAt ? formatBakuDateTime(r.exitAt) : null,
+    plateNumber: r.plateNumber,
+    vehicleMake: r.vehicleMake,
+    driverName: r.driverName,
+    driverPhone: r.driverPhone,
+    senderCompany: r.senderCompanyName,
+    receiverCompany: r.receiverCompanyName,
+    project: r.projectName,
+    documentNo: r.documentNo,
+    order1cNo: r.order1cNo,
+    receiptNo: r.receiptNo,
+    productName: first?.productName ?? null,
+    quantity: fmtNum(first?.quantity),
+    unit: first ? lineUnitText(first) : null,
+    tareKg: fmtNum(r.tareKg),
+    grossKg: fmtNum(r.grossKg),
+    netKg: fmtNum(r.netKg),
+    documentWeightKg: fmtNum(r.documentWeightKg),
+    weightSource: WEIGHT_SOURCE_LABELS[r.weightSource],
+    receivedBy: r.receivedBy,
+    note: r.note,
+    lines: linesToText(lines),
+  };
+}
+
+export function diffSnapshots(before: Snapshot, after: Snapshot): FieldChange[] {
+  const changes: FieldChange[] = [];
+  const keys = new Set([...Object.keys(before), ...Object.keys(after)]);
+  for (const key of keys) {
+    const b = before[key] ?? null;
+    const a = after[key] ?? null;
+    if (b !== a) changes.push({ field: key, before: b, after: a });
+  }
+  // when individual line fields changed, "lines" duplicates them — keep both but drop
+  // the first-line fields if only the lines text changed (multi-line edits)
+  return changes;
+}
+
+export async function addVersion(
+  recordId: number,
+  version: number,
+  changeType: ChangeType,
+  actor: User | null,
+  changes: FieldChange[],
+  reason: string | null = null,
+  /** When the change was made, if that is not now (something done at the post without connection). */
+  at?: Date,
+): Promise<void> {
+  if (actor?.role === "super_admin") return; // never leaves a trace
+  await db.insert(recordVersionsTable).values({
+    recordId,
+    version,
+    changeType,
+    changedById: actor?.id ?? null,
+    changedByName: actor?.fullName ?? "Sistem",
+    reason,
+    changes,
+    ...(at ? { changedAt: at } : {}),
+  });
+}
+
+// ---------------------------------------------------------------- loading & serialization
+
+export async function loadLines(recordIds: number[]): Promise<Map<number, RecordLineRow[]>> {
+  const map = new Map<number, RecordLineRow[]>();
+  if (recordIds.length === 0) return map;
+  const rows = await db
+    .select()
+    .from(recordLinesTable)
+    .where(inArray(recordLinesTable.recordId, recordIds))
+    .orderBy(recordLinesTable.sortOrder, recordLinesTable.id);
+  for (const l of rows) {
+    const arr = map.get(l.recordId) ?? [];
+    arr.push(l);
+    map.set(l.recordId, arr);
+  }
+  return map;
+}
+
+export async function loadUserNames(ids: (number | null)[]): Promise<Map<number, string>> {
+  const unique = [...new Set(ids.filter((v): v is number => v !== null))];
+  const map = new Map<number, string>();
+  if (unique.length === 0) return map;
+  const rows = await db
+    .select({ id: usersTable.id, fullName: usersTable.fullName })
+    .from(usersTable)
+    .where(inArray(usersTable.id, unique));
+  for (const r of rows) map.set(r.id, r.fullName);
+  return map;
+}
+
+async function loadPendingCounts(recordIds: number[]): Promise<Map<number, number>> {
+  const map = new Map<number, number>();
+  if (recordIds.length === 0) return map;
+  const rows = await db
+    .select({
+      recordId: correctionRequestsTable.recordId,
+      count: sql<number>`count(*)::int`,
+    })
+    .from(correctionRequestsTable)
+    .where(
+      and(
+        inArray(correctionRequestsTable.recordId, recordIds),
+        eq(correctionRequestsTable.status, "pending"),
+      ),
+    )
+    .groupBy(correctionRequestsTable.recordId);
+  for (const r of rows) map.set(r.recordId, r.count);
+  return map;
+}
+
+function serializeOne(
+  r: RecordRow,
+  lines: RecordLineRow[],
+  users: Map<number, string>,
+  pending: number,
+) {
+  return {
+    id: r.id,
+    operationType: r.operationType,
+    direction: r.direction,
+    status: r.status,
+    origin: r.origin,
+    operationDate: r.operationDate,
+    entryAt: r.entryAt,
+    exitAt: r.exitAt,
+    plateNumber: r.plateNumber,
+    vehicleId: r.vehicleId,
+    vehicleMake: r.vehicleMake,
+    driverId: r.driverId,
+    driverName: r.driverName,
+    driverPhone: r.driverPhone,
+    senderCompanyId: r.senderCompanyId,
+    senderCompanyName: r.senderCompanyName,
+    receiverCompanyId: r.receiverCompanyId,
+    receiverCompanyName: r.receiverCompanyName,
+    projectId: r.projectId,
+    projectName: r.projectName,
+    documentNo: r.documentNo,
+    order1cNo: r.order1cNo,
+    receiptNo: r.receiptNo,
+    originalReceiptNo: r.originalReceiptNo,
+    tareKg: r.tareKg,
+    grossKg: r.grossKg,
+    netKg: r.netKg,
+    grossReadingId: r.grossReadingId,
+    tareReadingId: r.tareReadingId,
+    documentWeightKg: r.documentWeightKg,
+    weightSource: r.weightSource,
+    receivedBy: r.receivedBy,
+    note: r.note,
+    cancelReason: r.cancelReason,
+    cancelledAt: r.cancelledAt,
+    cancelledByName: r.cancelledById ? (users.get(r.cancelledById) ?? null) : null,
+    version: r.version,
+    createdById: r.createdById,
+    createdByName: r.createdById ? (users.get(r.createdById) ?? null) : null,
+    createdAt: r.createdAt,
+    updatedAt: r.updatedAt,
+    importSessionId: r.importSessionId,
+    isOnSite: isOnSite(r),
+    pendingRequestCount: pending,
+    clientKey: r.clientKey,
+    receivedAt: r.receivedAt,
+    lines: lines.map((l) => ({
+      id: l.id,
+      productId: l.productId,
+      productName: l.productName,
+      quantity: l.quantity,
+      unit: l.unit,
+      unitText: l.unitText,
+      documentWeightKg: l.documentWeightKg,
+      sortOrder: l.sortOrder,
+    })),
+  };
+}
+
+export async function serializeRecords(rows: RecordRow[]) {
+  const ids = rows.map((r) => r.id);
+  const [lines, users, pending] = await Promise.all([
+    loadLines(ids),
+    loadUserNames(rows.flatMap((r) => [r.createdById, r.cancelledById])),
+    loadPendingCounts(ids),
+  ]);
+  return rows.map((r) =>
+    serializeOne(r, lines.get(r.id) ?? [], users, pending.get(r.id) ?? 0),
+  );
+}
+
+/**
+ * Feeds records (with their lines) to the Excel export in a stable order —
+ * effective date, then id — reading them in pages so an 88k-row archive does
+ * not have to fit in memory.
+ */
+export async function iterateRecordsForExport(
+  where: SQL | undefined,
+  emit: (record: RecordRow, lines: RecordLineRow[]) => void,
+  batch = 2000,
+): Promise<void> {
+  let offset = 0;
+  for (;;) {
+    const rows = await db
+      .select()
+      .from(recordsTable)
+      .where(where)
+      .orderBy(asc(effectiveAt), asc(recordsTable.id))
+      .limit(batch)
+      .offset(offset);
+    if (!rows.length) break;
+    const lines = await loadLines(rows.map((r) => r.id));
+    for (const r of rows) emit(r, lines.get(r.id) ?? []);
+    offset += rows.length;
+    if (rows.length < batch) break;
+  }
+}
+
+export async function getRecordRow(id: number): Promise<RecordRow | null> {
+  const [row] = await db.select().from(recordsTable).where(eq(recordsTable.id, id));
+  return row ?? null;
+}
+
+export async function serializeRecordById(id: number) {
+  const row = await getRecordRow(id);
+  if (!row) return null;
+  const [s] = await serializeRecords([row]);
+  return s ?? null;
+}
+
+export async function loadHistory(recordId: number) {
+  const rows = await db
+    .select()
+    .from(recordVersionsTable)
+    .where(eq(recordVersionsTable.recordId, recordId))
+    .orderBy(desc(recordVersionsTable.version), desc(recordVersionsTable.id));
+  return rows.map((v) => ({
+    id: v.id,
+    recordId: v.recordId,
+    version: v.version,
+    changeType: v.changeType,
+    changedById: v.changedById,
+    changedByName: v.changedByName,
+    changedAt: v.changedAt,
+    reason: v.reason,
+    changes: v.changes,
+  }));
+}
+
+// ---------------------------------------------------------------- create / update
+
+const VERSION_CONFLICT = "Qeyd başqa istifadəçi tərəfindən dəyişdirilib. Səhifəni yeniləyin.";
+
+/**
+ * The exit time closes a weighbridge trip, and a closed trip has both of its
+ * weights: afterwards the truck is no longer on site and nothing can be read
+ * for it any more. Asked wherever an exit time is put on a live weighbridge
+ * record — when the record is created, at «Çıxışı qeyd et», and when an edit
+ * or an approved correction writes the time.
+ */
+export function requireBothWeights(gross: number | null, tare: number | null): { gross: number; tare: number } {
+  if (tare === null) throw new HttpError(400, "Çıxışı tamamlamaq üçün Tara tərəzidən oxunmalıdır");
+  if (gross === null) throw new HttpError(400, "Çıxışı tamamlamaq üçün Brutto tərəzidən oxunmalıdır");
+  return { gross, tare };
+}
+
+/**
+ * Something done at the weighbridge post and delivered afterwards (the panel
+ * keeps working without connection). The time is the moment it was done
+ * there, and the key makes delivering it twice harmless.
+ */
+export type PostOrigin = {
+  clientKey: string;
+  at: Date;
+  /** Admin accepted it after a check: the connection confirmation of the moment it arrives is not asked. */
+  skipConnectionCheck?: boolean;
+};
+
+/** A record made at the post carries the receipt number the post computer took from its own block. */
+export type PostRecordOrigin = PostOrigin & { receiptNo: string; receivedAt: Date };
+
+export type CreateRecordOptions = {
+  /**
+   * A cargo that cannot take the record does not stop the record: a weighing
+   * delivered after the fact is stored without the link, and the outcome says why.
+   */
+  lenientCargo?: boolean;
+};
+
+export async function createRecord(
+  input: RecordInput,
+  actor: User,
+  origin?: PostRecordOrigin,
+  options?: CreateRecordOptions,
+) {
+  return (await createRecordWithCargo(input, actor, origin, options)).created;
+}
+
+/**
+ * Creates a record and, when the form names a cargo, links the two in the
+ * same transaction: a record that is not stored links nothing, opens no cargo
+ * and uses no cargo number. `cargo` is null when no cargo was named.
+ */
+export async function createRecordWithCargo(
+  input: RecordInput,
+  actor: User,
+  origin?: PostRecordOrigin,
+  options: CreateRecordOptions = {},
+): Promise<{ created: RecordRow; cargo: CargoLinkOutcome | null }> {
+  const isScale = input.operationType === "scale";
+  // Asked first: without the confirmation nothing can be weighed, whatever the form says.
+  if (isScale && !origin?.skipConnectionCheck) await requireConfirmedConnection();
+
+  const errors = validateRecordInput(input);
+  if (errors.length) throw new HttpError(400, errors.join(". "));
+
+  // Mərkəzi Anbar: whoever may create the record may link it at that moment, as long as the role sees cargo at all.
+  let cargoChoice: CargoChoice | null = null;
+  let cargoUnread: string | null = null;
+  try {
+    cargoChoice = readCargoChoice(input.cargo);
+    if (cargoChoice && !hasPermission(actor, "cargo.view"))
+      throw new HttpError(403, "Qeydi yükə bağlamaq icazəniz yoxdur");
+  } catch (err) {
+    if (!options.lenientCargo || !(err instanceof HttpError)) throw err;
+    cargoChoice = null;
+    cargoUnread = err.message;
+  }
+
+  let readings: VerifiedReading[] = [];
+  if (isScale) {
+    if (!input.readings?.length) throw new HttpError(400, "Girişdə Brutto və ya Tara tərəzidən oxunmalıdır");
+    readings = verifyReadings(input.readings);
+    const gross = lastOfKind(readings, "gross");
+    const tare = lastOfKind(readings, "tare");
+    // A record written with its exit time is a finished trip from the start.
+    if (input.exitAt) requireBothWeights(gross?.kg ?? null, tare?.kg ?? null);
+    if (gross && tare && gross.kg < tare.kg) throw new HttpError(400, "Brutto Taradan kiçik ola bilməz");
+    await rejectStoredReadings(readings);
+  }
+
+  if (input.operationType === "invoice" && input.documentNo) {
+    const dup = await findDuplicateInvoice(input.documentNo);
+    if (dup)
+      throw new HttpError(409, `Bu Qaimə nömrəsi artıq mövcuddur (qeyd №${dup.id})`, {
+        existingRecordId: dup.id,
+      });
+  }
+
+  const { record, lines, vehicleId } = await buildRecordValues(input, actor);
+  const { created, stored, cargo } = await storingReadings(readings, () =>
+    db.transaction(async (tx) => {
+      if (input.operationType === "invoice" && input.documentNo) await assertInvoiceNoFree(tx, input.documentNo);
+      // A truck that is still on site is not let in a second time. A trip delivered from a post computer is exempt:
+      // the truck has already been weighed there, so the weighing is stored and the Admin sees the double entry.
+      if (isScale && !input.exitAt && !origin) await assertNotOnSite(tx, record.plateNumber);
+      // Receipt numbers belong to weighbridge records only; the number is taken
+      // with the record, so a creation that fails does not use one up.
+      const receiptNo = origin ? origin.receiptNo : isScale ? await nextReceiptNo(tx, new Date()) : null;
+      const [row] = await tx
+        .insert(recordsTable)
+        .values({
+          ...record,
+          receiptNo,
+          ...(origin ? { clientKey: origin.clientKey, createdAt: origin.at, receivedAt: origin.receivedAt } : {}),
+        })
+        .returning();
+      if (lines.length) {
+        await tx
+          .insert(recordLinesTable)
+          .values(lines.map((l) => ({ ...l, recordId: row!.id })));
+      }
+      const cargo: CargoLinkOutcome | null = cargoChoice
+        ? await linkRecordInTx(tx, row!.id, cargoChoice, actor, { lenient: options.lenientCargo, at: origin?.at })
+        : cargoUnread
+          ? { linked: false, reason: cargoUnread }
+          : null;
+      if (!readings.length) return { created: row!, stored: [], cargo };
+      // Every reading is kept; the last one of each kind is the one calculated with.
+      const stored = await insertReadings(tx, row!.id, readings, actor);
+      const gross = lastOfKind(stored, "gross");
+      const tare = lastOfKind(stored, "tare");
+      const [weighed] = await tx
+        .update(recordsTable)
+        .set({
+          grossReadingId: gross?.id ?? null,
+          tareReadingId: tare?.id ?? null,
+          grossKg: gross?.kg ?? null,
+          tareKg: tare?.kg ?? null,
+          netKg: computeNet("scale", tare?.kg ?? null, gross?.kg ?? null),
+        })
+        .where(eq(recordsTable.id, row!.id))
+        .returning();
+      return { created: weighed!, stored, cargo };
+    }),
+  );
+  if (record.driverId && vehicleId) {
+    await db
+      .update(vehiclesTable)
+      .set({ lastDriverId: record.driverId })
+      .where(eq(vehiclesTable.id, vehicleId));
+  }
+  const lineRows = (await loadLines([created.id])).get(created.id) ?? [];
+  const snap = snapshot(created, lineRows);
+  await addVersion(
+    created.id,
+    1,
+    "create",
+    actor,
+    [
+      ...Object.entries(snap)
+        .filter(([, v]) => v !== null)
+        .map(([field, after]) => ({ field, before: null, after })),
+      ...readingChanges({ gross: null, tare: null }, finalPair(created, stored)),
+    ],
+    null,
+    origin?.at,
+  );
+  return { created, cargo };
+}
+
+export type RecordUpdateInput = Partial<Omit<RecordInput, "lines" | "readings" | "cargo">> & {
+  version: number;
+  lines?: LineInput[];
+};
+
+export async function updateRecord(
+  id: number,
+  patch: RecordUpdateInput,
+  actor: User,
+  options: { changeType?: ChangeType; reason?: string | null } = {},
+) {
+  const existing = await getRecordRow(id);
+  if (!existing) throw new HttpError(404, "Qeyd tapılmadı");
+  if (existing.version !== patch.version) throw new HttpError(409, VERSION_CONFLICT);
+  const oldLines = (await loadLines([id])).get(id) ?? [];
+
+  const merged: RecordInput = {
+    operationType: patch.operationType ?? existing.operationType,
+    direction: patch.direction !== undefined ? patch.direction : existing.direction,
+    entryAt: patch.entryAt !== undefined ? patch.entryAt : existing.entryAt,
+    exitAt: patch.exitAt !== undefined ? patch.exitAt : existing.exitAt,
+    plateNumber: patch.plateNumber ?? existing.plateNumber,
+    vehicleMake: patch.vehicleMake !== undefined ? patch.vehicleMake : existing.vehicleMake,
+    driverId: patch.driverId !== undefined ? patch.driverId : patch.driverName !== undefined ? null : existing.driverId,
+    driverName: patch.driverName !== undefined ? patch.driverName : existing.driverName,
+    driverPhone: patch.driverPhone !== undefined ? patch.driverPhone : existing.driverPhone,
+    senderCompanyId:
+      patch.senderCompanyId !== undefined ? patch.senderCompanyId : patch.senderCompanyName !== undefined ? null : existing.senderCompanyId,
+    senderCompanyName:
+      patch.senderCompanyName !== undefined ? patch.senderCompanyName : existing.senderCompanyName,
+    receiverCompanyId:
+      patch.receiverCompanyId !== undefined ? patch.receiverCompanyId : patch.receiverCompanyName !== undefined ? null : existing.receiverCompanyId,
+    receiverCompanyName:
+      patch.receiverCompanyName !== undefined ? patch.receiverCompanyName : existing.receiverCompanyName,
+    projectId: patch.projectId !== undefined ? patch.projectId : patch.projectName !== undefined ? null : existing.projectId,
+    projectName: patch.projectName !== undefined ? patch.projectName : existing.projectName,
+    documentNo: patch.documentNo !== undefined ? patch.documentNo : existing.documentNo,
+    documentWeightKg:
+      patch.documentWeightKg !== undefined ? patch.documentWeightKg : existing.documentWeightKg,
+    receivedBy: patch.receivedBy !== undefined ? patch.receivedBy : existing.receivedBy,
+    note: patch.note !== undefined ? patch.note : existing.note,
+    lines:
+      patch.lines ??
+      oldLines.map((l) => ({
+        productId: l.productId,
+        productName: l.productName,
+        quantity: l.quantity,
+        unit: l.unit,
+        unitText: l.unitText,
+        documentWeightKg: l.documentWeightKg,
+      })),
+  };
+
+  // A historical row carries what its source has and nothing more: it goes its own way.
+  if (isHistorical(existing)) return updateHistoricalRecord(existing, oldLines, merged, patch, actor, options);
+
+  {
+    // A live weighbridge record is its readings and its receipt number: an edit
+    // cannot turn a document record into one, nor the other way round.
+    if ((existing.operationType === "scale") !== (merged.operationType === "scale"))
+      throw new HttpError(
+        400,
+        "«Tərəzi çəkisi» növü redaktə ilə dəyişdirilmir: çəki yalnız indikatordan oxunur. Səhv qeyd ləğv edilir və yenisi yaradılır",
+      );
+    const errors = validateRecordInput(merged, existing);
+    if (errors.length) throw new HttpError(400, errors.join(". "));
+    // An edit or an approved correction that writes the exit time closes the
+    // trip just as «Çıxışı qeyd et» does, but it cannot read the missing weight.
+    // Asked only when this change sets or moves the time, so the other fields
+    // of a record stay editable whatever its weights are.
+    if (merged.operationType === "scale" && merged.exitAt && merged.exitAt.getTime() !== existing.exitAt?.getTime())
+      requireBothWeights(existing.grossKg, existing.tareKg);
+  }
+
+  if (merged.operationType === "invoice" && merged.documentNo) {
+    const dup = await findDuplicateInvoice(merged.documentNo, id);
+    if (dup)
+      throw new HttpError(409, `Bu Qaimə nömrəsi artıq mövcuddur (qeyd №${dup.id})`, {
+        existingRecordId: dup.id,
+      });
+  }
+
+  const { record, lines } = await buildRecordValues(merged, actor);
+  const newVersion = existing.version + 1;
+  const updated = await db.transaction(async (tx) => {
+    if (merged.operationType === "invoice" && merged.documentNo) await assertInvoiceNoFree(tx, merged.documentNo, id);
+    const [row] = await tx
+      .update(recordsTable)
+      .set({
+        // `record` holds form columns only — weights, reading references, the
+        // receipt number and the old order number stay as they are.
+        ...record,
+        // The source describes where the stored weight came from, so it only
+        // follows a change of the operation type.
+        weightSource:
+          merged.operationType === existing.operationType ? existing.weightSource : record.weightSource,
+        status: existing.status,
+        createdById: existing.createdById,
+        version: newVersion,
+      })
+      .where(and(eq(recordsTable.id, id), eq(recordsTable.version, existing.version)))
+      .returning();
+    if (!row) throw new HttpError(409, VERSION_CONFLICT);
+    if (patch.lines) {
+      await tx.delete(recordLinesTable).where(eq(recordLinesTable.recordId, id));
+      if (lines.length)
+        await tx.insert(recordLinesTable).values(lines.map((l) => ({ ...l, recordId: id })));
+    }
+    return row;
+  });
+  const newLines = (await loadLines([id])).get(id) ?? [];
+  const changes = diffSnapshots(snapshot(existing, oldLines), snapshot(updated, newLines));
+  await addVersion(id, newVersion, options.changeType ?? "update", actor, changes, options.reason ?? null);
+  return { updated, changes };
+}
+
+/**
+ * An edit of a historical record. The field matrix of new records is not
+ * asked (the source may simply not have a field), nothing is filled in on its
+ * behalf — no direction, no unit, no quantity — and a name is kept as it is
+ * written: the catalog entry is linked, its spelling is not put in its place.
+ * Weights are never typed here either; they stay as the source gave them.
+ */
+async function updateHistoricalRecord(
+  existing: RecordRow,
+  oldLines: RecordLineRow[],
+  merged: RecordInput,
+  patch: RecordUpdateInput,
+  actor: User,
+  options: { changeType?: ChangeType; reason?: string | null },
+) {
+  const id = existing.id;
+  if (merged.entryAt && merged.exitAt && merged.exitAt < merged.entryAt)
+    throw new HttpError(400, "Çıxış vaxtı giriş vaxtından əvvəl ola bilməz");
+  const type = merged.operationType;
+  const plate = normalizePlate(merged.plateNumber ?? "");
+  if (cleanName(merged.plateNumber) && plate.length < 2) throw new HttpError(400, "NV nömrəsi düzgün deyil");
+
+  const vehicleMake = cleanName(merged.vehicleMake);
+  const vehicle = plate ? await resolveVehicle(plate, vehicleMake, actor.id) : null;
+  const driver = await resolveDriver(merged.driverId, merged.driverName, null, actor.id);
+  const sender = await resolveCompany(merged.senderCompanyId, merged.senderCompanyName, actor.id);
+  const receiver = await resolveCompany(merged.receiverCompanyId, merged.receiverCompanyName, actor.id);
+  const project = await resolveProject(merged.projectId, merged.projectName, actor.id);
+
+  const lines: Omit<InsertRecordLine, "recordId">[] = [];
+  for (let i = 0; i < merged.lines.length; i++) {
+    const l = merged.lines[i]!;
+    const name = cleanName(l.productName);
+    if (!name) throw new HttpError(400, `${i + 1}-ci sətir: Malın adı məcburidir`);
+    const quantity = numOrNull(l.quantity);
+    if (quantity !== null && quantity < 0) throw new HttpError(400, `${i + 1}-ci sətir: Miqdar mənfi ola bilməz`);
+    const unit: Unit | null = l.unit ?? null;
+    const product = await resolveProduct(l.productId, name, unit, actor.id);
+    // The source spelling stays only next to the unit it was read with: a unit chosen in the edit has no source spelling.
+    // A request that does not mention the spelling at all (an edit of another field) must not lose it:
+    // the line keeps the spelling it had while its product and unit are the same.
+    const sourceText =
+      l.unitText === undefined
+        ? (oldLines.find((o) => o.unitText !== null && o.unit === unit && o.productName === name)?.unitText ?? null)
+        : cleanName(l.unitText);
+    const unitText = sourceText && oldLines.some((o) => o.unitText === sourceText && o.unit === unit) ? sourceText : null;
+    lines.push({
+      productId: product?.id ?? null,
+      productName: name,
+      quantity,
+      unit,
+      unitText,
+      documentWeightKg: numOrNull(l.documentWeightKg),
+      sortOrder: i,
+    });
+  }
+
+  const documentWeightKg = numOrNull(merged.documentWeightKg);
+  const direction: Direction | null =
+    type === "entry_decl" ? "in" : type === "release_act" ? "out" : (merged.direction ?? null);
+  const newVersion = existing.version + 1;
+  const updated = await db.transaction(async (tx) => {
+    const [row] = await tx
+      .update(recordsTable)
+      .set({
+        operationType: type,
+        direction,
+        entryAt: merged.entryAt ?? null,
+        exitAt: merged.exitAt ?? null,
+        plateNumber: plate,
+        vehicleId: vehicle?.id ?? null,
+        vehicleMake,
+        driverId: driver?.id ?? null,
+        driverName: cleanName(merged.driverName) ?? driver?.name ?? null,
+        driverPhone: cleanName(merged.driverPhone),
+        senderCompanyId: sender?.id ?? null,
+        senderCompanyName: cleanName(merged.senderCompanyName) ?? sender?.name ?? null,
+        receiverCompanyId: receiver?.id ?? null,
+        receiverCompanyName: cleanName(merged.receiverCompanyName) ?? receiver?.name ?? null,
+        projectId: project?.id ?? null,
+        projectName: cleanName(merged.projectName) ?? project?.name ?? null,
+        documentNo: cleanName(merged.documentNo),
+        documentWeightKg,
+        weightSource: historicalWeightSource({ ...existing, documentWeightKg }),
+        receivedBy: cleanName(merged.receivedBy),
+        note: cleanName(merged.note),
+        version: newVersion,
+      })
+      .where(and(eq(recordsTable.id, id), eq(recordsTable.version, existing.version)))
+      .returning();
+    if (!row) throw new HttpError(409, VERSION_CONFLICT);
+    if (patch.lines) {
+      await tx.delete(recordLinesTable).where(eq(recordLinesTable.recordId, id));
+      if (lines.length) await tx.insert(recordLinesTable).values(lines.map((l) => ({ ...l, recordId: id })));
+    }
+    return row;
+  });
+  const newLines = (await loadLines([id])).get(id) ?? [];
+  const changes = diffSnapshots(snapshot(existing, oldLines), snapshot(updated, newLines));
+  await addVersion(id, newVersion, options.changeType ?? "update", actor, changes, options.reason ?? null);
+  return { updated, changes };
+}
+
+/**
+ * Close an open trip. The truck may be weighed again on the way out: every
+ * reading sent here is added to the ones already stored, and the last new
+ * reading of a kind becomes the one calculated with; a kind that was not read
+ * again keeps its earlier weight. After the exit both Brutto and Tara must be
+ * known — Netto = Brutto − Tara is computed at this point.
+ */
+export async function registerExit(
+  id: number,
+  data: { exitAt: Date; readings?: ReadingInput[] | null; note?: string | null },
+  actor: User,
+  origin?: PostOrigin,
+) {
+  const existing = await getRecordRow(id);
+  if (!existing) throw new HttpError(404, "Qeyd tapılmadı");
+  if (!isOnSite(existing)) throw new HttpError(400, "Bu qeyd üzrə maşın ərazidə deyil");
+  if (existing.entryAt && data.exitAt < existing.entryAt)
+    throw new HttpError(400, "Çıxış vaxtı giriş vaxtından əvvəl ola bilməz");
+  const oldLines = (await loadLines([id])).get(id) ?? [];
+
+  let readings: VerifiedReading[] = [];
+  if (data.readings?.length) {
+    if (!origin?.skipConnectionCheck) await requireConfirmedConnection();
+    readings = verifyReadings(data.readings);
+  }
+  const { gross, tare } = requireBothWeights(
+    lastOfKind(readings, "gross")?.kg ?? existing.grossKg,
+    lastOfKind(readings, "tare")?.kg ?? existing.tareKg,
+  );
+  if (gross < tare) throw new HttpError(400, "Brutto Taradan kiçik ola bilməz");
+  await rejectStoredReadings(readings);
+
+  const before = finalPair(existing, await loadReadingRows(id));
+  const updated = await storingReadings(readings, () =>
+    db.transaction(async (tx) => {
+      const stored = await insertReadings(tx, id, readings, actor);
+      const newGross = lastOfKind(stored, "gross");
+      const newTare = lastOfKind(stored, "tare");
+      const set: Partial<InsertRecord> = {
+        exitAt: data.exitAt,
+        netKg: computeNet("scale", tare, gross),
+        version: existing.version + 1,
+      };
+      if (origin) set.exitClientKey = origin.clientKey;
+      if (newGross) {
+        set.grossKg = newGross.kg;
+        set.grossReadingId = newGross.id;
+      }
+      if (newTare) {
+        set.tareKg = newTare.kg;
+        set.tareReadingId = newTare.id;
+      }
+      if (data.note !== undefined && data.note !== null) set.note = cleanName(data.note);
+      const [row] = await tx
+        .update(recordsTable)
+        .set(set)
+        .where(and(eq(recordsTable.id, id), eq(recordsTable.version, existing.version)))
+        .returning();
+      if (!row) throw new HttpError(409, VERSION_CONFLICT);
+      return row;
+    }),
+  );
+  const changes = [
+    ...diffSnapshots(snapshot(existing, oldLines), snapshot(updated, oldLines)),
+    ...readingChanges(before, finalPair(updated, await loadReadingRows(id))),
+  ];
+  await addVersion(id, updated.version, "exit", actor, changes, null, origin?.at);
+  return updated;
+}
+
+/**
+ * Chooses which stored readings the calculation uses. Nothing is typed and no
+ * reading is changed or removed: the record points at another row of its own
+ * readings, Netto is computed again and the choice stays in the history.
+ */
+export async function selectFinalWeights(
+  id: number,
+  data: { version: number; grossReadingId?: number | null; tareReadingId?: number | null },
+  actor: User,
+) {
+  const existing = await getRecordRow(id);
+  if (!existing) throw new HttpError(404, "Qeyd tapılmadı");
+  if (existing.operationType !== "scale") throw new HttpError(400, "Oxunuş yalnız tərəzi qeydində seçilir");
+  if (existing.status === "cancelled") throw new HttpError(400, "Ləğv edilmiş qeyddə oxunuş seçilmir");
+  if (existing.version !== data.version) throw new HttpError(409, VERSION_CONFLICT);
+  if (!data.grossReadingId && !data.tareReadingId) throw new HttpError(400, "Seçiləcək oxunuş göstərilməyib");
+
+  const rows = await loadReadingRows(id);
+  const pick = (readingId: number | null | undefined, kind: "gross" | "tare") => {
+    if (!readingId) return null;
+    const row = rows.find((r) => r.id === readingId);
+    if (!row) throw new HttpError(400, "Seçilən oxunuş bu qeydə aid deyil");
+    if (row.kind !== kind)
+      throw new HttpError(400, kind === "gross" ? "Seçilən oxunuş Brutto deyil" : "Seçilən oxunuş Tara deyil");
+    return row;
+  };
+  const before = finalPair(existing, rows);
+  const after = {
+    gross: pick(data.grossReadingId, "gross") ?? before.gross,
+    tare: pick(data.tareReadingId, "tare") ?? before.tare,
+  };
+  const readingDiff = readingChanges(before, after);
+  if (!readingDiff.length) return { updated: existing, changes: [] };
+
+  // A kind without a selected reading (a record from before the indicator connection) keeps its stored weight.
+  const gross = after.gross?.kg ?? existing.grossKg;
+  const tare = after.tare?.kg ?? existing.tareKg;
+  if (gross !== null && tare !== null && gross < tare) throw new HttpError(400, "Brutto Taradan kiçik ola bilməz");
+
+  const [updated] = await db
+    .update(recordsTable)
+    .set({
+      grossReadingId: after.gross?.id ?? null,
+      tareReadingId: after.tare?.id ?? null,
+      grossKg: gross,
+      tareKg: tare,
+      netKg: computeNet("scale", tare, gross),
+      version: existing.version + 1,
+    })
+    .where(and(eq(recordsTable.id, id), eq(recordsTable.version, existing.version)))
+    .returning();
+  if (!updated) throw new HttpError(409, VERSION_CONFLICT);
+  const lines = (await loadLines([id])).get(id) ?? [];
+  const changes = [...diffSnapshots(snapshot(existing, lines), snapshot(updated, lines)), ...readingDiff];
+  await addVersion(id, updated.version, "weight_select", actor, changes);
+  return { updated, changes };
+}
+
+/**
+ * Notes that the receipt went to the printer. A reprint is this row and
+ * nothing else: the record, its number, its weights and its version do not
+ * change. Super Admin prints leave no row.
+ */
+export async function logReceiptPrint(id: number, actor: User, origin?: PostOrigin) {
+  const existing = await getRecordRow(id);
+  // A record outside the operator's scope is reported as missing, not as forbidden.
+  if (!existing || !canSeeRecord(actor, existing)) throw new HttpError(404, "Qeyd tapılmadı");
+  if (!existing.receiptNo) throw new HttpError(400, "Bu qeydin qəbz nömrəsi yoxdur");
+  const earlier = await loadReceiptPrints(id);
+  if (actor.role !== "super_admin") {
+    await db.insert(receiptPrintsTable).values({
+      recordId: id,
+      printedById: actor.id,
+      printedByName: actor.fullName,
+      ...(origin ? { printedAt: origin.at, clientKey: origin.clientKey } : {}),
+    });
+  }
+  return { record: existing, isReprint: earlier.length > 0, prints: await loadReceiptPrints(id) };
+}
+
+export async function cancelRecord(id: number, reason: string, actor: User) {
+  const existing = await getRecordRow(id);
+  if (!existing) throw new HttpError(404, "Qeyd tapılmadı");
+  if (existing.status === "cancelled") throw new HttpError(400, "Qeyd artıq ləğv edilib");
+  const [updated] = await db
+    .update(recordsTable)
+    .set({
+      status: "cancelled",
+      cancelReason: reason,
+      cancelledAt: new Date(),
+      cancelledById: actor.id,
+      version: existing.version + 1,
+    })
+    .where(eq(recordsTable.id, id))
+    .returning();
+  await addVersion(
+    id,
+    updated!.version,
+    "cancel",
+    actor,
+    [{ field: "status", before: existing.status, after: "cancelled" }],
+    reason,
+  );
+  return { updated: updated!, previousStatus: existing.status };
+}
+
+export async function restoreRecord(id: number, actor: User) {
+  const existing = await getRecordRow(id);
+  if (!existing) throw new HttpError(404, "Qeyd tapılmadı");
+  if (existing.status !== "cancelled") throw new HttpError(400, "Qeyd ləğv edilməyib");
+  // A historical record is an ordinary active record of its type. Only a row
+  // taken in before v2.6 and not processed again since goes back to «arxiv (idxal)».
+  let restoredStatus: "active" | "archive_import" = "active";
+  if (existing.importSessionId) {
+    const [source] = existing.importRowId
+      ? await db
+          .select({ processedAt: importRowsTable.processedAt })
+          .from(importRowsTable)
+          .where(eq(importRowsTable.id, existing.importRowId))
+      : [];
+    if (!source?.processedAt) restoredStatus = "archive_import";
+  }
+  const [updated] = await db
+    .update(recordsTable)
+    .set({
+      status: restoredStatus,
+      cancelReason: null,
+      cancelledAt: null,
+      cancelledById: null,
+      version: existing.version + 1,
+    })
+    .where(eq(recordsTable.id, id))
+    .returning();
+  await addVersion(id, updated!.version, "restore", actor, [
+    { field: "status", before: "cancelled", after: restoredStatus },
+  ]);
+  return updated!;
+}

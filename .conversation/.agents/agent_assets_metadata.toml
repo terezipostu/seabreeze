@@ -1,0 +1,58 @@
+uploads = []
+generated = []
+
+[[outputs]]
+id = "XZhsC-v_FrnpHa8xyTb07"
+uri = "file://SeaBreeze_Terezi_postu_anket.docx"
+type = "word_document"
+title = "SeaBreeze Construction — Tərəzi postu anketi (Word)"
+description = "Loqo ilə doldurula bilən tələblər anketi: məlumat təhlili + A–I bölmələri üzrə 48 sual, hər birinə cavab xanası."
+logical_id = "80e2f549-e8b7-4087-98dc-df71eb271eb6"
+content_hash = "sha256:9fd74d144ae306391581be010e863e686c3ba245347e14d6580a0ece0c528185"
+size = 839853
+mtime_ms = 1793451767556
+storage_uri = "gcs://replit-rams-assets-sisko/rams/assets/conversation:fcb310d0-7b4d-494d-9579-85809e15db07/80e2f549-e8b7-4087-98dc-df71eb271eb6/4552af1a-5d0d-46e9-be9d-c7ce4bc00d8f"
+storage_version_token = "1793451797193778"
+content_type = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+
+[[outputs]]
+id = "yWLnwrv6kF6VyaonBT3HR"
+uri = "file://SeaBreeze_Terezi_postu_plan_v1.docx"
+type = "word_document"
+title = "Tərəzi postu paneli — Yekun struktur və mərhələli plan v1 (Word)"
+description = "14 bölmə: ssenarilər, 7 rolun səlahiyyət matrisi, məlumat strukturu, C1 məcburi sahələr cədvəli, ekranlar, idxal qaydaları, tərəzi/1C əlaqəsi, oflayn rejim, təhlükəsizlik qatları, aylıq xərc təxmini, 5 mərhələ və 10 təsdiq bəndi."
+logical_id = "f9b0ee14-a36c-46ac-84e2-f03c85434741"
+content_hash = "sha256:a4f393ebc9abb7e40ac36c2a639546b71ac1bc43c6af5f9fab718e3cee38c32a"
+size = 850879
+mtime_ms = 1793551015909
+storage_uri = "gcs://replit-rams-assets-sisko/rams/assets/conversation:fcb310d0-7b4d-494d-9579-85809e15db07/f9b0ee14-a36c-46ac-84e2-f03c85434741/e2529d05-75bc-4741-a80e-34c2eb290aa2"
+storage_version_token = "1793551058287578"
+content_type = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+
+[[outputs]]
+id = "76dhEKGjWAYBe-tHNuYR4"
+uri = "file://SeaBreeze_Terezi_postu_plan_v1.1.docx"
+type = "word_document"
+title = "Tərəzi postu paneli — Plan v1.1 (H2 / F2 qərarları işlənib)"
+description = "Yenilənən yerlər: rol matrisi (bölmə 3), məlumat strukturu (4), Super Admin ekranları (6), təhlükəsizlik qatları və «Super Admin rejimi» (11), qərarlar cədvəlində 14.5 və 14.6 bağlanıb."
+logical_id = "80170f4b-b9eb-4741-896f-a9067ae9ab6c"
+content_hash = "sha256:7e57392669fdbabf14e03cc32e4fc23ea965eb478f649634c682d90b40649605"
+size = 851753
+mtime_ms = 1793551694642
+storage_uri = "gcs://replit-rams-assets-sisko/rams/assets/conversation:fcb310d0-7b4d-494d-9579-85809e15db07/80170f4b-b9eb-4741-896f-a9067ae9ab6c/08434860-33fb-4900-90a4-2e24d845557c"
+storage_version_token = "1793551739812379"
+content_type = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+
+[[outputs]]
+id = "9K3WJAtudfleOAu0zOzao"
+uri = "file://SeaBreeze_Terezi_postu_plan_v1.2.docx"
+type = "word_document"
+title = "Tərəzi postu paneli — Plan v1.2 (təsdiqlənmiş struktur)"
+description = "Bölmə 14-ün 10 bəndi qərar protokoluna çevrilib (14.10 — rəhbərliklə sonra). Üst Rəhbər = Rəhbər; Admin birbaşa düzəliş; 1C Mərhələ 1-də paralel; oflayn yalnız yeni qeyd + qəbz; tərəzi qeydində bir mal."
+logical_id = "812a6e24-e57a-4b66-aa7c-b6f04933455b"
+content_hash = "sha256:8c1bccc4f5ee58c5897a2c658a157686e553a7c7155afdc9b97f791943ab9705"
+size = 851817
+mtime_ms = 1793552137797
+storage_uri = "gcs://replit-rams-assets-sisko/rams/assets/conversation:fcb310d0-7b4d-494d-9579-85809e15db07/812a6e24-e57a-4b66-aa7c-b6f04933455b/0f958517-2450-4b0b-b490-f4bd1a85934f"
+storage_version_token = "1793552155241787"
+content_type = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
