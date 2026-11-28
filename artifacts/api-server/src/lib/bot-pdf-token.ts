@@ -43,6 +43,16 @@ export function parseBotPdfToken(token: string): BotPdfTarget | null {
  * `REPLIT_DOMAINS`). With neither, no link is written — the message is never sent with a broken one.
  */
 export function botPublicOrigin(fallback?: string | null): string | null {
+  // Explicit deployment URL also works outside Replit, including outbox jobs.
+  const configured = process.env["PUBLIC_APP_URL"]?.trim();
+  if (configured) {
+    try {
+      const url = new URL(configured);
+      if (url.protocol === "https:" || (url.protocol === "http:" && ["localhost", "127.0.0.1", "[::1]"].includes(url.hostname))) {
+        if (!url.username && !url.password && url.pathname === "/" && !url.search && !url.hash) return url.origin;
+      }
+    } catch { /* Fall back to the request or hosting domain. */ }
+  }
   if (fallback) return fallback;
   const domain = (process.env["REPLIT_DOMAINS"] ?? "").split(",")[0]?.trim() || process.env["REPLIT_DEV_DOMAIN"]?.trim();
   return domain ? `https://${domain}` : null;
