@@ -2,6 +2,7 @@ import { timingSafeEqual } from "node:crypto";
 import { Router, raw, type IRouter } from "express";
 import { botServices, processBotNotification, verifyBotSignature } from "../lib/bot-intake";
 import { HttpError } from "../lib/http-error";
+import { botPublicOrigin } from "../lib/bot-pdf-token";
 
 /** Mounted BEFORE express.json and session middleware: signatures cover exact bytes. */
 const router: IRouter = Router();
@@ -29,7 +30,7 @@ router.post("/api/bot/webhook", raw({ type: "application/json", limit: "2mb" }),
   try {
     // No detached work after HTTP 200: Autoscale may suspend immediately afterwards.
     // A retryable failure returns 503 and has no processed marker.
-    await processBotNotification(payload, undefined, undefined, { origin: `${req.protocol}://${req.get("host")}` });
+    await processBotNotification(payload, undefined, undefined, { origin: botPublicOrigin(`${req.protocol}://${req.get("host")}`) ?? undefined });
     res.sendStatus(200);
   } catch (err) {
     if (err instanceof HttpError && err.status === 400) {
