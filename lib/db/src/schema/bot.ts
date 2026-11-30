@@ -94,6 +94,9 @@ export const botNumbersTable = pgTable("bot_numbers", {
   lastInboundAt: timestamp("last_inbound_at", { withTimezone: true }),
   /** The Layihə Rəhbəri (`bot_numbers.id` of a `project_lead` number) a Sahə Rəisi / Sahə Anbardarı reports to; null for every other kind. */
   supervisorId: integer("supervisor_id"),
+  finalApproval: boolean("final_approval").notNull().default(false),
+  generalApproval: boolean("general_approval").notNull().default(false),
+  approvalInformation: boolean("approval_information").notNull().default(false),
 });
 export type BotNumberRow = typeof botNumbersTable.$inferSelect;
 

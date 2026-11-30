@@ -222,7 +222,7 @@ async function applyManagerMessage(tx: Tx, msg: Incoming, manager: BotNumberRow,
   }
   const [current] = await tx.select().from(botRequestsTable).where(eq(botRequestsTable.id, press.requestId)).for("update");
   // A request still waiting for its preliminary approvals has no final decision to take: the managers are not even shown it (the panel says the same).
-  if (!current || current.approvalStage !== "final" || current.centralRelated || !sameName(manager, "İlkin Quliyev")) return { text: MANAGER_REQUEST_GONE };
+  if (!current || current.approvalStage !== "final" || current.centralRelated || !manager.generalApproval) return { text: MANAGER_REQUEST_GONE };
   // A repeated click, the opposite click or an old button after a decision elsewhere: nothing changes, the final status is told.
   if (current.status !== "pending") return null;
   const name = `${manager.firstName} ${manager.lastName}`.trim();
@@ -250,6 +250,7 @@ async function applyApproverMessage(tx: Tx, msg: Incoming, person: BotNumberRow,
   const [current] = await tx.select().from(botRequestsTable).where(eq(botRequestsTable.id, press.requestId)).for("update");
   const mine = current?.approvals?.find((a) => a.role === "central" && a.numberId === person.id);
   if (!current || !mine) return { text: APPROVER_NOT_YOURS };
+  if (mine.step === 2 && !person.finalApproval) return null;
   if (mine.status !== "pending") return null;
   if (current.status !== "pending") return null;
   if (mine.superseded) return null;
@@ -368,7 +369,8 @@ async function applyMessage(
     if (parseTemplateOpen(msg.text)) return mark(null);
     // A preliminary approval button (Mərkəzi Anbar acts) works for any registered number the request was routed to, whatever its kind.
     if (parseApproverButton(msg.text)) return mark(await applyApproverMessage(tx, msg, registered, now, outbox));
-    if (registered.kind === "department_head") return mark(await applyManagerMessage(tx, msg, registered, now, outbox));
+    if (registered.generalApproval && parseManagerButton(msg.text)) return mark(await applyManagerMessage(tx, msg, registered, now, outbox));
+    if (registered.kind === "department_head") return mark(registered.generalApproval ? await applyManagerMessage(tx, msg, registered, now, outbox) : null);
     // Texniki Admin also decides — but only a request button is a decision; everything else is the usual request conversation.
     if (registered.kind === "tech_admin" && parseManagerButton(msg.text)) return mark(await applyManagerMessage(tx, msg, registered, now, outbox));
     // The eight people of Mərkəzi Anbar are offered the two acts only (no entry, exit or declaration, in the menu and on the server).

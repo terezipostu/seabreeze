@@ -258,11 +258,11 @@ export function approverDocumentMessage(request: BotRequestRow, image: string | 
 }
 
 /** What the request's ordinary columns hold for a document, so the lists, the search and the exports show something meaningful. */
-export function centralFinalApprovalMessage(request: BotRequestRow, image: string | undefined, url: string, reminder = false): BotReply {
-  return { text: reminder ? `Salam Tural bəy,\n${request.number} nömrəli müraciət hələ də təsdiqinizi gözləyir.\n${url}` : `Salam Tural bəy,\n\nMərkəzi Anbardan çıxışla bağlı müraciət:\nMüraciət nömrəsi: N${request.number}\n${url}`, ...(image && !reminder ? { image } : {}), buttons: [{ id: approverButtonId(request.id, "approved"), title: "Təsdiqlə" }, { id: approverButtonId(request.id, "cancelled"), title: "Ləğv et" }] };
+export function centralFinalApprovalMessage(request: BotRequestRow, image: string | undefined, url: string, reminder = false, recipient = "Rəhbər"): BotReply {
+  return { text: reminder ? `Salam ${recipient} bəy,\n${request.number} nömrəli müraciət hələ də təsdiqinizi gözləyir.\n${url}` : `Salam ${recipient} bəy,\n\nMərkəzi Anbardan çıxışla bağlı müraciət:\nMüraciət nömrəsi: N${request.number}\n${url}`, ...(image && !reminder ? { image } : {}), buttons: [{ id: approverButtonId(request.id, "approved"), title: "Təsdiqlə" }, { id: approverButtonId(request.id, "cancelled"), title: "Ləğv et" }] };
 }
-export function centralFinalInformation(request: BotRequestRow, url: string): BotReply {
-  return { text: `Salam İlkin bəy,\nTural bəyin təsdiq etdiyi ${request.number} nömrəli müraciət.\n${url}` };
+export function centralFinalInformation(request: BotRequestRow, url: string, recipient = "Rəhbər"): BotReply {
+  return { text: `Salam ${recipient} bəy,\n${request.decidedByName ?? "Rəhbər"} tərəfindən təsdiq edilən ${request.number} nömrəli müraciət.\n${url}` };
 }
 
 export function documentColumns(type: DocumentType, document: BotDocument) {

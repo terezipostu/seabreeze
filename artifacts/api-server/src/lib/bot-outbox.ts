@@ -45,9 +45,8 @@ export async function enqueueBotNotice(tx: Tx, requestId: number, kind: BotOutbo
 
 /** The active numbers that may decide a request: the only recipients of a finished request. */
 async function deciders(tx: Pick<Tx, "select">) {
-  const rows = await tx.select().from(botNumbersTable).where(and(inArray(botNumbersTable.kind, BOT_DECIDERS), eq(botNumbersTable.isActive, true))).orderBy(asc(botNumbersTable.id));
-  const matches = rows.filter(n => sameName(n, "İlkin Quliyev"));
-  return matches.length === 1 ? matches : [];
+  const rows = await tx.select().from(botNumbersTable).where(and(eq(botNumbersTable.generalApproval, true), eq(botNumbersTable.isActive, true))).orderBy(asc(botNumbersTable.id));
+  return rows;
 }
 
 /**
@@ -83,8 +82,8 @@ export async function enqueueDecisionNotices(tx: Tx, request: { id: number; send
     if (own) ids.push(own);
   }
   if (request.requestType === "leadership_act" && request.status === "approved" && request.approvals?.some(a => a.role === "central" && a.step === 2 && a.final && a.status === "approved")) {
-    const matches = (await tx.select().from(botNumbersTable)).filter(n => n.isActive && sameName(n, "İlkin Quliyev"));
-    if (matches.length === 1) { const id = await enqueueBotNotice(tx, request.id, "central_information", matches[0]!.phone); if (id) ids.push(id); }
+    const matches = (await tx.select().from(botNumbersTable)).filter(n => n.isActive && n.approvalInformation);
+    for (const recipient of matches) { const id = await enqueueBotNotice(tx, request.id, "central_information", recipient.phone); if (id) ids.push(id); }
   }
   const received = await tx.select({ phone: botOutboxTable.recipientPhone }).from(botOutboxTable)
     .where(and(eq(botOutboxTable.requestId, request.id), eq(botOutboxTable.kind, "manager_request"), eq(botOutboxTable.status, "sent")));
@@ -147,8 +146,8 @@ async function dispatchOne(id: number, services: Services): Promise<void> {
     const [number] = await db.select().from(botNumbersTable).where(eq(botNumbersTable.phone, phone));
     // A person who was switched off, or whose number no longer may decide, gets nothing more.
     // A preliminary approver is a registered person of any kind; only the final approvers must be of a kind that may decide.
-    const allowed = !!number && (row.kind === "approver_request" || row.kind === "central_reminder" || ((row.kind === "central_information" || row.kind === "manager_request") ? sameName(number, "İlkin Quliyev") : botCanDecide(number.kind)));
-    if (row.kind !== "requester_decision" && (!number?.isActive || !allowed)) return void await hold({ status: "skipped", reason: null, recipientPhone: phone });
+    const allowed = !!number && (row.kind === "approver_request" || row.kind === "central_reminder" || (row.kind === "central_information" ? number.approvalInformation : number.generalApproval));
+    if (row.kind !== "requester_decision" && (!number?.isActive || !allowed || (finalApprover && !number.finalApproval))) return void await hold({ status: "skipped", reason: null, recipientPhone: phone });
     let phoneId = mainPhoneId() ?? number?.phoneId ?? null;
     if (!phoneId) {
       const [any] = await db.select({ id: botNumbersTable.phoneId }).from(botNumbersTable).where(isNotNull(botNumbersTable.phoneId)).orderBy(desc(botNumbersTable.id)).limit(1);
@@ -171,7 +170,7 @@ async function dispatchOne(id: number, services: Services): Promise<void> {
       const origin = botPublicOrigin();
       if (!origin) return void await hold({ status: "waiting", reason: "send_failed" });
       const url = botPdfUrl(origin, botRequestPdfToken(request.id));
-      reply = row.kind === "central_information" ? centralFinalInformation(request, url) : centralFinalApprovalMessage(request, undefined, url, row.kind === "central_reminder");
+      reply = row.kind === "central_information" ? centralFinalInformation(request, url, number?.firstName) : centralFinalApprovalMessage(request, undefined, url, row.kind === "central_reminder", number?.firstName);
     } else if (row.kind === "manager_request" || row.kind === "approver_request") {
       const photos = await db.select({ id: botMediaTable.id }).from(botMediaTable).where(eq(botMediaTable.requestId, request.id)).orderBy(asc(botMediaTable.id));
       const ids = photos.map((p) => p.id);

@@ -5384,7 +5384,10 @@ export const ListBotNumbersResponseItem = zod.object({
   "company": zod.string().min(1).max(listBotNumbersResponseOneCompanyMax),
   "kind": zod.enum(['request', 'operator', 'standard', 'receipt', 'warehouse', 'tech_admin', 'department_head', 'field_chief', 'project_lead', 'storekeeper', 'material_coordinator', 'warehouse_inspector', 'work_executor', 'storekeeper_assistant', 'registration_operator']).describe('request=Müraciət (müraciət yaradır, qərar vermir), operator=Operator (tərəzi qəbzi göndərir), standard=giriş və çıxış müraciətləri (ləğv edilib), receipt=tərəzi qəbzləri, warehouse=Baş anbardar (qaimə Mərkəzi Anbar yükünü açır), tech_admin=Texniki Admin (müraciət yaradır, WhatsApp-da təsdiqləyir və ləğv edir), department_head=Departament Müdiri (müraciət yaratmır; WhatsApp-da alır, təsdiqləyir və ləğv edir), field_chief=Sahə rəisi, project_lead=Layihə rəhbəri, storekeeper=Anbardar (bot tanıyır, hələ heç bir bot əməliyyatı müəyyən edilməyib), material_coordinator=Material koordinatoru, warehouse_inspector=Anbar nəzarətçisi, work_executor=İş icraçısı, storekeeper_assistant=Anbardar köməkçisi, registration_operator=Qeydiyyat operatoru (these five have no bot right)'),
   "isActive": zod.boolean(),
-  "supervisorId": zod.int().nullish().describe('For a Sahə Rəisi / Anbardar — the Layihə Rəhbəri (bot number id) they report to (an Anbardar may report to a Baş anbardar instead); for the Mərkəzi anbar staff kinds — the Baş anbardar; ignored for every other kind')
+  "supervisorId": zod.int().nullish().describe('For a Sahə Rəisi / Anbardar — the Layihə Rəhbəri (bot number id) they report to (an Anbardar may report to a Baş anbardar instead); for the Mərkəzi anbar staff kinds — the Baş anbardar; ignored for every other kind'),
+  "finalApproval": zod.boolean().optional(),
+  "generalApproval": zod.boolean().optional(),
+  "approvalInformation": zod.boolean().optional()
 }).and(zod.object({
   "id": zod.int()
 }))
@@ -5411,7 +5414,10 @@ export const CreateBotNumberBody = zod.object({
   "company": zod.string().min(1).max(createBotNumberBodyCompanyMax),
   "kind": zod.enum(['request', 'operator', 'standard', 'receipt', 'warehouse', 'tech_admin', 'department_head', 'field_chief', 'project_lead', 'storekeeper', 'material_coordinator', 'warehouse_inspector', 'work_executor', 'storekeeper_assistant', 'registration_operator']).describe('request=Müraciət (müraciət yaradır, qərar vermir), operator=Operator (tərəzi qəbzi göndərir), standard=giriş və çıxış müraciətləri (ləğv edilib), receipt=tərəzi qəbzləri, warehouse=Baş anbardar (qaimə Mərkəzi Anbar yükünü açır), tech_admin=Texniki Admin (müraciət yaradır, WhatsApp-da təsdiqləyir və ləğv edir), department_head=Departament Müdiri (müraciət yaratmır; WhatsApp-da alır, təsdiqləyir və ləğv edir), field_chief=Sahə rəisi, project_lead=Layihə rəhbəri, storekeeper=Anbardar (bot tanıyır, hələ heç bir bot əməliyyatı müəyyən edilməyib), material_coordinator=Material koordinatoru, warehouse_inspector=Anbar nəzarətçisi, work_executor=İş icraçısı, storekeeper_assistant=Anbardar köməkçisi, registration_operator=Qeydiyyat operatoru (these five have no bot right)'),
   "isActive": zod.boolean(),
-  "supervisorId": zod.int().nullish().describe('For a Sahə Rəisi / Anbardar — the Layihə Rəhbəri (bot number id) they report to (an Anbardar may report to a Baş anbardar instead); for the Mərkəzi anbar staff kinds — the Baş anbardar; ignored for every other kind')
+  "supervisorId": zod.int().nullish().describe('For a Sahə Rəisi / Anbardar — the Layihə Rəhbəri (bot number id) they report to (an Anbardar may report to a Baş anbardar instead); for the Mərkəzi anbar staff kinds — the Baş anbardar; ignored for every other kind'),
+  "finalApproval": zod.boolean().optional(),
+  "generalApproval": zod.boolean().optional(),
+  "approvalInformation": zod.boolean().optional()
 })
 
 export const createBotNumberResponseOnePhoneMax = 40;
@@ -5434,7 +5440,10 @@ export const CreateBotNumberResponse = zod.object({
   "company": zod.string().min(1).max(createBotNumberResponseOneCompanyMax),
   "kind": zod.enum(['request', 'operator', 'standard', 'receipt', 'warehouse', 'tech_admin', 'department_head', 'field_chief', 'project_lead', 'storekeeper', 'material_coordinator', 'warehouse_inspector', 'work_executor', 'storekeeper_assistant', 'registration_operator']).describe('request=Müraciət (müraciət yaradır, qərar vermir), operator=Operator (tərəzi qəbzi göndərir), standard=giriş və çıxış müraciətləri (ləğv edilib), receipt=tərəzi qəbzləri, warehouse=Baş anbardar (qaimə Mərkəzi Anbar yükünü açır), tech_admin=Texniki Admin (müraciət yaradır, WhatsApp-da təsdiqləyir və ləğv edir), department_head=Departament Müdiri (müraciət yaratmır; WhatsApp-da alır, təsdiqləyir və ləğv edir), field_chief=Sahə rəisi, project_lead=Layihə rəhbəri, storekeeper=Anbardar (bot tanıyır, hələ heç bir bot əməliyyatı müəyyən edilməyib), material_coordinator=Material koordinatoru, warehouse_inspector=Anbar nəzarətçisi, work_executor=İş icraçısı, storekeeper_assistant=Anbardar köməkçisi, registration_operator=Qeydiyyat operatoru (these five have no bot right)'),
   "isActive": zod.boolean(),
-  "supervisorId": zod.int().nullish().describe('For a Sahə Rəisi / Anbardar — the Layihə Rəhbəri (bot number id) they report to (an Anbardar may report to a Baş anbardar instead); for the Mərkəzi anbar staff kinds — the Baş anbardar; ignored for every other kind')
+  "supervisorId": zod.int().nullish().describe('For a Sahə Rəisi / Anbardar — the Layihə Rəhbəri (bot number id) they report to (an Anbardar may report to a Baş anbardar instead); for the Mərkəzi anbar staff kinds — the Baş anbardar; ignored for every other kind'),
+  "finalApproval": zod.boolean().optional(),
+  "generalApproval": zod.boolean().optional(),
+  "approvalInformation": zod.boolean().optional()
 }).and(zod.object({
   "id": zod.int()
 }))
@@ -5464,7 +5473,10 @@ export const UpdateBotNumberBody = zod.object({
   "company": zod.string().min(1).max(updateBotNumberBodyCompanyMax),
   "kind": zod.enum(['request', 'operator', 'standard', 'receipt', 'warehouse', 'tech_admin', 'department_head', 'field_chief', 'project_lead', 'storekeeper', 'material_coordinator', 'warehouse_inspector', 'work_executor', 'storekeeper_assistant', 'registration_operator']).describe('request=Müraciət (müraciət yaradır, qərar vermir), operator=Operator (tərəzi qəbzi göndərir), standard=giriş və çıxış müraciətləri (ləğv edilib), receipt=tərəzi qəbzləri, warehouse=Baş anbardar (qaimə Mərkəzi Anbar yükünü açır), tech_admin=Texniki Admin (müraciət yaradır, WhatsApp-da təsdiqləyir və ləğv edir), department_head=Departament Müdiri (müraciət yaratmır; WhatsApp-da alır, təsdiqləyir və ləğv edir), field_chief=Sahə rəisi, project_lead=Layihə rəhbəri, storekeeper=Anbardar (bot tanıyır, hələ heç bir bot əməliyyatı müəyyən edilməyib), material_coordinator=Material koordinatoru, warehouse_inspector=Anbar nəzarətçisi, work_executor=İş icraçısı, storekeeper_assistant=Anbardar köməkçisi, registration_operator=Qeydiyyat operatoru (these five have no bot right)'),
   "isActive": zod.boolean(),
-  "supervisorId": zod.int().nullish().describe('For a Sahə Rəisi / Anbardar — the Layihə Rəhbəri (bot number id) they report to (an Anbardar may report to a Baş anbardar instead); for the Mərkəzi anbar staff kinds — the Baş anbardar; ignored for every other kind')
+  "supervisorId": zod.int().nullish().describe('For a Sahə Rəisi / Anbardar — the Layihə Rəhbəri (bot number id) they report to (an Anbardar may report to a Baş anbardar instead); for the Mərkəzi anbar staff kinds — the Baş anbardar; ignored for every other kind'),
+  "finalApproval": zod.boolean().optional(),
+  "generalApproval": zod.boolean().optional(),
+  "approvalInformation": zod.boolean().optional()
 })
 
 export const updateBotNumberResponseOnePhoneMax = 40;
@@ -5487,7 +5499,10 @@ export const UpdateBotNumberResponse = zod.object({
   "company": zod.string().min(1).max(updateBotNumberResponseOneCompanyMax),
   "kind": zod.enum(['request', 'operator', 'standard', 'receipt', 'warehouse', 'tech_admin', 'department_head', 'field_chief', 'project_lead', 'storekeeper', 'material_coordinator', 'warehouse_inspector', 'work_executor', 'storekeeper_assistant', 'registration_operator']).describe('request=Müraciət (müraciət yaradır, qərar vermir), operator=Operator (tərəzi qəbzi göndərir), standard=giriş və çıxış müraciətləri (ləğv edilib), receipt=tərəzi qəbzləri, warehouse=Baş anbardar (qaimə Mərkəzi Anbar yükünü açır), tech_admin=Texniki Admin (müraciət yaradır, WhatsApp-da təsdiqləyir və ləğv edir), department_head=Departament Müdiri (müraciət yaratmır; WhatsApp-da alır, təsdiqləyir və ləğv edir), field_chief=Sahə rəisi, project_lead=Layihə rəhbəri, storekeeper=Anbardar (bot tanıyır, hələ heç bir bot əməliyyatı müəyyən edilməyib), material_coordinator=Material koordinatoru, warehouse_inspector=Anbar nəzarətçisi, work_executor=İş icraçısı, storekeeper_assistant=Anbardar köməkçisi, registration_operator=Qeydiyyat operatoru (these five have no bot right)'),
   "isActive": zod.boolean(),
-  "supervisorId": zod.int().nullish().describe('For a Sahə Rəisi / Anbardar — the Layihə Rəhbəri (bot number id) they report to (an Anbardar may report to a Baş anbardar instead); for the Mərkəzi anbar staff kinds — the Baş anbardar; ignored for every other kind')
+  "supervisorId": zod.int().nullish().describe('For a Sahə Rəisi / Anbardar — the Layihə Rəhbəri (bot number id) they report to (an Anbardar may report to a Baş anbardar instead); for the Mərkəzi anbar staff kinds — the Baş anbardar; ignored for every other kind'),
+  "finalApproval": zod.boolean().optional(),
+  "generalApproval": zod.boolean().optional(),
+  "approvalInformation": zod.boolean().optional()
 }).and(zod.object({
   "id": zod.int()
 }))

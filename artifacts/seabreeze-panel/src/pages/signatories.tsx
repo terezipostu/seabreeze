@@ -26,6 +26,7 @@ export default function Signatories() {
   const { toast } = useToast();
   const file = useRef<HTMLInputElement>(null);
   const q = useQuery({ queryKey: KEY, queryFn: async () => (await request("/bot/signatories", {})).json() as Promise<Signatory[]> });
+  const numbers = useQuery({queryKey:["bot","signatory-numbers"],queryFn:async()=> (await request("/bot/numbers",{})).json() as Promise<{id:number;firstName:string;lastName:string;company:string;phone:string;position:string}[]>});
   const [edit, setEdit] = useState<{ id: number | null; form: Form } | null>(null);
   const [err, setErr] = useState<string | null>(null);
 
@@ -67,7 +68,7 @@ export default function Signatories() {
               <div key={s.id} className="flex flex-wrap items-center gap-3 p-3.5" data-testid={`row-signatory-${s.id}`}>
                 <div className="flex h-14 w-28 shrink-0 items-center justify-center rounded-md border border-[#dbe5f0] bg-white">
                   {s.hasSignature
-                    ? <img src={`${apiBase}/bot/signatories/${s.id}/image?v=${encodeURIComponent(s.updatedAt)}`} alt={s.name} className="max-h-12 max-w-[104px] object-contain" />
+                    ? <span className="text-xs">İmza saxlanılıb</span>
                     : <span className="text-[11px] text-[#9aa9ba]">—</span>}
                 </div>
                 <div className="min-w-0 flex-1">
@@ -90,6 +91,7 @@ export default function Signatories() {
         {edit && (
           <form onSubmit={(e) => { e.preventDefault(); submit(); }}>
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <Field label="Bot nömrələrindən əməkdaş seçin" span="sm:col-span-2"><select className="sb-input" value="" onChange={e=>{const n=numbers.data?.find(n=>n.id===Number(e.target.value));if(n) {const name=`${n.firstName} ${n.lastName}`;const old=items.find(s=>s.name.toLocaleLowerCase("az")===name.toLocaleLowerCase("az"));setEdit({id:old?.id??null,form:{name,organization:n.company,phone:n.phone}});}}}><option value="">Əməkdaş seçin</option>{numbers.data?.map(n=><option key={n.id} value={n.id}>{n.firstName} {n.lastName} — {n.position}</option>)}</select></Field>
               <Field label={t("sig.name")} required span="sm:col-span-2"><Input value={edit.form.name} maxLength={120} onChange={(e) => set("name", e.target.value)} data-testid="input-signatory-name" /></Field>
               <Field label={t("sig.organization")}><Input value={edit.form.organization} maxLength={200} onChange={(e) => set("organization", e.target.value)} data-testid="input-signatory-organization" /></Field>
               <Field label={t("sig.phone")}><Input value={edit.form.phone} maxLength={30} inputMode="tel" onChange={(e) => set("phone", e.target.value)} data-testid="input-signatory-phone" /></Field>

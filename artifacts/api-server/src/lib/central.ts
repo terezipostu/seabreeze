@@ -103,6 +103,7 @@ export async function planCentralApproval(tx: Pick<Db, "select">, creator: BotNu
   // A subordinate's act (28.11 → 27.11 rework): the Baş anbardar's decision is FINAL for «Buraxılış aktı»; the leadership act asks him first,
   // then (only after his approval) the internal approver, whose decision is final.
   const staffMade = mode === "subordinate";
+  const finalPeople = type === "leadership_act" ? (await tx.select().from(botNumbersTable)).filter(n => n.isActive && n.finalApproval && n.id !== creator.id && n.id !== chief.id) : [];
   // Information-only recipients must not block creation or approval.
   const wanted: { row: BotNumberRow; hidden: boolean; group?: string; final?: boolean; step?: number }[] = [];
   if (mode === "chief") {
@@ -116,13 +117,11 @@ export async function planCentralApproval(tx: Pick<Db, "select">, creator: BotNu
     if (!equals.length) return { refusal: CENTRAL_NOT_READY };
     for (const row of equals) wanted.push({
       row, hidden: false, ...(equals.length > 1 ? { group: "chief" } : {}),
-      ...(staffMade ? { step: 1, ...(type === "release_act" ? { final: true } : {}) } : {}),
+      ...(staffMade ? { step: 1, ...(!finalPeople.length ? { final: true } : {}) } : {}),
     });
   }
   if (type === "leadership_act") {
-    const extra = await hiddenApproverNumber(tx);
-    if (!extra?.isActive || !extra.phone) return { refusal: "Yekun təsdiqləyici Tural Mirzəyevin aktiv bot nömrəsi tapılmadı. Admin ilə əlaqə saxlayın." };
-    wanted.push({ row: extra, hidden: !staffMade, ...(staffMade ? { step: 2, final: true } : {}) });
+    for (const extra of finalPeople) wanted.push({ row: extra, hidden: false, group: "leadership-final", step: 2, final: true });
   }
   const approvals: BotApproval[] = [{
     role: "requester", numberId: creator.id, name: personNameOf(creator), phone: creator.phone, position: creator.position || undefined, status: "approved", decidedAt: now.toISOString(),

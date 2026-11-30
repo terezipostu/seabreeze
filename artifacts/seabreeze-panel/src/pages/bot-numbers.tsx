@@ -25,7 +25,7 @@ const hasSupervisor = (k: BotNumberInput["kind"]) => k === "field_chief" || k ==
 const EMPTY: BotNumberInput = { phone: "", firstName: "", lastName: "", position: "", company: "", kind: "request", isActive: true, supervisorId: null };
 
 const toInput = (n: BotNumber): BotNumberInput => ({
-  phone: n.phone, firstName: n.firstName, lastName: n.lastName, position: n.position, company: n.company, kind: n.kind, isActive: n.isActive, supervisorId: n.supervisorId ?? null,
+  phone: n.phone, firstName: n.firstName, lastName: n.lastName, position: n.position, company: n.company, kind: n.kind, isActive: n.isActive, supervisorId: n.supervisorId ?? null, finalApproval: n.finalApproval ?? false, generalApproval: n.generalApproval ?? false, approvalInformation: n.approvalInformation ?? false,
 });
 
 export default function BotNumbers() {
@@ -156,6 +156,7 @@ export default function BotNumbers() {
                   </select>
                 </Field>
               )}
+              <Field label="Əlavə səlahiyyətlər" span="sm:col-span-2"><div className="space-y-2">{([["finalApproval","Rəhbərlik buraxılış aktı — yekun təsdiq"],["generalApproval","Digər müraciətlərin təsdiqi"],["approvalInformation","Yekun təsdiq barədə məlumatlandırma"]] as const).map(([key,label]) => <label key={key} className="flex items-center gap-2"><input type="checkbox" checked={!!edit.form[key]} onChange={e=>set(key,e.target.checked)}/>{label}</label>)}</div></Field>
               <label className="flex items-center gap-2 text-[13px] font-semibold sm:col-span-2">
                 <input type="checkbox" checked={edit.form.isActive} onChange={(e) => set("isActive", e.target.checked)} data-testid="checkbox-active" />
                 {t("bot.numbers.active")}

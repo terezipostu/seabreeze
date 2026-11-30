@@ -3167,6 +3167,9 @@ export interface BotNumberInput {
      * @nullable
      */
   supervisorId?: number | null;
+  finalApproval?: boolean;
+  generalApproval?: boolean;
+  approvalInformation?: boolean;
 }
 
 export type BotNumber = BotNumberInput & {
