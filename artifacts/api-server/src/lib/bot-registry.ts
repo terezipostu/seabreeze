@@ -1,5 +1,5 @@
 import { asc, eq } from "drizzle-orm";
-import { db, botDraftsTable, botNumbersTable, usersTable, type BotNumberKind, type BotNumberRow, type BotSender, type User } from "@workspace/db";
+import { db, botDraftsTable, botNumbersTable, centralStaffTable, usersTable, type BotNumberKind, type BotNumberRow, type BotSender, type User } from "@workspace/db";
 import type { BotNumberInput } from "@workspace/api-zod";
 import { normalizePhone } from "./profiles";
 import { HttpError } from "./http-error";
@@ -13,7 +13,7 @@ import { mainPhoneId } from "./bot-phone";
 export const CENTRAL_STAFF_KINDS: readonly BotNumberKind[] = ["material_coordinator", "warehouse_inspector", "work_executor", "storekeeper_assistant"];
 
 /** The only kinds that can be given to a number since 26.11.2026. */
-export const OFFERED_KINDS: readonly BotNumberKind[] = ["operator", "request", "tech_admin", "department_head"];
+export const OFFERED_KINDS: readonly BotNumberKind[] = ["operator", "request", "tech_admin", "department_head", "warehouse", "storekeeper"];
 
 export function senderSnapshot(row: BotNumberRow): BotSender {
   return { phone: row.phone, firstName: row.firstName, lastName: row.lastName, position: row.position, company: row.company };
@@ -45,7 +45,7 @@ export async function saveBotNumber(id: number | null, input: BotNumberInput, ac
         : CENTRAL_STAFF_KINDS.includes(input.kind) ? ["warehouse"] : null;
       if (bossKinds && input.supervisorId != null) {
         const [boss] = await tx.select().from(botNumbersTable).where(eq(botNumbersTable.id, input.supervisorId));
-        if (!boss || !bossKinds.includes(boss.kind) || boss.id === id)
+        if (!boss || !boss.isActive || !bossKinds.includes(boss.kind) || boss.id === id)
           throw new HttpError(400, CENTRAL_STAFF_KINDS.includes(input.kind) ? "Tabe olduğu Baş anbardarı siyahıdan seçin" : "Tabe olduğu Layihə Rəhbərini siyahıdan seçin", { field: "supervisorId" });
         supervisorId = boss.id;
       }
@@ -62,13 +62,26 @@ export async function saveBotNumber(id: number | null, input: BotNumberInput, ac
         const [linked] = await tx.select({ role: usersTable.role }).from(usersTable).where(eq(usersTable.botNumberId, current.id));
         if (linked && FIELD_ROLE_KIND[linked.role as keyof typeof FIELD_ROLE_KIND] !== input.kind && input.kind !== "request") throw new HttpError(409, "Bu nömrə bir panel hesabına bağlıdır, növünü dəyişmək olmaz", { field: "kind" });
       }
+      const centralEmployee = input.kind === "storekeeper" || CENTRAL_STAFF_KINDS.includes(input.kind);
+      if (centralEmployee && supervisorId === null) throw new HttpError(400, "Tabe olduğu Baş anbardarı seçin", { field: "supervisorId" });
+      if (centralEmployee) {
+        const [boss] = await tx.select().from(botNumbersTable).where(eq(botNumbersTable.id, supervisorId!));
+        if (boss?.kind !== "warehouse") throw new HttpError(400, "Baş anbardarı seçin");
+      }
       // Another person behind the number: what the old one wrote (24-hour window, business number) does not carry over.
       const values = { ...input, supervisorId, phone, ...(current && current.phone !== phone ? { lastInboundAt: null, phoneId: mainPhoneId() } : {}) };
       const rows = id === null
         ? await tx.insert(botNumbersTable).values(values).returning()
         : await tx.update(botNumbersTable).set(values).where(eq(botNumbersTable.id, id)).returning();
+      const row = rows[0]!;
+      if (input.kind === "warehouse" || centralEmployee) {
+        const [member] = await tx.select().from(centralStaffTable).where(eq(centralStaffTable.botNumberId, row.id));
+        const link = { isChief: input.kind === "warehouse", chiefNumberId: supervisorId };
+        if (member) await tx.update(centralStaffTable).set(link).where(eq(centralStaffTable.botNumberId, row.id));
+        else await tx.insert(centralStaffTable).values({ botNumberId: row.id, ...link });
+      } else await tx.delete(centralStaffTable).where(eq(centralStaffTable.botNumberId, row.id));
       // Never continue someone else's draft after a number/type or active-state change.
-      if (current && (current.phone !== phone || current.kind !== input.kind || current.isActive !== input.isActive)) {
+      if (current && (current.phone !== phone || current.kind !== input.kind || current.isActive !== input.isActive || current.supervisorId !== supervisorId)) {
         await tx.delete(botDraftsTable).where(eq(botDraftsTable.numberId, current.id));
       }
       return rows[0]!;

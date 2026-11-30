@@ -22,7 +22,7 @@ const KIND_TONE: Record<BotNumberInput["kind"], string> = { request: "active", o
 /** Kinds with a supervisor: Sahə Rəisi / Anbardar → Layihə Rəhbəri (an Anbardar may also report to a Baş anbardar); the Mərkəzi anbar staff → Baş anbardar. */
 const CENTRAL_KINDS = ["material_coordinator", "warehouse_inspector", "work_executor", "storekeeper_assistant"] as const;
 const hasSupervisor = (k: BotNumberInput["kind"]) => k === "field_chief" || k === "storekeeper" || (CENTRAL_KINDS as readonly string[]).includes(k);
-const EMPTY: BotNumberInput = { phone: "", firstName: "", lastName: "", position: "", company: "", kind: "receipt", isActive: true, supervisorId: null };
+const EMPTY: BotNumberInput = { phone: "", firstName: "", lastName: "", position: "", company: "", kind: "request", isActive: true, supervisorId: null };
 
 const toInput = (n: BotNumber): BotNumberInput => ({
   phone: n.phone, firstName: n.firstName, lastName: n.lastName, position: n.position, company: n.company, kind: n.kind, isActive: n.isActive, supervisorId: n.supervisorId ?? null,
@@ -64,7 +64,7 @@ export default function BotNumbers() {
 
   const set = (k: keyof BotNumberInput, v: string | boolean | null) => setEdit((e) => (e ? { ...e, form: { ...e.form, [k]: v } } : e));
   const items = q.data ?? [];
-  const bossKinds: string[] = edit?.form.kind === "field_chief" ? ["project_lead"] : edit?.form.kind === "storekeeper" ? ["project_lead", "warehouse"] : ["warehouse"];
+  const bossKinds: string[] = edit?.form.kind === "field_chief" ? ["project_lead"] : edit?.form.kind === "storekeeper" ? ["warehouse"] : ["warehouse"];
   const leads = items.filter((n) => bossKinds.includes(n.kind) && n.isActive && n.id !== edit?.id);
   const leadName = (id: number | null | undefined) => { const l = items.find((n) => n.id === id); return l ? `${l.firstName} ${l.lastName}` : null; };
 
@@ -140,10 +140,10 @@ export default function BotNumbers() {
               <Field label={t("bot.field.company")} required><Input value={edit.form.company} maxLength={300} onChange={(e) => set("company", e.target.value)} data-testid="input-company" /></Field>
               <Field label={t("bot.field.kind")} required span="sm:col-span-2">
                 <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-                  {(["operator", "request", "tech_admin", "department_head", ...(["operator", "request", "tech_admin", "department_head"].includes(edit.form.kind) ? [] : [edit.form.kind])] as BotNumberInput["kind"][]).map((k) => (
+                  {(["operator", "request", "tech_admin", "department_head", "warehouse", "storekeeper", ...(["operator", "request", "tech_admin", "department_head", "warehouse", "storekeeper"].includes(edit.form.kind) ? [] : [edit.form.kind])] as BotNumberInput["kind"][]).map((k) => (
                     <button key={k} type="button" onClick={() => setEdit((e) => (e ? { ...e, form: { ...e.form, kind: k, supervisorId: hasSupervisor(k) ? e.form.supervisorId ?? null : null } } : e))} data-testid={`option-kind-${k}`}
                       className={cn("min-h-9 rounded-md border px-2 py-2 text-[13px] font-semibold transition-colors", edit.form.kind === k ? "border-[#1e6fd9] bg-[#e9f1fc] text-[#1e6fd9]" : "border-[#d7e1ed] bg-[#fcfdff] text-[#30465f] hover:bg-[#eaf2fc]")}>
-                      {tk("bot.kind", k)}
+                      {k === "warehouse" ? "Mərkəzi Anbar — Rəhbər" : k === "storekeeper" ? "Mərkəzi Anbar — Əməkdaş" : k === "request" ? "Digər — Əməkdaş" : k === "department_head" ? "Digər — Rəhbər" : tk("bot.kind", k)}
                     </button>
                   ))}
                 </div>

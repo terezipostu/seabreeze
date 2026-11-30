@@ -4,8 +4,8 @@ import { logger } from "./logger";
 
 /** The kinds cancelled on 26.11.2026 (everything except Texniki Admin, Departament Müdiri, Operator and Müraciət). */
 export const RETIRED_BOT_KINDS: readonly BotNumberKind[] = [
-  "standard", "warehouse", "field_chief", "project_lead", "storekeeper",
-  "material_coordinator", "warehouse_inspector", "work_executor", "storekeeper_assistant", "registration_operator",
+  "standard", "field_chief", "project_lead",
+  "registration_operator",
 ];
 
 /**
@@ -16,7 +16,7 @@ export const RETIRED_BOT_KINDS: readonly BotNumberKind[] = [
 export async function retireBotKinds(): Promise<{ toRequest: number; toOperator: number } | null> {
   return db.transaction(async (tx) => {
     const old = await tx.select({ id: botNumbersTable.id, kind: botNumbersTable.kind }).from(botNumbersTable)
-      .where(or(inArray(botNumbersTable.kind, [...RETIRED_BOT_KINDS, "receipt"]), and(isNotNull(botNumbersTable.supervisorId), inArray(botNumbersTable.kind, ["request", "operator"]))));
+      .where(inArray(botNumbersTable.kind, [...RETIRED_BOT_KINDS, "receipt"]));
     if (old.length === 0) return null;
     const receipt = old.filter((n) => n.kind === "receipt").map((n) => n.id);
     const rest = old.filter((n) => n.kind !== "receipt").map((n) => n.id);

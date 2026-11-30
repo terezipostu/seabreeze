@@ -159,8 +159,14 @@ export async function ensureCentralStaff(): Promise<{ linked: number; missing: s
     if (known.has(number.id)) continue;
     const user = users.find((u) => plain(u.fullName) === plain(person.name));
     await db.insert(centralStaffTable).values({ botNumberId: number.id, userId: user?.id ?? null, isChief: person.chief, chiefNumberId: person.chief ? null : chiefRow?.id ?? null }).onConflictDoNothing();
-    if (!number.isActive) await db.update(botNumbersTable).set({ isActive: true }).where(eq(botNumbersTable.id, number.id));
+    await db.update(botNumbersTable).set({ isActive: true, kind: person.chief ? "warehouse" : "storekeeper", supervisorId: person.chief ? null : chiefRow?.id ?? null }).where(eq(botNumbersTable.id, number.id));
     linked += 1;
+  }
+  // Backfill legacy central membership into the visible bot registry without changing existing reporting lines.
+  const members = await db.select().from(centralStaffTable);
+  for (const member of members) {
+    const n = numbers.find(x => x.id === member.botNumberId);
+    if (n?.kind === "request") await db.update(botNumbersTable).set({ kind: member.isChief ? "warehouse" : "storekeeper", supervisorId: member.chiefNumberId }).where(eq(botNumbersTable.id, member.botNumberId));
   }
   const areas = await db.select({ name: botFormAreasTable.name }).from(botFormAreasTable);
   if (!areas.some((a) => foldName(a.name) === foldName(CENTRAL_AREA))) await db.insert(botFormAreasTable).values({ name: CENTRAL_AREA }).onConflictDoNothing();
