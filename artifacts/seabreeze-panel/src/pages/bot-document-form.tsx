@@ -151,6 +151,8 @@ export function BotDocumentForm({ type, central, document, busy, formError, serv
   const [area, setArea] = useState(central?.staff ? central.area : document?.area ?? "");
   // The organisation, the responsible person and the contact number are typed on both forms (they are often somebody else's).
   const [destination, setDestination] = useState(document?.destination ?? "");
+  const destinations = ["Ağdam", "Füzuli", "Hadrut", "Qusar (Şahdağ)", "Qubadlı"];
+  const [customDestination, setCustomDestination] = useState(!!document?.destination && !destinations.includes(document.destination));
   const [organization, setOrganization] = useState(document?.organization ?? "");
   const [responsible, setResponsible] = useState(document?.responsible ?? "");
   const [contactPhone, setContactPhone] = useState(document?.contactPhone ?? "");
@@ -272,7 +274,7 @@ export function BotDocumentForm({ type, central, document, busy, formError, serv
           </>
         )}
         {release && areaLine}
-        {release && central?.staff && <Line label="Malın göndərildiyi yer" required error={errors["destination"]} testId="error-destination"><input list="central-destinations" value={destination} maxLength={200} disabled={busy} onChange={e => { setDestination(e.target.value); clear("destination"); }} className={inputClass(errors["destination"])} data-testid="input-destination" placeholder="Seçin və ya əl ilə yazın"/><datalist id="central-destinations">{["Ağdam","Füzuli","Hadrut","Qusar (Şahdağ)","Qubadlı"].map(p => <option key={p} value={p}/>)}</datalist></Line>}
+        {release && central?.staff && <Line label="Malın göndərildiyi yer" required error={errors["destination"]} testId="error-destination"><select value={customDestination ? "__other" : destination} disabled={busy} className={inputClass(errors["destination"])} data-testid="select-destination" onChange={e => { const v = e.target.value; setCustomDestination(v === "__other"); setDestination(v === "__other" ? "" : v); clear("destination"); }}><option value="">Göndərilən yeri seçin</option>{destinations.map(p => <option key={p} value={p}>{p}</option>)}<option value="__other">Digər — əl ilə yaz</option></select>{customDestination && <input value={destination} maxLength={200} disabled={busy} onChange={e => { setDestination(e.target.value); clear("destination"); }} className={inputClass(errors["destination"])} data-testid="input-destination" placeholder="Göndərilən yeri yazın"/>}</Line>}
         <Line label={RELEASE_PLATE_LABEL} required error={errors["plate"]} testId="error-plate">
           <input type="text" value={plate} maxLength={30} disabled={busy} autoComplete="off" autoCapitalize="characters" placeholder="10 AA 123" className={inputClass(errors["plate"])} data-testid="input-plate" aria-invalid={!!errors["plate"]}
             onChange={(e) => { setPlate(e.target.value.toUpperCase()); clear("plate"); }} />

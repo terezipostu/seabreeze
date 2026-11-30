@@ -99,11 +99,11 @@ export async function planCentralApproval(tx: Pick<Db, "select">, creator: BotNu
   if (type !== "release_act" && type !== "leadership_act") return { related: false };
   const membership = await centralStaffOf(tx, creator.id);
   const chief = membership && !membership.isChief ? (membership.chiefNumberId ? (await tx.select().from(botNumbersTable).where(eq(botNumbersTable.id, membership.chiefNumberId)))[0] : null) : await chiefNumber(tx);
-  if (!chief?.isActive) return { refusal: CENTRAL_NOT_READY };
+  if (!chief?.isActive) return { refusal: "Tabe olduğunuz rəhbərin aktiv bot nömrəsi tapılmadı. Admin ilə əlaqə saxlayın." };
   // A subordinate's act (28.11 → 27.11 rework): the Baş anbardar's decision is FINAL for «Buraxılış aktı»; the leadership act asks him first,
   // then (only after his approval) the internal approver, whose decision is final.
   const staffMade = mode === "subordinate";
-  if (staffMade && !(await tx.select().from(botNumbersTable)).some(n => n.isActive && sameName(n, "İlkin Quliyev"))) return { refusal: CENTRAL_NOT_READY };
+  // Information-only recipients must not block creation or approval.
   const wanted: { row: BotNumberRow; hidden: boolean; group?: string; final?: boolean; step?: number }[] = [];
   if (mode === "chief") {
     // The Baş anbardar's temporary substitute names the handing-over Anbardar himself (never himself).
@@ -121,7 +121,7 @@ export async function planCentralApproval(tx: Pick<Db, "select">, creator: BotNu
   }
   if (staffMade || type === "leadership_act") {
     const extra = await hiddenApproverNumber(tx);
-    if (!extra?.isActive || !extra.phone) return { refusal: CENTRAL_NOT_READY };
+    if (!extra?.isActive || !extra.phone) return { refusal: "Yekun təsdiqləyici Tural Mirzəyevin aktiv bot nömrəsi tapılmadı. Admin ilə əlaqə saxlayın." };
     wanted.push({ row: extra, hidden: !staffMade, ...(staffMade ? { step: 2, final: true } : {}) });
   }
   const approvals: BotApproval[] = [{
