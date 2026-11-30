@@ -3,7 +3,7 @@ import {
   db, botMediaTable, botNumbersTable, botOutboxTable, botRequestsTable, type BotRequestRow,
   type BotDelivery, type BotOutboxKind, type BotOutboxReason, type BotOutboxRow,
 } from "@workspace/db";
-import { approverDocumentMessage, isDocumentType, managerDocumentMessage } from "./bot-document";
+import { approverDocumentMessage, centralFinalApprovalMessage, centralFinalInformation, isDocumentType, managerDocumentMessage } from "./bot-document";
 import { BOT_DECIDERS, botCanDecide, centralApprovedText, centralCancelledText, managerDecisionNotice, managerRequestTemplate, requestApprovedText, requestCancelledText, managerRequestMessage } from "./bot-messages";
 import { WhatsAppSendError, type BotReply } from "./bot-transport";
 import { uploadDraftPhotos, uploadDraftPreview } from "./bot-confirm";
@@ -11,6 +11,8 @@ import { pdfLine, sendBotReply } from "./bot-send";
 import type { BotServices } from "./bot-intake";
 import { botPdfUrl, botPublicOrigin, botRequestPdfToken } from "./bot-pdf-token";
 import { logger } from "./logger";
+import { sameName } from "./central";
+import { mainPhoneId } from "./bot-phone";
 
 /**
  * The durable queue of WhatsApp notices of the request workflow.
@@ -43,7 +45,9 @@ export async function enqueueBotNotice(tx: Tx, requestId: number, kind: BotOutbo
 
 /** The active numbers that may decide a request: the only recipients of a finished request. */
 async function deciders(tx: Pick<Tx, "select">) {
-  return tx.select().from(botNumbersTable).where(and(inArray(botNumbersTable.kind, BOT_DECIDERS), eq(botNumbersTable.isActive, true))).orderBy(asc(botNumbersTable.id));
+  const rows = await tx.select().from(botNumbersTable).where(and(inArray(botNumbersTable.kind, BOT_DECIDERS), eq(botNumbersTable.isActive, true))).orderBy(asc(botNumbersTable.id));
+  const matches = rows.filter(n => sameName(n, "İlkin Quliyev"));
+  return matches.length === 1 ? matches : [];
 }
 
 /**
@@ -70,13 +74,17 @@ export async function enqueueManagerRequests(tx: Tx, requestId: number): Promise
  * decided and was told on the spot) and, naming who decided, to every OTHER person the request was already sent to
  * (the sender gets one message, not two, when he is among them). What had not gone out yet is not needed any more.
  */
-export async function enqueueDecisionNotices(tx: Tx, request: { id: number; sender: { phone: string } }, decidedByPhone: string | null): Promise<number[]> {
+export async function enqueueDecisionNotices(tx: Tx, request: { id: number; sender: { phone: string }; status?: string; approvals?: BotRequestRow["approvals"] }, decidedByPhone: string | null): Promise<number[]> {
   await tx.update(botOutboxTable).set({ status: "skipped", reason: null, claimedUntil: null })
-    .where(and(eq(botOutboxTable.requestId, request.id), inArray(botOutboxTable.kind, ["manager_request", "approver_request"]), inArray(botOutboxTable.status, ["pending", "waiting"])));
+    .where(and(eq(botOutboxTable.requestId, request.id), inArray(botOutboxTable.kind, ["manager_request", "approver_request", "central_reminder"]), inArray(botOutboxTable.status, ["pending", "waiting"])));
   const ids: number[] = [];
   if (decidedByPhone !== request.sender.phone) {
     const own = await enqueueBotNotice(tx, request.id, "requester_decision");
     if (own) ids.push(own);
+  }
+  if (request.status === "approved" && request.approvals?.some(a => a.role === "central" && a.step === 2 && a.final && a.status === "approved")) {
+    const matches = (await tx.select().from(botNumbersTable)).filter(n => n.isActive && sameName(n, "İlkin Quliyev"));
+    if (matches.length === 1) { const id = await enqueueBotNotice(tx, request.id, "central_information", matches[0]!.phone); if (id) ids.push(id); }
   }
   const received = await tx.select({ phone: botOutboxTable.recipientPhone }).from(botOutboxTable)
     .where(and(eq(botOutboxTable.requestId, request.id), eq(botOutboxTable.kind, "manager_request"), eq(botOutboxTable.status, "sent")));
@@ -112,6 +120,10 @@ async function dispatchOne(id: number, services: Services): Promise<void> {
     // A preliminary approval (Mərkəzi Anbar acts) is asked only while the request still waits for it; afterwards (decided, or already final) the row is closed.
     if (row.kind === "approver_request" && (request.status !== "pending" || request.approvalStage !== "preliminary")) return void await hold({ status: "skipped", reason: null });
 
+    if (row.kind === "central_information" && (request.status !== "approved" || !request.approvals?.some(a => a.step === 2 && a.final && a.status === "approved"))) return void await hold({ status: "skipped", reason: null });
+    const finalApprover = request.approvals?.find(a => a.role === "central" && a.step === 2 && a.final && a.phone === row.recipientPhone);
+    if (row.kind === "central_reminder" && (request.status !== "pending" || finalApprover?.status !== "pending")) return void await hold({ status: "skipped", reason: null });
+    if (row.kind === "approver_request" && !request.approvals?.some(a => a.role === "central" && a.phone === row.recipientPhone && a.status === "pending" && !a.superseded)) return void await hold({ status: "skipped", reason: null });
     if (row.kind === "manager_decision" && request.status === "pending") return void await hold({ status: "skipped", reason: null });
 
     // A request that found nobody: it goes to whoever may decide it now, one notice per person, and this row is done.
@@ -135,14 +147,15 @@ async function dispatchOne(id: number, services: Services): Promise<void> {
     const [number] = await db.select().from(botNumbersTable).where(eq(botNumbersTable.phone, phone));
     // A person who was switched off, or whose number no longer may decide, gets nothing more.
     // A preliminary approver is a registered person of any kind; only the final approvers must be of a kind that may decide.
-    const allowed = !!number && (row.kind === "approver_request" || botCanDecide(number.kind));
+    const allowed = !!number && (row.kind === "approver_request" || row.kind === "central_reminder" || ((row.kind === "central_information" || row.kind === "manager_request") ? sameName(number, "İlkin Quliyev") : botCanDecide(number.kind)));
     if (row.kind !== "requester_decision" && (!number?.isActive || !allowed)) return void await hold({ status: "skipped", reason: null, recipientPhone: phone });
-    let phoneId = number?.phoneId ?? null;
+    let phoneId = mainPhoneId() ?? number?.phoneId ?? null;
     if (!phoneId) {
       const [any] = await db.select({ id: botNumbersTable.phoneId }).from(botNumbersTable).where(isNotNull(botNumbersTable.phoneId)).orderBy(desc(botNumbersTable.id)).limit(1);
       phoneId = any?.id ?? null;
     }
     if (!phoneId) return void await hold({ status: "waiting", reason: "no_phone_id", recipientPhone: phone });
+    if (row.kind === "central_reminder" && row.nextAttemptAt.getTime() > now.getTime()) return void await release({});
     // Free-form messages reach a number only for 24 hours after it last wrote; the notice waits for its next message.
     if (!number?.lastInboundAt || now.getTime() - number.lastInboundAt.getTime() >= WINDOW_MS) {
       // A request must not wait for a person to write first: an approved template message opens the 24 hours.
@@ -154,7 +167,12 @@ async function dispatchOne(id: number, services: Services): Promise<void> {
     const decider = request.decidedByName;
     let reply: BotReply;
     let photoIds: number[] = [];
-    if (row.kind === "manager_request" || row.kind === "approver_request") {
+    if (row.kind === "central_information" || row.kind === "central_reminder" || (row.kind === "approver_request" && finalApprover)) {
+      const origin = botPublicOrigin();
+      if (!origin) return void await hold({ status: "waiting", reason: "send_failed" });
+      const url = botPdfUrl(origin, botRequestPdfToken(request.id));
+      reply = row.kind === "central_information" ? centralFinalInformation(request, url) : centralFinalApprovalMessage(request, undefined, url, row.kind === "central_reminder");
+    } else if (row.kind === "manager_request" || row.kind === "approver_request") {
       const photos = await db.select({ id: botMediaTable.id }).from(botMediaTable).where(eq(botMediaTable.requestId, request.id)).orderBy(asc(botMediaTable.id));
       const ids = photos.map((p) => p.id);
       if (request.document && isDocumentType(request.requestType)) {
@@ -183,10 +201,12 @@ async function dispatchOne(id: number, services: Services): Promise<void> {
       // Everyone who decides sees the same photos as the request, then the data with the two buttons.
       if (photoIds.length) for (const id of await uploadDraftPhotos(services, phoneId, photoIds)) await services.transport.sendImage(phoneId, phone, id);
       const messageId = await sendBotReply(services, phoneId, phone, reply);
+      const recurring = row.kind === "central_reminder";
       await release({
-        status: "sent", reason: null, recipientPhone: phone, attempts: row.attempts + 1, providerMessageId: messageId,
+        status: recurring ? "pending" : "sent", ...(recurring ? { nextAttemptAt: new Date(Date.now() + 60 * 60_000) } : {}), reason: null, recipientPhone: phone, attempts: row.attempts + 1, providerMessageId: messageId,
         delivery: "accepted", deliveryError: null, sentAt: new Date(),
       });
+      if (row.kind === "approver_request" && finalApprover) await db.insert(botOutboxTable).values({ requestId: request.id, kind: "central_reminder", recipientKey: phone, recipientPhone: phone, nextAttemptAt: new Date(Date.now() + 60 * 60_000) }).onConflictDoNothing();
     } catch (err) {
       const attempts = row.attempts + 1;
       if (err instanceof WhatsAppSendError && err.windowClosed) {
