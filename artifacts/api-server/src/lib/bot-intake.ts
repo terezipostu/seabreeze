@@ -14,7 +14,7 @@ import {
   parseBotButton, parseManagerButton, parseTemplateOpen, requestAcceptedText, parseApproverButton, approverRecorded, approverFinalDone, APPROVER_NOT_YOURS, APPROVER_ALREADY_ANSWERED, APPROVER_SUPERSEDED,
   BOT_REQUEST_TYPE_NAMES,
 } from "./bot-messages";
-import { CHIEF_CANNOT_CREATE, centralStaffOf, isRealChief, planCentralApproval, personNameOf } from "./central";
+import { sameName, CHIEF_CANNOT_CREATE, centralStaffOf, isRealChief, planCentralApproval, personNameOf } from "./central";
 import { applyBotStatuses, botStatuses, dispatchBotOutbox, enqueueBotNotice, enqueueDecisionNotices, enqueueManagerRequests, kickBotOutbox, type Tx } from "./bot-outbox";
 import { BOT_DRAFT_TTL_MS, botFormUrl } from "./bot-form-token";
 import { botDraftPdfToken, botPdfUrl } from "./bot-pdf-token";
@@ -214,7 +214,7 @@ const decidedBy = (r: { decidedVia: "panel" | "whatsapp" | null; decidedByName: 
  * the request's id. The first decision wins (the request row is locked); every later press, in whatever direction,
  * only hears who decided. A decision never starts or touches a request of the person's own.
  */
-async function applyManagerMessage(tx: Tx, msg: Incoming, manager: BotNumberRow, now: Date, outbox: number[]): Promise<BotReply> {
+async function applyManagerMessage(tx: Tx, msg: Incoming, manager: BotNumberRow, now: Date, outbox: number[]): Promise<BotReply | null> {
   const press = parseManagerButton(msg.text);
   if (!press) {
     const [pending] = await tx.select({ n: count() }).from(botRequestsTable).where(eq(botRequestsTable.status, "pending"));
@@ -222,9 +222,9 @@ async function applyManagerMessage(tx: Tx, msg: Incoming, manager: BotNumberRow,
   }
   const [current] = await tx.select().from(botRequestsTable).where(eq(botRequestsTable.id, press.requestId)).for("update");
   // A request still waiting for its preliminary approvals has no final decision to take: the managers are not even shown it (the panel says the same).
-  if (!current || current.approvalStage !== "final") return { text: MANAGER_REQUEST_GONE };
+  if (!current || current.approvalStage !== "final" || current.centralRelated || !sameName(manager, "İlkin Quliyev")) return { text: MANAGER_REQUEST_GONE };
   // A repeated click, the opposite click or an old button after a decision elsewhere: nothing changes, the final status is told.
-  if (current.status !== "pending") return { text: managerAlreadyDecided(current.number, current.status, decidedBy(current)) };
+  if (current.status !== "pending") return null;
   const name = `${manager.firstName} ${manager.lastName}`.trim();
   const [decided] = await tx.update(botRequestsTable).set({
     status: press.decision, decidedAt: now, decidedByName: name, decidedVia: "whatsapp", decidedByPhone: manager.phone, decidedByNumberId: manager.id,
@@ -236,7 +236,7 @@ async function applyManagerMessage(tx: Tx, msg: Incoming, manager: BotNumberRow,
     details: { botNumberId: manager.id },
   });
   outbox.push(...await enqueueDecisionNotices(tx, decided!, manager.phone));
-  return { text: managerDecisionDone(decided!.number, press.decision) };
+  return null;
 }
 
 /**
@@ -245,14 +245,15 @@ async function applyManagerMessage(tx: Tx, msg: Incoming, manager: BotNumberRow,
  * once (the request never reaches the final approvers); when every approver has approved, the request goes to the final approvers.
  * The decision (who, when) is stored in the request's approval history; an internal approver's name is never written anywhere visible.
  */
-async function applyApproverMessage(tx: Tx, msg: Incoming, person: BotNumberRow, now: Date, outbox: number[]): Promise<BotReply> {
+async function applyApproverMessage(tx: Tx, msg: Incoming, person: BotNumberRow, now: Date, outbox: number[]): Promise<BotReply | null> {
   const press = parseApproverButton(msg.text)!;
   const [current] = await tx.select().from(botRequestsTable).where(eq(botRequestsTable.id, press.requestId)).for("update");
   const mine = current?.approvals?.find((a) => a.role === "central" && a.numberId === person.id);
   if (!current || !mine) return { text: APPROVER_NOT_YOURS };
-  if (mine.status !== "pending") return { text: APPROVER_ALREADY_ANSWERED };
-  if (current.status !== "pending") return { text: managerAlreadyDecided(current.number, current.status, null) };
-  if (mine.superseded) return { text: APPROVER_SUPERSEDED };
+  if (mine.status !== "pending") return null;
+  if (current.status !== "pending") return null;
+  if (mine.superseded) return null;
+  if (mine.step && current.approvals!.some(a => a.role === "central" && (a.step ?? 0) < mine.step! && a.status === "pending" && !a.superseded)) return null;
   if (current.approvalStage !== "preliminary") return { text: MANAGER_REQUEST_GONE };
   const hidden = mine.hidden === true;
   // Equal approvers (the Baş anbardar and his substitute): the first approval completes their stage; the other one is not asked any more.
@@ -274,7 +275,7 @@ async function applyApproverMessage(tx: Tx, msg: Incoming, person: BotNumberRow,
       decidedByPhone: person.phone, decidedByNumberId: person.id,
     }).where(eq(botRequestsTable.id, current.id)).returning();
     outbox.push(...await enqueueDecisionNotices(tx, decided!, person.phone));
-    return { text: approverRecorded(current.number, "cancelled", false) };
+    return null;
   }
   if (mine.final) {
     // Mərkəzi Anbar staff act: this approval is the final decision. The request is approved here and now (nobody else is asked), and the
@@ -294,7 +295,7 @@ async function applyApproverMessage(tx: Tx, msg: Incoming, person: BotNumberRow,
       ));
     }
     outbox.push(...await enqueueDecisionNotices(tx, decided!, person.phone));
-    return { text: approverFinalDone(current.number) };
+    return null;
   }
   const waiting = approvals.some((a) => a.status === "pending" && !a.superseded);
   if (equalIds.size) {
@@ -311,10 +312,10 @@ async function applyApproverMessage(tx: Tx, msg: Incoming, person: BotNumberRow,
       const id = await enqueueBotNotice(tx, current.id, "approver_request", next.phone);
       if (id) outbox.push(id);
     }
-    return { text: approverRecorded(current.number, "approved", true) };
+    return null;
   }
   if (!waiting) outbox.push(...await enqueueManagerRequests(tx, current.id));
-  return { text: approverRecorded(current.number, "approved", waiting) };
+  return null;
 }
 
 /**
