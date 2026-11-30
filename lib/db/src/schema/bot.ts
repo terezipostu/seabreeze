@@ -37,6 +37,7 @@ export type BotDocument = {
   items: BotDocumentItem[]; obligationAcceptedAt: string | null;
   /** Release act only (25.11.2026): the organisation and the contact number are typed on the form, not taken from the sender's registration; `responsible` is typed too. Older acts have none and show the sender's. */
   organization?: string; contactPhone?: string;
+  destination?: string;
   /** Release act only: the two people named on the form's «Təsdiqlər» block, chosen from the registered bot numbers (`numberId` is `bot_numbers.id`). */
   storekeeper?: BotDocumentPerson; fieldChief?: BotDocumentPerson;
   /**
@@ -233,7 +234,7 @@ export type BotRequestRow = typeof botRequestsTable.$inferSelect;
  * `requester_decision` — the result to the sender;
  * `approver_request` — a release act that waits for its first approval, to the Anbardar / Sahə rəisi named on it.
  */
-export type BotOutboxKind = "manager_request" | "manager_decision" | "requester_decision" | "approver_request";
+export type BotOutboxKind = "manager_request" | "manager_decision" | "requester_decision" | "approver_request" | "central_information" | "central_reminder";
 /** `skipped`: the notice became pointless (the request was decided in the panel before it went out). */
 export type BotOutboxStatus = "pending" | "waiting" | "sent" | "skipped";
 /** Why a notice is not on its way: it is fixed from the panel (numbers) or by the person writing to the bot. */

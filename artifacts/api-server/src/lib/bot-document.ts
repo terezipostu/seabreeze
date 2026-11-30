@@ -93,6 +93,8 @@ export function validateDocument(type: DocumentType, body: unknown, previousAcce
   const area = capitalizeWords(text(given["area"]));
   if (!area) errors["area"] = REQUIRED(DOCUMENT_AREA_LABEL[type]);
   else if (area.length > DOCUMENT_LIMITS.area) errors["area"] = TOO_LONG(DOCUMENT_AREA_LABEL[type], DOCUMENT_LIMITS.area);
+  const destination = text(given["destination"]);
+  if (destination.length > 200) errors["destination"] = TOO_LONG("Malın göndərildiyi yer", 200);
   const responsible = capitalizeWords(text(given["responsible"]));
   if (!responsible) errors["responsible"] = REQUIRED(DOCUMENT_RESPONSIBLE_LABEL[type]);
   else if (responsible.length > DOCUMENT_LIMITS.responsible) errors["responsible"] = TOO_LONG(DOCUMENT_RESPONSIBLE_LABEL[type], DOCUMENT_LIMITS.responsible);
@@ -184,7 +186,7 @@ export function validateDocument(type: DocumentType, body: unknown, previousAcce
     else obligationAcceptedAt = previousAcceptedAt ?? now.toISOString(); // the first time the box was ticked stays the time of the confirmation
   }
   if (Object.keys(errors).length) return { errors };
-  return { document: { area, responsible, purposes, purposeOther, items, obligationAcceptedAt, organization, contactPhone, plate, ...(isReleaseLike(type) ? { returnDeclarationNo, chief: chief!, handover: handover! } : { driverName, driverPhone }) } };
+  return { document: { area, ...(destination && isReleaseLike(type) ? { destination } : {}), responsible, purposes, purposeOther, items, obligationAcceptedAt, organization, contactPhone, plate, ...(isReleaseLike(type) ? { returnDeclarationNo, chief: chief!, handover: handover! } : { driverName, driverPhone }) } };
 }
 
 /** Whether a stored form is whole (checked again when «Əminəm» is pressed). */
@@ -266,7 +268,7 @@ export function centralFinalInformation(request: BotRequestRow, url: string): Bo
 export function documentColumns(type: DocumentType, document: BotDocument) {
   return {
     project: document.area,
-    destination: null,
+    destination: document.destination ?? null,
     plate: null,
     material: document.items.map((i) => `${i.name} — ${formatQuantity(i.quantity)} ${i.unit}`).join("; "),
     purpose: isReleaseLike(type) ? purposeLabels(document).join("; ") : null,

@@ -50,8 +50,10 @@ const CACHE_MAX = 40;
  * an approval, a decision), so a repeated opening of the link costs nothing and an edit shows up at once.
  */
 export async function renderDocumentPdf(request: PdfRequest, type: DocumentType, document: BotDocument, options: PdfOptions = {}): Promise<Buffer> {
-  const signatures: Signatures | null = isReleaseLike(type) && !options.draft && (document.chief || document.handover)
-    ? { chief: document.chief?.name ? await findSignature(document.chief.name) : null, handover: document.handover?.name ? await findSignature(document.handover.name) : null } : null;
+  const central = type === "release_act" && request.approvals?.some(a => a.role === "central") && request.approvals?.some(a => a.role === "requester" && a.status === "approved");
+  const chiefApproved = central && request.approvals?.some(a => a.role === "central" && a.step === 1 && a.status === "approved" && a.name === document.chief?.name);
+  const signatures: Signatures | null = central && !options.draft && (document.chief || document.handover)
+    ? { chief: chiefApproved && document.chief?.name ? await findSignature(document.chief.name) : null, handover: document.handover?.name && request.approvals?.some(a => a.role === "requester" && a.name === document.handover?.name && a.status === "approved") ? await findSignature(document.handover.name) : null } : null;
   const key = createHash("sha1").update(JSON.stringify([type, !!options.draft, request.documentNumber, request.number, request.createdAt, request.sender, request.status, request.approvals, request.decidedAt, request.decidedByName, document, signatures && [signatures.chief, signatures.handover].map((f) => f && [f.name, f.organization, f.phone, f.image && createHash("sha1").update(f.image).digest("hex")])])).digest("hex");
   const known = cache.get(key);
   if (known) return known;
@@ -97,6 +99,7 @@ function drawDocumentPdf(request: PdfRequest, type: DocumentType, document: BotD
     if (release) {
       heading("1. ÜMUMİ MƏLUMATLAR");
       pair(DOCUMENT_AREA_LABEL[type], document.area);
+      if (document.destination) pair("Malın göndərildiyi yer", document.destination);
       // Acts made before the form of 26.11.2026 have no typed organisation / number: the sender's are shown.
       pair(RELEASE_ORGANIZATION_LABEL, document.organization ?? request.sender.company);
       pair(DOCUMENT_RESPONSIBLE_LABEL[type], document.responsible);

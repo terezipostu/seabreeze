@@ -52,7 +52,7 @@ async function centralFormOf(tx: Pick<typeof db, "select">, registered: BotNumbe
   const staff = await centralStaffOf(tx, registered.id);
   if (!staff && type !== "release_act") return null;
   // A temporary substitute of the Baş anbardar signs as the chief himself (his own name is what is recorded).
-  const chief = staff?.isChief && await isDeputy(tx, registered.id) ? registered : await chiefNumber(tx);
+  const chief = staff?.isChief ? registered : staff?.chiefNumberId ? (await tx.select().from(botNumbersTable).where(eq(botNumbersTable.id, staff.chiefNumberId)))[0] : await chiefNumber(tx);
   if (!chief) return null;
   return { staff: !!staff, area: CENTRAL_AREA, chiefName: personNameOf(chief), handoverName: staff?.isChief ? null : personNameOf(registered), pickHandover: !!staff?.isChief };
 }
@@ -176,6 +176,7 @@ async function saveDocumentForm(token: string, type: DocumentType, body: unknown
         given = { ...asked, area: CENTRAL_AREA, chief: { name: central.chiefName }, handover: { name: central.handoverName } };
       }
     }
+    if (staff && isReleaseLike(type) && !(typeof (given as Record<string, unknown>)?.destination === "string" && String((given as Record<string, unknown>).destination).trim())) throw new BotFormError(400, "Malın göndərildiyi yer mütləqdir.", { destination: "Malın göndərildiyi yer mütləqdir." });
     const checked = validateDocument(type, given, draft.document?.obligationAcceptedAt ?? null, now);
     if ("errors" in checked) {
       const first = Object.values(checked.errors)[0]!;

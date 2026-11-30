@@ -14,7 +14,7 @@ export type StoredDocument = {
   area: string; responsible: string; organization?: string; contactPhone?: string; purposes: string[]; purposeOther: string;
   items: { name: string; quantity: number; unit: string; note: string; serial?: string }[]; obligationAcceptedAt: string | null;
   driverName?: string; driverPhone?: string;
-  plate?: string; returnDeclarationNo?: string; chief?: Signer; handover?: Signer;
+  destination?: string; plate?: string; returnDeclarationNo?: string; chief?: Signer; handover?: Signer;
 };
 type Signer = { name: string; organization: string; phone: string };
 /** Mərkəzi Anbar acts: what the form fixes (the same data the server enforces). `staff` — the area is always «Mərkəzi Anbar»; otherwise it applies once that area is typed. */
@@ -150,6 +150,7 @@ export function BotDocumentForm({ type, central, document, busy, formError, serv
   const blank = (): Row => ({ id: next.current++, name: "", serial: "", quantity: "", unit: "", note: "" });
   const [area, setArea] = useState(central?.staff ? central.area : document?.area ?? "");
   // The organisation, the responsible person and the contact number are typed on both forms (they are often somebody else's).
+  const [destination, setDestination] = useState(document?.destination ?? "");
   const [organization, setOrganization] = useState(document?.organization ?? "");
   const [responsible, setResponsible] = useState(document?.responsible ?? "");
   const [contactPhone, setContactPhone] = useState(document?.contactPhone ?? "");
@@ -180,6 +181,7 @@ export function BotDocumentForm({ type, central, document, busy, formError, serv
     e.preventDefault();
     if (busy) return;
     const found: Errors = {};
+    if (central?.staff && release && !destination.trim()) found["destination"] = "Malın göndərildiyi yer mütləqdir.";
     if (!area.trim()) found["area"] = REQUIRED(DOCUMENT_AREA_LABEL[type]);
     {
       const orgLabel = release ? RELEASE_ORGANIZATION_LABEL : DECLARATION_ORGANIZATION_LABEL;
@@ -215,7 +217,7 @@ export function BotDocumentForm({ type, central, document, busy, formError, serv
     onSubmit({
       area: lockedArea ? central!.area : area, purposes, purposeOther: purposes.includes("other") ? purposeOther : "", obligation: type === "declaration" ? obligation : undefined,
       items: rows.map((r) => ({ name: r.name, quantity: r.quantity, unit: r.unit, note: r.note, ...(release ? {} : { serial: r.serial }) })),
-      organization, responsible, contactPhone, plate,
+      organization, responsible, contactPhone, plate, ...(central?.staff && release ? { destination: destination.trim() } : {}),
       ...(!release ? { driverName, driverPhone } : {}),
       ...(release ? {
         returnDeclarationNo: purposes.includes("return") ? returnNo : "",
@@ -270,6 +272,7 @@ export function BotDocumentForm({ type, central, document, busy, formError, serv
           </>
         )}
         {release && areaLine}
+        {release && central?.staff && <Line label="Malın göndərildiyi yer" required error={errors["destination"]} testId="error-destination"><input list="central-destinations" value={destination} maxLength={200} disabled={busy} onChange={e => { setDestination(e.target.value); clear("destination"); }} className={inputClass(errors["destination"])} data-testid="input-destination" placeholder="Seçin və ya əl ilə yazın"/><datalist id="central-destinations">{["Ağdam","Füzuli","Hadrut","Qusar (Şahdağ)","Qubadlı"].map(p => <option key={p} value={p}/>)}</datalist></Line>}
         <Line label={RELEASE_PLATE_LABEL} required error={errors["plate"]} testId="error-plate">
           <input type="text" value={plate} maxLength={30} disabled={busy} autoComplete="off" autoCapitalize="characters" placeholder="10 AA 123" className={inputClass(errors["plate"])} data-testid="input-plate" aria-invalid={!!errors["plate"]}
             onChange={(e) => { setPlate(e.target.value.toUpperCase()); clear("plate"); }} />
