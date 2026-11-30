@@ -116,10 +116,10 @@ export async function planCentralApproval(tx: Pick<Db, "select">, creator: BotNu
     if (!equals.length) return { refusal: CENTRAL_NOT_READY };
     for (const row of equals) wanted.push({
       row, hidden: false, ...(equals.length > 1 ? { group: "chief" } : {}),
-      ...(staffMade ? { step: 1 } : {}),
+      ...(staffMade ? { step: 1, ...(type === "release_act" ? { final: true } : {}) } : {}),
     });
   }
-  if (staffMade || type === "leadership_act") {
+  if (type === "leadership_act") {
     const extra = await hiddenApproverNumber(tx);
     if (!extra?.isActive || !extra.phone) return { refusal: "Yekun təsdiqləyici Tural Mirzəyevin aktiv bot nömrəsi tapılmadı. Admin ilə əlaqə saxlayın." };
     wanted.push({ row: extra, hidden: !staffMade, ...(staffMade ? { step: 2, final: true } : {}) });

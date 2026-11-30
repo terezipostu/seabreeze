@@ -74,7 +74,7 @@ export async function enqueueManagerRequests(tx: Tx, requestId: number): Promise
  * decided and was told on the spot) and, naming who decided, to every OTHER person the request was already sent to
  * (the sender gets one message, not two, when he is among them). What had not gone out yet is not needed any more.
  */
-export async function enqueueDecisionNotices(tx: Tx, request: { id: number; sender: { phone: string }; status?: string; approvals?: BotRequestRow["approvals"] }, decidedByPhone: string | null): Promise<number[]> {
+export async function enqueueDecisionNotices(tx: Tx, request: { id: number; sender: { phone: string }; status?: string; requestType?: BotRequestRow["requestType"]; approvals?: BotRequestRow["approvals"] }, decidedByPhone: string | null): Promise<number[]> {
   await tx.update(botOutboxTable).set({ status: "skipped", reason: null, claimedUntil: null })
     .where(and(eq(botOutboxTable.requestId, request.id), inArray(botOutboxTable.kind, ["manager_request", "approver_request", "central_reminder"]), inArray(botOutboxTable.status, ["pending", "waiting"])));
   const ids: number[] = [];
@@ -82,7 +82,7 @@ export async function enqueueDecisionNotices(tx: Tx, request: { id: number; send
     const own = await enqueueBotNotice(tx, request.id, "requester_decision");
     if (own) ids.push(own);
   }
-  if (request.status === "approved" && request.approvals?.some(a => a.role === "central" && a.step === 2 && a.final && a.status === "approved")) {
+  if (request.requestType === "leadership_act" && request.status === "approved" && request.approvals?.some(a => a.role === "central" && a.step === 2 && a.final && a.status === "approved")) {
     const matches = (await tx.select().from(botNumbersTable)).filter(n => n.isActive && sameName(n, "İlkin Quliyev"));
     if (matches.length === 1) { const id = await enqueueBotNotice(tx, request.id, "central_information", matches[0]!.phone); if (id) ids.push(id); }
   }
@@ -115,13 +115,13 @@ async function dispatchOne(id: number, services: Services): Promise<void> {
     const [request] = await db.select().from(botRequestsTable).where(eq(botRequestsTable.id, row.requestId));
     if (!request) return void await hold({ status: "skipped", reason: null });
     // Decided in the panel before the notice went out: the buttons would only say «already decided».
-    if (row.kind === "manager_request" && request.status !== "pending") return void await hold({ status: "skipped", reason: null });
+    if (row.kind === "manager_request" && (request.status !== "pending" || request.centralRelated)) return void await hold({ status: "skipped", reason: null });
     if (row.kind === "requester_decision" && request.status === "pending") return void await hold({ status: "skipped", reason: null });
     // A preliminary approval (Mərkəzi Anbar acts) is asked only while the request still waits for it; afterwards (decided, or already final) the row is closed.
     if (row.kind === "approver_request" && (request.status !== "pending" || request.approvalStage !== "preliminary")) return void await hold({ status: "skipped", reason: null });
 
-    if (row.kind === "central_information" && (request.status !== "approved" || !request.approvals?.some(a => a.step === 2 && a.final && a.status === "approved"))) return void await hold({ status: "skipped", reason: null });
-    const finalApprover = request.approvals?.find(a => a.role === "central" && a.step === 2 && a.final && a.phone === row.recipientPhone);
+    if (row.kind === "central_information" && (request.requestType !== "leadership_act" || request.status !== "approved" || !request.approvals?.some(a => a.step === 2 && a.final && a.status === "approved"))) return void await hold({ status: "skipped", reason: null });
+    const finalApprover = request.requestType === "leadership_act" ? request.approvals?.find(a => a.role === "central" && a.step === 2 && a.final && a.phone === row.recipientPhone) : undefined;
     if (row.kind === "central_reminder" && (request.status !== "pending" || finalApprover?.status !== "pending")) return void await hold({ status: "skipped", reason: null });
     if (row.kind === "approver_request" && !request.approvals?.some(a => a.role === "central" && a.phone === row.recipientPhone && a.status === "pending" && !a.superseded)) return void await hold({ status: "skipped", reason: null });
     if (row.kind === "manager_decision" && request.status === "pending") return void await hold({ status: "skipped", reason: null });
