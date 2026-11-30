@@ -110,17 +110,17 @@ export async function planCentralApproval(tx: Pick<Db, "select">, creator: BotNu
     wanted.push({ row: found[0]!, hidden: false });
   } else {
     // The Baş anbardar and his temporary substitute are equal at this stage: both are asked, the first valid decision completes it.
-    const equals = [chief, ...(await deputyNumbers(tx))].filter((r) => r.isActive && r.phone);
+    const equals = (staffMade ? [chief] : [chief, ...(await deputyNumbers(tx))]).filter((r) => r.isActive && r.phone);
     if (!equals.length) return { refusal: CENTRAL_NOT_READY };
     for (const row of equals) wanted.push({
       row, hidden: false, ...(equals.length > 1 ? { group: "chief" } : {}),
-      ...(staffMade ? { step: 1, ...(type === "release_act" ? { final: true } : {}) } : {}),
+      ...(staffMade ? { step: 1 } : {}),
     });
   }
-  if (type === "leadership_act") {
+  if (staffMade || type === "leadership_act") {
     const extra = await hiddenApproverNumber(tx);
     if (!extra?.isActive || !extra.phone) return { refusal: CENTRAL_NOT_READY };
-    wanted.push({ row: extra, hidden: true, ...(staffMade ? { step: 2, final: true } : {}) });
+    wanted.push({ row: extra, hidden: !staffMade, ...(staffMade ? { step: 2, final: true } : {}) });
   }
   const approvals: BotApproval[] = [{
     role: "requester", numberId: creator.id, name: personNameOf(creator), phone: creator.phone, position: creator.position || undefined, status: "approved", decidedAt: now.toISOString(),
