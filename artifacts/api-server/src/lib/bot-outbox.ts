@@ -169,10 +169,8 @@ async function dispatchOne(id: number, services: Services): Promise<void> {
     let reply: BotReply;
     let photoIds: number[] = [];
     if (row.kind === "central_information" || row.kind === "central_reminder" || (row.kind === "approver_request" && finalApprover)) {
-      const origin = botPublicOrigin();
-      if (!origin) return void await hold({ status: "waiting", reason: "send_failed" });
-      const url = botPdfUrl(origin, botRequestPdfToken(request.id));
-      reply = row.kind === "central_information" ? centralFinalInformation(request, url, number?.firstName) : centralFinalApprovalMessage(request, undefined, url, row.kind === "central_reminder", number?.firstName);
+      const [finalDecider] = row.kind === "central_information" && request.decidedByNumberId != null ? await db.select({ firstName: botNumbersTable.firstName }).from(botNumbersTable).where(eq(botNumbersTable.id, request.decidedByNumberId)) : [];
+      reply = row.kind === "central_information" ? centralFinalInformation(request, "", number?.firstName, finalDecider?.firstName) : centralFinalApprovalMessage(request, undefined, "", row.kind === "central_reminder", number?.firstName);
     } else if (row.kind === "manager_request" || row.kind === "approver_request") {
       const photos = await db.select({ id: botMediaTable.id }).from(botMediaTable).where(eq(botMediaTable.requestId, request.id)).orderBy(asc(botMediaTable.id));
       const ids = photos.map((p) => p.id);
@@ -201,7 +199,8 @@ async function dispatchOne(id: number, services: Services): Promise<void> {
     try {
       // Everyone who decides sees the same photos as the request, then the data with the two buttons.
       if (photoIds.length) for (const id of await uploadDraftPhotos(services, phoneId, photoIds)) await services.transport.sendImage(phoneId, phone, id);
-      if ((row.kind === "approver_request" || row.kind === "central_reminder") && finalApprover && request.document && isDocumentType(request.requestType)) {
+      if (row.kind === "central_information" || ((row.kind === "approver_request" || row.kind === "central_reminder") && finalApprover)) {
+        if (!request.document || !isDocumentType(request.requestType)) throw new Error("Missing document for PDF image");
         const pdf = await renderDocumentPdf(request, request.requestType, request.document);
         const jpeg = await renderPdfPreview(pdf);
         reply.image = await services.transport.upload(phoneId, jpeg, "image/jpeg");

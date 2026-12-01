@@ -126,7 +126,7 @@ export const botTransport: BotTransport = {
               : reply.image ? { header: { type: "image", image: { id: reply.image } } } : {}),
             action: { buttons: reply.buttons.map((b) => ({ type: "reply", reply: b })) },
           },
-        } : { type: "text", text: { body: reply.text } }),
+        } : reply.image ? { type: "image", image: { id: reply.image, caption: reply.text } } : { type: "text", text: { body: reply.text } }),
       }),
       signal: AbortSignal.timeout(10_000),
     });

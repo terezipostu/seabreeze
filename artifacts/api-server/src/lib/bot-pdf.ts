@@ -206,8 +206,8 @@ function drawDocumentPdf(request: PdfRequest, type: DocumentType, document: BotD
       };
       const earlier = (role: "field_chief" | "storekeeper", person?: { name: string }): Who => ({ ...old(role, person), organization: "", picture: null });
       const rows: [string, Who][] = [
-        [SIGNER_ROLES.chief, document.chief ? named(document.chief, signatures?.chief ?? null, "chief") : earlier("field_chief", document.fieldChief)],
         [SIGNER_ROLES.handover, document.handover ? named(document.handover, signatures?.handover ?? null, "handover") : earlier("storekeeper", document.storekeeper)],
+        [SIGNER_ROLES.chief, document.chief ? named(document.chief, signatures?.chief ?? null, "chief") : earlier("field_chief", document.fieldChief)],
       ];
       for (const [role, who] of rows) signRow([role, who.name, who.organization, who.phone, who.signed ? "Təsdiqlənib" : "", who.at], false, who.picture);
       // The official stamp stands in the approval area, right under the signature table (never over the text; the page stays A4).
