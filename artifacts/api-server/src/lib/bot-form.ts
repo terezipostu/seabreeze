@@ -173,7 +173,13 @@ async function saveDocumentForm(token: string, type: DocumentType, body: unknown
           }
           central.handoverName = personNameOf(found[0]!);
         }
-        given = { ...asked, area: CENTRAL_AREA, chief: { name: central.chiefName }, handover: { name: central.handoverName } };
+        const chief = staff?.isChief ? registered : staff?.chiefNumberId ? (await tx.select().from(botNumbersTable).where(eq(botNumbersTable.id, staff.chiefNumberId)))[0] : await chiefNumber(tx);
+        const handover = central.pickHandover ? (await numbersNamed(tx, central.handoverName ?? ""))[0] : registered;
+        if (!chief || !handover) throw new BotFormError(409, CENTRAL_NOT_READY);
+        given = { ...asked, area: CENTRAL_AREA,
+          chief: { name: personNameOf(chief), organization: chief.company, phone: chief.phone },
+          handover: { name: personNameOf(handover), organization: handover.company, phone: handover.phone } };
+
       }
     }
     if (staff && isReleaseLike(type) && !(typeof (given as Record<string, unknown>)?.destination === "string" && String((given as Record<string, unknown>).destination).trim())) throw new BotFormError(400, "Malın göndərildiyi yer mütləqdir.", { destination: "Malın göndərildiyi yer mütləqdir." });

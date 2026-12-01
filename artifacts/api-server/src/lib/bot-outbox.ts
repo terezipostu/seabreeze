@@ -201,7 +201,7 @@ async function dispatchOne(id: number, services: Services): Promise<void> {
     try {
       // Everyone who decides sees the same photos as the request, then the data with the two buttons.
       if (photoIds.length) for (const id of await uploadDraftPhotos(services, phoneId, photoIds)) await services.transport.sendImage(phoneId, phone, id);
-      if (row.kind === "approver_request" && finalApprover && request.document && isDocumentType(request.requestType)) {
+      if ((row.kind === "approver_request" || row.kind === "central_reminder") && finalApprover && request.document && isDocumentType(request.requestType)) {
         const pdf = await renderDocumentPdf(request, request.requestType, request.document);
         const jpeg = await renderPdfPreview(pdf);
         reply.image = await services.transport.upload(phoneId, jpeg, "image/jpeg");

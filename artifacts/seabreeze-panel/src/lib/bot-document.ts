@@ -9,7 +9,7 @@ export const isReleaseLike = (type: string): boolean => type === "release_act" |
 
 export const DOCUMENT_TITLES: Record<DocumentType, string> = {
   release_act: "MAL-MATERİAL BURAXILIŞ AKTI",
-  leadership_act: "RƏHBƏRLİYİN MAL-MATERİAL BURAXILIŞ AKTI",
+  leadership_act: "ƏRAZİ ÜZRƏ MAL-MATERİAL BURAXILIŞ AKTI",
   declaration: "GİRİŞ BƏYANNAMƏSİ",
 };
 export const DOCUMENT_AREA_LABEL: Record<DocumentType, string> = { release_act: "Malın çıxarıldığı ərazi", leadership_act: "Malın çıxarıldığı ərazi", declaration: "Daxil olunan ərazi" };

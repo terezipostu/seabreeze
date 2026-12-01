@@ -16,7 +16,7 @@ export const documentDirection = (type: DocumentType): "entry" | "exit" => (type
 
 export const DOCUMENT_TITLES: Record<DocumentType, string> = {
   release_act: "MAL-MATERİAL BURAXILIŞ AKTI",
-  leadership_act: "RƏHBƏRLİYİN MAL-MATERİAL BURAXILIŞ AKTI",
+  leadership_act: "ƏRAZİ ÜZRƏ MAL-MATERİAL BURAXILIŞ AKTI",
   declaration: "GİRİŞ BƏYANNAMƏSİ",
 };
 export const RELEASE_ACT_SUBTITLE = "Ərazidən / Anbardan çıxarılan mal və avadanlıqlar üçün vahid qeydiyyat sənədi";
@@ -249,7 +249,9 @@ export function approverDocumentMessage(request: BotRequestRow, image: string | 
   const base = managerDocumentMessage(request, image, pdfUrl);
   return {
     ...base,
-    text: `${DOCUMENT_TITLES[request.requestType as DocumentType] ?? "Akt"} — ${request.approvals?.some((a) => a.final) ? "təsdiq" : "ilkin təsdiq"}\n\n${base.text}`,
+    text: request.requestType === "leadership_act" && request.centralRelated
+      ? `Rəhbərliyin təsdiq edəcəyi mal-material buraxılış aktı\n\nMüraciəti hazırlayan şəxs:\n\n${request.sender.firstName} ${request.sender.lastName}${pdfUrl ? `\n\n${pdfLine(pdfUrl)}` : ""}`
+      : `${DOCUMENT_TITLES[request.requestType as DocumentType] ?? "Akt"} — ${request.approvals?.some((a) => a.final) ? "təsdiq" : "ilkin təsdiq"}\n\n${base.text}`,
     buttons: [
       { id: approverButtonId(request.id, "approved"), title: "Təsdiqlə" },
       { id: approverButtonId(request.id, "cancelled"), title: "Ləğv et" },
@@ -258,8 +260,8 @@ export function approverDocumentMessage(request: BotRequestRow, image: string | 
 }
 
 /** What the request's ordinary columns hold for a document, so the lists, the search and the exports show something meaningful. */
-export function centralFinalApprovalMessage(request: BotRequestRow, image: string | undefined, url: string, reminder = false, recipient = "Rəhbər"): BotReply {
-  return { text: reminder ? `Salam ${recipient} bəy,\n${request.number} nömrəli müraciət hələ də təsdiqinizi gözləyir.\n${url}` : `Salam ${recipient} bəy,\n\nMərkəzi Anbardan çıxışla bağlı müraciət:\nMüraciət nömrəsi: N${request.number}\n${url}`, ...(image && !reminder ? { image } : {}), buttons: [{ id: approverButtonId(request.id, "approved"), title: "Təsdiqlə" }, { id: approverButtonId(request.id, "cancelled"), title: "Ləğv et" }] };
+export function centralFinalApprovalMessage(request: BotRequestRow, image: string | undefined, _url: string, reminder = false, recipient = "Rəhbər"): BotReply {
+  return { text: reminder ? `Salam ${recipient} bəy,\n${request.number} nömrəli müraciət hələ də təsdiqinizi gözləyir.` : `Salam ${recipient} bəy,\n\nMərkəzi Anbardan çıxışla bağlı müraciət:\nMüraciət nömrəsi: N${request.number}`, ...(image ? { image } : {}), buttons: [{ id: approverButtonId(request.id, "approved"), title: "Təsdiqlə" }, { id: approverButtonId(request.id, "cancelled"), title: "Ləğv et" }] };
 }
 export function centralFinalInformation(request: BotRequestRow, url: string, recipient = "Rəhbər"): BotReply {
   return { text: `Salam ${recipient} bəy,\n${request.decidedByName ?? "Rəhbər"} tərəfindən təsdiq edilən ${request.number} nömrəli müraciət.\n${url}` };

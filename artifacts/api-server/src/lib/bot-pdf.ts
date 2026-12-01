@@ -24,12 +24,13 @@ function assetPath(name: string): string {
   return found;
 }
 /**
- * The official stamp of Mərkəzi Anbar: put on a PDF only when the request is APPROVED and an approval marked «final» is recorded as approved
- * (the server's own record, never the wish of a caller). A waiting, preliminary or cancelled document never carries it, and it is drawn once.
+ * The official stamp follows the recorded central warehouse chief approval (step 1), not the later leadership decision.
+ * A cancelled request never carries the stamp. Older final-approved requests retain their historical stamp.
  * The file lives next to the server (never served over HTTP); the PNG is the supplied stamp, enlarged, sharpened and cleared of its background.
  */
 export const isStamped = (request: Pick<PdfRequest, "status" | "approvals">): boolean =>
-  request.status === "approved" && request.approvals?.some((a) => a.final === true && a.status === "approved") === true;
+  request.status !== "cancelled" && request.approvals?.some((a) => a.role === "central" && a.step === 1 && a.status === "approved") === true
+  || (request.status === "approved" && request.approvals?.some((a) => a.final === true && a.status === "approved") === true);
 const STATUS_NAMES = { pending: "Gözləmədə", approved: "Təsdiqləndi", cancelled: "Ləğv edildi" } as const;
 
 /**
@@ -50,7 +51,7 @@ const CACHE_MAX = 40;
  * an approval, a decision), so a repeated opening of the link costs nothing and an edit shows up at once.
  */
 export async function renderDocumentPdf(request: PdfRequest, type: DocumentType, document: BotDocument, options: PdfOptions = {}): Promise<Buffer> {
-  const central = type === "release_act" && request.approvals?.some(a => a.role === "central") && request.approvals?.some(a => a.role === "requester" && a.status === "approved");
+  const central = isReleaseLike(type) && request.approvals?.some(a => a.role === "central" && a.step === 1) && request.approvals?.some(a => a.role === "requester" && a.status === "approved");
   const chiefApproved = central && request.approvals?.some(a => a.role === "central" && a.step === 1 && a.status === "approved" && a.name === document.chief?.name);
   const signatures: Signatures | null = central && !options.draft && (document.chief || document.handover)
     ? { chief: chiefApproved && document.chief?.name ? await findSignature(document.chief.name) : null, handover: document.handover?.name && request.approvals?.some(a => a.role === "requester" && a.name === document.handover?.name && a.status === "approved") ? await findSignature(document.handover.name) : null } : null;
@@ -198,13 +199,15 @@ function drawDocumentPdf(request: PdfRequest, type: DocumentType, document: BotD
       type Who = { name: string; organization: string; phone: string; picture: Buffer | null; at: string; signed?: boolean };
       const madeAt = draft ? "" : formatBakuDateTime(request.createdAt);
       // A signer named on the form: the contact details left empty come from the signature list, the picture is put in the signature place.
-      const named = (w: BotDocumentSigner, found: SignatureFound | null): Who => ({
-        name: found?.name || w.name, organization: w.organization || found?.organization || "", phone: w.phone || found?.phone || "", picture: found?.image ?? null, at: w.name ? madeAt : "",
-      });
+      const named = (w: BotDocumentSigner, found: SignatureFound | null, role: "chief" | "handover"): Who => {
+        const approval = request.approvals?.find(a => a.name === w.name && (role === "chief" ? a.role === "central" && a.step === 1 : a.role === "requester"));
+        const at = draft ? "" : approval?.status === "approved" && approval.decidedAt ? formatBakuDateTime(new Date(approval.decidedAt)) : role === "handover" && !approval && w.name ? madeAt : "";
+        return { name: w.name, organization: w.organization || found?.organization || (role === "handover" && approval ? request.sender.company : ""), phone: w.phone || approval?.phone || found?.phone || "", picture: found?.image ?? null, at };
+      };
       const earlier = (role: "field_chief" | "storekeeper", person?: { name: string }): Who => ({ ...old(role, person), organization: "", picture: null });
       const rows: [string, Who][] = [
-        [SIGNER_ROLES.chief, document.chief ? named(document.chief, signatures?.chief ?? null) : earlier("field_chief", document.fieldChief)],
-        [SIGNER_ROLES.handover, document.handover ? named(document.handover, signatures?.handover ?? null) : earlier("storekeeper", document.storekeeper)],
+        [SIGNER_ROLES.chief, document.chief ? named(document.chief, signatures?.chief ?? null, "chief") : earlier("field_chief", document.fieldChief)],
+        [SIGNER_ROLES.handover, document.handover ? named(document.handover, signatures?.handover ?? null, "handover") : earlier("storekeeper", document.storekeeper)],
       ];
       for (const [role, who] of rows) signRow([role, who.name, who.organization, who.phone, who.signed ? "Təsdiqlənib" : "", who.at], false, who.picture);
       // The official stamp stands in the approval area, right under the signature table (never over the text; the page stays A4).
@@ -230,7 +233,7 @@ function drawDocumentPdf(request: PdfRequest, type: DocumentType, document: BotD
       pdf.y += 6;
       pdf.font("bold").fontSize(9.5).fillColor("#0b1f3a").text(`Yekun təsdiq: ${request.decidedByName}${request.decidedAt ? ` · ${formatBakuDateTime(new Date(request.decidedAt))}` : ""}`, left, pdf.y, { width });
     }
-    pdf.font("regular").fontSize(8).fillColor("#657990").text(draft ? "Göndərilməmiş məlumatlar — təsdiq və imza yoxdur" : `Müraciət №${request.number} · Status: ${STATUS_NAMES[request.status]}`, left, bottom(), { width });
+    pdf.font("regular").fontSize(8).fillColor("#657990").text(draft ? "Göndərilməmiş məlumatlar — təsdiq və imza yoxdur" : `Müraciət №${request.number} · Status: ${request.status === "pending" && isStamped(request) ? "Baş anbardar təsdiqləyib — yekun təsdiq gözlənilir" : STATUS_NAMES[request.status]}`, left, bottom(), { width });
     pdf.end();
   });
 }
