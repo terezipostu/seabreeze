@@ -14,7 +14,7 @@ import {
 import { fmtDT } from "@/lib/format";
 
 /** Protected route of the server; the PDF is made from the stored form each time it is asked for. */
-const pdfUrl = (id: number, inline: boolean) => `${apiBase}/bot/requests/${id}/pdf${inline ? "?inline=1" : ""}`;
+const pdfUrl = (id: number) => `${apiBase}/bot/requests/${id}/pdf-data`;
 
 /**
  * Everything the sender filled in on the electronic form: the data, the purposes (release act) or the obligation
@@ -31,16 +31,19 @@ export function DocumentDetail({ request }: { request: BotRequest }) {
     if (!download && !tab) { setPdfError("Brauzerdə yeni pəncərəyə icazə verin."); return; }
     setBusy(true); setPdfError("");
     try {
-      const res = await fetch(pdfUrl(request.id, !download), { credentials: "include", cache: "no-store" });
-      if (!res.ok || !res.headers.get("content-type")?.includes("application/pdf")) {
-        const body = await res.json().catch(() => null);
-        throw new Error(body?.error || `PDF açıla bilmədi (HTTP ${res.status})`);
+      const res = await fetch(pdfUrl(request.id), { credentials: "include", cache: "no-store", headers: { Accept: "application/json" } });
+      const body = await res.json().catch(() => null);
+      if (!res.ok || !body || typeof body.base64 !== "string" || body.mimeType !== "application/pdf") {
+        throw new Error(body?.error || `PDF məlumatı alınmadı (HTTP ${res.status})`);
       }
-      const blob = await res.blob();
+      const raw = atob(body.base64);
+      if (!raw.startsWith("%PDF-")) throw new Error("Server düzgün PDF faylı qaytarmadı.");
+      const bytes = Uint8Array.from(raw, ch => ch.charCodeAt(0));
+      const blob = new Blob([bytes], { type: "application/pdf" });
       const url = URL.createObjectURL(blob);
       if (download) {
         const link = document.createElement("a"); link.href = url;
-        link.download = res.headers.get("content-disposition")?.match(/filename="([^"]+)"/)?.[1] ?? `Akt-${request.number}.pdf`;
+        link.download = typeof body.name === "string" && body.name.endsWith(".pdf") ? body.name : `Akt-${request.number}.pdf`;
         document.body.appendChild(link); link.click(); link.remove();
       } else if (tab) { tab.opener = null; tab.location.href = url; }
       setTimeout(() => URL.revokeObjectURL(url), 300000);

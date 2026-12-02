@@ -56,7 +56,7 @@ router.get("/my/requests", requirePermission("myrequests.view"), async (req, res
   try { res.json(ListMyRequestsResponse.parse(await listMyRequests(req.user!, query.data))); }
   catch (err) { sendError(res, err); }
 });
-router.get("/bot/requests/:id/pdf", requireAuth, async (req, res): Promise<void> => {
+router.get(["/bot/requests/:id/pdf", "/bot/requests/:id/pdf-data"], requireAuth, async (req, res): Promise<void> => {
   const params = GetBotRequestPdfParams.safeParse(req.params);
   if (!params.success) { res.status(400).json({ error: "Müraciət düzgün deyil" }); return; }
   const [request] = await db.select().from(botRequestsTable).where(eq(botRequestsTable.id, params.data.id));
@@ -71,6 +71,13 @@ router.get("/bot/requests/:id/pdf", requireAuth, async (req, res): Promise<void>
   if ((request.approvalStage !== "final" && !warehouseSees && !own) || !request.document || !isDocumentType(request.requestType)) { res.status(404).json({ error: "Müraciət tapılmadı" }); return; }
   const pdf = await renderDocumentPdf(request, request.requestType, request.document);
   const name = documentFileName(request.requestType, request.documentNumber ?? request.number);
+  if (pdf.length < 5 || pdf.subarray(0, 5).toString("ascii") !== "%PDF-") { res.status(500).json({ error: "PDF sənədi düzgün yaradıla bilmədi" }); return; }
+  if (req.path.endsWith("/pdf-data")) {
+    res.setHeader("Cache-Control", "private, no-store");
+    res.status(200).json({ name, mimeType: "application/pdf", base64: pdf.toString("base64") });
+    return;
+  }
+  res.status(200);
   res.setHeader("Content-Type", "application/pdf");
   res.setHeader("Content-Length", String(pdf.length));
   res.setHeader("X-Content-Type-Options", "nosniff");
