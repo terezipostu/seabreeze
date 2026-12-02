@@ -1,5 +1,5 @@
 import { eq } from "drizzle-orm";
-import PDFDocument from "pdfkit";
+import sharp from "sharp";
 import { db, botSignatoriesTable } from "@workspace/db";
 import { foldName } from "./form-lists";
 import { HttpError } from "./http-error";
@@ -45,8 +45,17 @@ export async function saveSignatory(id: number | null, input: Partial<SignatoryI
     if (picture.length > SIGNATURE_MAX_BYTES) throw new HttpError(400, "İmza şəkli çox böyükdür (ən çoxu 1 MB)");
     mime = pictureType(picture);
     if (!mime) throw new HttpError(400, "İmza şəkli yalnız PNG və ya JPG ola bilər");
-    // A picture the PDF cannot draw is refused here, not found out later on an act.
-    try { (new PDFDocument() as unknown as { openImage(bytes: Buffer): unknown }).openImage(picture); } catch { throw new HttpError(400, "İmza şəkli oxuna bilmədi: fayl zədəlidir"); }
+    // Decode and normalize the image, preserving transparency. Do not construct a PDF
+    // here: PDFKit initialization can fail for reasons unrelated to the uploaded file.
+    try {
+      picture = await sharp(picture, { failOn: "error", limitInputPixels: 16000000 })
+        .rotate().resize({ width: 1200, height: 1200, fit: "inside", withoutEnlargement: true })
+        .toColourspace("srgb").ensureAlpha().png({ compressionLevel: 9, palette: false, progressive: false }).toBuffer();
+      mime = "image/png";
+    } catch {
+      throw new HttpError(400, "İmza şəkli emal edilə bilmədi. PNG və ya JPG faylını yoxlayın.");
+    }
+    if (picture.length > SIGNATURE_MAX_BYTES) throw new HttpError(400, "Emal edilmiş imza şəkli 1 MB həddini keçir");
   }
   const nameKey = foldName(data.name);
   const [same] = await db.select().from(botSignatoriesTable).where(eq(botSignatoriesTable.nameKey, nameKey));
