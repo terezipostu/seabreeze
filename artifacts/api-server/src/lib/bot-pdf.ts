@@ -60,27 +60,48 @@ export async function renderDocumentPdf(request: PdfRequest, type: DocumentType,
   const known = cache.get(key);
   if (known) return known;
   // Normalize ink only at render time: retain the stored original signature and its approval gates.
+  // A small expansion of the ink mask improves print legibility without changing
+  // the original stored image or the signature/stamp size on the page.
+  const strengthenInk = async (input: Buffer, color: [number, number, number], radius: number): Promise<Buffer> => {
+    const { data, info } = await sharp(input, { limitInputPixels: 16000000 })
+      .resize({ width: 900, height: 900, fit: "inside" })
+      .toColourspace("srgb").ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+    const { width, height } = info;
+    const mask = new Uint8Array(width * height);
+    for (let p = 0; p < mask.length; p++) {
+      const i = p * 4;
+      const darkness = 255 - Math.min(data[i]!, data[i + 1]!, data[i + 2]!);
+      mask[p] = Math.round(data[i + 3]! * (darkness < 12 ? 0 : Math.min(1, darkness / 210)));
+    }
+    for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) {
+      const p = y * width + x;
+      let opacity = mask[p]!;
+      for (let dy = -radius; dy <= radius; dy++) for (let dx = -radius; dx <= radius; dx++) {
+        if (dx * dx + dy * dy > radius * radius || x + dx < 0 || x + dx >= width || y + dy < 0 || y + dy >= height) continue;
+        opacity = Math.max(opacity, Math.round(mask[(y + dy) * width + x + dx]! * 0.68));
+      }
+      const i = p * 4;
+      data[i] = color[0]; data[i + 1] = color[1]; data[i + 2] = color[2]; data[i + 3] = opacity;
+    }
+    return sharp(data, { raw: { width, height, channels: 4 } }).png().toBuffer();
+  };
   const blueInk = async (found: SignatureFound | null): Promise<SignatureFound | null> => {
     if (!found?.image) return found;
-    const { data, info } = await sharp(found.image, { limitInputPixels: 16000000 })
-      .toColourspace("srgb").ensureAlpha().raw().toBuffer({ resolveWithObject: true });
-    for (let i = 0; i < data.length; i += 4) {
-      // Preserve stroke opacity; white or near-white paper becomes transparent.
-      const darkness = 255 - Math.min(data[i]!, data[i + 1]!, data[i + 2]!);
-      data[i + 3] = Math.round(data[i + 3]! * (darkness < 12 ? 0 : Math.min(1, darkness / 210)));
-      data[i] = 27; data[i + 1] = 58; data[i + 2] = 151;
-    }
-    const image = await sharp(data, { raw: { width: info.width, height: info.height, channels: 4 } }).png().toBuffer();
-    return { ...found, image };
+    return { ...found, image: await strengthenInk(found.image, [27, 58, 151], 2) };
   };
   const blueSignatures = signatures ? { chief: await blueInk(signatures.chief), handover: await blueInk(signatures.handover) } : null;
-  const made = await drawDocumentPdf(request, type, document, options, blueSignatures);
+  let printStamp: Buffer | undefined;
+  if (!options.draft && isStamped(request)) {
+    try { printStamp = await strengthenInk(readFileSync(assetPath("stamp-central.png")), [27, 58, 151], 1); }
+    catch { /* keep the original stamp as a fallback */ }
+  }
+  const made = await drawDocumentPdf(request, type, document, options, blueSignatures, printStamp);
   if (cache.size >= CACHE_MAX) cache.delete(cache.keys().next().value!);
   cache.set(key, made);
   return made;
 }
 
-function drawDocumentPdf(request: PdfRequest, type: DocumentType, document: BotDocument, options: PdfOptions, signatures: Signatures | null): Promise<Buffer> {
+function drawDocumentPdf(request: PdfRequest, type: DocumentType, document: BotDocument, options: PdfOptions, signatures: Signatures | null, printStamp?: Buffer): Promise<Buffer> {
   const draft = !!options.draft;
   const release = isReleaseLike(type);
   return new Promise((resolve, reject) => {
@@ -231,7 +252,7 @@ function drawDocumentPdf(request: PdfRequest, type: DocumentType, document: BotD
         // It overlaps the lower edge of the table a little, as a real stamp does, and shrinks rather than start a second page.
         const y = pdf.y - 22;
         const size = Math.max(70, Math.min(104, bottom() - 30 - y));
-        try { pdf.image(readFileSync(assetPath("stamp-central.png")), left + width - size - 14, y, { fit: [size, size] }); }
+        try { pdf.image(printStamp ?? readFileSync(assetPath("stamp-central.png")), left + width - size - 14, y, { fit: [size, size] }); }
         catch { /* a missing stamp file never breaks the document; the approval line below is still written */ }
         pdf.y = Math.max(pdf.y, y + size);
       }
