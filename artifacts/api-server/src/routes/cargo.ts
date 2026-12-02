@@ -148,7 +148,7 @@ router.post("/cargo/import", requirePermission("warehouse.import"), (req, res, n
 router.get("/warehouse/requests", requirePermission("warehouse.view"), async (req, res): Promise<void> => {
   const query = ListWarehouseRequestsQueryParams.safeParse(req.query);
   if (!query.success) { res.status(400).json({ error: "Süzgəc düzgün deyil" }); return; }
-  try { res.json(ListWarehouseRequestsResponse.parse(await listBotRequests({ ...query.data, sourceKind: "warehouse" }))); }
+  try { res.json(ListWarehouseRequestsResponse.parse(await listBotRequests({ ...query.data, sourceKind: "warehouse" }, req.user!))); }
   catch (err) { sendError(res, err); }
 });
 router.get("/warehouse/requests/count", requirePermission("warehouse.view"), async (_req, res): Promise<void> => {

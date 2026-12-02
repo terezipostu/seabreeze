@@ -1,4 +1,6 @@
-import { Download, Printer } from "lucide-react";
+import { useState } from "react";
+import { Download, Printer, Eye } from "lucide-react";
+import { useAuth } from "@/lib/auth";
 import type { BotRequest } from "@workspace/api-client-react";
 import { apiBase } from "@/lib/format";
 import { t } from "@/i18n";
@@ -20,20 +22,47 @@ const pdfUrl = (id: number, inline: boolean) => `${apiBase}/bot/requests/${id}/p
  * give the PDF made in the layout of the paper document.
  */
 export function DocumentDetail({ request }: { request: BotRequest }) {
+  const { session } = useAuth();
+  const admin = session.user.role === "admin" || session.user.role === "super_admin";
+  const [pdfError, setPdfError] = useState("");
+  const [busy, setBusy] = useState(false);
+  async function openPdf(download: boolean) {
+    const tab = download ? null : window.open("about:blank", "_blank");
+    if (!download && !tab) { setPdfError("Brauzerdə yeni pəncərəyə icazə verin."); return; }
+    setBusy(true); setPdfError("");
+    try {
+      const res = await fetch(pdfUrl(request.id, !download), { credentials: "include", cache: "no-store" });
+      if (!res.ok || !res.headers.get("content-type")?.includes("application/pdf")) {
+        const body = await res.json().catch(() => null);
+        throw new Error(body?.error || `PDF açıla bilmədi (HTTP ${res.status})`);
+      }
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      if (download) {
+        const link = document.createElement("a"); link.href = url;
+        link.download = res.headers.get("content-disposition")?.match(/filename="([^"]+)"/)?.[1] ?? `Akt-${request.number}.pdf`;
+        document.body.appendChild(link); link.click(); link.remove();
+      } else if (tab) { tab.opener = null; tab.location.href = url; }
+      setTimeout(() => URL.revokeObjectURL(url), 300000);
+    } catch (err) { tab?.close(); setPdfError(err instanceof Error ? err.message : "PDF açıla bilmədi"); }
+    finally { setBusy(false); }
+  }
   const doc = request.document;
   if (!doc || !isDocumentType(request.requestType)) return null;
   const type = request.requestType;
   const chosen = chosenPurposes(doc);
-  const signers = [[SIGNER_ROLES.chief, doc.chief], [SIGNER_ROLES.handover, doc.handover]] as const;
+  const signers = [[SIGNER_ROLES.handover, doc.handover], [SIGNER_ROLES.chief, doc.chief]] as const;
   return (
     <div className="space-y-2" data-testid="document-detail">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h3 className="text-[14.5px] font-bold" data-testid="text-document-title">{DOCUMENT_TITLES[type]}</h3>
         <div className="flex gap-2">
-          <a href={pdfUrl(request.id, false)} download data-testid="link-document-pdf" className={cn(btnClass("default"), "gap-1.5")}><Download size={15} />{t("bot.doc.pdf")}</a>
-          <a href={pdfUrl(request.id, true)} target="_blank" rel="noopener noreferrer" data-testid="link-document-print" className={cn(btnClass("default"), "gap-1.5")}><Printer size={15} />{t("bot.doc.print")}</a>
+          <button type="button" disabled={busy} onClick={() => void openPdf(false)} className={cn(btnClass("default"), "gap-1.5")}><Eye size={15} />PDF-ə bax</button>
+          <button type="button" disabled={busy} onClick={() => void openPdf(true)} data-testid="link-document-pdf" className={cn(btnClass("default"), "gap-1.5")}><Download size={15} />{t("bot.doc.pdf")}</button>
+          <button type="button" disabled={busy} onClick={() => void openPdf(false)} data-testid="link-document-print" className={cn(btnClass("default"), "gap-1.5")}><Printer size={15} />{t("bot.doc.print")}</button>
         </div>
       </div>
+      {pdfError && <div role="alert" className="text-red-700 text-sm">{pdfError}</div>}
       <div className="grid grid-cols-1 gap-x-5 gap-y-2 sm:grid-cols-2">
         <Info label={DOCUMENT_ID_LABEL[type]} testId="text-document-number">{request.documentNumber == null ? "—" : `№ ${request.documentNumber}`}</Info>
         <Info label={t("bot.req.number")} testId="text-document-request-number">№ {request.number}</Info>
@@ -96,12 +125,12 @@ export function DocumentDetail({ request }: { request: BotRequest }) {
       )}
       {isReleaseLike(type) && request.approvals && (
         <div className="rounded-md border border-[#dbe5f0]" data-testid="document-approvals">
-          <div className="sb-label border-b border-[#dbe5f0] px-3 py-1.5 text-[11.5px]">{t("bot.doc.approvals")}</div>
+          <div className="sb-label border-b border-[#dbe5f0] px-3 py-1.5 text-[11.5px]">{admin ? t("bot.doc.approvals") : "TƏSDİQLƏR"}</div>
           <table className="sb-table w-full">
             <tbody>
               {request.approvals.map((a) => (
-                <tr key={a.role} data-testid={`row-approval-${a.role}`}>
-                  <td className="px-3 py-1.5 font-semibold">{APPROVAL_ROLE_LABEL[a.role]}</td>
+                <tr key={`${a.role}-${a.numberId}`} data-testid={`row-approval-${a.role}`}>
+                  <td className="px-3 py-1.5 font-semibold">{a.role === "central" ? (admin ? (a.step === 2 ? "Yekun təsdiq" : "İlkin təsdiq") : "Təsdiq edən") : APPROVAL_ROLE_LABEL[a.role]}</td>
                   <td className="px-3 py-1.5">{a.name}{a.position && <div className="text-[11.5px] text-[#788da7]" data-testid={`text-approval-position-${a.role}`}>{a.position}</div>}</td>
                   <td className="px-3 py-1.5" data-testid={`text-approval-status-${a.role}`}>{APPROVAL_STATUS_LABEL[a.status]}</td>
                   <td className="px-3 py-1.5">{a.decidedAt ? fmtDT(a.decidedAt) : "—"}</td>

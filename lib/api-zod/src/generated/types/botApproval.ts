@@ -16,6 +16,8 @@ export interface BotApproval {
   status: BotApprovalStatus;
   /** @nullable */
   decidedAt: Date | null;
+  step?: number;
+  final?: boolean;
   /** Job title at the time of the approval; older approvals have none */
   position?: string;
 }

@@ -5590,6 +5590,8 @@ export const ListBotRequestsResponse = zod.object({
   "phone": zod.string(),
   "status": zod.enum(['pending', 'approved', 'cancelled']),
   "decidedAt": zod.coerce.date().nullable(),
+  "step": zod.int().optional(),
+  "final": zod.boolean().optional(),
   "position": zod.string().optional().describe('Job title at the time of the approval; older approvals have none')
 }))]).describe('Buraxılış aktının ilkin təsdiqləri (müraciət edən, Anbardar, Sahə rəisi); digər müraciətlər üçün null'),
   "waitingFor": zod.union([zod.literal('chief'),zod.literal('leadership'),zod.literal('final'),zod.literal(null)]).nullable().describe('Gözləyən Mərkəzi Anbar müraciəti kimi gözləyir: chief — Baş anbardar (Bəhmən Əliyev); leadership — Rəhbərliyin buraxılış aktının ikinci təsdiqləyicisi; final — Departament Müdiri / Texniki Admin. Qərar verildikdə və digər müraciətlər üçün null'),
@@ -5721,6 +5723,8 @@ export const ListMyRequestsResponse = zod.object({
   "phone": zod.string(),
   "status": zod.enum(['pending', 'approved', 'cancelled']),
   "decidedAt": zod.coerce.date().nullable(),
+  "step": zod.int().optional(),
+  "final": zod.boolean().optional(),
   "position": zod.string().optional().describe('Job title at the time of the approval; older approvals have none')
 }))]).describe('Buraxılış aktının ilkin təsdiqləri (müraciət edən, Anbardar, Sahə rəisi); digər müraciətlər üçün null'),
   "waitingFor": zod.union([zod.literal('chief'),zod.literal('leadership'),zod.literal('final'),zod.literal(null)]).nullable().describe('Gözləyən Mərkəzi Anbar müraciəti kimi gözləyir: chief — Baş anbardar (Bəhmən Əliyev); leadership — Rəhbərliyin buraxılış aktının ikinci təsdiqləyicisi; final — Departament Müdiri / Texniki Admin. Qərar verildikdə və digər müraciətlər üçün null'),
@@ -5850,6 +5854,8 @@ export const DecideBotRequestResponse = zod.object({
   "phone": zod.string(),
   "status": zod.enum(['pending', 'approved', 'cancelled']),
   "decidedAt": zod.coerce.date().nullable(),
+  "step": zod.int().optional(),
+  "final": zod.boolean().optional(),
   "position": zod.string().optional().describe('Job title at the time of the approval; older approvals have none')
 }))]).describe('Buraxılış aktının ilkin təsdiqləri (müraciət edən, Anbardar, Sahə rəisi); digər müraciətlər üçün null'),
   "waitingFor": zod.union([zod.literal('chief'),zod.literal('leadership'),zod.literal('final'),zod.literal(null)]).nullable().describe('Gözləyən Mərkəzi Anbar müraciəti kimi gözləyir: chief — Baş anbardar (Bəhmən Əliyev); leadership — Rəhbərliyin buraxılış aktının ikinci təsdiqləyicisi; final — Departament Müdiri / Texniki Admin. Qərar verildikdə və digər müraciətlər üçün null'),
@@ -5970,6 +5976,8 @@ export const ListWarehouseRequestsResponse = zod.object({
   "phone": zod.string(),
   "status": zod.enum(['pending', 'approved', 'cancelled']),
   "decidedAt": zod.coerce.date().nullable(),
+  "step": zod.int().optional(),
+  "final": zod.boolean().optional(),
   "position": zod.string().optional().describe('Job title at the time of the approval; older approvals have none')
 }))]).describe('Buraxılış aktının ilkin təsdiqləri (müraciət edən, Anbardar, Sahə rəisi); digər müraciətlər üçün null'),
   "waitingFor": zod.union([zod.literal('chief'),zod.literal('leadership'),zod.literal('final'),zod.literal(null)]).nullable().describe('Gözləyən Mərkəzi Anbar müraciəti kimi gözləyir: chief — Baş anbardar (Bəhmən Əliyev); leadership — Rəhbərliyin buraxılış aktının ikinci təsdiqləyicisi; final — Departament Müdiri / Texniki Admin. Qərar verildikdə və digər müraciətlər üçün null'),

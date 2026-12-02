@@ -121,7 +121,10 @@ export function RequestHistory({ request }: { request: BotRequest }) {
   const lines: { key: string; text: string; at: string }[] = [
     { key: "created", text: t("bot.hist.created", { name: senderName(request.sender) }), at: String(request.createdAt) },
   ];
-  if (request.decidedAt) {
+  const stages = (request.approvals ?? []).filter(a => a.role !== "requester" && a.decidedAt && a.status !== "pending").sort((a,b) => String(a.decidedAt).localeCompare(String(b.decidedAt)));
+  lines[0]!.text += " (WhatsApp-da)";
+  for (const a of stages) lines.push({ key: `approval-${a.numberId}`, at: String(a.decidedAt), text: `${a.status === "cancelled" ? "Ləğv etdi" : a.step === 2 ? "Yekun təsdiqlədi" : "Təsdiqlədi"} — ${a.position ? a.position + ", " : ""}${a.name} (WhatsApp-da)` });
+  if (request.decidedAt && !stages.some(a => a.name === request.decidedByName && new Date(String(a.decidedAt)).getTime() === new Date(String(request.decidedAt)).getTime())) {
     lines.push({
       key: "decided",
       text: t(request.status === "approved" ? "bot.hist.approved" : "bot.hist.cancelled", {

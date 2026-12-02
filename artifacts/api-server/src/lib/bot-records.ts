@@ -37,12 +37,15 @@ function waitingForOf(row: BotRequestRow): "chief" | "leadership" | "final" | nu
   if (open.some((a) => !a.hidden)) return "chief";
   return open.length ? "leadership" : null;
 }
-function serializeRequest(row: BotRequestRow, media: BotMediaRow[], notices: BotOutboxRow[]) {
+function serializeRequest(row: BotRequestRow, media: BotMediaRow[], notices: BotOutboxRow[], actor?: User) {
+  const privileged = actor?.role === "admin" || actor?.role === "super_admin";
+  const restricted = row.centralRelated && !privileged;
+  const privateDecision = restricted && (row.approvals ?? []).some(a => a.role === "central" && (a.step === 2 || a.hidden) && a.status !== "pending" && a.numberId === row.decidedByNumberId);
   const { decidedByPhone: _phone, decidedByNumberId: _number, decidedByUserId: _user, ...rest } = row;
   return {
     // An internal approver (hidden) is never written to the panel: his decision lives only in the stored history.
-    ...rest, waitingFor: waitingForOf(row),
-    approvals: row.approvals ? row.approvals.filter((a) => !a.hidden).map(({ group: _group, superseded: _superseded, final: _final, step: _step, ...a }) => a) : row.approvals, media: media.map(serializeBotMedia),
+    ...rest, ...(privateDecision ? { decidedByName: null, decidedAt: null, decidedVia: null } : {}), waitingFor: restricted && row.status === "pending" ? "chief" as const : waitingForOf(row),
+    approvals: row.approvals ? row.approvals.filter(a => !a.superseded && (!restricted || (!a.hidden && a.step !== 2))).map(({ group: _group, superseded: _superseded, hidden: _hidden, ...a }) => a) : row.approvals, media: media.map(serializeBotMedia),
     managerNotice: serializeNotice(managerNoticeOf(notices.filter((n) => n.requestId === row.id && n.kind === "manager_request"))),
     requesterNotice: serializeNotice(notices.find((n) => n.requestId === row.id && n.kind === "requester_decision")),
   };
@@ -64,7 +67,7 @@ export async function listBotRequests(input: Filters & {
   requestType?: "regular" | "declaration" | "release_act" | "leadership_act" | "warehouse";
   /** The direction: entry or exit. */
   kind?: "entry" | "exit";
-}) {
+}, actor?: User) {
   const range = period(input), page = input.page ?? 1, pageSize = 20;
   const warehouseScope = or(eq(botRequestsTable.sourceKind, "warehouse"), eq(botRequestsTable.centralRelated, true));
   const query = input.search ? pattern(input.search) : undefined;
@@ -92,7 +95,7 @@ export async function listBotRequests(input: Filters & {
   const rows = await db.select().from(botRequestsTable).where(where).orderBy(desc(botRequestsTable.createdAt), desc(botRequestsTable.id)).limit(pageSize).offset((page - 1) * pageSize);
   const media = rows.length ? await db.select().from(botMediaTable).where(inArray(botMediaTable.requestId, rows.map((r) => r.id))).orderBy(botMediaTable.id) : [];
   const notices = await noticesOf(rows.map((r) => r.id));
-  return { items: rows.map((r) => serializeRequest(r, media.filter((m) => m.requestId === r.id), notices)), total: total!.n, page, pageSize };
+  return { items: rows.map((r) => serializeRequest(r, media.filter((m) => m.requestId === r.id), notices, actor)), total: total!.n, page, pageSize };
 }
 export type MyRequestType = "entry" | "exit" | "declaration" | "release_act";
 /**
@@ -130,7 +133,7 @@ export async function listMyRequests(actor: User, input: Filters & { type?: MyRe
   const rows = await db.select().from(botRequestsTable).where(where).orderBy(desc(botRequestsTable.createdAt), desc(botRequestsTable.id)).limit(pageSize).offset((page - 1) * pageSize);
   const media = rows.length ? await db.select().from(botMediaTable).where(inArray(botMediaTable.requestId, rows.map((r) => r.id))).orderBy(botMediaTable.id) : [];
   // The delivery details of the managers' notices are no business of the requester.
-  return { stats, items: rows.map((r) => serializeRequest(r, media.filter((m) => m.requestId === r.id), [])), total: total!.n, page, pageSize };
+  return { stats, items: rows.map((r) => serializeRequest(r, media.filter((m) => m.requestId === r.id), [], actor)), total: total!.n, page, pageSize };
 }
 export async function countBotRequests(sourceKind?: "warehouse") {
   const [row] = await db.select({ pending: count() }).from(botRequestsTable)
@@ -161,7 +164,7 @@ export async function decideBotRequest(id: number, status: "approved" | "cancell
   if (decided.notices.length) await kickBotOutbox(decided.notices, botServices);
   const row = decided.row;
   const media = await db.select().from(botMediaTable).where(eq(botMediaTable.requestId, id)).orderBy(botMediaTable.id);
-  return serializeRequest(row, media, await noticesOf([id]));
+  return serializeRequest(row, media, await noticesOf([id]), actor);
 }
 export async function listBotArchive(input: Filters) {
   const range = period(input), page = input.page ?? 1, pageSize = 20;

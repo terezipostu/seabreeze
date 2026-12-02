@@ -44,7 +44,7 @@ router.put("/bot/numbers/:id", requirePermission("bot.manage"), async (req, res)
 router.get("/bot/requests", requirePermission("bot.requests.view"), async (req, res): Promise<void> => {
   const query = ListBotRequestsQueryParams.safeParse(req.query);
   if (!query.success) { res.status(400).json({ error: "Süzgəc düzgün deyil" }); return; }
-  try { res.json(ListBotRequestsResponse.parse(await listBotRequests(query.data))); }
+  try { res.json(ListBotRequestsResponse.parse(await listBotRequests(query.data, req.user!))); }
   catch (err) { sendError(res, err); }
 });
 router.get("/bot/requests/count", requirePermission("bot.requests.view"), async (_req, res): Promise<void> => {
@@ -62,14 +62,18 @@ router.get("/bot/requests/:id/pdf", requireAuth, async (req, res): Promise<void>
   const [request] = await db.select().from(botRequestsTable).where(eq(botRequestsTable.id, params.data.id));
   // The Mərkəzi Anbar department opens the PDF of the requests it lists (its own and the ones made for «Mərkəzi Anbar») and no other.
   if (!request) { res.status(404).json({ error: "Müraciət tapılmadı" }); return; }
-  const allowed = (hasPermission(req.user!, "bot.requests.view") || (hasPermission(req.user!, "warehouse.view") && (request.centralRelated || request.sourceKind === "warehouse")));
+  const actor = req.user!;
+  const own = hasPermission(actor, "myrequests.view") && actor.botNumberId !== null && actor.botNumberId === request.createdByNumberId;
+  const warehouseSees = hasPermission(actor, "warehouse.view") && (request.centralRelated || request.sourceKind === "warehouse");
+  const allowed = hasPermission(actor, "bot.requests.view") || warehouseSees || own;
   if (!allowed) { res.status(403).json({ error: "Bu əməliyyata icazə yoxdur" }); return; }
   // The warehouse department also opens the PDF of a Mərkəzi Anbar request that still waits for its approvals (it carries no stamp yet).
-  const warehouseSees = hasPermission(req.user!, "warehouse.view") && request.centralRelated;
-  if ((request.approvalStage !== "final" && !warehouseSees) || !request.document || !isDocumentType(request.requestType)) { res.status(404).json({ error: "Müraciət tapılmadı" }); return; }
+  if ((request.approvalStage !== "final" && !warehouseSees && !own) || !request.document || !isDocumentType(request.requestType)) { res.status(404).json({ error: "Müraciət tapılmadı" }); return; }
   const pdf = await renderDocumentPdf(request, request.requestType, request.document);
   const name = documentFileName(request.requestType, request.documentNumber ?? request.number);
   res.setHeader("Content-Type", "application/pdf");
+  res.setHeader("Content-Length", String(pdf.length));
+  res.setHeader("X-Content-Type-Options", "nosniff");
   res.setHeader("Content-Disposition", `${req.query["inline"] === "1" ? "inline" : "attachment"}; filename="${name}"`);
   res.setHeader("Cache-Control", "private, no-store");
   res.send(pdf);
