@@ -85,9 +85,40 @@ export async function renderDocumentPdf(request: PdfRequest, type: DocumentType,
     }
     return sharp(data, { raw: { width, height, channels: 4 } }).png().toBuffer();
   };
+  // Print signatures at a higher raster resolution with a dense blue ink core.
+  // Preserve the source contours and antialiasing rather than redrawing the signature.
   const blueInk = async (found: SignatureFound | null): Promise<SignatureFound | null> => {
     if (!found?.image) return found;
-    return { ...found, image: await strengthenInk(found.image, [27, 58, 151], 2) };
+    const { data, info } = await sharp(found.image, { limitInputPixels: 16000000 })
+      .resize({ width: 1500, height: 1500, fit: "inside", kernel: "lanczos3" })
+      .toColourspace("srgb").ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+    const { width, height } = info;
+    const mask = new Uint8Array(width * height);
+    for (let p = 0; p < mask.length; p++) {
+      const i = p * 4;
+      const darkness = 255 - Math.min(data[i]!, data[i + 1]!, data[i + 2]!);
+      const coverage = data[i + 3]! / 255 * (darkness < 12 ? 0 : Math.min(1, darkness / 170));
+      mask[p] = Math.round(255 * Math.min(1, Math.pow(coverage, 0.72) * 1.35));
+    }
+    // Separable maximum filter: fast, controlled stroke expansion at print resolution.
+    const radius = 6;
+    const horizontal = new Uint8Array(mask.length);
+    for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) {
+      let alpha = 0;
+      for (let dx = -radius; dx <= radius; dx++) if (x + dx >= 0 && x + dx < width)
+        alpha = Math.max(alpha, mask[y * width + x + dx]!);
+      horizontal[y * width + x] = alpha;
+    }
+    for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) {
+      let alpha = 0;
+      for (let dy = -radius; dy <= radius; dy++) if (y + dy >= 0 && y + dy < height)
+        alpha = Math.max(alpha, horizontal[(y + dy) * width + x]!);
+      const p = y * width + x, i = p * 4;
+      data[i] = 16; data[i + 1] = 35; data[i + 2] = 120;
+      data[i + 3] = Math.max(mask[p]!, Math.round(alpha * 0.93));
+    }
+    const image = await sharp(data, { raw: { width, height, channels: 4 } }).png({ compressionLevel: 9 }).toBuffer();
+    return { ...found, image };
   };
   const blueSignatures = signatures ? { chief: await blueInk(signatures.chief), handover: await blueInk(signatures.handover) } : null;
   let printStamp: Buffer | undefined;
