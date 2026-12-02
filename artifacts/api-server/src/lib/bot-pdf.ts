@@ -3,6 +3,7 @@ import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import PDFDocument from "pdfkit";
+import sharp from "sharp";
 import type { BotDocument, BotDocumentSigner, BotRequestRow } from "@workspace/db";
 import {
   CONTACT_PHONE_LABEL, DECLARATION_CONFIRM_LABEL, DECLARATION_OBLIGATION, DECLARATION_ORGANIZATION_LABEL, DOCUMENT_AREA_LABEL, DOCUMENT_ID_LABEL, DOCUMENT_PAPER_ROWS,
@@ -58,7 +59,22 @@ export async function renderDocumentPdf(request: PdfRequest, type: DocumentType,
   const key = createHash("sha1").update(JSON.stringify([type, !!options.draft, request.documentNumber, request.number, request.createdAt, request.sender, request.status, request.approvals, request.decidedAt, request.decidedByName, document, signatures && [signatures.chief, signatures.handover].map((f) => f && [f.name, f.organization, f.phone, f.image && createHash("sha1").update(f.image).digest("hex")])])).digest("hex");
   const known = cache.get(key);
   if (known) return known;
-  const made = await drawDocumentPdf(request, type, document, options, signatures);
+  // Normalize ink only at render time: retain the stored original signature and its approval gates.
+  const blueInk = async (found: SignatureFound | null): Promise<SignatureFound | null> => {
+    if (!found?.image) return found;
+    const { data, info } = await sharp(found.image, { limitInputPixels: 16000000 })
+      .toColourspace("srgb").ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+    for (let i = 0; i < data.length; i += 4) {
+      // Preserve stroke opacity; white or near-white paper becomes transparent.
+      const darkness = 255 - Math.min(data[i]!, data[i + 1]!, data[i + 2]!);
+      data[i + 3] = Math.round(data[i + 3]! * (darkness < 12 ? 0 : Math.min(1, darkness / 210)));
+      data[i] = 27; data[i + 1] = 58; data[i + 2] = 151;
+    }
+    const image = await sharp(data, { raw: { width: info.width, height: info.height, channels: 4 } }).png().toBuffer();
+    return { ...found, image };
+  };
+  const blueSignatures = signatures ? { chief: await blueInk(signatures.chief), handover: await blueInk(signatures.handover) } : null;
+  const made = await drawDocumentPdf(request, type, document, options, blueSignatures);
   if (cache.size >= CACHE_MAX) cache.delete(cache.keys().next().value!);
   cache.set(key, made);
   return made;
@@ -227,12 +243,7 @@ function drawDocumentPdf(request: PdfRequest, type: DocumentType, document: BotD
       const accepted = document.obligationAcceptedAt ? `   (${formatBakuDateTime(new Date(document.obligationAcceptedAt))})` : "";
       pdf.font("bold").fontSize(9.5).text(`${document.obligationAcceptedAt ? "☒" : "☐"} ${DECLARATION_CONFIRM_LABEL}${accepted}`, left, pdf.y, { width });
     }
-    // The final approval, written only once somebody with the right to decide has decided «approved».
-    if (!draft && request.status === "approved" && request.decidedByName) {
-      need(22);
-      pdf.y += 6;
-      pdf.font("bold").fontSize(9.5).fillColor("#0b1f3a").text(`Yekun təsdiq: ${request.decidedByName}${request.decidedAt ? ` · ${formatBakuDateTime(new Date(request.decidedAt))}` : ""}`, left, pdf.y, { width });
-    }
+    // Final decision identity and timestamp remain in the audit record, not on the printed document.
     pdf.font("regular").fontSize(8).fillColor("#657990").text(draft ? "Göndərilməmiş məlumatlar — təsdiq və imza yoxdur" : `Müraciət №${request.number} · Status: ${request.status === "pending" && isStamped(request) ? "Baş anbardar təsdiqləyib — yekun təsdiq gözlənilir" : STATUS_NAMES[request.status]}`, left, bottom(), { width });
     pdf.end();
   });
