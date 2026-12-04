@@ -88,34 +88,31 @@ test("every permitted role sees only warehouse staff-created release acts", asyn
     for (const [filter, expected] of [
       ["&kind=entry", []], ["&kind=exit", []],
       ["&requestType=regular", []], ["&requestType=declaration", []],
-      ["&requestType=release_act", role === "manager" || role === "top_manager" ? [10004,10005] : [10004]],
-      ["&requestType=leadership_act", role === "manager" || role === "top_manager" ? [10004,10005] : [10005]],
+      ["&requestType=release_act", [10004]],
+      ["&requestType=leadership_act", [10005]],
       ["", [10004,10005]],
     ] as const) {
       const page = await list(role, filter);
       assert.deepEqual(numbers(page), expected, role + filter);
       assert.equal(page.total, expected.length);
     }
-    assert.equal((await list(role, "&requestType=leadership_act")).items[0].requestType, role === "manager" || role === "top_manager" ? "release_act" : "leadership_act");
+    assert.equal((await list(role, "&requestType=leadership_act")).items[0].requestType, "leadership_act");
+    assert.deepEqual(numbers(await call(role, "/warehouse/requests?status=approved&requestType=release_act")), [10011]);
+    assert.deepEqual(numbers(await call(role, "/warehouse/requests?status=approved&requestType=leadership_act")), [10007]);
     assert.deepEqual(numbers(await call(role, "/warehouse/requests?status=approved")), [10007,10011]);
     assert.deepEqual(numbers(await call(role, "/warehouse/requests?status=cancelled")), [10009]);
     assert.deepEqual(await call(role, "/warehouse/requests/count"), { pending: 2 });
   }
 });
 
-test("Rəhbər and Üst Rəhbər see both acts only as ordinary release acts", async () => {
+test("management sees separate act types in warehouse but keeps the merged general request view", async () => {
   for (const role of ["manager", "top_manager"] as const) {
-    const page = await list(role, "&requestType=release_act");
-    assert.deepEqual(numbers(page), [10004,10005]);
-    assert.equal(page.total, 2);
-    assert.ok(page.items.every((r: any) => r.requestType === "release_act"));
-    assert.ok((await list(role)).items.every((r: any) => r.requestType !== "leadership_act"));
-    // A direct request for the hidden filter must not allow identifying the special acts.
-    assert.deepEqual(numbers(await list(role, "&requestType=leadership_act")), [10004,10005]);
-    assert.deepEqual(numbers(await list(role, "&kind=exit")), []);
-    const approved = await call(role, "/warehouse/requests?status=approved&requestType=release_act");
-    assert.deepEqual(numbers(approved), [10007,10011]);
-    assert.equal(approved.items[0].requestType, "release_act");
+    const ordinary = await list(role, "&requestType=release_act");
+    const leadership = await list(role, "&requestType=leadership_act");
+    assert.deepEqual(numbers(ordinary), [10004]);
+    assert.deepEqual(numbers(leadership), [10005]);
+    assert.equal(ordinary.items[0].requestType, "release_act");
+    assert.equal(leadership.items[0].requestType, "leadership_act");
     const scale = await call(role, "/bot/requests?status=pending&requestType=release_act");
     assert.ok(scale.items.some((r: any) => r.id === hiddenActId && r.requestType === "release_act"));
     assert.ok(scale.items.every((r: any) => r.requestType === "release_act"));
@@ -141,5 +138,11 @@ test("PDF download name follows the profile without changing the stored request"
     assert.notEqual(pdf.name, original.name);
     assert.ok(!/rəhbər|rehber|leadership/i.test(pdf.name));
     assert.ok(Buffer.from(pdf.base64, "base64").subarray(0,5).toString("ascii") === "%PDF-");
+    const warehousePdf = await call(role, `/bot/requests/${hiddenActId}/pdf-data?scope=warehouse`);
+    assert.equal(warehousePdf.name, original.name);
+    assert.equal(warehousePdf.mimeType, "application/pdf");
+    assert.ok(Buffer.from(warehousePdf.base64, "base64").subarray(0,5).toString("ascii") === "%PDF-");
+    const denied = await fetch(`${base}/api/bot/requests/${outsiderActId}/pdf-data?scope=warehouse`, { headers: { cookie: cookies.get(role)! } });
+    assert.equal(denied.status, 403);
   }
 });

@@ -6,7 +6,6 @@ import {
 } from "@workspace/api-client-react";
 import { fmtDT } from "@/lib/format";
 import { t, tk, type TKey } from "@/i18n";
-import { useAuth } from "@/lib/auth";
 import { cn } from "@/lib/utils";
 import { EmptyState, ErrorState, Modal, Page, Pager, Pill, SkeletonRows, Tabs } from "@/components/sb/ui";
 import { FilterBar, Info, MediaTile, RequestHistory, dash, filterParams, senderName, warehouseStatusKey, type DateFilter } from "@/components/sb/bot";
@@ -26,14 +25,12 @@ function typeParams(type: TypeKey) {
 }
 /** Mərkəzi Anbar lists only staff-created release acts, with the same scope for all permitted profiles. */
 export default function WarehouseRequestsPage() {
-  const { session } = useAuth();
-  const mergeActs = session?.user.role === "manager" || session?.user.role === "top_manager";
   const [type, setType] = useState<TypeKey>("all");
   const [status, setStatus] = useState<Status>("pending");
   const [filter, setFilter] = useState<DateFilter>({ search: "", dateFrom: "", dateTo: "" });
   const [page, setPage] = useState(1);
   const [openId, setOpenId] = useState<number | null>(null);
-  const params = { status, ...typeParams(mergeActs && type === "leadership_act" ? "release_act" : type), ...filterParams(filter, filter.search, page) };
+  const params = { status, ...typeParams(type), ...filterParams(filter, filter.search, page) };
   const q = useListWarehouseRequests(params, { query: { queryKey: getListWarehouseRequestsQueryKey(params), refetchInterval: LIVE_MS } });
   const count = useCountWarehouseRequests({ query: { queryKey: getCountWarehouseRequestsQueryKey(), refetchInterval: LIVE_MS } });
   const items = q.data?.items ?? [];
@@ -50,7 +47,7 @@ export default function WarehouseRequestsPage() {
       <div className="sb-card mb-3 flex flex-col gap-1.5 p-3" data-testid="filter-wh-request-type">
         <span className="sb-label">{t("bot.req.type")}</span>
         <div className="flex flex-wrap gap-1.5" role="group" aria-label={t("bot.req.type")}>
-          {TYPE_KEYS.filter((k) => !mergeActs || k !== "leadership_act").map((k) => (
+          {TYPE_KEYS.map((k) => (
             <button
               key={k}
               type="button"
@@ -83,7 +80,7 @@ export default function WarehouseRequestsPage() {
         {current && (
           <div className="max-h-[75dvh] overflow-y-auto pr-1">
             <div className="mb-3"><Pill tone={current.status === "cancelled" ? "rejected" : current.status} testId="pill-wh-request-status">{t(warehouseStatusKey(current))}</Pill></div>
-            {current.document && <div className="mb-3 border-b border-[#e7edf4] pb-3"><DocumentDetail request={current} /></div>}
+            {current.document && <div className="mb-3 border-b border-[#e7edf4] pb-3"><DocumentDetail request={current} warehouseView /></div>}
             <div className="grid grid-cols-1 gap-x-5 gap-y-3 sm:grid-cols-2">
               <Info label={t("bot.req.sender")}>{senderName(current.sender)}</Info>
               <Info label={t("bot.req.kind")}>{tk("bot.req.kind", current.kind)}</Info>

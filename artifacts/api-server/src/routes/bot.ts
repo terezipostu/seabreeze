@@ -65,13 +65,14 @@ router.get(["/bot/requests/:id/pdf", "/bot/requests/:id/pdf-data"], requireAuth,
   const actor = req.user!;
   const own = hasPermission(actor, "myrequests.view") && actor.botNumberId !== null && actor.botNumberId === request.createdByNumberId;
   const warehouseSees = hasPermission(actor, "warehouse.view") && await isWarehouseCreatedAct(request.id);
-  const allowed = hasPermission(actor, "bot.requests.view") || warehouseSees || own;
+  const warehouseView = req.query["scope"] === "warehouse";
+  const allowed = warehouseView ? warehouseSees : hasPermission(actor, "bot.requests.view") || warehouseSees || own;
   if (!allowed) { res.status(403).json({ error: "Bu əməliyyata icazə yoxdur" }); return; }
   // The warehouse department also opens the PDF of a Mərkəzi Anbar request that still waits for its approvals (it carries no stamp yet).
   if ((request.approvalStage !== "final" && !warehouseSees && !own) || !request.document || !isDocumentType(request.requestType)) { res.status(404).json({ error: "Müraciət tapılmadı" }); return; }
-  // The two leadership profiles receive the ordinary PDF heading and filename.
-  // The original document, approvals and WhatsApp workflow remain unchanged.
-  const viewType = mergesLeadershipActs(actor.role) && request.requestType === "leadership_act" ? "release_act" : request.requestType;
+  // The warehouse page shows the real act type for every permitted role.
+  // Outside that page, the existing leadership-profile display rule remains.
+  const viewType = !warehouseView && mergesLeadershipActs(actor.role) && request.requestType === "leadership_act" ? "release_act" : request.requestType;
   const pdf = await renderDocumentPdf(request, viewType, request.document);
   const name = documentFileName(viewType, request.documentNumber ?? request.number);
   if (pdf.length < 5 || pdf.subarray(0, 5).toString("ascii") !== "%PDF-") { res.status(500).json({ error: "PDF sənədi düzgün yaradıla bilmədi" }); return; }

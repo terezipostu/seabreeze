@@ -14,14 +14,14 @@ import {
 import { fmtDT } from "@/lib/format";
 
 /** Protected route of the server; the PDF is made from the stored form each time it is asked for. */
-const pdfUrl = (id: number) => `${apiBase}/bot/requests/${id}/pdf-data`;
+const pdfUrl = (id: number, warehouseView: boolean) => `${apiBase}/bot/requests/${id}/pdf-data${warehouseView ? "?scope=warehouse" : ""}`;
 
 /**
  * Everything the sender filled in on the electronic form: the data, the purposes (release act) or the obligation
  * and the time it was confirmed (declaration), the goods table and the preliminary approvals (who, when, from which number). Download and print
  * give the PDF made in the layout of the paper document.
  */
-export function DocumentDetail({ request }: { request: BotRequest }) {
+export function DocumentDetail({ request, warehouseView = false }: { request: BotRequest; warehouseView?: boolean }) {
   const { session } = useAuth();
   const admin = session.user.role === "admin" || session.user.role === "super_admin";
   const [pdfError, setPdfError] = useState("");
@@ -31,7 +31,7 @@ export function DocumentDetail({ request }: { request: BotRequest }) {
     if (!download && !tab) { setPdfError("Brauzerdə yeni pəncərəyə icazə verin."); return; }
     setBusy(true); setPdfError("");
     try {
-      const res = await fetch(pdfUrl(request.id), { credentials: "include", cache: "no-store", headers: { Accept: "application/json" } });
+      const res = await fetch(pdfUrl(request.id, warehouseView), { credentials: "include", cache: "no-store", headers: { Accept: "application/json" } });
       const body = await res.json().catch(() => null);
       if (!res.ok || !body || typeof body.base64 !== "string" || body.mimeType !== "application/pdf") {
         throw new Error(body?.error || `PDF məlumatı alınmadı (HTTP ${res.status})`);
