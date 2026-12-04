@@ -14,7 +14,7 @@ import { hasPermission } from "../lib/permissions";
 import { renderDocumentPdf } from "../lib/bot-pdf";
 import { requireAuth, requirePermission } from "../lib/auth";
 import { listBotNumbers, saveBotNumber } from "../lib/bot-registry";
-import { countBotRequests, decideBotRequest, listBotArchive, listBotRequests, listMyRequests, loadBotMedia } from "../lib/bot-records";
+import { countBotRequests, decideBotRequest, listBotArchive, listBotRequests, listMyRequests, loadBotMedia, mergesLeadershipActs } from "../lib/bot-records";
 import { botServices } from "../lib/bot-intake";
 import { HttpError } from "../lib/http-error";
 
@@ -69,8 +69,11 @@ router.get(["/bot/requests/:id/pdf", "/bot/requests/:id/pdf-data"], requireAuth,
   if (!allowed) { res.status(403).json({ error: "Bu əməliyyata icazə yoxdur" }); return; }
   // The warehouse department also opens the PDF of a Mərkəzi Anbar request that still waits for its approvals (it carries no stamp yet).
   if ((request.approvalStage !== "final" && !warehouseSees && !own) || !request.document || !isDocumentType(request.requestType)) { res.status(404).json({ error: "Müraciət tapılmadı" }); return; }
-  const pdf = await renderDocumentPdf(request, request.requestType, request.document);
-  const name = documentFileName(request.requestType, request.documentNumber ?? request.number);
+  // The two leadership profiles receive the ordinary PDF heading and filename.
+  // The original document, approvals and WhatsApp workflow remain unchanged.
+  const viewType = mergesLeadershipActs(actor.role) && request.requestType === "leadership_act" ? "release_act" : request.requestType;
+  const pdf = await renderDocumentPdf(request, viewType, request.document);
+  const name = documentFileName(viewType, request.documentNumber ?? request.number);
   if (pdf.length < 5 || pdf.subarray(0, 5).toString("ascii") !== "%PDF-") { res.status(500).json({ error: "PDF sənədi düzgün yaradıla bilmədi" }); return; }
   if (req.path.endsWith("/pdf-data")) {
     res.setHeader("Cache-Control", "private, no-store");

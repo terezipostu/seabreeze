@@ -79,8 +79,8 @@ const READ_ALL: Permission[] = ["records.view", "catalogs.lookup", "profiles.vie
  * looks at the cargo, exports it and (24.11.2026) imports cargo from Excel
  * (`warehouse.import`; also sees the requests of its own number's kind in «Müraciətlər»). Since 23.11.2026 Admin and Super Admin
  * enter the department too (`warehouse.view`, `warehouse.export`) and keep
- * their other rights; no other role is granted `warehouse.*`, they see the same
- * cargo in Tərəzi through `cargo.view`.
+ * their other rights. Rəhbər and Üst Rəhbər have read-only warehouse access,
+ * without import, export or decision permissions.
  * The status of a request is decided in Tərəzi (`cargo.decide`), and a saved
  * record is linked to a cargo there (`cargo.link`) — Admin and Super Admin.
  */
@@ -201,8 +201,8 @@ export const ROLE_PERMISSIONS: Record<Role, Permission[]> = {
   op_1c: ["records.create.scale", "records.exit", "records.print", "scale.view", ...OPERATOR_COMMON],
   op_excel: ["records.create.other", ...OPERATOR_COMMON],
   admin: ADMIN,
-  manager: [...READ_ALL, ...HISTORY, "vehicles.view", "dashboard.full", ...DEPARTMENTS],
-  top_manager: [...READ_ALL, ...HISTORY, "vehicles.view", "dashboard.full", ...DEPARTMENTS],
+  manager: [...READ_ALL, ...HISTORY, "vehicles.view", "dashboard.full", ...DEPARTMENTS, "warehouse.view"],
+  top_manager: [...READ_ALL, ...HISTORY, "vehicles.view", "dashboard.full", ...DEPARTMENTS, "warehouse.view"],
   /**
    * Super Admin keeps every Admin capability except the two screens the user
    * removed from this role (catalogs and settings); the journal-hide switch

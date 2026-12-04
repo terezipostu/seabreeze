@@ -264,6 +264,7 @@ export const part5 = {
   "bot.req.kind": "Вид",
   "bot.req.type": "Тип заявки",
   "bot.req.type.declaration": "Входная декларация",
+  "wh.req.type.declaration": "Декларация",
   "bot.req.type.warehouse": "Склад",
   "bot.req.type.cargo": "Груз склада (накладная)",
   "bot.req.statusCol": "Статус",

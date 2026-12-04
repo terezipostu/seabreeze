@@ -8,6 +8,11 @@ import { botServices } from "./bot-intake";
 import { enqueueDecisionNotices, kickBotOutbox } from "./bot-outbox";
 import { bakuDayStart, bakuDayEnd, isValidDateString } from "./time";
 
+/** Leadership-facing lists present both release-act types as one ordinary act. */
+export function mergesLeadershipActs(role: User["role"] | undefined): boolean {
+  return role === "manager" || role === "top_manager";
+}
+
 export function serializeBotMedia(row: BotMediaRow) {
   return { id: row.id, mimeType: row.mimeType, size: row.size, caption: row.caption, createdAt: row.createdAt };
 }
@@ -44,7 +49,9 @@ function serializeRequest(row: BotRequestRow, media: BotMediaRow[], notices: Bot
   const { decidedByPhone: _phone, decidedByNumberId: _number, decidedByUserId: _user, ...rest } = row;
   return {
     // An internal approver (hidden) is never written to the panel: his decision lives only in the stored history.
-    ...rest, ...(privateDecision ? { decidedByName: null, decidedAt: null, decidedVia: null } : {}), waitingFor: restricted && row.status === "pending" ? "chief" as const : waitingForOf(row),
+    ...rest,
+    requestType: mergesLeadershipActs(actor?.role) && row.requestType === "leadership_act" ? "release_act" as const : row.requestType,
+    ...(privateDecision ? { decidedByName: null, decidedAt: null, decidedVia: null } : {}), waitingFor: restricted && row.status === "pending" ? "chief" as const : waitingForOf(row),
     approvals: row.approvals ? row.approvals.filter(a => !a.superseded && (!restricted || (!a.hidden && a.step !== 2))).map(({ group: _group, superseded: _superseded, hidden: _hidden, ...a }) => a) : row.approvals, media: media.map(serializeBotMedia),
     managerNotice: serializeNotice(managerNoticeOf(notices.filter((n) => n.requestId === row.id && n.kind === "manager_request"))),
     requesterNotice: serializeNotice(notices.find((n) => n.requestId === row.id && n.kind === "requester_decision")),
@@ -71,14 +78,21 @@ export async function listBotRequests(input: Filters & {
   const range = period(input), page = input.page ?? 1, pageSize = 20;
   const warehouseScope = or(eq(botRequestsTable.sourceKind, "warehouse"), eq(botRequestsTable.centralRelated, true));
   const query = input.search ? pattern(input.search) : undefined;
+  const mergeActs = mergesLeadershipActs(actor?.role);
+  // Document types are independent of their entry/exit direction and source.
+  // The merged view cannot be separated by calling the API with the hidden type.
+  const typed = input.requestType === "warehouse" ? eq(botRequestsTable.sourceKind, "warehouse")
+    : mergeActs && (input.requestType === "release_act" || input.requestType === "leadership_act")
+      ? inArray(botRequestsTable.requestType, ["release_act", "leadership_act"])
+      : input.requestType ? eq(botRequestsTable.requestType, input.requestType)
+      : input.sourceKind && input.kind ? eq(botRequestsTable.requestType, "regular") : undefined;
   const where = and(
     // A release act still waiting for its first approvals (Anbardar, Sahə rəisi) is not a request of the panel yet — except in Mərkəzi Anbar,
     // whose people follow their department's requests from the moment they are sent.
     input.sourceKind ? or(eq(botRequestsTable.approvalStage, "final"), eq(botRequestsTable.centralRelated, true)) : eq(botRequestsTable.approvalStage, "final"),
     eq(botRequestsTable.status, input.status ?? "pending"),
     input.sourceKind ? warehouseScope : undefined,
-    input.requestType === "warehouse" ? eq(botRequestsTable.sourceKind, "warehouse")
-      : input.requestType ? and(eq(botRequestsTable.requestType, input.requestType), eq(botRequestsTable.sourceKind, "standard")) : undefined,
+    typed,
     input.kind ? eq(botRequestsTable.kind, input.kind) : undefined,
     range.from ? gte(botRequestsTable.createdAt, range.from) : undefined,
     range.to ? lte(botRequestsTable.createdAt, range.to) : undefined,

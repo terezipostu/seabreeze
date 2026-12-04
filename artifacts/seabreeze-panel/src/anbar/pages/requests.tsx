@@ -5,12 +5,25 @@ import {
   useCountWarehouseRequests, useListWarehouseRequests, type BotRequest,
 } from "@workspace/api-client-react";
 import { fmtDT } from "@/lib/format";
-import { t, tk } from "@/i18n";
+import { t, tk, type TKey } from "@/i18n";
+import { useAuth } from "@/lib/auth";
+import { cn } from "@/lib/utils";
 import { EmptyState, ErrorState, Modal, Page, Pager, Pill, SkeletonRows, Tabs } from "@/components/sb/ui";
 import { FilterBar, Info, MediaTile, RequestHistory, dash, filterParams, senderName, warehouseStatusKey, type DateFilter } from "@/components/sb/bot";
 import { DocumentDetail } from "@/components/sb/bot-document";
 
 type Status = "pending" | "approved" | "cancelled";
+type TypeKey = "all" | "entry" | "exit" | "declaration" | "release_act" | "leadership_act";
+const TYPE_KEYS: TypeKey[] = ["all", "entry", "exit", "declaration", "release_act", "leadership_act"];
+const TYPE_LABEL: Record<TypeKey, TKey> = {
+  all: "common.all", entry: "bot.req.kind.entry", exit: "bot.req.kind.exit", declaration: "wh.req.type.declaration",
+  release_act: "bot.req.type.release_act", leadership_act: "bot.req.type.leadership_act",
+};
+function typeParams(type: TypeKey) {
+  if (type === "entry" || type === "exit") return { kind: type, requestType: "regular" as const };
+  if (type === "all") return {};
+  return { requestType: type };
+}
 /** The status is read again this often: a decision made in WhatsApp or in Tərəzi shows here without a refresh. */
 const LIVE_MS = 5_000;
 
@@ -19,11 +32,14 @@ const LIVE_MS = 5_000;
  * lists (one id, one status); here they are read only — the decision is the Departament Müdiri's, in WhatsApp.
  */
 export default function WarehouseRequestsPage() {
+  const { session } = useAuth();
+  const mergeActs = session?.user.role === "manager" || session?.user.role === "top_manager";
+  const [type, setType] = useState<TypeKey>("all");
   const [status, setStatus] = useState<Status>("pending");
   const [filter, setFilter] = useState<DateFilter>({ search: "", dateFrom: "", dateTo: "" });
   const [page, setPage] = useState(1);
   const [openId, setOpenId] = useState<number | null>(null);
-  const params = { status, ...filterParams(filter, filter.search, page) };
+  const params = { status, ...typeParams(mergeActs && type === "leadership_act" ? "release_act" : type), ...filterParams(filter, filter.search, page) };
   const q = useListWarehouseRequests(params, { query: { queryKey: getListWarehouseRequestsQueryKey(params), refetchInterval: LIVE_MS } });
   const count = useCountWarehouseRequests({ query: { queryKey: getCountWarehouseRequestsQueryKey(), refetchInterval: LIVE_MS } });
   const items = q.data?.items ?? [];
@@ -37,6 +53,24 @@ export default function WarehouseRequestsPage() {
 
   return (
     <Page title={t("wh.nav.requests")} sub={t("wh.requests.sub")}>
+      <div className="sb-card mb-3 flex flex-col gap-1.5 p-3" data-testid="filter-wh-request-type">
+        <span className="sb-label">{t("bot.req.type")}</span>
+        <div className="flex flex-wrap gap-1.5" role="group" aria-label={t("bot.req.type")}>
+          {TYPE_KEYS.filter((k) => !mergeActs || k !== "leadership_act").map((k) => (
+            <button
+              key={k}
+              type="button"
+              aria-pressed={type === k}
+              onClick={() => { setType(k); setPage(1); setOpenId(null); }}
+              data-testid={`filter-wh-type-${k}`}
+              className={cn(
+                "h-[33px] whitespace-nowrap rounded-md border px-3 text-[13px] font-semibold transition-colors",
+                type === k ? "border-[#1e6fd9] bg-[#e9f1fc] text-[#1e6fd9]" : "border-[#d7e1ed] bg-[#fcfdff] text-[#30465f] hover:bg-[#eaf2fc]",
+              )}
+            >{t(TYPE_LABEL[k])}</button>
+          ))}
+        </div>
+      </div>
       <Tabs value={status} onChange={(s) => { setStatus(s); setPage(1); setOpenId(null); }} items={tabs} />
       <FilterBar value={filter} onChange={(f) => { setFilter(f); setPage(1); }} placeholder={t("bot.req.searchPh")} />
       <section className="sb-card overflow-hidden" data-testid={`list-wh-requests-${status}`}>
@@ -59,7 +93,7 @@ export default function WarehouseRequestsPage() {
             <div className="grid grid-cols-1 gap-x-5 gap-y-3 sm:grid-cols-2">
               <Info label={t("bot.req.sender")}>{senderName(current.sender)}</Info>
               <Info label={t("bot.req.kind")}>{tk("bot.req.kind", current.kind)}</Info>
-              {current.requestType !== "regular" && <Info label={t("bot.req.type")} testId="text-wh-request-type">{tk("bot.req.type", current.requestType)}</Info>}
+              {current.requestType !== "regular" && <Info label={t("bot.req.type")} testId="text-wh-request-type">{t(TYPE_LABEL[current.requestType])}</Info>}
               <Info label={t("bot.req.plate")}><span className="font-mono">{dash(current.plate)}</span></Info>
               <Info label={t("bot.req.project")}>{dash(current.project)}</Info>
               <Info label={t("bot.req.material")}>{dash(current.material)}</Info>
@@ -82,7 +116,7 @@ function Row({ r, onOpen }: { r: BotRequest; onOpen: () => void }) {
   return (
     <button type="button" onClick={onOpen} className="flex w-full items-center justify-between gap-3 p-3.5 text-left hover:bg-[#edf4fe]" data-testid={`row-wh-request-${r.id}`}>
       <div className="min-w-0">
-        <div className="text-[14.5px] font-bold">{t("bot.req.title", { n: r.number })}</div>
+        <div className="text-[14.5px] font-bold">{t("bot.req.title", { n: r.number })} <span className="ml-1.5 text-[12px] font-semibold text-[#60758e]" data-testid={`text-wh-row-type-${r.id}`}>{r.requestType === "regular" ? tk("bot.req.kind", r.kind) : t(TYPE_LABEL[r.requestType])}</span></div>
         <div className="mt-0.5 truncate text-[12.5px] font-semibold">{senderName(r.sender)} · <span className="font-normal text-[#60758e]">{dash(r.material)} · {dash(r.destination)}</span></div>
         <div className="mt-0.5 text-[12px] text-[#60758e]">{fmtDT(r.createdAt)}{r.decidedAt ? ` → ${fmtDT(r.decidedAt)}` : ""}</div>
       </div>

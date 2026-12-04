@@ -9,6 +9,8 @@ import type { ListWarehouseRequestsStatus } from './listWarehouseRequestsStatus'
 
 export type ListWarehouseRequestsParams = {
   status?: ListWarehouseRequestsStatus;
+  kind?: "entry" | "exit";
+  requestType?: "regular" | "declaration" | "release_act" | "leadership_act";
   /** @maxLength 200 */
   search?: string;
   dateFrom?: string;

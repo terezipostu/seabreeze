@@ -5912,6 +5912,8 @@ export const listWarehouseRequestsQueryPageDefault = 1;
 
 export const ListWarehouseRequestsQueryParams = zod.object({
   "status": zod.enum(['pending', 'approved', 'cancelled']).optional(),
+  "kind": zod.enum(['entry', 'exit']).optional(),
+  "requestType": zod.enum(['regular', 'declaration', 'release_act', 'leadership_act']).optional(),
   "search": zod.coerce.string().max(listWarehouseRequestsQuerySearchMax).optional(),
   "dateFrom": zod.coerce.string().optional(),
   "dateTo": zod.coerce.string().optional(),

@@ -38,7 +38,7 @@ const TYPE_LABEL: Record<TypeKey, TKey> = {
   release_act: "bot.req.type.release_act", leadership_act: "bot.req.type.leadership_act", warehouse: "bot.req.type.warehouse", cargo: "bot.req.type.cargo",
 };
 function typeParams(type: TypeKey) {
-  if (type === "entry" || type === "exit") return { kind: type };
+  if (type === "entry" || type === "exit") return { kind: type, requestType: "regular" as const };
   if (type === "declaration" || type === "release_act" || type === "leadership_act" || type === "warehouse") return { requestType: type };
   return {};
 }
@@ -46,7 +46,8 @@ function typeParams(type: TypeKey) {
 export default function BotRequests() {
   const qc = useQueryClient();
   const { toast } = useToast();
-  const { can, canAny } = useAuth();
+  const { can, canAny, session } = useAuth();
+  const mergeActs = session?.user.role === "manager" || session?.user.role === "top_manager";
   const canDecide = can("bot.requests.decide");
   const canRequests = canAny("bot.requests.view", "bot.requests.decide");
   const canCargo = can("cargo.view");
@@ -56,7 +57,7 @@ export default function BotRequests() {
   const [status, setStatus] = useState<Status>("pending");
   const [filter, setFilter] = useState<DateFilter>({ search: "", dateFrom: "", dateTo: "" });
   const [page, setPage] = useState(1);
-  const params = { status, ...typeParams(type), ...filterParams(filter, filter.search, page) };
+  const params = { status, ...typeParams(mergeActs && type === "leadership_act" ? "release_act" : type), ...filterParams(filter, filter.search, page) };
   const q = useListBotRequests(params, { query: { queryKey: getListBotRequestsQueryKey(params), refetchInterval: LIVE_MS, enabled: type !== "cargo" && canRequests } });
   const count = useCountBotRequests({ query: { queryKey: getCountBotRequestsQueryKey(), refetchInterval: LIVE_MS } });
   const decide = useDecideBotRequest();
@@ -109,7 +110,7 @@ export default function BotRequests() {
     { key: "cancelled", label: t("bot.req.tab.cancelled") },
   ];
 
-  const typeKeys = TYPE_KEYS.filter((k) => (k === "cargo" ? canCargo : canRequests));
+  const typeKeys = TYPE_KEYS.filter((k) => (k === "cargo" ? canCargo : canRequests) && (!mergeActs || k !== "leadership_act"));
   const typeBar = (
     <div className="sb-card mb-3 flex flex-col gap-1.5 p-3" data-testid="filter-request-type">
       <span className="sb-label">{t("bot.req.type")}</span>
