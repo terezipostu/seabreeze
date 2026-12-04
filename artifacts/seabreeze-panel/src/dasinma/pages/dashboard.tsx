@@ -1,40 +1,86 @@
 import { Link } from "wouter";
-import { ArrowRight, Boxes, Clock3, Container, Truck } from "lucide-react";
-import { getGetHaulingDashboardQueryKey, useGetHaulingDashboard } from "@workspace/api-client-react";
+import { ArrowRight, Boxes, Clock3, Container, Hash, Truck } from "lucide-react";
+import { getGetHaulingDashboardQueryKey, useGetHaulingDashboard, getGetHaulingFiltersQueryKey, useGetHaulingFilters } from "@workspace/api-client-react";
 import { Page, Section, SkeletonRows, ErrorState, EmptyState } from "@/components/sb/ui";
 import { elapsed, fmtNum, fmtTime } from "@/lib/format";
 import { t } from "@/i18n";
 import { cn } from "@/lib/utils";
-import { SourceMarks, when } from "../operations";
-import { BASE, Metric, MissingMark, StatusBanner, Table, Td, qty, totalsMetric, totalsText, unitWord, useHaulingStatus } from "../shared";
+import { useAuth } from "@/lib/auth";
+import { SourceMarks, when, useNameFilters } from "../operations";
+import { BASE, HAULING_REFRESH_MS, isHaulingLeadership, Metric, MissingMark, StatusBanner, Table, Td, PeriodPicker, fmtD, periodRange, qty, totalsMetric, totalsText, unitWord, useHaulingStatus, usePeriod } from "../shared";
 
 export default function Dashboard() {
   const { status } = useHaulingStatus();
-  const q = useGetHaulingDashboard({}, { query: { queryKey: getGetHaulingDashboardQueryKey({}), refetchInterval: 60_000 } });
-  const d = q.data;
-  const openShifts = d?.points.filter((p) => p.openShiftNo !== null).length ?? 0;
+  const { session } = useAuth();
+  const leadership = isHaulingLeadership(session.user.role);
+  const period = usePeriod("today");
+  const filters = useNameFilters();
+  const range = period.key === "custom" ? period.range : periodRange(period.key);
+  const from = range.from <= range.to ? range.from : range.to;
+  const to = range.from <= range.to ? range.to : range.from;
+  const selected = period.key === "today" ? t("hl.dash.periodToday") : period.key === "yesterday" ? t("hl.dash.periodYesterday") : from === to ? fmtD(from) : `${fmtD(from)} — ${fmtD(to)}`;
+  const params = leadership ? { dateFrom: from, dateTo: to, project: filters.params.project, point: filters.params.point, transportType: filters.params.transportType } : {};
+  const names = useGetHaulingFilters({ query: { queryKey: getGetHaulingFiltersQueryKey(), enabled: leadership, staleTime: 0, refetchInterval: 30_000 } });
+  const q = useGetHaulingDashboard(params, { query: { queryKey: getGetHaulingDashboardQueryKey(params), staleTime: 0, refetchOnMount: "always", refetchInterval: HAULING_REFRESH_MS } });
+  const d = q.isError ? undefined : q.data;
+  const openShifts = leadership ? d?.currentOpenShifts ?? 0 : d?.points.filter((p) => p.openShiftNo !== null).length ?? 0;
+  const pointCount = leadership ? d?.currentPointCount ?? 0 : d?.points.length ?? 0;
   const noData = !!d && d.unloads === 0 && d.points.length === 0;
   const total = totalsMetric(d?.totals);
 
   return (
-    <Page title={t("hl.dash.title")} sub={t("hl.dash.sub")}>
+    <Page title={t("hl.dash.title")} sub={leadership ? t("hl.dash.periodSub", { period: selected }) : t("hl.dash.sub")}>
       <StatusBanner status={status} />
       <div className="mb-4 grid grid-cols-2 gap-px overflow-hidden rounded-[9px] border border-[#dce5ef] bg-[#dce5ef] sm:grid-cols-4">
-        <div className="bg-[#fcfdff]"><Metric label={t("hl.dash.unloads")} value={d ? fmtNum(d.unloads) : "—"} icon={Container} accent note={t("hl.dash.todayNote")} testId="metric-unloads" /></div>
+        {leadership ? <>
+          <div className="bg-[#fcfdff]"><Metric label={t("hl.dash.vehicles")} value={d ? fmtNum(d.vehicles) : "—"} icon={Truck} note={selected} testId="metric-vehicles" /></div>
+          <div className="bg-[#fcfdff]"><Metric label={t("hl.dash.openShifts")} value={d ? fmtNum(openShifts) : "—"} unit={d ? `/ ${pointCount}` : undefined} note={t("hl.dash.current")} icon={Clock3} testId="metric-open-shifts" /></div>
+          <div className="bg-[#fcfdff]"><Metric label={t("hl.dash.uniqueVehicles")} value={d ? fmtNum(d.vehicles) : "—"} icon={Hash} note={selected} testId="metric-unique-vehicles" /></div>
+          <div className="bg-[#fcfdff]"><Metric label={t("hl.dash.unloadsLabel")} value={d ? fmtNum(d.unloads) : "—"} icon={Container} accent note={d ? <>{selected} · {t("hl.dash.quantity")}: {totalsText(d.totals)}</> : selected} testId="metric-unloads" /></div>
+        </> : <>
+        <div className="bg-[#fcfdff]"><Metric label={t("hl.dash.unloads")} value={d ? fmtNum(d.unloads) : "—"} icon={Container} accent note={t("hl.dash.periodToday")} testId="metric-unloads" /></div>
         <div className="bg-[#fcfdff]"><Metric label={t("hl.dash.quantity")} value={d ? (d.totals.length ? total.value : qty(0)) : "—"} unit={total.unit} icon={Boxes} testId="metric-quantity" /></div>
         <div className="bg-[#fcfdff]"><Metric label={t("hl.dash.vehicles")} value={d ? fmtNum(d.vehicles) : "—"} icon={Truck} note={t("hl.ov.vehiclesNote")} testId="metric-vehicles" /></div>
         <div className="bg-[#fcfdff]"><Metric label={t("hl.dash.openShifts")} value={d ? fmtNum(openShifts) : "—"} unit={d ? `/ ${d.points.length}` : undefined} icon={Clock3} testId="metric-open-shifts" /></div>
+        </>}
       </div>
-
+      {leadership && (
+        <section className="sb-card mb-4 space-y-3 p-3" data-testid="dashboard-filters">
+          <PeriodPicker period={{ ...period, range: { from, to } }} testId="dashboard-period" />
+          <div className="grid grid-cols-2 gap-2">
+            <label className="min-w-0 space-y-1">
+              <span className="sb-label">{t("hl.dash.from")}</span>
+              <select className="sb-input w-full" value={filters.state.project} onChange={(e) => filters.set("project", e.target.value)} data-testid="select-dashboard-project">
+                <option value="">{t("common.all")}</option>
+                {[...new Set([...(names.data?.projects ?? []), ...(filters.state.project ? [filters.state.project] : [])])].map((n) => <option key={n} value={n}>{n}</option>)}
+              </select>
+            </label>
+            <label className="min-w-0 space-y-1">
+              <span className="sb-label">{t("hl.dash.to")}</span>
+              <select className="sb-input w-full" value={filters.state.point} onChange={(e) => filters.set("point", e.target.value)} data-testid="select-dashboard-point">
+                <option value="">{t("common.all")}</option>
+                {[...new Set([...(names.data?.points ?? []), ...(filters.state.point ? [filters.state.point] : [])])].map((n) => <option key={n} value={n}>{n}</option>)}
+              </select>
+            </label>
+          </div>
+          <label className="block space-y-1">
+            <span className="sb-label">{t("hl.dash.material")}</span>
+            <select className="sb-input w-full" value={filters.state.transportType} onChange={(e) => filters.set("transportType", e.target.value)} data-testid="select-dashboard-transportType">
+              <option value="">{t("common.all")}</option>
+              {["Torpaq", "Qum", "Skala"].map((n) => <option key={n} value={n}>{n}</option>)}
+            </select>
+          </label>
+        </section>
+      )}
       {q.isLoading ? (
         <SkeletonRows />
       ) : q.isError ? (
         <ErrorState onRetry={() => void q.refetch()} />
       ) : noData ? (
-        <div className="sb-card"><EmptyState title={t("hl.noData")} text={t("hl.noDataToday")} /></div>
+        <Section title={leadership ? t("hl.dash.pointsPeriod", { period: selected }) : t("hl.dash.points")} testId="section-points"><EmptyState title={t("hl.noData")} text={leadership ? t("hl.noDataText") : t("hl.noDataToday")} /></Section>
       ) : (
         <div className="grid gap-4" style={{ gridTemplateColumns: "minmax(0, 1fr)" }}>
-          <Section title={t("hl.dash.points")} testId="section-points">
+          <Section title={leadership ? t("hl.dash.pointsPeriod", { period: selected }) : t("hl.dash.points")} testId="section-points">
             <div className="grid gap-px border-t border-[#e7edf4] bg-[#e7edf4]" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 240px), 1fr))" }}>
               {d!.points.map((p, i) => (
                 <div key={p.extId ?? `none-${i}`} className="min-w-0 bg-[#fcfdff] p-4" data-testid={`point-${p.extId ?? "none"}`}>
@@ -64,7 +110,7 @@ export default function Dashboard() {
             </div>
           </Section>
 
-          <Section
+          {!leadership && <Section
             title={t("hl.dash.recent")}
             testId="section-recent"
             extra={
@@ -93,7 +139,7 @@ export default function Dashboard() {
                 ))}
               </Table>
             )}
-          </Section>
+          </Section>}
         </div>
       )}
     </Page>

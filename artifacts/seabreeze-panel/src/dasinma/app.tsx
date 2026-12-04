@@ -6,7 +6,7 @@ import { SkeletonBlock } from "@/components/sb/ui";
 import { useAuth } from "@/lib/auth";
 import NotFound from "@/pages/not-found";
 import { t } from "@/i18n";
-import { BASE } from "./shared";
+import { BASE, isHaulingLeadership } from "./shared";
 import { HaulingShell } from "./shell";
 
 const Dashboard = lazy(() => import("./pages/dashboard"));
@@ -47,7 +47,8 @@ function Guard({ perm, children }: { perm: string; children: ReactNode }) {
  * hauling dashboard, mirroring the transport department behaviour.
  */
 export default function HaulingApp() {
-  const { can } = useAuth();
+  const { can, session } = useAuth();
+  const leadership = isHaulingLeadership(session.user.role);
   const [location, go] = useLocation();
   const outside = !location.startsWith(BASE);
   useEffect(() => {
@@ -63,9 +64,9 @@ export default function HaulingApp() {
           <Switch>
             <Route path={BASE} component={Dashboard} />
             <Route path={`${BASE}/`}><Redirect to={BASE} replace /></Route>
-            <Route path={`${BASE}/cekler`} component={Receipts} />
+            <Route path={`${BASE}/cekler`}>{leadership ? <Redirect to={BASE} replace /> : <Receipts />}</Route>
             <Route path={`${BASE}/novbeler`} component={Shifts} />
-            <Route path={`${BASE}/hesabatlar`} component={Overview} />
+            <Route path={`${BASE}/hesabatlar`}>{leadership ? <Redirect to={BASE} replace /> : <Overview />}</Route>
             <Route path={`${BASE}/hesabatlar/detalli`} component={ReportDetail} />
             <Route path={`${BASE}/gundelik-icmal`} component={Daily} />
             <Route path={`${BASE}/podratci`} component={ContractorSummary} />

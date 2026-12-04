@@ -11,7 +11,7 @@ import { NoticeStrip } from "@/components/sb/notice-strip";
 import { OwnProfileBlock } from "@/components/sb/profile";
 import { t, type TKey } from "@/i18n";
 import { cn } from "@/lib/utils";
-import { BASE } from "./shared";
+import { BASE, isHaulingLeadership } from "./shared";
 
 const logo = `${import.meta.env.BASE_URL}images/seabreeze-logo-alpha.png`;
 
@@ -67,7 +67,8 @@ export const NAV: NavGroup[] = [
  * again a little later so that what arrived shows without a reload.
  */
 export function HaulingShell({ children }: { children: ReactNode }) {
-  const { can } = useAuth();
+  const { can, session } = useAuth();
+  const leadership = isHaulingLeadership(session.user.role);
   const [location] = useLocation();
   const [drawer, setDrawer] = useState(false);
 
@@ -98,7 +99,7 @@ export function HaulingShell({ children }: { children: ReactNode }) {
   // How many rows wait on «Yoxlama» — asked only by those who can decide.
   const waitingParams = { page: 1, pageSize: 1 };
   const waiting = useListHaulingMatchReviews(waitingParams, { query: { enabled: manage, queryKey: getListHaulingMatchReviewsQueryKey(waitingParams), staleTime: 30_000 } }).data?.total ?? 0;
-  const groups = NAV.map((g) => ({ ...g, items: g.items.filter((i) => !i.manage || manage) })).filter((g) => g.items.length);
+  const groups = NAV.map((g) => ({ ...g, items: g.items.filter((i) => (!i.manage || manage) && (!leadership || (i.href !== `${BASE}/cekler` && i.href !== `${BASE}/hesabatlar`))) })).filter((g) => g.items.length);
   const all = groups.flatMap((g) => g.items);
   const isActive = (href: string) => (href === BASE ? location === BASE || location === `${BASE}/` : location === href || location.startsWith(href + "/"));
   // Longest matching prefix wins (hesabatlar vs hesabatlar/detalli).

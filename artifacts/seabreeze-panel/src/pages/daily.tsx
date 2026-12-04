@@ -13,7 +13,7 @@ import { isYmd, useUrlState } from "@/lib/url-state";
 import { t } from "@/i18n";
 import { cn } from "@/lib/utils";
 import { Btn, ErrorState, Page, Section, SkeletonBlock } from "@/components/sb/ui";
-import { Table, Td, fmtD, totalsText } from "@/dasinma/shared";
+import { Table, Td, fmtD, totalsText, bakuYmd, HAULING_REFRESH_MS } from "@/dasinma/shared";
 
 const DAY = 86_400_000;
 const addDays = (ymd: string, days: number): string => new Date(Date.parse(`${ymd}T00:00:00Z`) + days * DAY).toISOString().slice(0, 10);
@@ -151,12 +151,18 @@ function GroupTable({ title, heading, groups, testId }: { title: string; heading
 }
 
 /** Daşınma of the day: trips and quantity — every unit on its own — by shift, point, project and contractor. */
-function HaulingBlock({ hauling }: { hauling: DailyHauling }) {
+function HaulingBlock({ hauling, calendarDay = false }: { hauling: DailyHauling; calendarDay?: boolean }) {
   return (
     <div className="space-y-3" data-testid="daily-hauling">
       <h2 className="text-[17px] font-bold tracking-[-.3px]">{t("dept.hauling")}</h2>
 
-      <Section title={t("daily.shifts")} className="break-inside-avoid">
+      {calendarDay ? (
+        <Section title={t("hl.rp.total")} className="break-inside-avoid" testId="daily-hauling-total">
+          <Table head={[t("hl.col.trips"), t("hl.col.quantity"), t("hl.dash.vehicles")]} right={[0, 1, 2]}>
+            <tr><Td right>{n(hauling.trips)}</Td><Td right>{totalsText(hauling.totals)}</Td><Td right>{n(hauling.vehicles)}</Td></tr>
+          </Table>
+        </Section>
+      ) : <Section title={t("daily.shifts")} className="break-inside-avoid">
         <Table head={[t("daily.col.shift"), t("hl.col.trips"), t("hl.col.quantity")]} right={[1, 2]} testId="table-daily-hauling-shifts">
           {hauling.shifts.map((s) => (
             <tr key={s.key} data-testid={`row-hauling-shift-${s.key}`}>
@@ -172,7 +178,7 @@ function HaulingBlock({ hauling }: { hauling: DailyHauling }) {
           </tr>
         </Table>
         <p className="border-t border-[#e7edf4] px-4 py-2 text-[11.5px] leading-[1.5] text-[#73849a]" data-testid="text-daily-vehicles">{t("daily.h.vehicles", { n: fmtNum(hauling.vehicles) })}</p>
-      </Section>
+      </Section>}
 
       <div className="grid grid-cols-1 gap-3 xl:grid-cols-3">
         <GroupTable title={t("hl.ov.byPoint")} heading={t("hl.col.point")} groups={hauling.byPoint} testId="table-daily-points" />
@@ -191,23 +197,24 @@ function HaulingBlock({ hauling }: { hauling: DailyHauling }) {
  */
 export default function Daily() {
   const { department } = useDepartment();
+  const haulingOnly = department === "hauling";
   const url = useUrlState();
   const openTv = useOpenTv();
 
   const chosen = isYmd(url.get("date")) ? url.get("date") : "";
-  const params: GetDailyDigestParams = chosen ? { date: chosen } : {};
-  const q = useGetDailyDigest(params, { query: { queryKey: getGetDailyDigestQueryKey(params), refetchInterval: 60_000, placeholderData: (prev) => prev } });
+  const params: GetDailyDigestParams = { ...(chosen ? { date: chosen } : {}), ...(haulingOnly ? { scope: "hauling" as const } : {}) };
+  const q = useGetDailyDigest(params, { query: { queryKey: getGetDailyDigestQueryKey(params), refetchInterval: haulingOnly ? HAULING_REFRESH_MS : 60_000, refetchOnMount: haulingOnly ? "always" : true, placeholderData: haulingOnly ? undefined : (prev) => prev } });
   const d = q.data;
 
   const blocks = [
-    d?.scale && <ScaleBlock key="scale" scale={d.scale} links={department === "scale"} />,
-    d?.hauling && <HaulingBlock key="hauling" hauling={d.hauling} />,
+    !haulingOnly && d?.scale && <ScaleBlock key="scale" scale={d.scale} links={department === "scale"} />,
+    d?.hauling && <HaulingBlock key="hauling" hauling={d.hauling} calendarDay={haulingOnly} />,
   ];
   // The department the screen was opened from comes first — on paper too.
   if (department === "hauling") blocks.reverse();
 
-  const shown = d?.date ?? chosen;
-  const current = d?.currentDate;
+  const shown = haulingOnly ? (chosen || d?.date || bakuYmd()) : d?.date ?? chosen;
+  const current = d?.currentDate ?? (haulingOnly ? bakuYmd() : undefined);
   // The running day is asked for without a date, so the screen moves on with it at 08:00.
   const show = (date: string) => url.set({ date: date && date !== current ? date : null });
 
@@ -220,7 +227,7 @@ export default function Daily() {
     </div>
     <Page
       title={t("daily.title")}
-      sub={shown ? <span data-testid="text-daily-day">{t("daily.day", { date: fmtD(shown), next: fmtD(addDays(shown, 1)) })}</span> : undefined}
+      sub={shown ? <span data-testid="text-daily-day">{haulingOnly ? fmtD(shown) : t("daily.day", { date: fmtD(shown), next: fmtD(addDays(shown, 1)) })}</span> : undefined}
       actions={
         <div className="no-print flex flex-wrap items-center gap-2">
           <Btn onClick={() => window.print()} disabled={!d} testId="button-daily-print" title={t("hl.exp.printHint")}><Printer size={13} />{t("hl.exp.print")}</Btn>
@@ -228,7 +235,7 @@ export default function Daily() {
         </div>
       }
     >
-      <p className="mb-2 text-[11.5px] text-[#60758e]" data-testid="text-daily-day-note">{t("daily.dayNote")}</p>
+      {!haulingOnly && <p className="mb-2 text-[11.5px] text-[#60758e]" data-testid="text-daily-day-note">{t("daily.dayNote")}</p>}
       <div className="no-print mb-3 flex flex-wrap items-center gap-2" data-testid="daily-controls">
         <Btn className="px-2" onClick={() => show(addDays(shown, -1))} disabled={!shown} title={t("daily.prev")} testId="button-daily-prev"><ChevronLeft size={14} /></Btn>
         <input

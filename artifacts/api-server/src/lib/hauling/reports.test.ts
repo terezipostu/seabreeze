@@ -425,6 +425,25 @@ describe("Detallı hesabatlar", () => {
 // ---------------------------------------------------------------- dashboard
 
 describe("Panel", () => {
+  test("rəhbərlik paneli: tarix aralığı və birləşdirilmiş filtrlər", async () => {
+    const all = await queries.dashboard({ ...PERIOD });
+    assert.equal(all.unloads, 24);
+    assert.equal(all.vehicles, (await queries.overview(PERIOD)).vehicles);
+    const empty = await queries.dashboard({ ...PERIOD, pointId: localIds.aypara, projectId: localIds.projectB, transportTypeId: localIds.zibil });
+    assert.equal(empty.unloads, 0);
+    assert.equal(empty.vehicles, 0);
+    assert.deepEqual(empty.points, []);
+    const point = await queries.dashboard({ ...PERIOD, point: "Aypara" });
+    assert.equal(point.unloads, 8);
+    assert.equal(point.vehicles, 5);
+    assert.equal(point.points.length, 1);
+    assert.equal(point.points[0]!.name, "Aypara");
+    assert.deepEqual(point.recentReceipts, []);
+    const noDay = await queries.dashboard({ dateFrom: "2026-03-08", dateTo: "2026-03-08" });
+    assert.equal(noDay.unloads, 0);
+    assert.equal(noDay.vehicles, 0);
+    assert.deepEqual(noDay.points, []);
+  });
   test("gün üzrə KPI-lar, məntəqələr və açıq növbə", async () => {
     const d = await queries.dashboard("2026-03-10");
     assert.deepEqual(pick(d, ["date", "unloads", "totals", "vehicles"]), { date: "2026-03-10", unloads: 8, totals: M3(159, 8), vehicles: 5 });

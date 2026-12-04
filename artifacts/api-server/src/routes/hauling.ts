@@ -98,7 +98,11 @@ router.post("/hauling/refresh", view, async (_req, res): Promise<void> => {
 router.get("/hauling/dashboard", view, async (req, res): Promise<void> => {
   const q = GetHaulingDashboardQueryParams.safeParse(req.query);
   if (!q.success) return bad(res, "Yanlış sorğu parametrləri");
-  res.json(GetHaulingDashboardResponse.parse(await dashboard(q.data.date)));
+  const { date, ...filters } = q.data;
+  const filtered = Object.values(filters).some((value) => value !== undefined);
+  res.json(GetHaulingDashboardResponse.parse(await dashboard(filtered ? {
+    ...filters, dateFrom: filters.dateFrom ?? date, dateTo: filters.dateTo ?? date,
+  } : date)));
 });
 
 router.get("/hauling/receipts", view, async (req, res): Promise<void> => {

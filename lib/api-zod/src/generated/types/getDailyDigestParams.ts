@@ -9,4 +9,5 @@
 export type GetDailyDigestParams = {
   /** The day the operational day starts on, YYYY-MM-DD (default — the operational day that is running now) */
   date?: string;
+  scope?: 'hauling';
 };

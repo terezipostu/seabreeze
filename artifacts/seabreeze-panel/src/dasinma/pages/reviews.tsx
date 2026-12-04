@@ -67,7 +67,7 @@ export default function Reviews() {
           setPending(null);
           setPicked(new Set());
           // A decision changes what the lists and the reports of the department count.
-          void qc.invalidateQueries({ predicate: (q) => typeof q.queryKey[0] === "string" && (q.queryKey[0].startsWith("/api/hauling/") || q.queryKey[0].startsWith("/api/import")) });
+          void qc.invalidateQueries({ predicate: (q) => typeof q.queryKey[0] === "string" && ((q.queryKey[0].startsWith("/api/hauling/") || q.queryKey[0] === "/api/reports/daily") || q.queryKey[0].startsWith("/api/import")) });
         },
         onError: (e) => {
           setErr(apiErrorMessage(e));

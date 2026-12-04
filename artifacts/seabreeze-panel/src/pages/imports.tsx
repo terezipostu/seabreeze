@@ -95,7 +95,7 @@ function Wizard({ id, setId, onClose }: { id: number | null; setId: (id: number)
     void qc.invalidateQueries({ queryKey: ["/api/dashboard/summary"] });
     void qc.invalidateQueries({ queryKey: ["/api/records"] });
     // What a workbook of Daşınma brings shows in the department's lists and reports.
-    if (hauling) void qc.invalidateQueries({ predicate: (q) => typeof q.queryKey[0] === "string" && q.queryKey[0].startsWith("/api/hauling/") });
+    if (hauling) void qc.invalidateQueries({ predicate: (q) => typeof q.queryKey[0] === "string" && (q.queryKey[0].startsWith("/api/hauling/") || q.queryKey[0] === "/api/reports/daily") });
   };
   useEffect(() => {
     if (s?.status === "done" || s?.status === "failed") refresh();

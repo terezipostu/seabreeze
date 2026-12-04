@@ -35,6 +35,7 @@ function Steps({ step }: { step: number }) {
 function useInvalidateReports() {
   const qc = useQueryClient();
   return () => {
+    void qc.invalidateQueries({ predicate: (q) => typeof q.queryKey[0] === "string" && (q.queryKey[0].startsWith("/api/hauling/") || q.queryKey[0] === "/api/reports/daily") });
     void qc.invalidateQueries({ queryKey: getListContractorReportFilesQueryKey() });
     void qc.invalidateQueries({ queryKey: getGetContractorReportFiltersQueryKey() });
     void qc.invalidateQueries({ queryKey: getGetContractorReportSummaryQueryKey().slice(0, 1) });

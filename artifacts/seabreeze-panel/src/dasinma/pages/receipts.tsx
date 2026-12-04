@@ -5,7 +5,7 @@ import { Page, Pager } from "@/components/sb/ui";
 import { fmtNum } from "@/lib/format";
 import { t } from "@/i18n";
 import { NameFilters, OperationDialog, SourceMarks, useNameFilters, when } from "../operations";
-import { DataState, ExportButtons, MissingMark, PeriodPicker, PrintHeader, StatusBanner, Table, Td, buildQuery, qty, totalsText, unitWord, useHaulingStatus, usePeriod } from "../shared";
+import { HAULING_REFRESH_MS, DataState, ExportButtons, MissingMark, PeriodPicker, PrintHeader, StatusBanner, Table, Td, buildQuery, qty, totalsText, unitWord, useHaulingStatus, usePeriod } from "../shared";
 
 const PAGE_SIZE = 50;
 
@@ -32,7 +32,7 @@ export default function Receipts() {
     page,
     pageSize: PAGE_SIZE,
   };
-  const list = useListHaulingReceipts(params, { query: { queryKey: getListHaulingReceiptsQueryKey(params), placeholderData: (prev) => prev } });
+  const list = useListHaulingReceipts(params, { query: { queryKey: getListHaulingReceiptsQueryKey(params), refetchInterval: HAULING_REFRESH_MS, staleTime: 0, placeholderData: (prev) => prev } });
   const data = list.data;
   const exportPath = `/hauling/receipts/export${buildQuery({ q: debounced, dateFrom: period.range.from, dateTo: period.range.to, ...filters.params })}`;
 

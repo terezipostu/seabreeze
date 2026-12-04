@@ -8,6 +8,8 @@ import { t, type TKey } from "@/i18n";
 import { cn } from "@/lib/utils";
 
 export const BASE = "/dasinma";
+export const isHaulingLeadership = (role: string): boolean => role === "manager" || role === "top_manager";
+export const HAULING_REFRESH_MS = 5_000;
 
 // ------------------------------------------------------------------ Baku dates & periods
 

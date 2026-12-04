@@ -521,9 +521,12 @@ type PointDay = {
   totals: UnitTotal[];
 };
 
-export async function dashboard(dateParam?: string) {
-  const date = isValidDateString(dateParam) ? dateParam : bakuDateString(new Date());
-  const dayWhere = eq(R.day, date);
+export async function dashboard(dateParam?: string | PeriodFilter) {
+  const filtered = typeof dateParam === "object" && dateParam !== null;
+  const single = typeof dateParam === "string" ? dateParam : undefined;
+  const period = await resolveReceiptFilter(typeof dateParam === "object" ? dateParam : { dateFrom: single, dateTo: single });
+  const date = period.dateFrom;
+  const dayWhere = period.where;
   const units = await unitTotals(dayWhere);
   const [tot] = await db.select({ unloads: TRIPS, vehicles: VEHICLES }).from(R).where(dayWhere);
   // An operation without a point id is grouped by the point name it carries: different spellings stay different rows.
@@ -575,15 +578,19 @@ export async function dashboard(dateParam?: string) {
     rows.push(row(extId, typeof p["pointName"] === "string" ? p["pointName"] : null, p));
   }
 
-  const recent = await views()
-    .orderBy(...LATEST_FIRST)
-    .limit(20);
+  // The leadership dashboard does not show the recent-operations list.
+  const recent = filtered ? [] : await views().orderBy(...LATEST_FIRST).limit(20);
+  const currentOpenShifts = points.filter((p) => openByPoint.get(p.extId)?.shiftNo != null).length;
   return {
     date,
     unloads: tot?.unloads ?? 0,
     vehicles: tot?.vehicles ?? 0,
     totals: units,
-    points: rows,
+    points: filtered ? rows.filter((p) => p.extId === null
+      ? perPoint.some((a) => a["pointExtId"] === null && a["pointName"] === p.name)
+      : dayByPoint.has(p.extId)) : rows,
+    currentOpenShifts,
+    currentPointCount: points.length,
     recentReceipts: recent.map((v) => serializeReceipt(flat(v))),
   };
 }

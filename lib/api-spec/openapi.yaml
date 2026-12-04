@@ -1628,6 +1628,12 @@ paths:
           description: The day the operational day starts on, YYYY-MM-DD (default — the operational day that is running now)
           schema:
             type: string
+        - name: scope
+          in: query
+          description: Hauling-only calendar-day digest
+          schema:
+            type: string
+            enum: [hauling]
       responses:
         "200":
           description: Digest
@@ -2116,6 +2122,11 @@ paths:
           description: YYYY-MM-DD, default today
           schema:
             type: string
+        - $ref: "#/components/parameters/HaulingDateFrom"
+        - $ref: "#/components/parameters/HaulingDateTo"
+        - $ref: "#/components/parameters/HaulingProjectName"
+        - $ref: "#/components/parameters/HaulingPointName"
+        - $ref: "#/components/parameters/HaulingTransportTypeName"
       responses:
         "200":
           description: Dashboard
@@ -6354,6 +6365,10 @@ components:
       properties:
         date:
           type: string
+        currentOpenShifts:
+          type: integer
+        currentPointCount:
+          type: integer
         unloads:
           type: integer
         vehicles:

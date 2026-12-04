@@ -9,4 +9,9 @@
 export type GetHaulingDashboardParams = {
   /** YYYY-MM-DD, default today */
   date?: string;
+  dateFrom?: string;
+  dateTo?: string;
+  project?: string;
+  point?: string;
+  transportType?: string;
 };

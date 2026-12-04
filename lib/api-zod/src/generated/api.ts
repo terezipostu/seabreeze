@@ -2772,7 +2772,8 @@ export const ExportScaleReportResponse = zod.unknown()
  * @summary Digest of one operational day (08:00 to 08:00 of the next day) by shift, for the departments the caller may enter
  */
 export const GetDailyDigestQueryParams = zod.object({
-  "date": zod.coerce.string().optional().describe('The day the operational day starts on, YYYY-MM-DD (default — the operational day that is running now)')
+  "date": zod.coerce.string().optional().describe('The day the operational day starts on, YYYY-MM-DD (default — the operational day that is running now)'),
+  "scope": zod.literal("hauling").optional()
 })
 
 export const GetDailyDigestResponse = zod.object({
@@ -3990,11 +3991,18 @@ export const RequestHaulingRefreshResponse = zod.object({
  * @summary Today at the unloading points (open shifts, counts, recent receipts)
  */
 export const GetHaulingDashboardQueryParams = zod.object({
-  "date": zod.coerce.string().optional().describe('YYYY-MM-DD, default today')
+  "date": zod.coerce.string().optional().describe('YYYY-MM-DD, default today'),
+  "dateFrom": zod.coerce.string().optional(),
+  "dateTo": zod.coerce.string().optional(),
+  "project": zod.coerce.string().optional(),
+  "point": zod.coerce.string().optional(),
+  "transportType": zod.coerce.string().optional()
 })
 
 export const GetHaulingDashboardResponse = zod.object({
   "date": zod.string(),
+  "currentOpenShifts": zod.int().optional(),
+  "currentPointCount": zod.int().optional(),
   "unloads": zod.int(),
   "vehicles": zod.int(),
   "totals": zod.array(zod.object({

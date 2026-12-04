@@ -94,7 +94,13 @@ router.get("/reports/daily", eitherDepartment, async (req, res): Promise<void> =
     return;
   }
   const user = req.user!;
-  res.json(GetDailyDigestResponse.parse(await dailyDigest(q.success ? q.data.date : undefined, user, accessOf(user), new Date())));
+  const haulingOnly = q.success && q.data.scope === "hauling";
+  const access = accessOf(user);
+  if (haulingOnly && !access.hauling) {
+    res.status(403).json({ error: BAD_REQUEST });
+    return;
+  }
+  res.json(GetDailyDigestResponse.parse(await dailyDigest(q.success ? q.data.date : undefined, user, haulingOnly ? { scale: false, hauling: true } : access, new Date(), haulingOnly)));
 });
 
 router.get("/reports/tv", eitherDepartment, async (req, res): Promise<void> => {

@@ -17,4 +17,6 @@ export interface HaulingDashboard {
   totals: HaulingUnitTotal[];
   points: HaulingPointToday[];
   recentReceipts: HaulingReceipt[];
+  currentOpenShifts?: number;
+  currentPointCount?: number;
 }

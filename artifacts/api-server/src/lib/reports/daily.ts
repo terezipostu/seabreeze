@@ -179,12 +179,12 @@ function named(groups: UnitTotalGroup[]): NamedTotals[] {
   return [...groups.filter((g) => g.key !== null), ...groups.filter((g) => g.key === null)].map(row);
 }
 
-async function haulingDigest(w: Window) {
-  const ofTheDay = or(and(gte(R.unloadedAt, w.dayStart), lt(R.unloadedAt, w.end)), and(isNull(R.unloadedAt), eq(R.day, w.date)))!;
+async function haulingDigest(w: Window, calendarDay = false) {
+  const ofTheDay = calendarDay ? eq(R.day, w.date) : or(and(gte(R.unloadedAt, w.dayStart), lt(R.unloadedAt, w.end)), and(isNull(R.unloadedAt), eq(R.day, w.date)))!;
   const whole = await operationTotals(ofTheDay);
-  const perShift = new Map((await unitTotalsBy(ofTheDay, operationShift(w))).map((g) => [g.key, g]));
+  const perShift = new Map((calendarDay ? [] : await unitTotalsBy(ofTheDay, operationShift(w))).map((g) => [g.key, g]));
   const shifts = (["day", "night", "untimed"] as const)
-    .filter((key) => key !== "untimed" || perShift.has(key))
+    .filter((key) => !calendarDay && (key !== "untimed" || perShift.has(key)))
     .map((key) => ({ key, label: SHIFT_LABELS[key], trips: perShift.get(key)?.trips ?? 0, totals: perShift.get(key)?.totals ?? [] }));
   return {
     shifts,
@@ -204,14 +204,14 @@ async function haulingDigest(w: Window) {
  * The digest of the operational day that starts on `date`; without a date —
  * of the one that is running at `now`.
  */
-export async function dailyDigest(date: string | undefined, user: Pick<User, "role">, access: DigestAccess, now: Date) {
-  const currentDate = operationalDayOf(now);
+export async function dailyDigest(date: string | undefined, user: Pick<User, "role">, access: DigestAccess, now: Date, haulingOnly = false) {
+  const currentDate = haulingOnly ? bakuDateString(now) : operationalDayOf(now);
   const w = operationalWindow(isValidDateString(date) ? date : currentDate);
   return {
     date: w.date,
     currentDate,
-    scale: access.scale ? await scaleDigest(w, user) : null,
-    hauling: access.hauling ? await haulingDigest(w) : null,
+    scale: access.scale && !haulingOnly ? await scaleDigest(w, user) : null,
+    hauling: access.hauling ? await haulingDigest(w, haulingOnly) : null,
   };
 }
 

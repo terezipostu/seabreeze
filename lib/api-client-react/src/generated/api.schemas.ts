@@ -2335,6 +2335,8 @@ export interface HaulingDashboard {
   totals: HaulingUnitTotal[];
   points: HaulingPointToday[];
   recentReceipts: HaulingReceipt[];
+  currentOpenShifts?: number;
+  currentPointCount?: number;
 }
 
 export interface HaulingStat {
@@ -4027,6 +4029,7 @@ export type ExportScaleReportParams = {
 export type GetDailyDigestParams = {
   /** The day the operational day starts on, YYYY-MM-DD (default — the operational day that is running now) */
   date?: string;
+  scope?: 'hauling';
 };
 
 export type ListImportsParams = {
@@ -4056,6 +4059,11 @@ export type ListImportRowsParams = {
 export type GetHaulingDashboardParams = {
   /** YYYY-MM-DD, default today */
   date?: string;
+  dateFrom?: string;
+  dateTo?: string;
+  project?: string;
+  point?: string;
+  transportType?: string;
 };
 
 export type ListHaulingReceiptsParams = {
