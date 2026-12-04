@@ -301,8 +301,10 @@ test("any other creator: area «Mərkəzi Anbar» → Bəhmən's preliminary app
   const central = await sendAct(OTHER, "release_act", { area: "mərkəzi anbar" });
   assert.deepEqual([central.approvalStage, central.centralRelated, central.document!.area, central.document!.chief!.name, central.document!.handover!.name], ["preliminary", true, "Mərkəzi Anbar", "Bəhmən Əliyev", "Kənar Adam"]);
   assert.equal(asked(BEHMEN, central.id).length, 1);
+  assert.ok(!(await call(whCookie, "/warehouse/requests?status=pending")).json.items.some((i: any) => i.id === central.id));
   await press(central.id, "approved", BEHMEN);
   await decideFinal(central.id, "approved", M);
+  assert.ok(!(await call(whCookie, "/warehouse/requests?status=approved")).json.items.some((i: any) => i.id === central.id));
   assert.equal(to(OTHER).filter((r) => bodyOf(r) === centralApprovedText(central.number)).length, 1);
   const direct = await sendAct(OTHER, "release_act", { area: "Başqa yer" });
   assert.deepEqual([direct.approvalStage, direct.centralRelated, direct.approvals], ["final", false, null]);

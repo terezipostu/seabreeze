@@ -1837,7 +1837,7 @@ export const az = {
   // Mərkəzi Anbar: «Müraciətlər», history lines and the Excel import (24.11.2026).
   "wh.nav.requests": "Müraciətlər",
   "wh.nav.import": "Excel idxalı",
-  "wh.requests.sub": "Mərkəzi Anbar Müdirinin göndərdiyi müraciətlər: status Departament Müdirinin qərarı ilə dərhal dəyişir",
+  "wh.requests.sub": "Mərkəzi Anbar əməkdaşlarının yaratdığı mal-material buraxılış aktları",
   "bot.hist.title": "Tarixçə",
   "bot.hist.created": "{name} müraciəti göndərdi",
   "bot.hist.approved": "Təsdiqləndi — {name} ({via})",

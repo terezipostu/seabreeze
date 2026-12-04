@@ -430,7 +430,7 @@ export const part5 = {
   "monthShort.12": "Дек",
   "wh.nav.requests": "Обращения",
   "wh.nav.import": "Импорт из Excel",
-  "wh.requests.sub": "Обращения, отправленные заведующим складом: статус меняется сразу по решению начальника отдела",
+  "wh.requests.sub": "Акты на выпуск материалов, созданные сотрудниками Центрального склада",
   "bot.hist.title": "История",
   "bot.hist.created": "{name} отправил(а) обращение",
   "bot.hist.approved": "Одобрено — {name} ({via})",

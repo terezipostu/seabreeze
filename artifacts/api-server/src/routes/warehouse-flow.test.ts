@@ -116,7 +116,7 @@ test("ensureAccounts: an account is created once with bcrypt cost 10 and never o
   assert.ok(me.json.permissions.includes("warehouse.import"));
 });
 
-test("one «Anbar müdiri» request has one id in three places and its decision shows live in both departments", async () => {
+test("legacy ordinary warehouse exit stays in the general requests, not the acts-only warehouse list", async () => {
   // The Departament Müdiri has written once, so the 24-hour window is open.
   await send(text("Salam"), M);
   await send(text("Salam"));
@@ -138,24 +138,23 @@ test("one «Anbar müdiri» request has one id in three places and its decision 
   assert.deepEqual([request!.sourceKind, request!.status, request!.kind], ["warehouse", "pending", "exit"]);
   const sent = to(M).filter((r) => r.interactive?.action?.buttons?.some((b: any) => b.reply.id === managerButtonId(request!.id, "approved")));
   assert.equal(sent.length, 1);
-  // Destinations 2 and 3: Mərkəzi anbar and Tərəzi, the same row.
+  // The ordinary request is preserved in Tərəzi, but is not a warehouse release act.
   const warehouse = await api("/warehouse/requests?status=pending", "warehouse");
   const scale = await api("/bot/requests?status=pending", "admin");
-  assert.equal(warehouse.json.total, 1);
+  assert.equal(warehouse.json.total, 0);
   assert.equal(scale.json.items[0].id, request!.id);
-  assert.equal(warehouse.json.items[0].id, request!.id);
-  assert.equal(warehouse.json.items[0].number, 1);
-  assert.deepEqual([(await api("/warehouse/requests/count", "warehouse")).json, (await api("/bot/requests/count", "admin")).json.pending], [{ pending: 1 }, 1]);
-  assert.equal(warehouse.json.items[0].media.length, 2);
-  // The warehouse manager may open the two photos of his own department's request.
-  assert.equal((await api(`/bot/media/${warehouse.json.items[0].media[0].id}`, "warehouse")).status, 200);
+  assert.equal(scale.json.items[0].number, 1);
+  assert.deepEqual([(await api("/warehouse/requests/count", "warehouse")).json, (await api("/bot/requests/count", "admin")).json.pending], [{ pending: 0 }, 1]);
+  assert.equal(scale.json.items[0].media.length, 2);
+  assert.equal((await api(`/bot/media/${scale.json.items[0].media[0].id}`, "admin")).status, 200);
   // Other roles are kept out of the warehouse list.
   assert.equal((await api("/warehouse/requests", "scale")).status, 403);
   assert.equal((await api("/warehouse/requests")).status, 401);
 
-  // The decision is made once on WhatsApp; both lists show it with who and when, with no refresh needed on the server.
+  // The decision flow and the general list remain unchanged.
   await send(button(managerButtonId(request!.id, "approved")), M);
-  const decided = (await api("/warehouse/requests?status=approved", "warehouse")).json.items[0];
+  assert.equal((await api("/warehouse/requests?status=approved", "warehouse")).json.total, 0);
+  const decided = (await api("/bot/requests?status=approved", "admin")).json.items[0];
   assert.deepEqual([decided.status, decided.decidedVia, decided.decidedByName], ["approved", "whatsapp", "Müdir Müdirov"]);
   assert.ok(decided.decidedAt);
   assert.equal((await api("/bot/requests?status=approved", "admin")).json.items[0].status, "approved");

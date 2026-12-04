@@ -1,6 +1,6 @@
 import { and, count, desc, eq, gte, ilike, inArray, lte, or, sql } from "drizzle-orm";
 import {
-  db, botMediaTable, botNumbersTable, botOutboxTable, botRequestsTable, activityLogTable, type BotMediaRow, type BotOutboxRow, type BotRequestRow, type User,
+  db, botMediaTable, botNumbersTable, botOutboxTable, botRequestsTable, centralStaffTable, activityLogTable, type BotMediaRow, type BotOutboxRow, type BotRequestRow, type User,
 } from "@workspace/db";
 import { HttpError } from "./http-error";
 import { FIELD_ROLE_KIND, hasPermission } from "./permissions";
@@ -11,6 +11,40 @@ import { bakuDayStart, bakuDayEnd, isValidDateString } from "./time";
 /** Leadership-facing lists present both release-act types as one ordinary act. */
 export function mergesLeadershipActs(role: User["role"] | undefined): boolean {
   return role === "manager" || role === "top_manager";
+}
+
+/**
+ * Mərkəzi Anbar lists only release acts CREATED by its staff, not an
+ * outsider's act merely naming Mərkəzi Anbar as the area. A recorded step-1
+ * central approval identifies a staff-created act even after a temporary
+ * staff assignment is restored. Legacy warehouse-number rows and older
+ * central staff acts without approval history retain their visibility.
+ */
+function warehouseCreatedActsScope() {
+  return and(
+    inArray(botRequestsTable.requestType, ["release_act", "leadership_act"]),
+    eq(botRequestsTable.kind, "exit"),
+    or(
+      eq(botRequestsTable.sourceKind, "warehouse"),
+      and(
+        eq(botRequestsTable.centralRelated, true),
+        or(
+          sql`exists (select 1 from jsonb_array_elements(coalesce(${botRequestsTable.approvals}, '[]'::jsonb)) as approval(value) where approval.value->>'role' = 'central' and approval.value->>'step' = '1')`,
+          and(
+            inArray(botRequestsTable.createdByNumberId, db.select({ id: centralStaffTable.botNumberId }).from(centralStaffTable)),
+            sql`coalesce(jsonb_array_length(${botRequestsTable.approvals}), 0) = 0`,
+          ),
+        ),
+      ),
+    ),
+  );
+}
+
+/** Apply the same scope to direct document and media access as to the list. */
+export async function isWarehouseCreatedAct(id: number): Promise<boolean> {
+  const [row] = await db.select({ id: botRequestsTable.id }).from(botRequestsTable)
+    .where(and(eq(botRequestsTable.id, id), warehouseCreatedActsScope())).limit(1);
+  return !!row;
 }
 
 export function serializeBotMedia(row: BotMediaRow) {
@@ -76,7 +110,6 @@ export async function listBotRequests(input: Filters & {
   kind?: "entry" | "exit";
 }, actor?: User) {
   const range = period(input), page = input.page ?? 1, pageSize = 20;
-  const warehouseScope = or(eq(botRequestsTable.sourceKind, "warehouse"), eq(botRequestsTable.centralRelated, true));
   const query = input.search ? pattern(input.search) : undefined;
   const mergeActs = mergesLeadershipActs(actor?.role);
   // Document types are independent of their entry/exit direction and source.
@@ -87,11 +120,9 @@ export async function listBotRequests(input: Filters & {
       : input.requestType ? eq(botRequestsTable.requestType, input.requestType)
       : input.sourceKind && input.kind ? eq(botRequestsTable.requestType, "regular") : undefined;
   const where = and(
-    // A release act still waiting for its first approvals (Anbardar, Sahə rəisi) is not a request of the panel yet — except in Mərkəzi Anbar,
-    // whose people follow their department's requests from the moment they are sent.
-    input.sourceKind ? or(eq(botRequestsTable.approvalStage, "final"), eq(botRequestsTable.centralRelated, true)) : eq(botRequestsTable.approvalStage, "final"),
+    // The warehouse list includes its own acts from creation, independently of approval stage.
+    input.sourceKind === "warehouse" ? warehouseCreatedActsScope() : eq(botRequestsTable.approvalStage, "final"),
     eq(botRequestsTable.status, input.status ?? "pending"),
-    input.sourceKind ? warehouseScope : undefined,
     typed,
     input.kind ? eq(botRequestsTable.kind, input.kind) : undefined,
     range.from ? gte(botRequestsTable.createdAt, range.from) : undefined,
@@ -151,7 +182,10 @@ export async function listMyRequests(actor: User, input: Filters & { type?: MyRe
 }
 export async function countBotRequests(sourceKind?: "warehouse") {
   const [row] = await db.select({ pending: count() }).from(botRequestsTable)
-    .where(and(sourceKind ? or(eq(botRequestsTable.approvalStage, "final"), eq(botRequestsTable.centralRelated, true)) : eq(botRequestsTable.approvalStage, "final"), eq(botRequestsTable.status, "pending"), sourceKind ? or(eq(botRequestsTable.sourceKind, sourceKind), eq(botRequestsTable.centralRelated, true)) : undefined));
+    .where(and(
+      sourceKind === "warehouse" ? warehouseCreatedActsScope() : eq(botRequestsTable.approvalStage, "final"),
+      eq(botRequestsTable.status, "pending"),
+    ));
   return row!;
 }
 export async function decideBotRequest(id: number, status: "approved" | "cancelled", actor: User) {
@@ -201,10 +235,9 @@ export async function loadBotMedia(id: number, actor: User) {
   let allowed = row.cargoId !== null
     ? hasPermission(actor, "cargo.view") || hasPermission(actor, "warehouse.view")
     : hasPermission(actor, row.archive ? "bot.archive.view" : "bot.requests.view");
-  // A photo of a request sent from an «Anbar müdiri» number opens in Mərkəzi Anbar «Müraciətlər» too — only those.
+  // Warehouse-only readers may open only attachments of the warehouse's own acts.
   if (!allowed && row.requestId !== null && hasPermission(actor, "warehouse.view")) {
-    const [request] = await db.select({ sourceKind: botRequestsTable.sourceKind, central: botRequestsTable.centralRelated }).from(botRequestsTable).where(eq(botRequestsTable.id, row.requestId));
-    allowed = request?.sourceKind === "warehouse" || request?.central === true;
+    allowed = await isWarehouseCreatedAct(row.requestId);
   }
   // A Layihə Rəhbəri / Sahə Rəisi / Sahə Anbardarı opens the photos of his OWN requests, nobody else's.
   if (!allowed && row.requestId !== null && hasPermission(actor, "myrequests.view") && actor.botNumberId !== null) {

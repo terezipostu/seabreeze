@@ -14,7 +14,7 @@ import { hasPermission } from "../lib/permissions";
 import { renderDocumentPdf } from "../lib/bot-pdf";
 import { requireAuth, requirePermission } from "../lib/auth";
 import { listBotNumbers, saveBotNumber } from "../lib/bot-registry";
-import { countBotRequests, decideBotRequest, listBotArchive, listBotRequests, listMyRequests, loadBotMedia, mergesLeadershipActs } from "../lib/bot-records";
+import { countBotRequests, decideBotRequest, listBotArchive, listBotRequests, listMyRequests, loadBotMedia, mergesLeadershipActs, isWarehouseCreatedAct } from "../lib/bot-records";
 import { botServices } from "../lib/bot-intake";
 import { HttpError } from "../lib/http-error";
 
@@ -60,11 +60,11 @@ router.get(["/bot/requests/:id/pdf", "/bot/requests/:id/pdf-data"], requireAuth,
   const params = GetBotRequestPdfParams.safeParse(req.params);
   if (!params.success) { res.status(400).json({ error: "Müraciət düzgün deyil" }); return; }
   const [request] = await db.select().from(botRequestsTable).where(eq(botRequestsTable.id, params.data.id));
-  // The Mərkəzi Anbar department opens the PDF of the requests it lists (its own and the ones made for «Mərkəzi Anbar») and no other.
+  // The warehouse view opens only the department staff’s own release acts.
   if (!request) { res.status(404).json({ error: "Müraciət tapılmadı" }); return; }
   const actor = req.user!;
   const own = hasPermission(actor, "myrequests.view") && actor.botNumberId !== null && actor.botNumberId === request.createdByNumberId;
-  const warehouseSees = hasPermission(actor, "warehouse.view") && (request.centralRelated || request.sourceKind === "warehouse");
+  const warehouseSees = hasPermission(actor, "warehouse.view") && await isWarehouseCreatedAct(request.id);
   const allowed = hasPermission(actor, "bot.requests.view") || warehouseSees || own;
   if (!allowed) { res.status(403).json({ error: "Bu əməliyyata icazə yoxdur" }); return; }
   // The warehouse department also opens the PDF of a Mərkəzi Anbar request that still waits for its approvals (it carries no stamp yet).

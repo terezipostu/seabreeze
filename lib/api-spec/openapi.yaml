@@ -3104,7 +3104,7 @@ paths:
     get:
       operationId: listWarehouseRequests
       tags: [warehouse]
-      description: Mərkəzi Anbar «Müraciətlər» — the requests sent from an «Anbar müdiri» number or related to the central warehouse (read-only)
+      description: Mərkəzi Anbar «Müraciətlər» — release acts created by the warehouse staff only, with status, type and date filters
       parameters:
         - { name: status, in: query, schema: { type: string, enum: [pending, approved, cancelled] } }
         - { name: kind, in: query, schema: { type: string, enum: [entry, exit] } }

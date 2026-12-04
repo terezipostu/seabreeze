@@ -14,7 +14,7 @@ import { DocumentDetail } from "@/components/sb/bot-document";
 
 type Status = "pending" | "approved" | "cancelled";
 type TypeKey = "all" | "entry" | "exit" | "declaration" | "release_act" | "leadership_act";
-const TYPE_KEYS: TypeKey[] = ["all", "entry", "exit", "declaration", "release_act", "leadership_act"];
+const TYPE_KEYS: TypeKey[] = ["all", "release_act", "leadership_act"];
 const TYPE_LABEL: Record<TypeKey, TKey> = {
   all: "common.all", entry: "bot.req.kind.entry", exit: "bot.req.kind.exit", declaration: "wh.req.type.declaration",
   release_act: "bot.req.type.release_act", leadership_act: "bot.req.type.leadership_act",
@@ -24,13 +24,7 @@ function typeParams(type: TypeKey) {
   if (type === "all") return {};
   return { requestType: type };
 }
-/** The status is read again this often: a decision made in WhatsApp or in Tərəzi shows here without a refresh. */
-const LIVE_MS = 5_000;
-
-/**
- * «Müraciətlər» of Mərkəzi Anbar: the requests sent from an «Anbar müdiri» number. They are the very rows Tərəzi
- * lists (one id, one status); here they are read only — the decision is the Departament Müdiri's, in WhatsApp.
- */
+/** Mərkəzi Anbar lists only staff-created release acts, with the same scope for all permitted profiles. */
 export default function WarehouseRequestsPage() {
   const { session } = useAuth();
   const mergeActs = session?.user.role === "manager" || session?.user.role === "top_manager";

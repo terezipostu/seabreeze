@@ -12,15 +12,15 @@ process.env["NODE_ENV"] = "test";
 process.env["LOG_LEVEL"] = "silent";
 process.env["SESSION_SECRET"] ??= randomBytes(24).toString("hex");
 
-const { db, pool, usersTable, botRequestsTable } = await import("@workspace/db");
+const { db, pool, usersTable, botRequestsTable, botNumbersTable, centralStaffTable } = await import("@workspace/db");
 const { eq } = await import("drizzle-orm");
 const { default: app } = await import("../app");
 
-const roles = ["admin", "super_admin", "chief_storekeeper", "manager", "top_manager"] as const;
+const roles = ["admin", "super_admin", "chief_storekeeper", "material_coordinator", "warehouse_inspector", "work_executor", "storekeeper_assistant", "site_storekeeper", "manager", "top_manager"] as const;
 type TestRole = typeof roles[number];
 const cookies = new Map<TestRole, string>();
 let server: Server, base: string;
-let hiddenActId: number;
+let hiddenActId: number, outsiderActId: number;
 const sender = { phone: "+994500000099", firstName: "Test", lastName: "Sender", position: "Test", company: "Test" };
 const document = { area: "Mərkəzi Anbar", responsible: "Test", purposes: ["sale"], purposeOther: "", items: [{ name: "Qum", quantity: 2, unit: "ton", note: "" }], obligationAcceptedAt: null };
 const shared = { sender, rawText: "filter fixture", centralRelated: true, createdAt: new Date("2026-01-15T10:00:00Z") };
@@ -29,16 +29,34 @@ before(async () => {
   const password = randomBytes(12).toString("hex");
   const passwordHash = await bcrypt.hash(password, 4);
   await db.insert(usersTable).values(roles.map(role => ({ username: `wf_${role}`, fullName: role, role, passwordHash })));
+  const [chief, employee, outsider, former] = await db.insert(botNumbersTable).values([
+    { ...sender, phone: "+994500001001", kind: "warehouse" },
+    { ...sender, phone: "+994500001002", kind: "storekeeper" },
+    { ...sender, phone: "+994500001003", kind: "request" },
+    { ...sender, phone: "+994500001004", kind: "request" },
+  ]).returning();
+  await db.insert(centralStaffTable).values([
+    { botNumberId: chief!.id, isChief: true },
+    { botNumberId: employee!.id, chiefNumberId: chief!.id },
+  ]);
+  const stepOne = { role: "central" as const, numberId: chief!.id, name: "Chief", phone: chief!.phone, status: "approved" as const, decidedAt: "2026-01-15T10:01:00Z", step: 1 };
+  const externalApproval = { role: "central" as const, numberId: chief!.id, name: "Chief", phone: chief!.phone, status: "approved" as const, decidedAt: "2026-01-15T10:01:00Z" };
   const rows = await db.insert(botRequestsTable).values([
     { ...shared, number: 10001, kind: "entry", requestType: "regular", sourceKind: "warehouse" },
     { ...shared, number: 10002, kind: "exit", requestType: "regular" },
     { ...shared, number: 10003, kind: "entry", requestType: "declaration", document, documentNumber: 10003 },
-    { ...shared, number: 10004, kind: "exit", requestType: "release_act", document, documentNumber: 10004, sourceKind: "warehouse" },
-    { ...shared, number: 10005, kind: "exit", requestType: "leadership_act", document, documentNumber: 10005 },
+    { ...shared, number: 10004, kind: "exit", requestType: "release_act", document, documentNumber: 10004, createdByNumberId: employee!.id, approvals: [stepOne] },
+    { ...shared, number: 10005, kind: "exit", requestType: "leadership_act", document, documentNumber: 10005, createdByNumberId: employee!.id },
     { ...shared, number: 10006, kind: "exit", requestType: "release_act", document, documentNumber: 10006, centralRelated: false },
-    { ...shared, number: 10007, kind: "exit", requestType: "leadership_act", document, documentNumber: 10007, status: "approved" },
+    { ...shared, number: 10007, kind: "exit", requestType: "leadership_act", document, documentNumber: 10007, status: "approved", createdByNumberId: employee!.id },
+    { ...shared, number: 10008, kind: "exit", requestType: "release_act", document, documentNumber: 10008, createdByNumberId: outsider!.id, approvals: [externalApproval] },
+    { ...shared, number: 10009, kind: "exit", requestType: "release_act", document, documentNumber: 10009, createdByNumberId: former!.id, approvals: [stepOne], status: "cancelled" },
+    { ...shared, number: 10010, kind: "exit", requestType: "release_act", document, documentNumber: 10010, createdByNumberId: outsider!.id, approvals: [externalApproval], status: "approved" },
+    { ...shared, number: 10011, kind: "exit", requestType: "release_act", document, documentNumber: 10011, sourceKind: "warehouse", status: "approved", createdByNumberId: chief!.id },
+    { ...shared, number: 10012, kind: "entry", requestType: "declaration", document, documentNumber: 10012, status: "cancelled" },
   ]).returning();
   hiddenActId = rows.find(r => r.number === 10005)!.id;
+  outsiderActId = rows.find(r => r.number === 10008)!.id;
   server = app.listen(0, "127.0.0.1");
   await new Promise<void>(resolve => server.once("listening", resolve));
   base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
@@ -65,18 +83,23 @@ async function list(role: TestRole, filter = "") {
 }
 const numbers = (page: any) => page.items.map((r: any) => r.number).sort((a: number,b: number) => a-b);
 
-test("warehouse filters separate ordinary directions, declarations and both act types", async () => {
-  for (const role of ["admin", "super_admin", "chief_storekeeper"] as const) {
+test("every permitted role sees only warehouse staff-created release acts", async () => {
+  for (const role of roles) {
     for (const [filter, expected] of [
-      ["&kind=entry", [10001]], ["&kind=exit", [10002]],
-      ["&requestType=declaration", [10003]], ["&requestType=release_act", [10004]],
-      ["&requestType=leadership_act", [10005]], ["", [10001,10002,10003,10004,10005]],
+      ["&kind=entry", []], ["&kind=exit", []],
+      ["&requestType=regular", []], ["&requestType=declaration", []],
+      ["&requestType=release_act", role === "manager" || role === "top_manager" ? [10004,10005] : [10004]],
+      ["&requestType=leadership_act", role === "manager" || role === "top_manager" ? [10004,10005] : [10005]],
+      ["", [10004,10005]],
     ] as const) {
       const page = await list(role, filter);
       assert.deepEqual(numbers(page), expected, role + filter);
       assert.equal(page.total, expected.length);
     }
-    assert.equal((await list(role, "&requestType=leadership_act")).items[0].requestType, "leadership_act");
+    assert.equal((await list(role, "&requestType=leadership_act")).items[0].requestType, role === "manager" || role === "top_manager" ? "release_act" : "leadership_act");
+    assert.deepEqual(numbers(await call(role, "/warehouse/requests?status=approved")), [10007,10011]);
+    assert.deepEqual(numbers(await call(role, "/warehouse/requests?status=cancelled")), [10009]);
+    assert.deepEqual(await call(role, "/warehouse/requests/count"), { pending: 2 });
   }
 });
 
@@ -89,9 +112,9 @@ test("Rəhbər and Üst Rəhbər see both acts only as ordinary release acts", a
     assert.ok((await list(role)).items.every((r: any) => r.requestType !== "leadership_act"));
     // A direct request for the hidden filter must not allow identifying the special acts.
     assert.deepEqual(numbers(await list(role, "&requestType=leadership_act")), [10004,10005]);
-    assert.deepEqual(numbers(await list(role, "&kind=exit")), [10002]);
+    assert.deepEqual(numbers(await list(role, "&kind=exit")), []);
     const approved = await call(role, "/warehouse/requests?status=approved&requestType=release_act");
-    assert.deepEqual(numbers(approved), [10007]);
+    assert.deepEqual(numbers(approved), [10007,10011]);
     assert.equal(approved.items[0].requestType, "release_act");
     const scale = await call(role, "/bot/requests?status=pending&requestType=release_act");
     assert.ok(scale.items.some((r: any) => r.id === hiddenActId && r.requestType === "release_act"));
@@ -99,6 +122,14 @@ test("Rəhbər and Üst Rəhbər see both acts only as ordinary release acts", a
   }
   const [original] = await db.select().from(botRequestsTable).where(eq(botRequestsTable.id, hiddenActId));
   assert.equal(original?.requestType, "leadership_act", "original type must stay unchanged");
+});
+
+test("warehouse-only profiles cannot open an outsider's central-area act directly", async () => {
+  const res = await fetch(`${base}/api/bot/requests/${outsiderActId}/pdf-data`, { headers: { cookie: cookies.get("chief_storekeeper")! } });
+  assert.equal(res.status, 403);
+  // Global request access remains unchanged.
+  const scale = await call("admin", "/bot/requests?status=pending&requestType=release_act");
+  assert.ok(scale.items.some((r: any) => r.id === outsiderActId));
 });
 
 test("PDF download name follows the profile without changing the stored request", async () => {
