@@ -586,9 +586,12 @@ export async function dashboard(dateParam?: string | PeriodFilter) {
     unloads: tot?.unloads ?? 0,
     vehicles: tot?.vehicles ?? 0,
     totals: units,
-    points: filtered ? rows.filter((p) => p.extId === null
-      ? perPoint.some((a) => a["pointExtId"] === null && a["pointName"] === p.name)
-      : dayByPoint.has(p.extId)) : rows,
+    // Keep every configured point visible, even if the selected period or
+    // material has no operations there. Only an explicit destination filter
+    // narrows the point list; matched historical points are kept as well.
+    points: filtered && typeof dateParam === "object" && dateParam.point
+      ? rows.filter((p) => p.name === dateParam.point || (p.extId !== null && dayByPoint.has(p.extId)))
+      : rows,
     currentOpenShifts,
     currentPointCount: points.length,
     recentReceipts: recent.map((v) => serializeReceipt(flat(v))),

@@ -432,7 +432,8 @@ describe("Panel", () => {
     const empty = await queries.dashboard({ ...PERIOD, pointId: localIds.aypara, projectId: localIds.projectB, transportTypeId: localIds.zibil });
     assert.equal(empty.unloads, 0);
     assert.equal(empty.vehicles, 0);
-    assert.deepEqual(empty.points, []);
+    assert.equal(empty.points.length, 2);
+    assert.ok(empty.points.every((p) => p.unloads === 0 && p.vehicles === 0 && p.totals.length === 0));
     const point = await queries.dashboard({ ...PERIOD, point: "Aypara" });
     assert.equal(point.unloads, 8);
     assert.equal(point.vehicles, 5);
@@ -442,7 +443,14 @@ describe("Panel", () => {
     const noDay = await queries.dashboard({ dateFrom: "2026-03-08", dateTo: "2026-03-08" });
     assert.equal(noDay.unloads, 0);
     assert.equal(noDay.vehicles, 0);
-    assert.deepEqual(noDay.points, []);
+    assert.equal(noDay.points.length, 2);
+    assert.ok(noDay.points.every((p) => p.unloads === 0 && p.vehicles === 0 && p.totals.length === 0));
+    const closed = noDay.points.find((p) => p.name === "Aypara");
+    assert.ok(closed);
+    assert.equal(closed.openShiftNo, null);
+    const selectedEmpty = await queries.dashboard({ dateFrom: "2026-03-08", dateTo: "2026-03-08", point: "Aypara" });
+    assert.deepEqual(selectedEmpty.points.map((p) => p.name), ["Aypara"]);
+    assert.equal(selectedEmpty.points[0]!.unloads, 0);
   });
   test("gün üzrə KPI-lar, məntəqələr və açıq növbə", async () => {
     const d = await queries.dashboard("2026-03-10");

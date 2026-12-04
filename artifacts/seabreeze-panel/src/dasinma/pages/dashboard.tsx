@@ -33,10 +33,10 @@ export default function Dashboard() {
       <StatusBanner status={status} />
       <div className="mb-4 grid grid-cols-2 gap-px overflow-hidden rounded-[9px] border border-[#dce5ef] bg-[#dce5ef] sm:grid-cols-4">
         {leadership ? <>
-          <div className="bg-[#fcfdff]"><Metric label={t("hl.dash.vehicles")} value={d ? fmtNum(d.vehicles) : "—"} icon={Truck} note={selected} testId="metric-vehicles" /></div>
-          <div className="bg-[#fcfdff]"><Metric label={t("hl.dash.openShifts")} value={d ? fmtNum(openShifts) : "—"} unit={d ? `/ ${pointCount}` : undefined} note={t("hl.dash.current")} icon={Clock3} testId="metric-open-shifts" /></div>
+          <div className="bg-[#fcfdff]"><Metric label={t("hl.dash.unloadsLabel")} value={d ? fmtNum(d.unloads) : "—"} icon={Container} accent note={selected} testId="metric-unloads" /></div>
+          <div className="bg-[#fcfdff]"><Metric label={t("hl.dash.quantity")} value={d ? (d.totals.length ? total.value : qty(0)) : "—"} unit={total.unit} icon={Boxes} note={selected} testId="metric-quantity" /></div>
           <div className="bg-[#fcfdff]"><Metric label={t("hl.dash.uniqueVehicles")} value={d ? fmtNum(d.vehicles) : "—"} icon={Hash} note={selected} testId="metric-unique-vehicles" /></div>
-          <div className="bg-[#fcfdff]"><Metric label={t("hl.dash.unloadsLabel")} value={d ? fmtNum(d.unloads) : "—"} icon={Container} accent note={d ? <>{selected} · {t("hl.dash.quantity")}: {totalsText(d.totals)}</> : selected} testId="metric-unloads" /></div>
+          <div className="bg-[#fcfdff]"><Metric label={t("hl.dash.openShiftsLabel")} value={d ? fmtNum(openShifts) : "—"} unit={d ? `/ ${pointCount}` : undefined} note={t("hl.dash.current")} icon={Clock3} testId="metric-open-shifts" /></div>
         </> : <>
         <div className="bg-[#fcfdff]"><Metric label={t("hl.dash.unloads")} value={d ? fmtNum(d.unloads) : "—"} icon={Container} accent note={t("hl.dash.periodToday")} testId="metric-unloads" /></div>
         <div className="bg-[#fcfdff]"><Metric label={t("hl.dash.quantity")} value={d ? (d.totals.length ? total.value : qty(0)) : "—"} unit={total.unit} icon={Boxes} testId="metric-quantity" /></div>
@@ -81,6 +81,9 @@ export default function Dashboard() {
       ) : (
         <div className="grid gap-4" style={{ gridTemplateColumns: "minmax(0, 1fr)" }}>
           <Section title={leadership ? t("hl.dash.pointsPeriod", { period: selected }) : t("hl.dash.points")} testId="section-points">
+            {leadership && d!.unloads === 0 && d!.points.every((point) => point.vehicles === 0 && point.totals.length === 0) && (
+              <div className="border-t border-[#e7edf4] px-4 py-3 text-[12px] text-[#60758e]" data-testid="dashboard-no-matching-operations">{t("hl.noDataText")}</div>
+            )}
             <div className="grid gap-px border-t border-[#e7edf4] bg-[#e7edf4]" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 240px), 1fr))" }}>
               {d!.points.map((p, i) => (
                 <div key={p.extId ?? `none-${i}`} className="min-w-0 bg-[#fcfdff] p-4" data-testid={`point-${p.extId ?? "none"}`}>
