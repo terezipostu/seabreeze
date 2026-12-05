@@ -119,10 +119,17 @@ const PARTS: { key: Exclude<ShiftPart, "untimed" | "outside">; title: TKey }[] =
 function LeadershipShifts() {
   const { status } = useHaulingStatus();
   const period = usePeriod("today");
+  // Update elapsed time even when the server returns unchanged cached rows.
+  // Never replace the actual opening timestamp with a scheduled shift time.
+  const [now, setNow] = useState(() => new Date());
+  useEffect(() => {
+    const timer = window.setInterval(() => setNow(new Date()), 5_000);
+    return () => window.clearInterval(timer);
+  }, []);
   const [pointKey, setPointKey] = useState("");
   const [pointStatus, setPointStatus] = useState<"" | "open" | "closed">("");
   // Both shifts belong to the selected Baku calendar day.
-  const workday = bakuYmd();
+  const workday = bakuYmd(now);
   const range = period.key === "custom" ? period.range : periodRange(period.key, workday);
   const params = { dateFrom: range.from, dateTo: range.to };
   const activity = useQuery({
@@ -146,7 +153,7 @@ function LeadershipShifts() {
   const outside = sumActivity(selected, "outside");
   const openHead = [
     t("hl.sh.leadPointNo"), t("hl.col.point"), t("hl.col.operator"), t("hl.sh.leadStart"),
-    t("hl.col.end"), t("hl.col.unloadCount"), t("hl.col.quantity"), t("common.status"),
+    t("hl.sh.leadElapsed"), t("hl.col.unloadCount"), t("hl.col.quantity"), t("common.status"),
   ];
   const partHead = [
     t("hl.sh.leadPointNo"), t("hl.col.point"), t("hl.col.unloadCount"), t("hl.col.quantity"),
@@ -167,8 +174,8 @@ function LeadershipShifts() {
                 <Td><b>{p.pointNo}</b></Td>
                 <Td>{p.name ?? "—"}</Td>
                 <Td>{t("hl.sh.leadOperators")}</Td>
-                <Td>{fmtDT(p.open!.startedAt)}</Td>
-                <Td><span className="text-[#26775e]">{elapsed(p.open!.startedAt)}</span></Td>
+                <Td testId={`point-opened-at-${p.pointNo}`}>{fmtDT(p.open!.startedAt)}</Td>
+                <Td testId={`point-open-duration-${p.pointNo}`}><span className="text-[#26775e]">{elapsed(p.open!.startedAt, now)}</span></Td>
                 <Td right>{fmtNum(p.open!.unloadCount)}</Td>
                 <Td right><b>{p.open!.totals.length ? totalsText(p.open!.totals) : "0"}</b></Td>
                 <Td><Pill tone="active">{t("hl.sh.open")}</Pill></Td>

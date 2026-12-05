@@ -986,6 +986,7 @@ export const az = {
   "hl.sh.leadOpen": "Hazırda qeydiyyatçıların (operatorların) xidmət apardığı məntəqələr",
   "hl.sh.leadPointNo": "Məntəqə №",
   "hl.sh.leadStart": "İşə başlama tarix və saatı",
+  "hl.sh.leadElapsed": "İş müddəti",
   "hl.sh.leadOperators": "2 nəfər",
   "hl.sh.leadDay": "1. Gündüz növbəsi (08:00–18:00)",
   "hl.sh.leadNight": "2. Gecə növbəsi (18:00–00:00)",
@@ -993,7 +994,7 @@ export const az = {
   "hl.sh.leadPeriodNote": "Seçilmiş tarix üzrə növbələr 08:00–18:00 və 18:00–00:00 aralığında hesablanır. Açıq/bağlı status cari vəziyyətdir.",
   "hl.sh.leadOutside": "00:00–08:00 aralığındakı əməliyyatlar: {trips} səfər · {quantity}. Növbələrin cəminə daxil edilməyib.",
   "hl.sh.leadUntimed": "Saatı məlum olmayan tarixi əməliyyatlar: {trips} səfər · {quantity}. Növbələrin cəminə daxil edilməyib.",
-  "hl.sh.leadOpenNote": "Göstəricilər hazırda açıq olan mənbə növbəsinin başlanğıcından hesablanır.",
+  "hl.sh.leadOpenNote": "İşə başlama tarixi və saatı faktiki açılış vaxtıdır. İş müddəti, boşaltma sayı və miqdar həmin açılışdan etibarən göstərilir.",
   "hl.sh.leadStatus": "Cari status",
   "hl.sh.leadSum": "Cəmi",
 
