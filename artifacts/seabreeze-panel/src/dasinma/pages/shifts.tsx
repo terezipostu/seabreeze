@@ -203,15 +203,21 @@ function LeadershipShifts() {
         <p className="text-[11.5px] text-[#60758e]">{t("hl.sh.leadPeriodNote")}</p>
       </div>
 
-      <DataState isLoading={activity.isLoading} isError={activity.isError} refetch={() => void activity.refetch()} empty={!!activity.data && selected.length === 0}>
+      <DataState isLoading={activity.isLoading} isError={activity.isError} refetch={() => void activity.refetch()} empty={false}>
         <div className="grid gap-4">
           {PARTS.map(part => {
-            const sum = sumActivity(selected, part.key);
+            // Show only points that actually recorded hauling in this report.
+            // The combined report includes a point if either shift has trips.
+            const partPoints = selected.filter(p => p[part.key].trips > 0);
+            const sum = sumActivity(partPoints, part.key);
             return (
               <section key={part.key} className="sb-card" data-testid={`section-point-shifts-${part.key}`}>
                 <div className="px-4 py-3"><h2 className="sb-section">{t(part.title)}</h2></div>
                 <Table head={partHead} right={[2, 3]} testId={`table-point-shifts-${part.key}`}>
-                  {selected.map(p => (
+                  {partPoints.length === 0 && (
+                    <tr><td colSpan={partHead.length} className="px-3 py-4 text-center text-[12.5px] text-[#60758e]">{t("hl.noData")}</td></tr>
+                  )}
+                  {partPoints.map(p => (
                     <tr key={p.key}>
                       <Td><b>{p.pointNo}</b></Td>
                       <Td>{p.name ?? "—"}</Td>
