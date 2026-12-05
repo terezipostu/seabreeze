@@ -1,14 +1,21 @@
 import { useEffect, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { useAuth } from "@/lib/auth";
 import { getListHaulingShiftsQueryKey, useListHaulingShifts, type HaulingShiftStatus } from "@workspace/api-client-react";
 import { Page, Pager, Pill } from "@/components/sb/ui";
-import { elapsed, fmtDT, fmtNum } from "@/lib/format";
-import { t } from "@/i18n";
+import { apiBase, elapsed, fmtDT, fmtNum } from "@/lib/format";
+import { t, type TKey } from "@/i18n";
 import { NameFilters, useNameFilters } from "../operations";
-import { DataState, MissingMark, PeriodPicker, Select, StatusBanner, Table, Td, fmtD, totalsText, useHaulingStatus, usePeriod } from "../shared";
+import { DataState, HAULING_REFRESH_MS, MissingMark, PeriodPicker, Select, StatusBanner, Table, Td, bakuYmd, buildQuery, fmtD, isHaulingLeadership, periodRange, totalsText, useHaulingStatus, usePeriod, type UnitLine } from "../shared";
 
 const PAGE_SIZE = 50;
 
 export default function Shifts() {
+  const { session } = useAuth();
+  return isHaulingLeadership(session.user.role) ? <LeadershipShifts /> : <OriginalShifts />;
+}
+
+function OriginalShifts() {
   const { status } = useHaulingStatus();
   const period = usePeriod("week");
   const filters = useNameFilters();
@@ -69,6 +76,151 @@ export default function Shifts() {
           {data && <Pager page={data.page} pageSize={data.pageSize} total={data.total} shown={data.items.length} onPage={setPage} />}
         </DataState>
       </section>
+    </Page>
+  );
+}
+
+
+type ShiftTotals = { trips: number; totals: UnitLine[] };
+type PointActivity = {
+  key: string;
+  name: string | null;
+  pointNo: number;
+  open: { startedAt: string; unloadCount: number; totals: UnitLine[] } | null;
+  day: ShiftTotals;
+  night: ShiftTotals;
+  total: ShiftTotals;
+  untimed: ShiftTotals;
+};
+type ActivityResponse = { dateFrom: string; dateTo: string; points: PointActivity[] };
+type ShiftPart = "day" | "night" | "total" | "untimed";
+
+function sumActivity(points: PointActivity[], part: ShiftPart): ShiftTotals {
+  const units = new Map<string | null, UnitLine>();
+  let trips = 0;
+  for (const point of points) {
+    trips += point[part].trips;
+    for (const line of point[part].totals) {
+      const existing = units.get(line.unit);
+      if (existing) existing.quantity += line.quantity;
+      else units.set(line.unit, { ...line });
+    }
+  }
+  return { trips, totals: [...units.values()] };
+}
+
+const PARTS: { key: Exclude<ShiftPart, "untimed">; title: TKey }[] = [
+  { key: "day", title: "hl.sh.leadDay" },
+  { key: "night", title: "hl.sh.leadNight" },
+  { key: "total", title: "hl.sh.leadTotal" },
+];
+
+function LeadershipShifts() {
+  const { status } = useHaulingStatus();
+  const period = usePeriod("today");
+  const [pointKey, setPointKey] = useState("");
+  const [pointStatus, setPointStatus] = useState<"" | "open" | "closed">("");
+  // A workday before 09:00 still belongs to the preceding day's night shift.
+  const workday = bakuYmd(new Date(Date.now() - 9 * 3600000));
+  const range = period.key === "custom" ? period.range : periodRange(period.key, workday);
+  const params = { dateFrom: range.from, dateTo: range.to };
+  const activity = useQuery({
+    queryKey: ["/api/hauling/point-shift-activity", params],
+    queryFn: async ({ signal }): Promise<ActivityResponse> => {
+      const response = await fetch(apiBase + "/hauling/point-shift-activity" + buildQuery(params), {
+        credentials: "include", signal, cache: "no-store",
+      });
+      if (!response.ok) throw new Error("Point activity: HTTP " + response.status);
+      return await response.json() as ActivityResponse;
+    },
+    refetchInterval: HAULING_REFRESH_MS,
+    staleTime: 0,
+  });
+  const points = activity.data?.points ?? [];
+  const openPoints = points.filter(p => p.open !== null);
+  const selected = points.filter(p =>
+    (!pointKey || p.key === pointKey) && (!pointStatus || (pointStatus === "open" ? p.open !== null : p.open === null)),
+  );
+  const untimed = sumActivity(selected, "untimed");
+  const openHead = [
+    t("hl.sh.leadPointNo"), t("hl.col.point"), t("hl.col.operator"), t("hl.sh.leadStart"),
+    t("hl.col.end"), t("hl.col.unloadCount"), t("hl.col.quantity"), t("common.status"),
+  ];
+  const partHead = [
+    t("hl.sh.leadPointNo"), t("hl.col.point"), t("hl.col.unloadCount"), t("hl.col.quantity"),
+  ];
+
+  return (
+    <Page title={t("hl.nav.pointShifts")} sub={t("hl.sh.leadSub")}>
+      <StatusBanner status={status} />
+      <section className="sb-card mb-4" data-testid="section-open-shifts">
+        <div className="flex items-center gap-2 px-4 py-3">
+          <h2 className="sb-section">{t("hl.sh.leadOpen")}</h2>
+          <span className="ml-auto rounded bg-[#e5f4ee] px-1.5 py-0.5 text-[11.5px] font-semibold text-[#26775e]">{activity.data ? openPoints.length : "—"}</span>
+        </div>
+        <DataState isLoading={activity.isLoading} isError={activity.isError} refetch={() => void activity.refetch()} empty={!!activity.data && openPoints.length === 0}>
+          <Table head={openHead} right={[5, 6]} testId="table-open-shifts">
+            {openPoints.map(p => (
+              <tr key={p.key} data-testid={`row-active-point-${p.pointNo}`}>
+                <Td><b>{p.pointNo}</b></Td>
+                <Td>{p.name ?? "—"}</Td>
+                <Td>{t("hl.sh.leadOperators")}</Td>
+                <Td>{fmtDT(p.open!.startedAt)}</Td>
+                <Td><span className="text-[#26775e]">{elapsed(p.open!.startedAt)}</span></Td>
+                <Td right>{fmtNum(p.open!.unloadCount)}</Td>
+                <Td right><b>{p.open!.totals.length ? totalsText(p.open!.totals) : "0"}</b></Td>
+                <Td><Pill tone="active">{t("hl.sh.open")}</Pill></Td>
+              </tr>
+            ))}
+          </Table>
+          <p className="px-4 py-2 text-[11.5px] text-[#60758e]">{t("hl.sh.leadOpenNote")}</p>
+        </DataState>
+      </section>
+
+      <div className="mb-3 flex flex-col gap-2">
+        <PeriodPicker period={{ ...period, range }} />
+        <div className="flex flex-wrap items-center gap-2">
+          <Select value={pointKey} onChange={setPointKey} testId="select-shifts-point" ariaLabel={t("hl.col.point")}>
+            <option value="">{t("hl.col.point")}: {t("common.all")}</option>
+            {pointKey && !points.some(p => p.key === pointKey) && <option value={pointKey}>—</option>}
+            {points.map(p => <option key={p.key} value={p.key}>{p.name ?? "—"}</option>)}
+          </Select>
+          <Select value={pointStatus} onChange={(value) => setPointStatus(value as "" | "open" | "closed")} testId="select-shifts-status" ariaLabel={t("hl.sh.leadStatus")}>
+            <option value="">{t("hl.sh.leadStatus")}: {t("common.all")}</option>
+            <option value="open">{t("hl.sh.open")}</option>
+            <option value="closed">{t("hl.sh.closed")}</option>
+          </Select>
+        </div>
+        <p className="text-[11.5px] text-[#60758e]">{t("hl.sh.leadPeriodNote")}</p>
+      </div>
+
+      <DataState isLoading={activity.isLoading} isError={activity.isError} refetch={() => void activity.refetch()} empty={!!activity.data && selected.length === 0}>
+        <div className="grid gap-4">
+          {PARTS.map(part => {
+            const sum = sumActivity(selected, part.key);
+            return (
+              <section key={part.key} className="sb-card" data-testid={`section-point-shifts-${part.key}`}>
+                <div className="px-4 py-3"><h2 className="sb-section">{t(part.title)}</h2></div>
+                <Table head={partHead} right={[2, 3]} testId={`table-point-shifts-${part.key}`}>
+                  {selected.map(p => (
+                    <tr key={p.key}>
+                      <Td><b>{p.pointNo}</b></Td>
+                      <Td>{p.name ?? "—"}</Td>
+                      <Td right>{fmtNum(p[part.key].trips)}</Td>
+                      <Td right><b>{p[part.key].totals.length ? totalsText(p[part.key].totals) : "0"}</b></Td>
+                    </tr>
+                  ))}
+                  <tr className="border-t border-[#dce5ef] bg-[#f3f7fc] font-semibold">
+                    <Td>{""}</Td><Td>{t("hl.sh.leadSum")}</Td>
+                    <Td right>{fmtNum(sum.trips)}</Td><Td right>{sum.totals.length ? totalsText(sum.totals) : "0"}</Td>
+                  </tr>
+                </Table>
+              </section>
+            );
+          })}
+          {untimed.trips > 0 && <p className="text-[12px] text-[#60758e]" data-testid="shift-untimed-note">{t("hl.sh.leadUntimed", { trips: fmtNum(untimed.trips), quantity: totalsText(untimed.totals) })}</p>}
+        </div>
+      </DataState>
     </Page>
   );
 }

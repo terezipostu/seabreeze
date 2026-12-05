@@ -425,6 +425,23 @@ describe("Detallı hesabatlar", () => {
 // ---------------------------------------------------------------- dashboard
 
 describe("Panel", () => {
+  test("məntəqələr üzrə 09:00–18:00 və 18:00–09:00 iş növbələri", async () => {
+    const d = await queries.pointShiftActivity("2026-03-10", "2026-03-10");
+    const ada = d.points.find(p => p.name === "Ada")!;
+    const aypara = d.points.find(p => p.name === "Aypara")!;
+    assert.deepEqual(ada.day, { trips: 4, totals: M3(79, 4) });
+    assert.deepEqual(ada.night, { trips: 5, totals: M3(105, 5) });
+    assert.deepEqual(aypara.night, { trips: 1, totals: M3(25, 1) });
+    assert.equal(aypara.day.trips, 0);
+    assert.equal(ada.total.trips, 9);
+    assert.equal(ada.total.totals[0]!.quantity, 184);
+    assert.equal(ada.pointNo, 1);
+    assert.equal(aypara.pointNo, 2);
+    assert.equal(ada.open?.startedAt, "2026-03-10T16:00:00.000Z");
+    assert.equal(aypara.open, null);
+    const empty = await queries.pointShiftActivity("2026-03-07", "2026-03-07");
+    assert.ok(empty.points.every(p => p.total.trips === 0));
+  });
   test("rəhbərlik paneli: tarix aralığı və birləşdirilmiş filtrlər", async () => {
     const all = await queries.dashboard({ ...PERIOD });
     assert.equal(all.unloads, 24);

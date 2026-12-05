@@ -33,13 +33,14 @@ import {
 import { requirePermission } from "../lib/auth";
 import { logFromRequest } from "../lib/activity";
 import { getSettings } from "../lib/settings";
-import { bakuDateString, formatBakuDate } from "../lib/time";
+import { bakuDateString, formatBakuDate, dateProblem } from "../lib/time";
 import { HaulingError, requestSync, sourceState } from "../lib/hauling/sync";
 import {
   dashboard,
   listReceipts,
   iterateReceipts,
   listShifts,
+  pointShiftActivity,
   listPoints,
   listProjects,
   listTransportTypes,
@@ -160,6 +161,16 @@ router.post("/hauling/match-reviews/decision", manage, async (req, res): Promise
   } catch (err) {
     if (!sendError(res, err)) throw err;
   }
+});
+
+// Read-only, derived from the existing operation and point tables.
+router.get("/hauling/point-shift-activity", view, async (req, res): Promise<void> => {
+  const q = GetHaulingDashboardQueryParams.safeParse(req.query);
+  if (!q.success) return bad(res, "Yanlış sorğu parametrləri");
+  const problem = dateProblem(q.data);
+  if (problem) return bad(res, problem);
+  res.setHeader("Cache-Control", "private, no-store");
+  res.json(await pointShiftActivity(q.data.dateFrom, q.data.dateTo));
 });
 
 router.get("/hauling/shifts", view, async (req, res): Promise<void> => {

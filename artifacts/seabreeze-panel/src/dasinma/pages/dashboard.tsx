@@ -33,10 +33,10 @@ export default function Dashboard() {
       <StatusBanner status={status} />
       <div className="mb-4 grid grid-cols-2 gap-px overflow-hidden rounded-[9px] border border-[#dce5ef] bg-[#dce5ef] sm:grid-cols-4">
         {leadership ? <>
-          <div className="bg-[#fcfdff]"><Metric label={t("hl.dash.unloadsLabel")} value={d ? fmtNum(d.unloads) : "—"} icon={Container} accent note={selected} testId="metric-unloads" /></div>
-          <div className="bg-[#fcfdff]"><Metric label={t("hl.dash.quantity")} value={d ? (d.totals.length ? total.value : qty(0)) : "—"} unit={total.unit} icon={Boxes} note={selected} testId="metric-quantity" /></div>
-          <div className="bg-[#fcfdff]"><Metric label={t("hl.dash.uniqueVehicles")} value={d ? fmtNum(d.vehicles) : "—"} icon={Hash} note={selected} testId="metric-unique-vehicles" /></div>
-          <div className="bg-[#fcfdff]"><Metric label={t("hl.dash.openShiftsLabel")} value={d ? fmtNum(openShifts) : "—"} unit={d ? `/ ${pointCount}` : undefined} note={t("hl.dash.current")} icon={Clock3} testId="metric-open-shifts" /></div>
+          <div className="bg-[#fcfdff]"><Metric label={t("hl.dash.unloadsLabel")} value={d ? fmtNum(d.unloads) : "—"} icon={Container} accent note={<span className="font-semibold text-[#1e6fd9]">{selected}</span>} testId="metric-unloads" /></div>
+          <div className="bg-[#fcfdff]"><Metric label={t("hl.dash.quantity")} value={d ? (d.totals.length ? total.value : qty(0)) : "—"} unit={total.unit} icon={Boxes} note={<span className="font-semibold text-[#1e6fd9]">{selected}</span>} testId="metric-quantity" /></div>
+          <div className="bg-[#fcfdff]"><Metric label={t("hl.dash.uniqueVehicles")} value={d ? fmtNum(d.vehicles) : "—"} icon={Hash} note={<span className="font-semibold text-[#1e6fd9]">{selected}</span>} testId="metric-unique-vehicles" /></div>
+          <div className="bg-[#fcfdff]"><Metric label={t("hl.dash.openShiftsLabel")} value={d ? fmtNum(openShifts) : "—"} unit={d ? `/ ${pointCount}` : undefined} note={<span className="font-semibold text-[#1e6fd9]">{t("hl.dash.current")}</span>} icon={Clock3} testId="metric-open-shifts" /></div>
         </> : <>
         <div className="bg-[#fcfdff]"><Metric label={t("hl.dash.unloads")} value={d ? fmtNum(d.unloads) : "—"} icon={Container} accent note={t("hl.dash.periodToday")} testId="metric-unloads" /></div>
         <div className="bg-[#fcfdff]"><Metric label={t("hl.dash.quantity")} value={d ? (d.totals.length ? total.value : qty(0)) : "—"} unit={total.unit} icon={Boxes} testId="metric-quantity" /></div>
@@ -94,7 +94,7 @@ export default function Dashboard() {
                     </span>
                   </div>
                   <div className="mt-1 truncate text-[12px] text-[#7a8da4]">
-                    {p.openShiftNo !== null ? `${p.operatorName ?? "—"} · ${fmtTime(p.openShiftSince)} ${t("hl.dash.since")} · ${elapsed(p.openShiftSince)}` : "\u00a0"}
+                    {p.openShiftNo !== null ? `${leadership ? t("hl.sh.leadOperators") : p.operatorName ?? "—"} · ${fmtTime(p.openShiftSince)} ${t("hl.dash.since")} · ${elapsed(p.openShiftSince)}` : "\u00a0"}
                   </div>
                   <div className="mt-3 grid grid-cols-3 gap-2">
                     <div className="min-w-0"><div className="sb-label text-[10.5px]">{t("hl.dash.unloads")}</div><b className="text-[20.5px] tracking-[-.5px] text-[#1e6fd9]">{fmtNum(p.unloads)}</b></div>

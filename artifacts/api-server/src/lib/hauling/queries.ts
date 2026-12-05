@@ -598,6 +598,95 @@ export async function dashboard(dateParam?: string | PeriodFilter) {
   };
 }
 
+// ---------------------------------------------------------------- leadership point activity
+
+type PointPeriodTotals = { trips: number; totals: UnitTotal[] };
+type PointActivityRow = {
+  key: string;
+  name: string | null;
+  pointNo: number;
+  active: boolean;
+  open: { startedAt: string; unloadCount: number; totals: { unit: string | null; quantity: number }[] } | null;
+  day: PointPeriodTotals;
+  night: PointPeriodTotals;
+  untimed: PointPeriodTotals;
+  total: PointPeriodTotals;
+};
+const emptyPointTotals = (): PointPeriodTotals => ({ trips: 0, totals: [] });
+
+function addPointLine(target: PointPeriodTotals, line: UnitTotal) {
+  target.trips += line.trips;
+  const same = target.totals.find(u => u.unit === line.unit);
+  if (same) { same.quantity += line.quantity; same.trips += line.trips; }
+  else target.totals.push({ ...line });
+}
+
+/**
+ * The requested workday is 09:00–09:00 (next day), in Baku local time.
+ * Count unified operations, never the cumulative receiptCount of source
+ * shifts. 18:00 belongs to night; 09:00 to day. Date-only historical rows
+ * cannot be assigned a shift and are returned separately.
+ */
+export async function pointShiftActivity(dateFromParam?: string, dateToParam?: string, now = new Date()) {
+  const today = bakuDateString(new Date(now.getTime() - 9 * 3600000));
+  let dateFrom = isValidDateString(dateFromParam) ? dateFromParam : today;
+  let dateTo = isValidDateString(dateToParam) ? dateToParam : dateFrom;
+  if (dateFrom > dateTo) [dateFrom, dateTo] = [dateTo, dateFrom];
+  const start = new Date(bakuDayStart(dateFrom).getTime() + 9 * 3600000);
+  const end = new Date(bakuDayEnd(dateTo).getTime() + 9 * 3600000);
+  const hour = sql`extract(hour from (${R.unloadedAt} at time zone 'Asia/Baku'))`;
+  const bucket = sql<"day" | "night" | "untimed">`case when ${R.unloadedAt} is null then 'untimed' when ${hour} >= 9 and ${hour} < 18 then 'day' else 'night' end`;
+  const looseName = sql`case when ${R.pointExtId} is null then ${R.pointName} end`;
+  const where = or(
+    and(gte(R.unloadedAt, start), lt(R.unloadedAt, end)),
+    and(isNull(R.unloadedAt), gte(R.day, dateFrom), lte(R.day, dateTo)),
+  );
+  const [catalog, openShifts, lines] = await Promise.all([
+    db.select().from(haulingPointsTable).orderBy(asc(haulingPointsTable.name), asc(haulingPointsTable.id)),
+    db.select().from(haulingShiftsTable).where(and(eq(haulingShiftsTable.status, "open"), isNull(haulingShiftsTable.missingSince)))
+      .orderBy(desc(haulingShiftsTable.startedAt), desc(haulingShiftsTable.id)),
+    db.select({
+      extId: R.pointExtId, name: sql<string | null>`max(${R.pointName})`, bucket, unit: R.unitName, quantity: QTY, trips: TRIPS,
+    }).from(R).where(where).groupBy(R.pointExtId, looseName, bucket, R.unitName)
+      .orderBy(asc(R.pointExtId), sql`${looseName} asc nulls last`, asc(R.unitName)),
+  ]);
+  const rows = new Map<string, PointActivityRow>();
+  const catalogNames = new Map<string, string | null>();
+  const make = (key: string, name: string | null, active: boolean): PointActivityRow => ({
+    key, name, active, pointNo: 0, open: null, day: emptyPointTotals(), night: emptyPointTotals(),
+    untimed: emptyPointTotals(), total: emptyPointTotals(),
+  });
+  for (const point of catalog) {
+    const key = "id:" + point.extId;
+    rows.set(key, make(key, point.name, point.missingSince === null && point.isActive !== false));
+    if (point.name !== null) catalogNames.set(point.name, catalogNames.has(point.name) ? null : key);
+  }
+  const findPoint = (id: string | null, name: string | null) => {
+    const key = id !== null ? "id:" + id : (name !== null ? catalogNames.get(name) : null) ?? "name:" + (name ?? "");
+    let row = rows.get(key);
+    if (!row) { row = make(key, name, false); rows.set(key, row); }
+    return row;
+  };
+  for (const shift of openShifts) {
+    const point = findPoint(shift.pointExtId, shift.pointName);
+    if (!point.open) point.open = {
+      startedAt: shift.startedAt.toISOString(),
+      unloadCount: shift.unloadCount,
+      totals: shift.totals,
+    };
+  }
+  for (const line of lines) {
+    const point = findPoint(line.extId, line.name);
+    addPointLine(point[line.bucket], line);
+    if (line.bucket !== "untimed") addPointLine(point.total, line);
+  }
+  const points = [...rows.values()]
+    .filter(row => row.active || row.open !== null || row.total.trips > 0 || row.untimed.trips > 0)
+    .sort((x,y) => Number(y.active) - Number(x.active) || namedFirst(x.name,y.name) || x.key.localeCompare(y.key));
+  points.forEach((row, i) => { row.pointNo = i + 1; });
+  return { dateFrom, dateTo, points };
+}
+
 // ---------------------------------------------------------------- reports
 
 type StatRow = { key: string; label: string; sub?: string; trips: number; vehicles: number; totals: UnitShare[] };

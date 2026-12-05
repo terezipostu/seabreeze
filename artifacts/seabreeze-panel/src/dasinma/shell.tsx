@@ -105,6 +105,7 @@ export function HaulingShell({ children }: { children: ReactNode }) {
   // Longest matching prefix wins (hesabatlar vs hesabatlar/detalli).
   const current = all.filter((n) => isActive(n.href)).sort((a, b) => b.href.length - a.href.length)[0];
   const currentGroup = groups.find((g) => g.items.includes(current!));
+  const navLabel = (item: NavItem) => t(leadership && item.href === `${BASE}/novbeler` ? "hl.nav.pointShifts" : item.label);
 
   const sidebar = (
     <div className="flex h-full flex-col px-4 pt-5">
@@ -132,7 +133,7 @@ export function HaulingShell({ children }: { children: ReactNode }) {
                   )}
                 >
                   <n.icon size={16} strokeWidth={1.7} />
-                  <span className="truncate">{t(n.label)}</span>
+                  <span className="truncate">{navLabel(n)}</span>
                   {n.href === REVIEWS && waiting > 0 && <span className="ml-auto rounded bg-[#fff3db] px-1.5 py-0.5 text-[10.5px] font-bold text-[#8a5f12]" data-testid="badge-reviews">{waiting}</span>}
                 </Link>
               ))}
@@ -169,7 +170,7 @@ export function HaulingShell({ children }: { children: ReactNode }) {
             {currentGroup && <span className="hidden text-[#b1bfcd] lg:inline">/</span>}
             {currentGroup && <span className="hidden text-[#7a8b9e] lg:inline">{t(currentGroup.title)}</span>}
             {current && <span className="hidden text-[#b1bfcd] lg:inline">/</span>}
-            <b className="truncate" data-testid="text-breadcrumb">{current ? t(current.label) : ""}</b>
+            <b className="truncate" data-testid="text-breadcrumb">{current ? navLabel(current) : ""}</b>
           </div>
         </header>
         <NoticeStrip />
