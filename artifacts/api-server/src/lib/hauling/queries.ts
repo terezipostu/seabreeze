@@ -610,6 +610,7 @@ type PointActivityRow = {
   day: PointPeriodTotals;
   night: PointPeriodTotals;
   untimed: PointPeriodTotals;
+  outside: PointPeriodTotals;
   total: PointPeriodTotals;
 };
 const emptyPointTotals = (): PointPeriodTotals => ({ trips: 0, totals: [] });
@@ -622,20 +623,21 @@ function addPointLine(target: PointPeriodTotals, line: UnitTotal) {
 }
 
 /**
- * The requested workday is 09:00–09:00 (next day), in Baku local time.
- * Count unified operations, never the cumulative receiptCount of source
- * shifts. 18:00 belongs to night; 09:00 to day. Date-only historical rows
- * cannot be assigned a shift and are returned separately.
+ * The requested shifts are 08:00–18:00 and 18:00–00:00, Baku local time.
+ * Count unified operations, never cumulative source shift counters.
+ * 18:00 belongs to night; midnight starts the next calendar day.
+ * Operations before 08:00 and date-only historical rows are reported
+ * separately, outside the two-shift total.
  */
 export async function pointShiftActivity(dateFromParam?: string, dateToParam?: string, now = new Date()) {
-  const today = bakuDateString(new Date(now.getTime() - 9 * 3600000));
+  const today = bakuDateString(now);
   let dateFrom = isValidDateString(dateFromParam) ? dateFromParam : today;
   let dateTo = isValidDateString(dateToParam) ? dateToParam : dateFrom;
   if (dateFrom > dateTo) [dateFrom, dateTo] = [dateTo, dateFrom];
-  const start = new Date(bakuDayStart(dateFrom).getTime() + 9 * 3600000);
-  const end = new Date(bakuDayEnd(dateTo).getTime() + 9 * 3600000);
+  const start = bakuDayStart(dateFrom);
+  const end = bakuDayEnd(dateTo);
   const hour = sql`extract(hour from (${R.unloadedAt} at time zone 'Asia/Baku'))`;
-  const bucket = sql<"day" | "night" | "untimed">`case when ${R.unloadedAt} is null then 'untimed' when ${hour} >= 9 and ${hour} < 18 then 'day' else 'night' end`;
+  const bucket = sql<"day" | "night" | "untimed" | "outside">`case when ${R.unloadedAt} is null then 'untimed' when ${hour} < 8 then 'outside' when ${hour} < 18 then 'day' else 'night' end`;
   const looseName = sql`case when ${R.pointExtId} is null then ${R.pointName} end`;
   const where = or(
     and(gte(R.unloadedAt, start), lt(R.unloadedAt, end)),
@@ -654,7 +656,7 @@ export async function pointShiftActivity(dateFromParam?: string, dateToParam?: s
   const catalogNames = new Map<string, string | null>();
   const make = (key: string, name: string | null, active: boolean): PointActivityRow => ({
     key, name, active, pointNo: 0, open: null, day: emptyPointTotals(), night: emptyPointTotals(),
-    untimed: emptyPointTotals(), total: emptyPointTotals(),
+    untimed: emptyPointTotals(), outside: emptyPointTotals(), total: emptyPointTotals(),
   });
   for (const point of catalog) {
     const key = "id:" + point.extId;
@@ -678,10 +680,10 @@ export async function pointShiftActivity(dateFromParam?: string, dateToParam?: s
   for (const line of lines) {
     const point = findPoint(line.extId, line.name);
     addPointLine(point[line.bucket], line);
-    if (line.bucket !== "untimed") addPointLine(point.total, line);
+    if (line.bucket === "day" || line.bucket === "night") addPointLine(point.total, line);
   }
   const points = [...rows.values()]
-    .filter(row => row.active || row.open !== null || row.total.trips > 0 || row.untimed.trips > 0)
+    .filter(row => row.active || row.open !== null || row.total.trips > 0 || row.untimed.trips > 0 || row.outside.trips > 0)
     .sort((x,y) => Number(y.active) - Number(x.active) || namedFirst(x.name,y.name) || x.key.localeCompare(y.key));
   points.forEach((row, i) => { row.pointNo = i + 1; });
   return { dateFrom, dateTo, points };

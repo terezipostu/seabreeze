@@ -425,20 +425,26 @@ describe("Detallı hesabatlar", () => {
 // ---------------------------------------------------------------- dashboard
 
 describe("Panel", () => {
-  test("məntəqələr üzrə 09:00–18:00 və 18:00–09:00 iş növbələri", async () => {
+  test("məntəqələr üzrə 08:00–18:00 və 18:00–00:00 iş növbələri", async () => {
     const d = await queries.pointShiftActivity("2026-03-10", "2026-03-10");
     const ada = d.points.find(p => p.name === "Ada")!;
     const aypara = d.points.find(p => p.name === "Aypara")!;
-    assert.deepEqual(ada.day, { trips: 4, totals: M3(79, 4) });
-    assert.deepEqual(ada.night, { trips: 5, totals: M3(105, 5) });
-    assert.deepEqual(aypara.night, { trips: 1, totals: M3(25, 1) });
-    assert.equal(aypara.day.trips, 0);
-    assert.equal(ada.total.trips, 9);
-    assert.equal(ada.total.totals[0]!.quantity, 184);
+    assert.deepEqual(ada.day, { trips: 5, totals: M3(97, 5) });
+    assert.deepEqual(ada.night, { trips: 3, totals: M3(62, 3) });
+    assert.deepEqual(ada.total, { trips: 8, totals: M3(159, 8) });
+    assert.equal(ada.outside.trips, 0);
+    assert.equal(aypara.total.trips, 0);
     assert.equal(ada.pointNo, 1);
     assert.equal(aypara.pointNo, 2);
     assert.equal(ada.open?.startedAt, "2026-03-10T16:00:00.000Z");
     assert.equal(aypara.open, null);
+    const next = await queries.pointShiftActivity("2026-03-11", "2026-03-11");
+    const nextAda = next.points.find(p => p.name === "Ada")!;
+    const nextAypara = next.points.find(p => p.name === "Aypara")!;
+    assert.deepEqual(nextAda.outside, { trips: 2, totals: M3(43, 2) });
+    assert.equal(nextAda.total.trips, 0);
+    assert.deepEqual(nextAypara.day, { trips: 5, totals: M3(106, 5) });
+    assert.equal(nextAypara.night.trips, 0);
     const empty = await queries.pointShiftActivity("2026-03-07", "2026-03-07");
     assert.ok(empty.points.every(p => p.total.trips === 0));
   });

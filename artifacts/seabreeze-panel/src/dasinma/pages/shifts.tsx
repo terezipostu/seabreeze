@@ -91,9 +91,10 @@ type PointActivity = {
   night: ShiftTotals;
   total: ShiftTotals;
   untimed: ShiftTotals;
+  outside: ShiftTotals;
 };
 type ActivityResponse = { dateFrom: string; dateTo: string; points: PointActivity[] };
-type ShiftPart = "day" | "night" | "total" | "untimed";
+type ShiftPart = "day" | "night" | "total" | "untimed" | "outside";
 
 function sumActivity(points: PointActivity[], part: ShiftPart): ShiftTotals {
   const units = new Map<string | null, UnitLine>();
@@ -109,7 +110,7 @@ function sumActivity(points: PointActivity[], part: ShiftPart): ShiftTotals {
   return { trips, totals: [...units.values()] };
 }
 
-const PARTS: { key: Exclude<ShiftPart, "untimed">; title: TKey }[] = [
+const PARTS: { key: Exclude<ShiftPart, "untimed" | "outside">; title: TKey }[] = [
   { key: "day", title: "hl.sh.leadDay" },
   { key: "night", title: "hl.sh.leadNight" },
   { key: "total", title: "hl.sh.leadTotal" },
@@ -120,8 +121,8 @@ function LeadershipShifts() {
   const period = usePeriod("today");
   const [pointKey, setPointKey] = useState("");
   const [pointStatus, setPointStatus] = useState<"" | "open" | "closed">("");
-  // A workday before 09:00 still belongs to the preceding day's night shift.
-  const workday = bakuYmd(new Date(Date.now() - 9 * 3600000));
+  // Both shifts belong to the selected Baku calendar day.
+  const workday = bakuYmd();
   const range = period.key === "custom" ? period.range : periodRange(period.key, workday);
   const params = { dateFrom: range.from, dateTo: range.to };
   const activity = useQuery({
@@ -142,6 +143,7 @@ function LeadershipShifts() {
     (!pointKey || p.key === pointKey) && (!pointStatus || (pointStatus === "open" ? p.open !== null : p.open === null)),
   );
   const untimed = sumActivity(selected, "untimed");
+  const outside = sumActivity(selected, "outside");
   const openHead = [
     t("hl.sh.leadPointNo"), t("hl.col.point"), t("hl.col.operator"), t("hl.sh.leadStart"),
     t("hl.col.end"), t("hl.col.unloadCount"), t("hl.col.quantity"), t("common.status"),
@@ -218,6 +220,7 @@ function LeadershipShifts() {
               </section>
             );
           })}
+          {outside.trips > 0 && <p className="text-[12px] text-[#60758e]" data-testid="shift-outside-note">{t("hl.sh.leadOutside", { trips: fmtNum(outside.trips), quantity: totalsText(outside.totals) })}</p>}
           {untimed.trips > 0 && <p className="text-[12px] text-[#60758e]" data-testid="shift-untimed-note">{t("hl.sh.leadUntimed", { trips: fmtNum(untimed.trips), quantity: totalsText(untimed.totals) })}</p>}
         </div>
       </DataState>
