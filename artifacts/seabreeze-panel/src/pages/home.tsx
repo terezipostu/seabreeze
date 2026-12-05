@@ -1,19 +1,20 @@
 import { useState } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { Link } from "wouter";
 import { format } from "date-fns";
 import { ArrowRight, BarChart3, CalendarDays, Truck, LogOut as ExitIcon, MonitorPlay, Scale, FileText, Plus, ClipboardCheck, ListChecks } from "lucide-react";
 import {
-  getGetDashboardSummaryQueryKey, getGetShiftSummaryQueryKey, useGetDashboardSummary, useGetShiftSummary,
-  type DashboardSummary, type GroupStat,
+  getGetDashboardSummaryQueryKey, getGetShiftSummaryQueryKey, useGetDashboardSummary, customFetch,
+  type DashboardSummary, type GroupStat, type ShiftSummary,
 } from "@workspace/api-client-react";
 import { useAuth } from "@/lib/auth";
 import { useLabels } from "@/lib/meta";
-import { elapsed, fmtD, fmtKg, fmtNum, fmtTime, fmtTon, toLocalInput } from "@/lib/format";
+import { elapsed, fmtD, fmtKg, fmtNum, fmtTime, fmtTon } from "@/lib/format";
 import { useOpenTv } from "@/lib/tv";
-import { bakuYmd } from "@/dasinma/shared";
+import { bakuYmd, buildQuery, PeriodPicker, periodRange, usePeriod } from "@/dasinma/shared";
 import { t } from "@/i18n";
 import { cn } from "@/lib/utils";
-import { Btn, EmptyState, ErrorState, Field, FormError, Input, LinkBtn, Page, Section, SkeletonBlock } from "@/components/sb/ui";
+import { Btn, EmptyState, ErrorState, LinkBtn, Page, Section, SkeletonBlock } from "@/components/sb/ui";
 import { RecordsCards, RecordsTable } from "@/components/sb/records";
 import NotFound from "./not-found";
 
@@ -25,6 +26,24 @@ export default function Home() {
 }
 
 type Period = { dateFrom: string; dateTo: string };
+
+/** Both scale dashboards use the very same date shortcuts as Daşınma.
+ * Keep the selected preset and its actual range in one place. */
+function useDashboardPeriod() {
+  const picker = usePeriod("today");
+  const raw = picker.key === "custom" ? picker.custom : periodRange(picker.key);
+  const range = raw.from <= raw.to ? raw : { from: raw.to, to: raw.from };
+  return { picker: { ...picker, range }, period: { dateFrom: range.from, dateTo: range.to } };
+}
+
+function DashboardPeriodFilter({ picker, period, operator = false }: ReturnType<typeof useDashboardPeriod> & { operator?: boolean }) {
+  return (
+    <div className="sb-card mb-3 space-y-2 p-3" data-testid="dashboard-period-filter">
+      <PeriodPicker period={picker} testId="dashboard-period" />
+      {!operator && <p className="text-[11.5px] text-[#60758e]" data-testid="text-dashboard-period-note">{t("dash.periodNote", { from: fmtD(period.dateFrom), to: fmtD(period.dateTo) })}</p>}
+    </div>
+  );
+}
 
 /** «Hesabatlar» opened on the period the Panel shows, so the two screens are read side by side. */
 function reportHref(kind: "period" | "company" | "project", period: Period): string {
@@ -211,11 +230,7 @@ function DashSkeleton() {
 }
 
 function ManagementDashboard() {
-  const today = toLocalInput(new Date()).slice(0, 10);
-  const [from, setFrom] = useState(today);
-  const [to, setTo] = useState(today);
-  const [period, setPeriod] = useState({ dateFrom: today, dateTo: today });
-  const invalid = !!from && !!to && from > to;
+  const { picker, period } = useDashboardPeriod();
   const q = useGetDashboardSummary(period, { query: { queryKey: getGetDashboardSummaryQueryKey(period), refetchInterval: 30_000 } });
   const d = q.data;
   const openTv = useOpenTv();
@@ -231,13 +246,7 @@ function ManagementDashboard() {
         </>
       }
     >
-      <form className="sb-card mb-3 flex flex-wrap items-end gap-3 p-3" onSubmit={(e) => { e.preventDefault(); if (from && to && !invalid) setPeriod({ dateFrom: from, dateTo: to }); }}>
-        <Field label={t("hist.dateFrom")}><Input type="date" required value={from} onChange={(e) => setFrom(e.target.value)} data-testid="input-dashboard-from" /></Field>
-        <Field label={t("hist.dateTo")}><Input type="date" required value={to} onChange={(e) => setTo(e.target.value)} data-testid="input-dashboard-to" /></Field>
-        <Btn type="submit" disabled={!from || !to || invalid} testId="button-dashboard-period">{t("hist.applyPeriod")}</Btn>
-        {invalid && <FormError message={t("hist.invalidPeriod")} />}
-        <p className="basis-full text-[11.5px] text-[#60758e]" data-testid="text-dashboard-period-note">{t("dash.periodNote", { from: fmtD(period.dateFrom), to: fmtD(period.dateTo) })}</p>
-      </form>
+      <DashboardPeriodFilter picker={picker} period={period} />
       {q.isLoading ? (
         <DashSkeleton />
       ) : q.isError || !d ? (
@@ -285,11 +294,19 @@ function ManagementDashboard() {
 
 function ShiftHome() {
   const { can, canAny, session, tracksTrips } = useAuth();
-  const q = useGetShiftSummary({ query: { queryKey: getGetShiftSummaryQueryKey(), refetchInterval: 30_000 } });
+  const { picker, period } = useDashboardPeriod();
+  // The server keeps the operator's existing own-record scope. The optional
+  // dates only change the time window; other callers of the shift API are unchanged.
+  const q = useQuery({
+    queryKey: [...getGetShiftSummaryQueryKey(), period],
+    queryFn: ({ signal }) => customFetch<ShiftSummary>("/api/dashboard/shift" + buildQuery(period), { signal }),
+    refetchInterval: 30_000,
+  });
   const s = q.data;
   const canCreate = canAny("records.create.scale", "records.create.other");
   return (
-    <Page title={t("shift.title")} sub={s ? `${s.shiftLabel} · ${session.user.fullName}` : session.user.fullName}>
+    <Page title={t("shift.title")} sub={session.user.fullName}>
+      <DashboardPeriodFilter picker={picker} period={period} operator />
       {canCreate && (
         <Link href="/records/new" data-testid="link-shift-new-record" className="group mb-3 flex items-center justify-between overflow-hidden rounded-lg border border-[#1e6fd9] bg-[#1E6FD9] px-5 py-5 text-[#f7fbff] transition-colors hover:bg-[#185fbd]">
           <div className="flex items-center gap-4">

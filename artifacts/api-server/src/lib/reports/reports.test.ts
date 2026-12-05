@@ -737,6 +737,25 @@ describe("weighbridge reports", () => {
     assert.equal(await listTotal({ ...PERIOD, status: "cancelled" }), 2);
   });
 
+  test("operator dashboard accepts calendar periods without exposing other operators or historical imports", async () => {
+    const own = await db.select().from(recordsTable).where(eq(recordsTable.createdById, users.op.id));
+    const panel = own.filter(r => r.origin === "panel");
+    assert.ok(panel.length > 0, "fixture must contain the operator's own panel records");
+    const bakuDay = (d: Date) => new Date(d.getTime() + 4 * 3600000).toISOString().slice(0, 10);
+    const date = bakuDay(panel[0]!.createdAt);
+    const expected = panel.filter(r => bakuDay(r.createdAt) === date);
+    const res = await call("/api/dashboard/shift?dateFrom=" + date + "&dateTo=" + date, "op");
+    assert.equal(res.status, 200);
+    assert.equal(res.json.recordsCount, expected.length);
+    assert.deepEqual(new Set(res.json.recentRecords.map((r: any) => r.id)), new Set(expected.sort((a,b) => b.createdAt.getTime() - a.createdAt.getTime() || b.id - a.id).slice(0,10).map(r => r.id)));
+    const empty = await call("/api/dashboard/shift?dateFrom=2000-01-01&dateTo=2000-01-01", "op");
+    assert.equal(empty.status, 200);
+    assert.equal(empty.json.recordsCount, 0);
+    assert.deepEqual(empty.json.recentRecords, []);
+    assert.equal((await call("/api/dashboard/shift?dateFrom=2026-03-11&dateTo=2026-03-10", "op")).status, 400);
+    assert.equal((await call("/api/dashboard/summary?dateFrom=" + date + "&dateTo=" + date, "op")).status, 403);
+  });
+
   test("over HTTP every report is the report built here, with nothing lost on the way", async () => {
     const asks: Ask[] = [
       { kind: "period" },

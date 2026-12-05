@@ -179,8 +179,19 @@ router.get("/dashboard/summary", requirePermission("dashboard.full"), async (req
 
 router.get("/dashboard/shift", requirePermission("dashboard.shift", "dashboard.full"), async (req, res): Promise<void> => {
   const user = req.user!;
-  const { label, start, end } = shiftWindow(new Date());
-  // Only what the person made in the panel: records an import makes under an account are not shift work.
+  const q = GetDashboardSummaryQueryParams.safeParse(req.query);
+  if (!q.success) { res.status(400).json({ error: "Tarix düzgün deyil." }); return; }
+  const problem = dateProblem(q.data);
+  if (problem) { res.status(400).json({ error: problem }); return; }
+  const now = new Date();
+  const selected = q.data.date || q.data.dateFrom || q.data.dateTo ? periodOf(q.data, now) : null;
+  const shift = shiftWindow(now);
+  // Without dates, preserve the original 08–20 / 20–08 shift endpoint.
+  // Explicit period selections refer to Baku calendar days.
+  const start = selected ? bakuDayStart(selected.dateFrom) : shift.start;
+  const end = selected ? bakuDayEnd(selected.dateTo) : shift.end;
+  const label = selected ? `${selected.dateFrom} — ${selected.dateTo}` : shift.label;
+  // Only what the person made in the panel; no imported or other-user records.
   const own = and(eq(recordsTable.createdById, user.id), madeInPanel);
   const mine = and(own, gte(recordsTable.createdAt, start), lt(recordsTable.createdAt, end));
   const [t] = await db
@@ -199,7 +210,7 @@ router.get("/dashboard/shift", requirePermission("dashboard.shift", "dashboard.f
   const recent = await db
     .select()
     .from(recordsTable)
-    .where(own)
+    .where(selected ? mine : own)
     .orderBy(desc(recordsTable.createdAt), desc(recordsTable.id))
     .limit(10);
   res.json(

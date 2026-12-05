@@ -1545,7 +1545,11 @@ paths:
     get:
       operationId: getShiftSummary
       tags: [dashboard]
-      summary: Current operator's own shift summary (08–20 / 20–08)
+      summary: Current operator's own shift summary (08–20 / 20–08), or own records for an explicit calendar period
+      parameters:
+        - { name: date, in: query, schema: { type: string }, description: "One Baku calendar day (YYYY-MM-DD)" }
+        - { name: dateFrom, in: query, schema: { type: string }, description: "First Baku calendar day, inclusive" }
+        - { name: dateTo, in: query, schema: { type: string }, description: "Last Baku calendar day, inclusive" }
       responses:
         "200":
           description: Shift
