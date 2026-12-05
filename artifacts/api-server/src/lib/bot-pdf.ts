@@ -41,7 +41,7 @@ const STATUS_NAMES = { pending: "Gözləmədə", approved: "Təsdiqləndi", canc
  */
 export type PdfRequest = Pick<BotRequestRow, "documentNumber" | "number" | "createdAt" | "sender" | "status" | "approvals" | "decidedAt" | "decidedByName">;
 /** `draft`: the form as filled but not yet sent — no request number, no status, no approval or decision of anybody. */
-export type PdfOptions = { draft?: boolean };
+export type PdfOptions = { draft?: boolean; hideInternalApproval?: boolean };
 /** The people named in the two signature rows of a release act, as the signature list knows them (26.11.2026). */
 type Signatures = { chief: SignatureFound | null; handover: SignatureFound | null };
 
@@ -56,7 +56,7 @@ export async function renderDocumentPdf(request: PdfRequest, type: DocumentType,
   const chiefApproved = central && request.approvals?.some(a => a.role === "central" && a.step === 1 && a.status === "approved" && a.name === document.chief?.name);
   const signatures: Signatures | null = central && !options.draft && (document.chief || document.handover)
     ? { chief: chiefApproved && document.chief?.name ? await findSignature(document.chief.name) : null, handover: document.handover?.name && request.approvals?.some(a => a.role === "requester" && a.name === document.handover?.name && a.status === "approved") ? await findSignature(document.handover.name) : null } : null;
-  const key = createHash("sha1").update(JSON.stringify([type, !!options.draft, request.documentNumber, request.number, request.createdAt, request.sender, request.status, request.approvals, request.decidedAt, request.decidedByName, document, signatures && [signatures.chief, signatures.handover].map((f) => f && [f.name, f.organization, f.phone, f.image && createHash("sha1").update(f.image).digest("hex")])])).digest("hex");
+  const key = createHash("sha1").update(JSON.stringify([type, !!options.draft, !!options.hideInternalApproval, request.documentNumber, request.number, request.createdAt, request.sender, request.status, request.approvals, request.decidedAt, request.decidedByName, document, signatures && [signatures.chief, signatures.handover].map((f) => f && [f.name, f.organization, f.phone, f.image && createHash("sha1").update(f.image).digest("hex")])])).digest("hex");
   const known = cache.get(key);
   if (known) return known;
   // Normalize ink only at render time: retain the stored original signature and its approval gates.
@@ -296,7 +296,7 @@ function drawDocumentPdf(request: PdfRequest, type: DocumentType, document: BotD
       pdf.font("bold").fontSize(9.5).text(`${document.obligationAcceptedAt ? "☒" : "☐"} ${DECLARATION_CONFIRM_LABEL}${accepted}`, left, pdf.y, { width });
     }
     // Final decision identity and timestamp remain in the audit record, not on the printed document.
-    pdf.font("regular").fontSize(8).fillColor("#657990").text(draft ? "Göndərilməmiş məlumatlar — təsdiq və imza yoxdur" : `Müraciət №${request.number} · Status: ${request.status === "pending" && isStamped(request) ? "Baş anbardar təsdiqləyib — yekun təsdiq gözlənilir" : STATUS_NAMES[request.status]}`, left, bottom(), { width });
+    pdf.font("regular").fontSize(8).fillColor("#657990").text(draft ? "Göndərilməmiş məlumatlar — təsdiq və imza yoxdur" : `Müraciət №${request.number} · Status: ${!options.hideInternalApproval && request.status === "pending" && isStamped(request) ? "Baş anbardar təsdiqləyib — yekun təsdiq gözlənilir" : STATUS_NAMES[request.status]}`, left, bottom(), { width });
     pdf.end();
   });
 }

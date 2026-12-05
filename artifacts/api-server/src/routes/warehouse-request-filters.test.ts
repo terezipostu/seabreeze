@@ -83,8 +83,8 @@ async function list(role: TestRole, filter = "") {
 }
 const numbers = (page: any) => page.items.map((r: any) => r.number).sort((a: number,b: number) => a-b);
 
-test("every permitted role sees only warehouse staff-created release acts", async () => {
-  for (const role of roles) {
+test("warehouse staff and admins retain separate original act numbers and filters", async () => {
+  for (const role of roles.filter(r => r !== "manager" && r !== "top_manager")) {
     for (const [filter, expected] of [
       ["&kind=entry", []], ["&kind=exit", []],
       ["&requestType=regular", []], ["&requestType=declaration", []],
@@ -96,7 +96,9 @@ test("every permitted role sees only warehouse staff-created release acts", asyn
       assert.deepEqual(numbers(page), expected, role + filter);
       assert.equal(page.total, expected.length);
     }
-    assert.equal((await list(role, "&requestType=leadership_act")).items[0].requestType, "leadership_act");
+    const leadership = (await list(role, "&requestType=leadership_act")).items[0];
+    assert.equal(leadership.requestType, "leadership_act");
+    assert.equal(leadership.documentNumber, 10005);
     assert.deepEqual(numbers(await call(role, "/warehouse/requests?status=approved&requestType=release_act")), [10011]);
     assert.deepEqual(numbers(await call(role, "/warehouse/requests?status=approved&requestType=leadership_act")), [10007]);
     assert.deepEqual(numbers(await call(role, "/warehouse/requests?status=approved")), [10007,10011]);
@@ -105,20 +107,40 @@ test("every permitted role sees only warehouse staff-created release acts", asyn
   }
 });
 
-test("management sees separate act types in warehouse but keeps the merged general request view", async () => {
+test("management sees both warehouse acts as one register, with identical sequential request and act numbers", async () => {
   for (const role of ["manager", "top_manager"] as const) {
-    const ordinary = await list(role, "&requestType=release_act");
-    const leadership = await list(role, "&requestType=leadership_act");
-    assert.deepEqual(numbers(ordinary), [10004]);
-    assert.deepEqual(numbers(leadership), [10005]);
-    assert.equal(ordinary.items[0].requestType, "release_act");
-    assert.equal(leadership.items[0].requestType, "leadership_act");
+    const combined = await list(role, "&requestType=release_act");
+    assert.deepEqual(combined.items.map((r: any) => r.number), [2,1]);
+    assert.deepEqual(numbers(combined), [1,2]);
+    assert.equal(combined.total, 2);
+    assert.ok(combined.items.every((r: any) => r.requestType === "release_act" && r.documentNumber === r.number && r.waitingFor === null));
+    assert.equal(combined.items[0].id, hiddenActId);
+    for (const filter of ["", "&requestType=leadership_act"]) {
+      assert.deepEqual(numbers(await list(role, filter)), [1,2]);
+    }
+    for (const filter of ["&kind=entry", "&kind=exit", "&requestType=regular", "&requestType=declaration"]) {
+      assert.equal((await list(role, filter)).total, 0);
+    }
+    const approved = await call(role, "/warehouse/requests?status=approved&requestType=release_act");
+    const cancelled = await call(role, "/warehouse/requests?status=cancelled&requestType=release_act");
+    assert.deepEqual(approved.items.map((r: any) => r.number), [5,3]);
+    assert.deepEqual(numbers(cancelled), [4]);
+    for (const row of [...approved.items, ...cancelled.items]) {
+      assert.equal(row.requestType, "release_act");
+      assert.equal(row.number, row.documentNumber);
+    }
+    assert.deepEqual(numbers(await call(role, "/warehouse/requests?status=approved&requestType=leadership_act")), [3,5]);
+    assert.deepEqual(await call(role, "/warehouse/requests/count"), { pending: 2 });
+    // The date-filtered pending list and the unfiltered list share the series.
+    assert.deepEqual(numbers(await call(role, "/warehouse/requests?status=pending")), [1,2]);
     const scale = await call(role, "/bot/requests?status=pending&requestType=release_act");
-    assert.ok(scale.items.some((r: any) => r.id === hiddenActId && r.requestType === "release_act"));
+    assert.ok(scale.items.some((r: any) => r.id === hiddenActId && r.requestType === "release_act" && r.number === 10005));
     assert.ok(scale.items.every((r: any) => r.requestType === "release_act"));
   }
   const [original] = await db.select().from(botRequestsTable).where(eq(botRequestsTable.id, hiddenActId));
-  assert.equal(original?.requestType, "leadership_act", "original type must stay unchanged");
+  assert.equal(original?.requestType, "leadership_act");
+  assert.equal(original?.number, 10005);
+  assert.equal(original?.documentNumber, 10005);
 });
 
 test("warehouse-only profiles cannot open an outsider's central-area act directly", async () => {
@@ -139,7 +161,7 @@ test("PDF download name follows the profile without changing the stored request"
     assert.ok(!/rəhbər|rehber|leadership/i.test(pdf.name));
     assert.ok(Buffer.from(pdf.base64, "base64").subarray(0,5).toString("ascii") === "%PDF-");
     const warehousePdf = await call(role, `/bot/requests/${hiddenActId}/pdf-data?scope=warehouse`);
-    assert.equal(warehousePdf.name, original.name);
+    assert.equal(warehousePdf.name, "Buraxilis-akti-2.pdf");
     assert.equal(warehousePdf.mimeType, "application/pdf");
     assert.ok(Buffer.from(warehousePdf.base64, "base64").subarray(0,5).toString("ascii") === "%PDF-");
     const denied = await fetch(`${base}/api/bot/requests/${outsiderActId}/pdf-data?scope=warehouse`, { headers: { cookie: cookies.get(role)! } });

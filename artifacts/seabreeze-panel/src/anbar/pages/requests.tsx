@@ -5,6 +5,7 @@ import {
   useCountWarehouseRequests, useListWarehouseRequests, type BotRequest,
 } from "@workspace/api-client-react";
 import { fmtDT } from "@/lib/format";
+import { useAuth } from "@/lib/auth";
 import { t, tk, type TKey } from "@/i18n";
 import { cn } from "@/lib/utils";
 import { EmptyState, ErrorState, Modal, Page, Pager, Pill, SkeletonRows, Tabs } from "@/components/sb/ui";
@@ -28,12 +29,15 @@ function typeParams(type: TypeKey) {
 }
 /** Mərkəzi Anbar lists only staff-created release acts, with the same scope for all permitted profiles. */
 export default function WarehouseRequestsPage() {
+  const { session } = useAuth();
+  const merged = session.user.role === "manager" || session.user.role === "top_manager";
   const [type, setType] = useState<TypeKey>("all");
   const [status, setStatus] = useState<Status>("pending");
   const [filter, setFilter] = useState<DateFilter>({ search: "", dateFrom: "", dateTo: "" });
   const [page, setPage] = useState(1);
   const [openId, setOpenId] = useState<number | null>(null);
-  const params = { status, ...typeParams(type), ...filterParams(filter, filter.search, page) };
+  const activeType = merged && type === "leadership_act" ? "release_act" : type;
+  const params = { status, ...typeParams(activeType), ...filterParams(filter, filter.search, page) };
   const q = useListWarehouseRequests(params, { query: { queryKey: getListWarehouseRequestsQueryKey(params), refetchInterval: LIVE_MS } });
   const count = useCountWarehouseRequests({ query: { queryKey: getCountWarehouseRequestsQueryKey(), refetchInterval: LIVE_MS } });
   const items = q.data?.items ?? [];
@@ -50,16 +54,16 @@ export default function WarehouseRequestsPage() {
       <div className="sb-card mb-3 flex flex-col gap-1.5 p-3" data-testid="filter-wh-request-type">
         <span className="sb-label">{t("bot.req.type")}</span>
         <div className="flex flex-wrap gap-1.5" role="group" aria-label={t("bot.req.type")}>
-          {TYPE_KEYS.map((k) => (
+          {TYPE_KEYS.filter(k => !merged || k !== "leadership_act").map((k) => (
             <button
               key={k}
               type="button"
-              aria-pressed={type === k}
+              aria-pressed={activeType === k}
               onClick={() => { setType(k); setPage(1); setOpenId(null); }}
               data-testid={`filter-wh-type-${k}`}
               className={cn(
                 "h-[33px] whitespace-nowrap rounded-md border px-3 text-[13px] font-semibold transition-colors",
-                type === k ? "border-[#1e6fd9] bg-[#e9f1fc] text-[#1e6fd9]" : "border-[#d7e1ed] bg-[#fcfdff] text-[#30465f] hover:bg-[#eaf2fc]",
+                activeType === k ? "border-[#1e6fd9] bg-[#e9f1fc] text-[#1e6fd9]" : "border-[#d7e1ed] bg-[#fcfdff] text-[#30465f] hover:bg-[#eaf2fc]",
               )}
             >{t(TYPE_LABEL[k])}</button>
           ))}
