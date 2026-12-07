@@ -425,7 +425,7 @@ textarea.sb-input { height: auto; padding: 7px 9px; }
 .sb-point-fill-grid-body { min-height: 0; height: calc(var(--fill-grid-rows, 5) * 44px + 8px); overflow-y: auto; scrollbar-width: thin; }
 .sb-point-fill-items { display: grid; height: 100%; min-width: 0; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 2px 3px; align-content: start; }
 .sb-point-fill-item { display: flex; align-items: center; gap: 2px; min-width: 0; min-height: 0; overflow: hidden; }
-.sb-point-fill-ring { display: block; flex: 0 0 auto; width: min(36%, 44px); height: auto; max-height: 100%; aspect-ratio: 1; }
+.sb-point-fill-ring { display: block; flex: 0 0 auto; width: min(54%, 66px); height: auto; max-height: 100%; aspect-ratio: 1; }
 .sb-point-fill-name { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; font-size: 10.5px; font-weight: 600; line-height: 11.5px; }
 .sb-point-fill-grid[data-dense="true"] .sb-point-fill-name { -webkit-line-clamp: 1; }
 .sb-point-fill-amount { color: #1763c5; font-size: 12px; line-height: 13px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

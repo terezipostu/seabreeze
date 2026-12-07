@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { t } from "@/i18n";
 import { qty } from "./shared";
-import { fillGridPage, fillGridPageSize, type FillGridPoint } from "./point-fill-grid-layout";
+import { fillGridPage, fillGridPageSize, fillGridRowHeight, type FillGridPoint } from "./point-fill-grid-layout";
 
 const CIRCUMFERENCE = 2 * Math.PI * 24;
 
@@ -13,12 +13,15 @@ function formatShare(share: number): string {
 
 export function PointFillGrid({ ranking }: { ranking: readonly FillGridPoint[] }) {
   const body = useRef<HTMLDivElement>(null);
-  const [height, setHeight] = useState<number | null>(null);
+  const [bounds, setBounds] = useState<{ height: number; width: number } | null>(null);
   const [requestedPage, setRequestedPage] = useState(1);
   useLayoutEffect(() => {
     const el = body.current;
     if (!el) return;
-    const measure = () => setHeight(el.clientHeight);
+    const measure = () => {
+      const height = el.clientHeight, width = el.clientWidth;
+      setBounds(previous => previous?.height === height && previous.width === width ? previous : { height, width });
+    };
     measure();
     if (typeof ResizeObserver === "undefined") {
       window.addEventListener("resize", measure);
@@ -28,7 +31,10 @@ export function PointFillGrid({ ranking }: { ranking: readonly FillGridPoint[] }
     observer.observe(el);
     return () => observer.disconnect();
   }, []);
-  const size = fillGridPageSize(height);
+  const height = bounds?.height ?? null;
+  const width = bounds?.width ?? null;
+  const rowHeight = fillGridRowHeight(width);
+  const size = fillGridPageSize(height, width);
   const data = fillGridPage(ranking, requestedPage, size);
   // Keep paging within the new result set after live data or filters change.
   useEffect(() => {
@@ -39,7 +45,7 @@ export function PointFillGrid({ ranking }: { ranking: readonly FillGridPoint[] }
   return (
     <div className="sb-point-fill-grid" data-dense={dense} data-testid="point-fill-grid" style={{ "--fill-grid-rows": Math.min(5, Math.max(1, Math.ceil(data.count / 2))) } as CSSProperties}>
       <div className="sb-point-fill-grid-body" ref={body}>
-        <div className="sb-point-fill-items" style={{ gridTemplateRows: `repeat(${rows}, minmax(28px, 44px))` }} data-testid="point-fill-grid-items">
+        <div className="sb-point-fill-items" style={{ gridTemplateRows: `repeat(${rows}, ${rowHeight}px)` }} data-testid="point-fill-grid-items">
           {data.items.map(p => {
             const percent = formatShare(p.share);
             const amount = `${qty(p.volume)} m³`;

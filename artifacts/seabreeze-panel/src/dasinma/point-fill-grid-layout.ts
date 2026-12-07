@@ -3,9 +3,17 @@
  * the surrounding panel, and still expose all entries by paging. */
 export type FillGridPoint = { key: string; name: string; volume: number };
 
-export function fillGridPageSize(height: number | null): number {
+/** The previous ring was min(36% of its column, 44px). Increase both
+ * limits by 50%, preserving its aspect ratio, and reserve its full height. */
+export function fillGridRowHeight(width: number | null): number {
+  if (width === null || !Number.isFinite(width)) return 66;
+  const columnWidth = Math.max(0, width - 3) / 2;
+  return Math.max(36, Math.min(66, Math.ceil(columnWidth * 0.54)));
+}
+
+export function fillGridPageSize(height: number | null, width: number | null = null): number {
   if (height === null || !Number.isFinite(height)) return 10;
-  return 2 * Math.max(1, Math.min(5, Math.floor((Math.max(0, height) + 2) / 30)));
+  return 2 * Math.max(1, Math.min(5, Math.floor((Math.max(0, height) + 2) / (fillGridRowHeight(width) + 2))));
 }
 
 export function fillGridPage(points: readonly FillGridPoint[], requestedPage: number, pageSize: number) {
