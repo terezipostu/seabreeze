@@ -12,6 +12,7 @@ import { queryClient } from '@/lib/query-client';
 import { TV_PATH } from '@/lib/tv';
 import { t, useLang } from '@/i18n';
 import { DepartmentNoAccess } from '@/components/sb/department-no-access';
+import { LeadershipDepartmentsFlyoutProvider } from '@/components/sb/department-cards';
 import { OfflineDepartment, OfflinePlaceholder } from '@/components/sb/offline-placeholder';
 import { Shell } from '@/components/sb/shell';
 import { MyShell } from '@/components/sb/my-shell';
@@ -273,18 +274,19 @@ function DepartmentGate() {
   const { can } = useAuth();
   if (can('myrequests.view') && !can('records.view')) return <FieldRoleApp />;
   if (!department) return <DepartmentPicker />;
-  if (department !== 'scale') {
-    // Everything these departments show comes from the server.
-    if (!online) return <OfflineDepartment />;
-    return (
-      <Suspense fallback={<div className="min-h-[100dvh] bg-[#F3F7FC]" />}>
-        {department === 'transport' ? <TransportApp /> : department === 'hauling' ? <HaulingApp /> : <WarehouseApp />}
-      </Suspense>
-    );
-  }
+  // Everything outside the scale department comes from the server.
+  if (department !== 'scale' && !online) return <OfflineDepartment />;
   // Tərəzi is closed to the one role that has nothing in it («Anbar müdiri»); the server refuses its every request the same way.
-  if (!can('records.view')) return <DepartmentNoAccess title={t('wh.scaleNoAccess')} text={t('wh.scaleNoAccessText')} testId="screen-scale-no-access" />;
-  return <Router />;
+  if (department === 'scale' && !can('records.view')) return <DepartmentNoAccess title={t('wh.scaleNoAccess')} text={t('wh.scaleNoAccessText')} testId="screen-scale-no-access" />;
+  return (
+    <LeadershipDepartmentsFlyoutProvider>
+      {department === 'scale' ? <Router /> : (
+        <Suspense fallback={<div className="min-h-[100dvh] bg-[#F3F7FC]" />}>
+          {department === 'transport' ? <TransportApp /> : department === 'hauling' ? <HaulingApp /> : <WarehouseApp />}
+        </Suspense>
+      )}
+    </LeadershipDepartmentsFlyoutProvider>
+  );
 }
 
 /**

@@ -1,7 +1,7 @@
-import { useCallback, useEffect, useId, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
+import { createContext, useCallback, useContext, useEffect, useId, useRef, useState, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import { useLocation } from "wouter";
 import { ChevronDown, ChevronRight, Container, Grid2x2, Lock, Scale, Tractor, Warehouse } from "lucide-react";
-import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { Popover, PopoverAnchor, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { useAuth } from "@/lib/auth";
 import { useDepartment, type Department } from "@/lib/department";
 import { t, type TKey } from "@/i18n";
@@ -150,13 +150,17 @@ const itemClass = "relative -mx-1 flex h-9 w-[calc(100%+0.5rem)] items-center ga
  */
 export function DepartmentsMenu() {
   const desktop = useIsDesktop();
+  const leaderFlyout = useContext(LeadershipFlyoutContext);
   return (
     <div className="mt-auto pb-4 pt-4">
-      <div className="border-t border-[#d5e0ed] pt-3">{desktop ? <Flyout /> : <Inline />}</div>
+      <div className="border-t border-[#d5e0ed] pt-3">
+        {desktop ? (leaderFlyout ? <LeadershipFlyoutTrigger menu={leaderFlyout} /> : <Flyout />) : <Inline />}
+      </div>
     </div>
   );
 }
 
+const flyoutPanelClass = "relative w-[240px] rounded-xl border-[#d3dfee] bg-[#fcfdff] p-3 text-[#0b1f3a] shadow-[0_24px_60px_-30px_rgba(11,31,58,.45)] before:absolute before:inset-y-0 before:-left-[14px] before:w-[14px] before:content-['']";
 const CLOSE_DELAY_MS = 280;
 /** Slack around the straight way between the entry and the panel, in px. */
 const WAY_SLACK = 6;
@@ -178,6 +182,216 @@ function onTheWay(p: Point, from: Point, box: DOMRect) {
   if (p.x >= l && p.x <= r && p.y >= t && p.y <= b) return true;
   const corners: Point[] = [{ x: l, y: t }, { x: r, y: t }, { x: r, y: b }, { x: l, y: b }];
   return corners.some((c, i) => inTriangle(p, from, c, corners[(i + 1) % 4]));
+}
+
+type AnchorRect = { left: number; top: number; width: number; height: number };
+type LeadershipFlyoutControl = {
+  open: boolean;
+  contentId: string;
+  enter: (e: ReactPointerEvent<HTMLButtonElement>) => void;
+  leave: (e: ReactPointerEvent<HTMLButtonElement>) => void;
+  click: (e: ReactMouseEvent<HTMLButtonElement>) => void;
+};
+
+const LeadershipFlyoutContext = createContext<LeadershipFlyoutControl | null>(null);
+const LEADER_TRIGGER = "[data-leadership-departments-trigger]";
+
+function visibleLeaderTrigger(): HTMLButtonElement | undefined {
+  return Array.from(document.querySelectorAll<HTMLButtonElement>(LEADER_TRIGGER)).find((el) => el.getClientRects().length > 0);
+}
+
+function anchorRect(el: HTMLElement): AnchorRect {
+  const { left, top, width, height } = el.getBoundingClientRect();
+  return { left, top, width, height };
+}
+
+/**
+ * The leader's desktop flyout belongs to the department gate, not to a
+ * department's replaceable shell. Its portal and anchor survive a department
+ * switch (including a lazy page load), so hovering over the open cards never
+ * causes a close/reopen animation. Other roles and mobile drawers keep their
+ * existing menu behavior.
+ */
+export function LeadershipDepartmentsFlyoutProvider({ children }: { children: ReactNode }) {
+  const { session } = useAuth();
+  const desktop = useIsDesktop();
+  const enabled = desktop && isLeadershipRole(session.user.role);
+  const [open, setOpen] = useState(false);
+  const [anchor, setAnchor] = useState<AnchorRect | null>(null);
+  const contentId = useId();
+  const panel = useRef<HTMLDivElement>(null);
+  const pinned = useRef(false);
+  const openedByMouse = useRef(false);
+  const restoreFocus = useRef(false);
+  const timer = useRef<number | null>(null);
+  const leftAt = useRef<(Point & { towards: "panel" | "entry" }) | null>(null);
+
+  const cancelClose = useCallback(() => {
+    if (timer.current !== null) {
+      window.clearTimeout(timer.current);
+      timer.current = null;
+    }
+  }, []);
+  useEffect(() => cancelClose, [cancelClose]);
+
+  const close = useCallback(() => {
+    cancelClose();
+    pinned.current = false;
+    leftAt.current = null;
+    setOpen(false);
+  }, [cancelClose]);
+
+  const closeSoon = useCallback(() => {
+    cancelClose();
+    timer.current = window.setTimeout(close, CLOSE_DELAY_MS);
+  }, [cancelClose, close]);
+
+  useEffect(() => {
+    if (!enabled) close();
+  }, [enabled, close]);
+
+  const openAt = (el: HTMLButtonElement, byMouse: boolean) => {
+    cancelClose();
+    leftAt.current = null;
+    restoreFocus.current = false;
+    openedByMouse.current = byMouse;
+    pinned.current = !byMouse;
+    // Do not replace this anchor on a department change. The old shell's
+    // button may be absent until the new shell is ready.
+    setAnchor(anchorRect(el));
+    setOpen(true);
+  };
+
+  const pointerIn = () => {
+    cancelClose();
+    leftAt.current = null;
+    pinned.current = false;
+  };
+
+  const pointerOut = (towards: "panel" | "entry") => (e: ReactPointerEvent) => {
+    if (e.pointerType !== "mouse" || pinned.current) return;
+    leftAt.current = { x: e.clientX, y: e.clientY, towards };
+    closeSoon();
+  };
+
+  const control: LeadershipFlyoutControl = {
+    open,
+    contentId,
+    enter: (e) => {
+      if (e.pointerType !== "mouse") return;
+      if (!open) openAt(e.currentTarget, true);
+      else pointerIn();
+    },
+    leave: pointerOut("panel"),
+    click: (e) => {
+      if (open) close();
+      else {
+        const pointerType = (e.nativeEvent as MouseEvent & { pointerType?: string }).pointerType;
+        openAt(e.currentTarget, e.detail !== 0 && (!pointerType || pointerType === "mouse"));
+      }
+    },
+  };
+
+  useEffect(() => {
+    if (!enabled || !open) return;
+    const onMove = (e: PointerEvent) => {
+      if (e.pointerType !== "mouse" || pinned.current) return;
+      const target = e.target;
+      const entry = visibleLeaderTrigger();
+      if (target instanceof Node && (panel.current?.contains(target) || entry?.contains(target))) {
+        cancelClose();
+        leftAt.current = null;
+        return;
+      }
+      const from = leftAt.current;
+      const box = from && (from.towards === "panel" ? panel.current : entry)?.getBoundingClientRect();
+      if (from && box && onTheWay({ x: e.clientX, y: e.clientY }, from, box)) {
+        closeSoon();
+      } else if (timer.current === null) {
+        closeSoon();
+      }
+    };
+    const onResize = () => {
+      const entry = visibleLeaderTrigger();
+      if (entry) setAnchor(anchorRect(entry));
+    };
+    // The portal is stable even when the old trigger is detached. Tracking
+    // document movement also covers leaving during a department's loading screen.
+    document.addEventListener("pointermove", onMove);
+    window.addEventListener("resize", onResize);
+    return () => {
+      document.removeEventListener("pointermove", onMove);
+      window.removeEventListener("resize", onResize);
+    };
+  }, [enabled, open, cancelClose, closeSoon]);
+
+  const picked = () => {
+    // The new department updates the active card through context. Never call
+    // close() here: the pointer is still inside this very same portal.
+    cancelClose();
+    leftAt.current = null;
+  };
+
+  return (
+    <LeadershipFlyoutContext.Provider value={enabled ? control : null}>
+      {children}
+      {enabled && anchor && (
+        <Popover open={open} onOpenChange={(next) => { if (!next) close(); }}>
+          <PopoverAnchor asChild>
+            <span aria-hidden="true" style={{ position: "fixed", ...anchor, pointerEvents: "none", visibility: "hidden" }} />
+          </PopoverAnchor>
+          <PopoverContent
+            ref={panel}
+            id={contentId}
+            side="right"
+            align="end"
+            sideOffset={14}
+            collisionPadding={12}
+            aria-label={t("nav.departments")}
+            onPointerEnter={(e) => { if (e.pointerType === "mouse") pointerIn(); }}
+            onPointerDown={(e) => { if (e.pointerType === "mouse") pointerIn(); }}
+            onPointerLeave={pointerOut("entry")}
+            onInteractOutside={(e) => {
+              if (e.target instanceof Element && e.target.closest(LEADER_TRIGGER)) e.preventDefault();
+            }}
+            onFocusOutside={(e) => { if (!pinned.current) e.preventDefault(); }}
+            onEscapeKeyDown={() => { restoreFocus.current = true; }}
+            onOpenAutoFocus={(e) => { if (openedByMouse.current) e.preventDefault(); }}
+            onCloseAutoFocus={(e) => {
+              e.preventDefault();
+              if (restoreFocus.current) visibleLeaderTrigger()?.focus();
+              restoreFocus.current = false;
+            }}
+            className={flyoutPanelClass}
+            data-testid="panel-departments"
+          >
+            <DepartmentCards variant="panel" onPicked={picked} />
+          </PopoverContent>
+        </Popover>
+      )}
+    </LeadershipFlyoutContext.Provider>
+  );
+}
+
+function LeadershipFlyoutTrigger({ menu }: { menu: LeadershipFlyoutControl }) {
+  return (
+    <button
+      type="button"
+      aria-haspopup="dialog"
+      aria-expanded={menu.open}
+      aria-controls={menu.open ? menu.contentId : undefined}
+      onPointerEnter={menu.enter}
+      onPointerLeave={menu.leave}
+      onClick={menu.click}
+      className={cn(itemClass, menu.open && "bg-[#dfe9f5] text-[#30465f]")}
+      data-testid="button-departments"
+      data-leadership-departments-trigger=""
+    >
+      <Grid2x2 size={16} strokeWidth={1.7} />
+      <span className="truncate">{t("nav.departments")}</span>
+      <ChevronRight size={14} className="ml-auto text-[#8396ac]" />
+    </button>
+  );
 }
 
 function Flyout() {
@@ -277,7 +491,7 @@ function Flyout() {
         onPointerLeave={pointerOut("entry")}
         onOpenAutoFocus={(e) => { if (hovered.current) e.preventDefault(); }}
         onCloseAutoFocus={(e) => { if (hovered.current) e.preventDefault(); hovered.current = false; }}
-        className="relative w-[240px] rounded-xl border-[#d3dfee] bg-[#fcfdff] p-3 text-[#0b1f3a] shadow-[0_24px_60px_-30px_rgba(11,31,58,.45)] before:absolute before:inset-y-0 before:-left-[14px] before:w-[14px] before:content-['']"
+        className={flyoutPanelClass}
         data-testid="panel-departments"
       >
         <DepartmentCards variant="panel" onPicked={close} />
