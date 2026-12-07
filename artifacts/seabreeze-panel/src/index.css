@@ -421,9 +421,19 @@ textarea.sb-input { height: auto; padding: 7px 9px; }
 .sb-point-shifts-tables, .sb-point-shifts-analytics { display: flex; flex-direction: column; gap: 8px; min-width: 0; min-height: 0; }
 .sb-point-shifts-table { min-width: 0; overflow: hidden; }
 .sb-point-hourly-chart { height: 106px; }
-.sb-point-fill-donut { display: flex; flex-direction: column; min-height: 0; gap: 4px; }
-.sb-point-fill-chart { height: min(300px, 75vw); min-height: 0; display: flex; align-items: center; justify-content: center; }
-.sb-point-fill-small-labels { max-height: 70px; overflow-y: auto; scrollbar-width: thin; }
+.sb-point-fill-grid { display: flex; flex-direction: column; min-width: 0; min-height: 0; gap: 3px; }
+.sb-point-fill-grid-body { min-height: 0; height: calc(var(--fill-grid-rows, 5) * 44px + 8px); overflow-y: auto; scrollbar-width: thin; }
+.sb-point-fill-items { display: grid; height: 100%; min-width: 0; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 2px 3px; align-content: start; }
+.sb-point-fill-item { display: flex; align-items: center; gap: 2px; min-width: 0; min-height: 0; overflow: hidden; }
+.sb-point-fill-ring { display: block; flex: 0 0 auto; width: min(36%, 44px); height: auto; max-height: 100%; aspect-ratio: 1; }
+.sb-point-fill-name { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; font-size: 10.5px; font-weight: 600; line-height: 11.5px; }
+.sb-point-fill-grid[data-dense="true"] .sb-point-fill-name { -webkit-line-clamp: 1; }
+.sb-point-fill-amount { color: #1763c5; font-size: 12px; line-height: 13px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sb-point-fill-grid[data-dense="true"] .sb-point-fill-amount { font-size: 11px; }
+.sb-point-fill-footer { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 2px 5px; flex-shrink: 0; border-top: 1px solid #e7edf4; padding-top: 4px; }
+.sb-point-fill-page-button { display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 19px; border: 1px solid #dce5ef; border-radius: 4px; color: #1763c5; }
+.sb-point-fill-page-button:disabled { opacity: .35; cursor: default; }
+.sb-point-fill-page-button:focus-visible { outline: 2px solid #1e6fd9; outline-offset: 1px; }
 @media screen and (min-width: 1280px) {
   .sb-point-shifts-layout { grid-template-columns: minmax(0,3fr) minmax(0,1fr); }
 }
@@ -443,8 +453,7 @@ textarea.sb-input { height: auto; padding: 7px 9px; }
   .sb-point-shifts-analytics { min-height: 0; overflow: hidden; }
   .sb-point-status-card, .sb-point-last-card, .sb-point-hourly-card { flex-shrink: 0; }
   .sb-point-ranking-card { flex: 1 1 0%; }
-  .sb-point-fill-donut { flex: 1 1 0%; overflow: hidden; }
-  .sb-point-fill-chart { flex: 1 1 0%; height: auto; }
-  .sb-point-fill-small-labels { flex: 0 1 auto; max-height: 70px; min-height: 0; }
+  .sb-point-fill-grid { flex: 1 1 0%; overflow: hidden; }
+  .sb-point-fill-grid-body { flex: 1 1 0%; height: auto; }
   .sb-point-hourly-chart { height: clamp(70px, 12vh, 116px); }
 }

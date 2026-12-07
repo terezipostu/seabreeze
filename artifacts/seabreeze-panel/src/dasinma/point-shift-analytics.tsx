@@ -1,7 +1,7 @@
 import { t } from "@/i18n";
 import { elapsed, fmtDT, fmtNum } from "@/lib/format";
 import type { UnitLine } from "./shared";
-import { PointFillDonut } from "./point-fill-donut";
+import { PointFillGrid } from "./point-fill-grid";
 
 export type PointAnalyticsRow = {
   key: string;
@@ -54,9 +54,9 @@ export function PointShiftAnalytics({ points, selected, now }: { points: readonl
           </div>
         </div>
       </section>
-      <section className="sb-card sb-point-ranking-card flex min-h-0 flex-col gap-2 p-2.5" data-testid="point-shift-fill-ranking">
+      <section className="sb-card sb-point-ranking-card flex min-h-0 flex-col gap-1 p-1.5" data-testid="point-shift-fill-ranking">
         <AnalyticsTitle>{t("hl.sh.analyticsFillRanking")}</AnalyticsTitle>
-        {points && ranking.length > 0 ? <PointFillDonut ranking={ranking} /> : <div>{empty}</div>}
+        {points && ranking.length > 0 ? <PointFillGrid ranking={ranking} /> : <div>{empty}</div>}
       </section>
       <section className="sb-card sb-point-last-card p-2.5" data-testid="point-shift-last-registration">
         <AnalyticsTitle>{t("hl.sh.analyticsLast")}</AnalyticsTitle>
