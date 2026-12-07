@@ -6,6 +6,7 @@ import { Page, Pager, Pill } from "@/components/sb/ui";
 import { apiBase, elapsed, fmtDT, fmtNum } from "@/lib/format";
 import { t, type TKey } from "@/i18n";
 import { NameFilters, useNameFilters } from "../operations";
+import { PointShiftDetail, type PointShiftDetailSelection } from "../point-shift-detail";
 import { DataState, HAULING_REFRESH_MS, MissingMark, PeriodPicker, Select, StatusBanner, Table, Td, bakuYmd, buildQuery, fmtD, isHaulingLeadership, periodRange, totalsText, useHaulingStatus, usePeriod, type UnitLine } from "../shared";
 
 const PAGE_SIZE = 50;
@@ -128,6 +129,7 @@ function LeadershipShifts() {
   }, []);
   const [pointKey, setPointKey] = useState("");
   const [pointStatus, setPointStatus] = useState<"" | "open" | "closed">("");
+  const [detail, setDetail] = useState<PointShiftDetailSelection | null>(null);
   // Both shifts belong to the selected Baku calendar day.
   const workday = bakuYmd(now);
   const range = period.key === "custom" ? period.range : periodRange(period.key, workday);
@@ -145,6 +147,24 @@ function LeadershipShifts() {
     staleTime: 0,
   });
   const points = activity.data?.points ?? [];
+  const openDetail = (point: PointActivity, part: "open" | "day" | "night" | "total") => {
+    if (!activity.data || (part === "open" && !point.open)) return;
+    setDetail({
+      pointKey: point.key,
+      name: point.name ?? "—",
+      part,
+      dateFrom: activity.data.dateFrom,
+      dateTo: activity.data.dateTo,
+      startedAt: part === "open" ? point.open!.startedAt : undefined,
+      sourceTrips: part === "open" ? point.open!.unloadCount : undefined,
+      sourceTotals: part === "open" ? point.open!.totals : undefined,
+    });
+  };
+  const pointLink = (p: PointActivity, part: "open" | "day" | "night" | "total") => (
+    <button type="button" className="text-left font-semibold text-[#1763c5] hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#b4d2fa]" onClick={e => { e.stopPropagation(); openDetail(p, part); }} data-testid={`open-point-detail-${part}-${p.pointNo}`}>
+      {p.name ?? "—"}
+    </button>
+  );
   const openPoints = points.filter(p => p.open !== null);
   const selected = points.filter(p =>
     (!pointKey || p.key === pointKey) && (!pointStatus || (pointStatus === "open" ? p.open !== null : p.open === null)),
@@ -153,10 +173,10 @@ function LeadershipShifts() {
   const outside = sumActivity(selected, "outside");
   const openHead = [
     t("hl.sh.leadPointNo"), t("hl.col.point"), t("hl.col.operator"), t("hl.sh.leadStart"),
-    t("hl.sh.leadElapsed"), t("hl.col.unloadCount"), t("hl.col.quantity"), t("common.status"),
+    t("hl.sh.leadElapsed"), t("hl.sh.registrationTrips"), t("hl.col.quantity"), t("common.status"),
   ];
   const partHead = [
-    t("hl.sh.leadPointNo"), t("hl.col.point"), t("hl.col.unloadCount"), t("hl.col.quantity"),
+    t("hl.sh.leadPointNo"), t("hl.col.point"), t("hl.sh.registrationTrips"), t("hl.col.quantity"),
   ];
 
   return (
@@ -170,9 +190,9 @@ function LeadershipShifts() {
         <DataState isLoading={activity.isLoading} isError={activity.isError} refetch={() => void activity.refetch()} empty={!!activity.data && openPoints.length === 0}>
           <Table head={openHead} right={[5, 6]} testId="table-open-shifts">
             {openPoints.map(p => (
-              <tr key={p.key} data-testid={`row-active-point-${p.pointNo}`}>
+              <tr key={p.key} className="sb-click" onClick={() => openDetail(p, "open")} data-testid={`row-active-point-${p.pointNo}`}>
                 <Td><b>{p.pointNo}</b></Td>
-                <Td>{p.name ?? "—"}</Td>
+                <Td>{pointLink(p, "open")}</Td>
                 <Td>{t("hl.sh.leadOperators")}</Td>
                 <Td testId={`point-opened-at-${p.pointNo}`}>{fmtDT(p.open!.startedAt)}</Td>
                 <Td testId={`point-open-duration-${p.pointNo}`}><span className="text-[#26775e]">{elapsed(p.open!.startedAt, now)}</span></Td>
@@ -182,8 +202,7 @@ function LeadershipShifts() {
               </tr>
             ))}
           </Table>
-          <p className="px-4 py-2 text-[11.5px] text-[#60758e]">{t("hl.sh.leadOpenNote")}</p>
-        </DataState>
+         </DataState>
       </section>
 
       <div className="mb-3 flex flex-col gap-2">
@@ -218,9 +237,9 @@ function LeadershipShifts() {
                     <tr><td colSpan={partHead.length} className="px-3 py-4 text-center text-[12.5px] text-[#60758e]">{t("hl.noData")}</td></tr>
                   )}
                   {partPoints.map(p => (
-                    <tr key={p.key}>
+                    <tr key={p.key} className="sb-click" onClick={() => openDetail(p, part.key)} data-testid={`row-point-shift-${part.key}-${p.pointNo}`}>
                       <Td><b>{p.pointNo}</b></Td>
-                      <Td>{p.name ?? "—"}</Td>
+                      <Td>{pointLink(p, part.key)}</Td>
                       <Td right>{fmtNum(p[part.key].trips)}</Td>
                       <Td right><b>{p[part.key].totals.length ? totalsText(p[part.key].totals) : "0"}</b></Td>
                     </tr>
@@ -237,6 +256,7 @@ function LeadershipShifts() {
           {untimed.trips > 0 && <p className="text-[12px] text-[#60758e]" data-testid="shift-untimed-note">{t("hl.sh.leadUntimed", { trips: fmtNum(untimed.trips), quantity: totalsText(untimed.totals) })}</p>}
         </div>
       </DataState>
+      {detail && <PointShiftDetail selection={detail} onClose={() => setDetail(null)} />}
     </Page>
   );
 }

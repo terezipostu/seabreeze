@@ -299,6 +299,11 @@ const OLDEST_FIRST = [asc(R.day), sql`${R.unloadedAt} asc nulls last`, asc(R.id)
 
 export async function listReceipts(f: PeriodFilter, page: number, pageSize: number) {
   const { where } = await resolveReceiptFilter(f);
+  return listReceiptsWhere(where, page, pageSize);
+}
+
+/** The receipt list and point-shift drilldown share the same serializers and paging. */
+async function listReceiptsWhere(where: SQL, page: number, pageSize: number) {
   const totals = await unitTotals(where);
   const [count] = await db.select({ n: sql<number>`count(*)::int` }).from(R).where(where);
   const rows = await views()
@@ -615,6 +620,71 @@ type PointActivityRow = {
 };
 const emptyPointTotals = (): PointPeriodTotals => ({ trips: 0, totals: [] });
 
+const activityHour = sql`extract(hour from (${R.unloadedAt} at time zone 'Asia/Baku'))`;
+const activityBucket = sql<"day" | "night" | "untimed" | "outside">`case when ${R.unloadedAt} is null then 'untimed' when ${activityHour} < 8 then 'outside' when ${activityHour} < 18 then 'day' else 'night' end`;
+
+type ActivityCatalogPoint = { extId: string; name: string | null };
+function activityCatalogNames(catalog: readonly ActivityCatalogPoint[]) {
+  const names = new Map<string, string | null>();
+  for (const point of catalog) {
+    if (point.name !== null) names.set(point.name, names.has(point.name) ? null : "id:" + point.extId);
+  }
+  return names;
+}
+
+function activityPointKey(id: string | null, name: string | null, names: Map<string, string | null>): string {
+  return id !== null ? "id:" + id : (name !== null ? names.get(name) : null) ?? "name:" + (name ?? "");
+}
+
+/** The inverse of the grouping in pointShiftActivity. A name-only import is
+ * assigned to a catalog point only when that exact name is unique. */
+function activityPointWhere(key: string, names: Map<string, string | null>): SQL {
+  if (key.startsWith("id:")) {
+    const extId = key.slice(3);
+    const looseNames = [...names].filter(([, mapped]) => mapped === key).map(([name]) => name);
+    return looseNames.length
+      ? or(eq(R.pointExtId, extId), and(isNull(R.pointExtId), inArray(R.pointName, looseNames)))!
+      : eq(R.pointExtId, extId);
+  }
+  if (!key.startsWith("name:")) return sql`false`;
+  const name = key.slice(5);
+  const byName = names.get(name) ? sql`false` : eq(R.pointName, name);
+  return and(isNull(R.pointExtId), name === "" ? or(isNull(R.pointName), byName) : byName)!;
+}
+
+export type PointShiftReceiptFilter = {
+  pointKey: string;
+  part: "day" | "night" | "total" | "open";
+  dateFrom: string;
+  dateTo: string;
+  startedAt?: Date;
+};
+
+/** Read-only drilldown into the very same unified operations as the period tables.
+ * The open-shift source counter is not an operation list: its drilldown instead
+ * shows timed operations at the point from its actual opening until now. */
+export async function pointShiftReceipts(f: PointShiftReceiptFilter, page: number, pageSize: number, now = new Date()) {
+  const catalog = await db.select({ extId: haulingPointsTable.extId, name: haulingPointsTable.name }).from(haulingPointsTable);
+  const point = activityPointWhere(f.pointKey, activityCatalogNames(catalog));
+  let time: SQL;
+  if (f.part === "open") {
+    time = f.startedAt && Number.isFinite(f.startedAt.getTime())
+      ? and(gte(R.unloadedAt, f.startedAt), lte(R.unloadedAt, now))!
+      : sql`false`;
+  } else {
+    const from = bakuDayStart(f.dateFrom);
+    const to = bakuDayEnd(f.dateTo);
+    const hours = f.part === "day" ? eq(activityBucket, "day") : f.part === "night" ? eq(activityBucket, "night") : inArray(activityBucket, ["day", "night"]);
+    time = and(gte(R.unloadedAt, from), lt(R.unloadedAt, to), hours)!;
+  }
+  const where = and(point, time)!;
+  const [list, count] = await Promise.all([
+    listReceiptsWhere(where, page, pageSize),
+    db.select({ vehicles: VEHICLES }).from(R).where(where),
+  ]);
+  return { ...list, vehicles: count[0]?.vehicles ?? 0 };
+}
+
 function addPointLine(target: PointPeriodTotals, line: UnitTotal) {
   target.trips += line.trips;
   const same = target.totals.find(u => u.unit === line.unit);
@@ -636,8 +706,7 @@ export async function pointShiftActivity(dateFromParam?: string, dateToParam?: s
   if (dateFrom > dateTo) [dateFrom, dateTo] = [dateTo, dateFrom];
   const start = bakuDayStart(dateFrom);
   const end = bakuDayEnd(dateTo);
-  const hour = sql`extract(hour from (${R.unloadedAt} at time zone 'Asia/Baku'))`;
-  const bucket = sql<"day" | "night" | "untimed" | "outside">`case when ${R.unloadedAt} is null then 'untimed' when ${hour} < 8 then 'outside' when ${hour} < 18 then 'day' else 'night' end`;
+  const bucket = activityBucket;
   const looseName = sql`case when ${R.pointExtId} is null then ${R.pointName} end`;
   const where = or(
     and(gte(R.unloadedAt, start), lt(R.unloadedAt, end)),
@@ -653,7 +722,7 @@ export async function pointShiftActivity(dateFromParam?: string, dateToParam?: s
       .orderBy(asc(R.pointExtId), sql`${looseName} asc nulls last`, asc(R.unitName)),
   ]);
   const rows = new Map<string, PointActivityRow>();
-  const catalogNames = new Map<string, string | null>();
+  const catalogNames = activityCatalogNames(catalog);
   const make = (key: string, name: string | null, active: boolean): PointActivityRow => ({
     key, name, active, pointNo: 0, open: null, day: emptyPointTotals(), night: emptyPointTotals(),
     untimed: emptyPointTotals(), outside: emptyPointTotals(), total: emptyPointTotals(),
@@ -661,10 +730,9 @@ export async function pointShiftActivity(dateFromParam?: string, dateToParam?: s
   for (const point of catalog) {
     const key = "id:" + point.extId;
     rows.set(key, make(key, point.name, point.missingSince === null && point.isActive !== false));
-    if (point.name !== null) catalogNames.set(point.name, catalogNames.has(point.name) ? null : key);
   }
   const findPoint = (id: string | null, name: string | null) => {
-    const key = id !== null ? "id:" + id : (name !== null ? catalogNames.get(name) : null) ?? "name:" + (name ?? "");
+    const key = activityPointKey(id, name, catalogNames);
     let row = rows.get(key);
     if (!row) { row = make(key, name, false); rows.set(key, row); }
     return row;

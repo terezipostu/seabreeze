@@ -41,6 +41,7 @@ import {
   iterateReceipts,
   listShifts,
   pointShiftActivity,
+  pointShiftReceipts,
   listPoints,
   listProjects,
   listTransportTypes,
@@ -171,6 +172,33 @@ router.get("/hauling/point-shift-activity", view, async (req, res): Promise<void
   if (problem) return bad(res, problem);
   res.setHeader("Cache-Control", "private, no-store");
   res.json(await pointShiftActivity(q.data.dateFrom, q.data.dateTo));
+});
+
+// The leadership drilldown is read-only and does not unlock the receipts menu.
+router.get("/hauling/point-shift-receipts", view, async (req, res): Promise<void> => {
+  if (req.user!.role !== "manager" && req.user!.role !== "top_manager") {
+    res.status(403).json({ error: "Bu əməliyyat üçün icazəniz yoxdur" });
+    return;
+  }
+  const { pointKey, part, dateFrom, dateTo, startedAt } = req.query;
+  if (typeof pointKey !== "string" || !/^(id:.+|name:.*)$/.test(pointKey) ||
+      (part !== "day" && part !== "night" && part !== "total" && part !== "open") ||
+      typeof dateFrom !== "string" || !dateFrom || typeof dateTo !== "string" || !dateTo) {
+    return bad(res, "Yanlış sorğu parametrləri");
+  }
+  const problem = dateProblem({ dateFrom, dateTo });
+  if (problem) return bad(res, problem);
+  const pageRaw = req.query.page ?? "1";
+  const sizeRaw = req.query.pageSize ?? "50";
+  if (typeof pageRaw !== "string" || typeof sizeRaw !== "string" || !/^\d+$/.test(pageRaw) || !/^\d+$/.test(sizeRaw)) return bad(res, "Yanlış səhifə");
+  const page = Number(pageRaw);
+  const pageSize = Number(sizeRaw);
+  if (!Number.isSafeInteger(page) || page < 1 || page > 1_000_000 || !Number.isSafeInteger(pageSize) || pageSize < 1 || pageSize > 100) return bad(res, "Yanlış səhifə");
+  const start = typeof startedAt === "string" ? new Date(startedAt) : undefined;
+  if (part === "open" && (!start || !Number.isFinite(start.getTime()))) return bad(res, "Yanlış açılış vaxtı");
+  const { vehicles, ...list } = await pointShiftReceipts({ pointKey, part, dateFrom, dateTo, startedAt: start }, page, pageSize);
+  res.setHeader("Cache-Control", "private, no-store");
+  res.json({ ...ListHaulingReceiptsResponse.parse(list), vehicles });
 });
 
 router.get("/hauling/shifts", view, async (req, res): Promise<void> => {

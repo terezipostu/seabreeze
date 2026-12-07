@@ -1,0 +1,120 @@
+import { useState } from "react";
+import { useQuery } from "@tanstack/react-query";
+import type { HaulingReceiptList } from "@workspace/api-client-react";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Btn, Pager } from "@/components/sb/ui";
+import { apiBase, fmtDT, fmtNum } from "@/lib/format";
+import { t } from "@/i18n";
+import { SourceMarks, when } from "./operations";
+import { buildQuery, DataState, fmtD, HAULING_REFRESH_MS, MissingMark, qty, Table, Td, totalsText, unitWord, type UnitLine } from "./shared";
+
+export type PointShiftDetailSelection = {
+  pointKey: string;
+  name: string;
+  part: "open" | "day" | "night" | "total";
+  dateFrom: string;
+  dateTo: string;
+  startedAt?: string;
+  sourceTrips?: number;
+  sourceTotals?: UnitLine[];
+};
+
+type DetailResponse = HaulingReceiptList & { vehicles: number };
+const PAGE_SIZE = 50;
+
+function sameTotals(a: readonly UnitLine[], b: readonly UnitLine[]): boolean {
+  const sum = (lines: readonly UnitLine[]) => {
+    const m = new Map<string | null, number>();
+    for (const line of lines) m.set(line.unit, (m.get(line.unit) ?? 0) + line.quantity);
+    return m;
+  };
+  const x = sum(a), y = sum(b);
+  return [...new Set([...x.keys(), ...y.keys()])].every(unit => Math.abs((x.get(unit) ?? 0) - (y.get(unit) ?? 0)) < 0.005);
+}
+
+/** A receipt-style read-only list; the selected point and period are captured
+ * at the click, independently of the parent screen's subsequent live refresh. */
+export function PointShiftDetail({ selection, onClose }: { selection: PointShiftDetailSelection; onClose: () => void }) {
+  const [page, setPage] = useState(1);
+  const { pointKey, part, dateFrom, dateTo, startedAt } = selection;
+  const params = { pointKey, part, dateFrom, dateTo, startedAt, page, pageSize: PAGE_SIZE };
+  const query = useQuery({
+    queryKey: ["/api/hauling/point-shift-receipts", params],
+    queryFn: async ({ signal }): Promise<DetailResponse> => {
+      const response = await fetch(apiBase + "/hauling/point-shift-receipts" + buildQuery(params), { credentials: "include", signal, cache: "no-store" });
+      if (!response.ok) throw new Error("Point shift receipts: HTTP " + response.status);
+      return await response.json() as DetailResponse;
+    },
+    refetchInterval: HAULING_REFRESH_MS,
+    staleTime: 0,
+  });
+  const data = query.data;
+  const periodText = dateFrom === dateTo ? fmtD(dateFrom) : `${fmtD(dateFrom)} — ${fmtD(dateTo)}`;
+  const description = part === "open"
+    ? t("hl.sh.detailOpenPeriod", { from: fmtDT(startedAt) })
+    : `${periodText} · ${t(part === "day" ? "hl.sh.detailDay" : part === "night" ? "hl.sh.detailNight" : "hl.sh.detailTotal")}`;
+  const mismatch = part === "open" && data && (selection.sourceTrips !== data.trips || !sameTotals(selection.sourceTotals ?? [], data.totals));
+  const head = [
+    t("hl.col.receiptNo"), t("hl.col.date"), t("hl.col.plate"), t("hl.col.driver"), t("hl.col.card"),
+    t("hl.col.from"), t("hl.dash.to"), t("hl.col.project"), t("hl.col.type"), t("hl.col.quantity"),
+    t("hl.sh.registrationTrips"), t("hl.col.contractor"), t("hl.col.shiftNo"), t("hl.col.operator"),
+    t("hl.col.printCount"), t("hl.col.source"), t("hl.col.note"),
+  ];
+  return (
+    <Dialog open onOpenChange={open => { if (!open) onClose(); }}>
+      <DialogContent className="w-[96vw] max-w-[1440px] grid-cols-[minmax(0,1fr)] gap-3 border-[#dce5ef] bg-[#fcfdff] p-5 text-[#0b1f3a] sm:rounded-xl" data-testid="dialog-point-shift-detail">
+        <DialogHeader className="pr-8">
+          <DialogTitle className="text-[18px] font-bold">{selection.name} — {t("hl.sh.detailTitle")}</DialogTitle>
+          <DialogDescription className="text-[12.5px] text-[#6f8298]">{description}</DialogDescription>
+        </DialogHeader>
+        {data && (
+          <>
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+              {[{ label: t("hl.sh.registrationTrips"), value: fmtNum(data.trips) }, { label: t("hl.col.quantity"), value: data.totals.length ? totalsText(data.totals) : "0" }, { label: t("hl.dash.uniqueVehicles"), value: fmtNum(data.vehicles) }].map(m => (
+                <div key={m.label} className="min-w-0 rounded-md border border-[#dce5ef] bg-[#f3f7fc] px-3 py-2">
+                  <div className="text-[11.5px] font-medium text-[#60758e]">{m.label}</div>
+                  <b className="break-words text-[21px] text-[#1763c5]">{m.value}</b>
+                </div>
+              ))}
+            </div>
+            {mismatch && <p className="rounded-md border border-[#eeddb7] bg-[#fff8e8] px-3 py-2 text-[12px] text-[#79581a]" data-testid="point-shift-source-mismatch">{t("hl.sh.detailSourceMismatch")}</p>}
+          </>
+        )}
+        <div className="min-w-0 overflow-hidden rounded-md border border-[#dce5ef]">
+          <DataState isLoading={query.isLoading} isError={query.isError} refetch={() => void query.refetch()} empty={!!data && data.total === 0}>
+            <Table head={head} right={[9, 10, 14]} testId="table-point-shift-receipts">
+              {data?.items.map(r => (
+                <tr key={r.id} data-testid={`row-point-shift-receipt-${r.id}`}>
+                  <Td><b>{r.receiptNo ?? "—"}</b>{r.missingInSource && <MissingMark />}</Td>
+                  <Td className="whitespace-nowrap">{when(r)}</Td>
+                  <Td className="whitespace-nowrap"><b>{r.plateNumber ?? "—"}</b></Td>
+                  <Td>{r.driverName ?? "—"}</Td>
+                  <Td>{r.cardNo ?? (r.isCardless ? t("hl.col.noCard") : "—")}</Td>
+                  <Td>{r.fromPlace ?? r.projectName ?? "—"}</Td>
+                  <Td>{r.pointName ?? selection.name}</Td>
+                  <Td>{r.projectName ?? "—"}</Td>
+                  <Td>{r.transportTypeName ?? "—"}</Td>
+                  <Td right className="whitespace-nowrap"><b>{qty(r.quantity)}</b> {unitWord(r.unitName)}</Td>
+                  <Td right>{fmtNum(r.trips)}</Td>
+                  <Td>{r.contractorName ?? "—"}</Td>
+                  <Td>{r.shiftNo ?? r.shiftLabel ?? "—"}</Td>
+                  <Td>{r.operatorName ?? "—"}</Td>
+                  <Td right>{r.printCount ?? "—"}</Td>
+                  <Td><SourceMarks sources={r.sources} /></Td>
+                  <Td>{r.note ?? "—"}</Td>
+                </tr>
+              ))}
+              {data && <tr className="border-t border-[#dce5ef] bg-[#f3f7fc] font-semibold">
+                <td colSpan={9} className="px-3 py-2">{t("hl.sh.leadSum")}</td>
+                <Td right>{data.totals.length ? totalsText(data.totals) : "0"}</Td><Td right>{fmtNum(data.trips)}</Td>
+                <td colSpan={6} />
+              </tr>}
+            </Table>
+            {data && <Pager page={data.page} pageSize={data.pageSize} total={data.total} shown={data.items.length} onPage={setPage} />}
+          </DataState>
+        </div>
+        <div className="flex justify-end"><Btn onClick={onClose} testId="button-close-point-shift-detail">{t("common.close")}</Btn></div>
+      </DialogContent>
+    </Dialog>
+  );
+}

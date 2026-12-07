@@ -1008,6 +1008,13 @@ export const az = {
   "hl.sh.leadOpenNote": "İşə başlama tarixi və saatı faktiki açılış vaxtıdır. İş müddəti, boşaltma sayı və miqdar həmin açılışdan etibarən göstərilir.",
   "hl.sh.leadStatus": "Cari status",
   "hl.sh.leadSum": "Cəmi",
+  "hl.sh.registrationTrips": "Qeydiyyat (reys) sayı",
+  "hl.sh.detailTitle": "Detallı hesabat",
+  "hl.sh.detailOpenPeriod": "Faktiki açılışdan cari vaxta qədər: {from}",
+  "hl.sh.detailDay": "Gündüz növbəsi (08:00–18:00)",
+  "hl.sh.detailNight": "Gecə növbəsi (18:00–00:00)",
+  "hl.sh.detailTotal": "Hər iki növbənin cəmi (08:00–00:00)",
+  "hl.sh.detailSourceMismatch": "Açıq növbənin mənbədən gələn sayğacı ilə detallı əməliyyatların cəmi fərqlənə bilər. Bu pəncərədə yalnız faktiki qeydə alınmış əməliyyatlar göstərilir.",
 
   "hl.cat.count": "{n} yazı",
 

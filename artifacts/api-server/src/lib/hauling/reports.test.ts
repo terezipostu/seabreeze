@@ -448,6 +448,32 @@ describe("Panel", () => {
     const empty = await queries.pointShiftActivity("2026-03-07", "2026-03-07");
     assert.ok(empty.points.every(p => p.total.trips === 0));
   });
+  test("məntəqə detalları: eyni növbə, tarix, məntəqə və səhifələmə", async () => {
+    const dateFrom = "2026-03-10";
+    const dateTo = dateFrom;
+    const d = await queries.pointShiftActivity(dateFrom, dateTo);
+    const ada = d.points.find(p => p.name === "Ada")!;
+    for (const part of ["day", "night", "total"] as const) {
+      const f = { pointKey: ada.key, part, dateFrom, dateTo };
+      const first = await queries.pointShiftReceipts(f, 1, 2);
+      assert.equal(first.trips, ada[part].trips);
+      assert.deepEqual(first.totals, ada[part].totals);
+      assert.equal(first.items.length, 2);
+      const all = await queries.pointShiftReceipts(f, 1, 50);
+      assert.equal(all.items.reduce((n, r) => n + r.trips, 0), ada[part].trips);
+      assert.ok(all.items.every(r => r.pointName === "Ada"));
+      const second = await queries.pointShiftReceipts(f, 2, 2);
+      assert.ok(second.items.every(r => !first.items.some(x => x.id === r.id)));
+    }
+    const nextDay = { pointKey: ada.key, part: "total" as const, dateFrom: "2026-03-11", dateTo: "2026-03-11" };
+    assert.equal((await queries.pointShiftReceipts(nextDay, 1, 50)).trips, 0, "00:00–08:00 does not belong to either reported shift");
+    const open = await queries.pointShiftReceipts({ ...nextDay, part: "open", startedAt: new Date(ada.open!.startedAt) }, 1, 50, new Date("2026-03-11T12:00:00+04:00"));
+    assert.equal(open.trips, 4);
+    assert.deepEqual(open.totals, M3(93, 4));
+    assert.ok(open.items.every(r => r.pointName === "Ada"));
+    assert.equal((await queries.pointShiftReceipts({ ...nextDay, pointKey: "id:nonexistent" }, 1, 50)).total, 0);
+  });
+
   test("rəhbərlik paneli: tarix aralığı və birləşdirilmiş filtrlər", async () => {
     const all = await queries.dashboard({ ...PERIOD });
     assert.equal(all.unloads, 24);
