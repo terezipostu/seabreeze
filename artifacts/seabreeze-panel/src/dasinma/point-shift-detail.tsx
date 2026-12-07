@@ -87,7 +87,7 @@ export function PointShiftDetail({ selection, onClose }: { selection: PointShift
       maxLength={type === "text" ? 160 : undefined}
       min={type === "number" && key !== "filterQuantity" ? 0 : undefined}
       step={type === "number" ? (key === "filterQuantity" ? "any" : 1) : undefined}
-      className="sb-input !h-[30px] w-full min-w-0 px-2 text-left text-[11.5px] font-normal"
+      className="sb-input !h-[30px] block box-border w-full min-w-0 max-w-full px-2 text-left text-[11.5px] font-normal"
       data-testid={`point-shift-${key}`}
     />
   );
@@ -99,10 +99,15 @@ export function PointShiftDetail({ selection, onClose }: { selection: PointShift
   );
   const head = [
     column(t("hl.col.receiptNo"), "filterReceiptNo"),
-    <div className="min-w-[145px] space-y-1.5">
+    <div className="w-[284px] min-w-[284px] space-y-1.5">
       <div>{t("hl.sh.detailDateTime")}</div>
-      {input("filterDate", t("hl.col.date"), "date")}
-      {input("filterTime", t("hl.sh.detailTime"), "time")}
+      {/* Native date/time controls need separate, bounded tracks inside one
+          table header. Two full-width inline inputs would overflow into the
+          vehicle and driver filters. Keep both controls in this column. */}
+      <div className="grid w-full grid-cols-[160px_118px] gap-1.5" data-testid="point-shift-date-time-filters">
+        <div className="min-w-0">{input("filterDate", t("hl.col.date"), "date")}</div>
+        <div className="min-w-0">{input("filterTime", t("hl.sh.detailTime"), "time")}</div>
+      </div>
     </div>,
     column(t("hl.col.plate"), "filterPlate"),
     column(t("hl.col.driver"), "filterDriver"),
