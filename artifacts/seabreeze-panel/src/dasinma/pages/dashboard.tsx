@@ -6,8 +6,7 @@ import { elapsed, fmtNum, fmtTime } from "@/lib/format";
 import { t } from "@/i18n";
 import { cn } from "@/lib/utils";
 import { useAuth } from "@/lib/auth";
-import { SandTruckIcon } from "@/components/sb/sand-truck-icon";
-import { EarthPileIcon, HaulingFleetIcon } from "@/components/sb/hauling-metric-icons";
+import { DumpingTruckIcon, EarthPileIcon, HaulingFleetIcon } from "@/components/sb/hauling-metric-icons";
 import { lastSevenDays } from "../dashboard-period";
 import type { ReactNode } from "react";
 import { SourceMarks, when, useNameFilters } from "../operations";
@@ -47,7 +46,7 @@ export default function Dashboard() {
       <StatusBanner status={status} />
       <div className="mb-4 grid grid-cols-2 gap-px overflow-hidden rounded-[9px] border border-[#dce5ef] bg-[#dce5ef] sm:grid-cols-4">
         {leadership ? <>
-          <div className="bg-[#fcfdff]"><Metric label={t("hl.dash.leaderUnloadsLabel")} value={d ? fmtNum(d.unloads) : "—"} icon={SandTruckIcon} iconSize={33.75} accent note={<PeriodBadge>{selected}</PeriodBadge>} noteClassName="whitespace-normal overflow-visible" testId="metric-unloads" /></div>
+          <div className="bg-[#fcfdff]"><Metric label={t("hl.dash.leaderUnloadsLabel")} value={d ? fmtNum(d.unloads) : "—"} icon={DumpingTruckIcon} iconSize={33.75} accent note={<PeriodBadge>{selected}</PeriodBadge>} noteClassName="whitespace-normal overflow-visible" testId="metric-unloads" /></div>
           <div className="bg-[#fcfdff]"><Metric label={t("hl.dash.quantity")} value={d ? (d.totals.length ? total.value : qty(0)) : "—"} unit={total.unit} unitClassName={total.unit === "m³" ? "text-[17.25px]" : undefined} icon={EarthPileIcon} iconSize={33.75} note={<PeriodBadge>{selected}</PeriodBadge>} noteClassName="whitespace-normal overflow-visible" testId="metric-quantity" /></div>
           <div className="bg-[#fcfdff]"><Metric label={t("hl.dash.uniqueVehicles")} value={d ? fmtNum(d.vehicles) : "—"} icon={HaulingFleetIcon} iconSize={33.75} note={<PeriodBadge>{selected}</PeriodBadge>} noteClassName="whitespace-normal overflow-visible" testId="metric-unique-vehicles" /></div>
           <div className="bg-[#fcfdff]"><Metric label={t("hl.dash.workingPoints")} value={d ? fmtNum(openShifts) : "—"} unit={d ? `/ ${pointCount}` : undefined} note={<PeriodBadge>{t("hl.dash.current")}</PeriodBadge>} noteClassName="whitespace-normal overflow-visible" icon={Clock3} iconSize={33.75} testId="metric-open-shifts" /></div>

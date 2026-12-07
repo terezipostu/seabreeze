@@ -45,3 +45,14 @@ export function HaulingFleetIcon({ size = 24, className }: IconProps) {
     </svg>
   );
 }
+
+// Single Shacman-style dump truck actively unloading fill material.
+// Pre-tinted blue-gray WebP matches the B2-2 fleet icon, without a network request.
+const DUMPING_TRUCK_IMAGE = "data:image/webp;base64,UklGRpgFAABXRUJQVlA4IIwFAACwGACdASpwADcAPpU+l0elo6IhLtYtULASiWMAxgIBXXYs9iOfmZqLi/C7tD2cnwzsz8u99rqXq1xq/kq+vl6rOXFuuJ181ME5S4UQMFy0JhM5mRgpZeBli6WVdHA0UOlIIjq7Bebo4I8OoxM9rVqyg0qqqpVsY5ZXrH75pfgODWGeEFk1Hju15FTrywN7XSZ5lRIfgAPkRIIoNyI1bS4gz/4n6HDc9HA3siPmPfIu0jQv3fWE9cz9zkEriVTGgs0TLQH++q6n4/IOtCDbYAD+/cCAvoko1R7GriZucShGF0E/FKhGkBjHEm/Ea9J3ewI4ZV/HgAGvsotuLxUoqIWveor9a6WHwOVHxgt3k64bAOyE9LQB5b4VJAL4CDVys/3HcKll77CjIjbyOPEM548HaWHU1jSOxU5XQ9zwMsVSt+IcAJOq+k+RNFn5nRlfx59lQZoAK/eowNUM9E7ppsDUwh+Bi/6wtfaVwkhdmQr2xKO/AuatKSHNleKyZMhIFdnvjqBbyLQj5XQDRXHy3zM0O7Net8hU+BVBjeYa3V6FXZKCaQdOOOH+P7nR/FljrlGQRAq3qNzGFj46jjFMrVku6XPjNR6x8GcV3tnyXyVN1bJP8ogRJTPHpHb3xwTwpvZa/t4+9+AWIHgGQ07dnX4tRcnqVgAFYym9htcycUCkJTM3GGqsDvRyATXGQxsZERjIuwyEH4oieauLS6xkpI0UmxC72w8bl9qXx+YXMSxGODSWSLOAR0vL2VvbwzYLHXMT8Z30sgvqG+RH4PVhDl+mtTwa+4K3liYC4TKUnL1vAk7yc4b5Bovk33pME2aXyoY+gdmj82Ujklu1ijHkxN5wAdla/IrGtwtlaRixe09JHBb5Z1NtczTiMmIuEJwMUecshNBTe5sHAM2qH34BKX7Iood/t1cIQhwIx/HGwc6N/WLEI0frIOdESQFS+Wq0Tztb3vy7uzZD7c6zYDXUAYaaYbvYLVY6h95HwkX7JGroNh9Q/QnR2ZomuucD0tj6NEcsd9IvZO5gnNthGkk1rX9tuWFze2SAomgT6XCDthJH5Nvv3udsAsJt/3NyhagVDl7BOvt9YF5ZT9mg5Y0TKUI6xallP7GGfXTrMaRh+thmQQzhrq1wq5up+GaAbke6pYqsmULpFjxQ8tQa7ndp2MeB/L01WgxtpbfK4F1UrPkDaxUr7c7fKD6CSaW+dufUdSD5OyqiXcGKWbWbIFbcl3ab6to/Iz31dcRihqPucmLXYEiYu+qI/vbL/gJLtBLkqspR0NaYue052u+RmvQnn6/AHV+0jLaO21+2NIrEqsEE6rReZ8kcoFOXsJAw18/lB/60yjYYNu0hUZoEbo71MYALmZfww58ZrbpsDQJYxDi5wyCIoqmfic+Df5pkgqpWzysU5VO2Pg/ZwBrmbyXvQO7Slzu29FtSLSl6qWFGF1rf7PmFkuBW8z6MlJRGcE+23Qkjvs0B1xnUYrk1Fosfnk8dT1W+ykv5Dy0XkE4OpQpeCGNzsu3uNb0MB87OfXFw+fdVM68oRTemojFPyTtDvwrzk0IgL3kPo6jyTUXALLm9gg682rxXSW9l/lkeyY+Qs65bpzIkswAClH4CvTwk/CyEwgjiiGt4jF1Mpm1JxOMRxhE7/777rsGA/BvweIwN03MlJjPiLYR3BTBAfMcoSgcYIfidnqHgflnm5Rg99bIT1fcRcmOBaRfovrIQ5kIpeGEhBoaQAWEpjdLpKd7Y8rzXAuYXghzn+1XICjxQTkAL10Q/ZIPFYL4kUq32fs2A12xdlpepruhhyqsc+2DN4t9jvY7CeqjZUiB0fzGGAlwl5UTi8znyYWI3FcfhRMljlXs+S9FP2eufHivXgYHY8y/vQpgbpYAEe8tngAAA";
+
+export function DumpingTruckIcon({ size = 24, className }: IconProps) {
+  const width = size * 112 / 55;
+  return (
+    <img src={DUMPING_TRUCK_IMAGE} alt="" aria-hidden="true" draggable={false} width={width} height={size} className={className} style={{ width, height: size, objectFit: "contain", maxWidth: "none", mixBlendMode: "multiply" }} />
+  );
+}
