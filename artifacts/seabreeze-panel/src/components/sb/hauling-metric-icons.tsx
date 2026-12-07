@@ -5,7 +5,7 @@ type IconProps = { size?: number; strokeWidth?: number; className?: string };
 /** A4: a mound of fill material. */
 export function EarthPileIcon({ size = 24, strokeWidth = 1.7, className }: IconProps) {
   return (
-    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={strokeWidth} strokeLinecap="round" strokeLinejoin="round" className={className} aria-hidden="true">
+    <svg width={size} height={size} viewBox="0 0 24 21.35" preserveAspectRatio="xMidYMax meet" fill="none" stroke="currentColor" strokeWidth={strokeWidth} strokeLinecap="round" strokeLinejoin="round" className={className} aria-hidden="true">
       <path d="M2 18.5 6 13 8 14 12.7 5.5 16.5 11 18.5 10.5 22 18.5Z" fill="currentColor" fillOpacity=".12" />
       <path d="M2 20.5h20M8.5 16.8l2.2-3.4m4 2.5 1.6-2" />
       <g fill="currentColor" stroke="none">

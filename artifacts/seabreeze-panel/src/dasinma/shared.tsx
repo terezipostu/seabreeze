@@ -227,17 +227,38 @@ export function DataState({ isLoading, isError, refetch, empty, emptyText, child
   return <>{children}</>;
 }
 
-export function Metric({ label, value, unit, note, icon: Icon, accent, tone, testId, unitClassName, noteClassName, iconSize = 15 }: { label: string; value: ReactNode; unit?: string; note?: ReactNode; icon: React.ComponentType<{ size?: number; className?: string; strokeWidth?: number }>; accent?: boolean; tone?: "amber" | "red"; testId?: string; unitClassName?: string; noteClassName?: string; iconSize?: number }) {
+export function Metric({ label, value, unit, note, icon: Icon, accent, tone, testId, unitClassName, noteClassName, iconSize = 15, iconPlacement = "header" }: { label: string; value: ReactNode; unit?: string; note?: ReactNode; icon: React.ComponentType<{ size?: number; className?: string; strokeWidth?: number }>; accent?: boolean; tone?: "amber" | "red"; testId?: string; unitClassName?: string; noteClassName?: string; iconSize?: number; iconPlacement?: "header" | "bottom" }) {
+  const metricValue = (
+    <div className="flex items-baseline gap-2">
+      <strong className={cn("truncate text-[29.5px] leading-none tracking-[-1px] sm:text-[34px]", accent && "text-[#1e6fd9]", tone === "amber" && "text-[#b08126]", tone === "red" && "text-[#b65a54]")}>{value}</strong>
+      {unit && <span className={cn("shrink-0 text-[11.5px] text-[#6f8094]", unitClassName)}>{unit}</span>}
+    </div>
+  );
+
+  if (iconPlacement === "bottom") {
+    return (
+      <div className="flex h-full min-w-0 flex-col p-4" data-testid={testId}>
+        <span className="mb-3 text-[11.5px] font-medium text-[#60758e]">{label}</span>
+        {metricValue}
+        {/* Both the period badge and the illustration share the bottom edge.
+            Keep the whole value above this row, so large numbers are not squeezed by the icon. */}
+        <div className="mt-auto flex min-w-0 items-end justify-between gap-2 pt-1" data-testid={testId ? `${testId}-footer` : undefined}>
+          {note ? (
+            <p className={cn("flex min-w-0 flex-1 items-end text-[10.5px] text-[#8493a5] [overflow-wrap:anywhere]", noteClassName)}>{note}</p>
+          ) : <span className="flex-1" />}
+          <Icon size={iconSize} className="block shrink-0 text-[#7e9cc0]" strokeWidth={1.7} />
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="min-w-0 p-4" data-testid={testId}>
       <div className="mb-3 flex items-center justify-between">
         <span className="text-[11.5px] font-medium text-[#60758e]">{label}</span>
         <Icon size={iconSize} className={cn("text-[#7e9cc0]", iconSize !== 15 && "ml-2 shrink-0")} strokeWidth={1.7} />
       </div>
-      <div className="flex items-baseline gap-2">
-        <strong className={cn("truncate text-[29.5px] leading-none tracking-[-1px] sm:text-[34px]", accent && "text-[#1e6fd9]", tone === "amber" && "text-[#b08126]", tone === "red" && "text-[#b65a54]")}>{value}</strong>
-        {unit && <span className={cn("shrink-0 text-[11.5px] text-[#6f8094]", unitClassName)}>{unit}</span>}
-      </div>
+      {metricValue}
       {note && <p className={cn("mt-3 truncate text-[10.5px] text-[#8493a5]", noteClassName)}>{note}</p>}
     </div>
   );
