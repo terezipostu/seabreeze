@@ -227,12 +227,12 @@ export function DataState({ isLoading, isError, refetch, empty, emptyText, child
   return <>{children}</>;
 }
 
-export function Metric({ label, value, unit, note, icon: Icon, accent, tone, testId, unitClassName, noteClassName }: { label: string; value: ReactNode; unit?: string; note?: ReactNode; icon: React.ComponentType<{ size?: number; className?: string; strokeWidth?: number }>; accent?: boolean; tone?: "amber" | "red"; testId?: string; unitClassName?: string; noteClassName?: string }) {
+export function Metric({ label, value, unit, note, icon: Icon, accent, tone, testId, unitClassName, noteClassName, iconSize = 15 }: { label: string; value: ReactNode; unit?: string; note?: ReactNode; icon: React.ComponentType<{ size?: number; className?: string; strokeWidth?: number }>; accent?: boolean; tone?: "amber" | "red"; testId?: string; unitClassName?: string; noteClassName?: string; iconSize?: number }) {
   return (
     <div className="min-w-0 p-4" data-testid={testId}>
       <div className="mb-3 flex items-center justify-between">
         <span className="text-[11.5px] font-medium text-[#60758e]">{label}</span>
-        <Icon size={15} className="text-[#7e9cc0]" strokeWidth={1.7} />
+        <Icon size={iconSize} className={cn("text-[#7e9cc0]", iconSize !== 15 && "ml-2 shrink-0")} strokeWidth={1.7} />
       </div>
       <div className="flex items-baseline gap-2">
         <strong className={cn("truncate text-[29.5px] leading-none tracking-[-1px] sm:text-[34px]", accent && "text-[#1e6fd9]", tone === "amber" && "text-[#b08126]", tone === "red" && "text-[#b65a54]")}>{value}</strong>
