@@ -1,11 +1,11 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import type { HaulingReceiptList } from "@workspace/api-client-react";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Btn, Pager } from "@/components/sb/ui";
 import { apiBase, fmtDT, fmtNum } from "@/lib/format";
 import { t } from "@/i18n";
-import { SourceMarks, when } from "./operations";
+import { SOURCES, SourceMarks, sourceLabel, when } from "./operations";
 import { buildQuery, DataState, fmtD, HAULING_REFRESH_MS, MissingMark, qty, Table, Td, totalsText, unitWord, type UnitLine } from "./shared";
 
 export type PointShiftDetailSelection = {
@@ -21,6 +21,14 @@ export type PointShiftDetailSelection = {
 
 type DetailResponse = HaulingReceiptList & { vehicles: number };
 const PAGE_SIZE = 50;
+type ColumnKey =
+  | "filterReceiptNo" | "filterDate" | "filterTime" | "filterPlate"
+  | "filterDriver" | "filterCard" | "filterFrom" | "filterPoint"
+  | "filterProject" | "filterTransportType" | "filterQuantity" | "filterTrips"
+  | "filterContractor" | "filterShift" | "filterOperator" | "filterPrintCount"
+  | "filterSource" | "filterNote";
+type ColumnFilters = Partial<Record<ColumnKey, string>>;
+const hasFilters = (filters: ColumnFilters) => Object.values(filters).some(value => !!value?.trim());
 
 function sameTotals(a: readonly UnitLine[], b: readonly UnitLine[]): boolean {
   const sum = (lines: readonly UnitLine[]) => {
@@ -36,8 +44,22 @@ function sameTotals(a: readonly UnitLine[], b: readonly UnitLine[]): boolean {
  * at the click, independently of the parent screen's subsequent live refresh. */
 export function PointShiftDetail({ selection, onClose }: { selection: PointShiftDetailSelection; onClose: () => void }) {
   const [page, setPage] = useState(1);
+  const [draft, setDraft] = useState<ColumnFilters>({});
+  const [applied, setApplied] = useState<ColumnFilters>(draft);
+  useEffect(() => {
+    if (draft === applied) return;
+    const timer = window.setTimeout(() => { setPage(1); setApplied(draft); }, 300);
+    return () => window.clearTimeout(timer);
+  }, [draft, applied]);
+  const setFilter = (key: ColumnKey, value: string) => setDraft(previous => ({ ...previous, [key]: value }));
+  const clearFilters = () => {
+    const empty: ColumnFilters = {};
+    setDraft(empty);
+    setApplied(empty);
+    setPage(1);
+  };
   const { pointKey, part, dateFrom, dateTo, startedAt } = selection;
-  const params = { pointKey, part, dateFrom, dateTo, startedAt, page, pageSize: PAGE_SIZE };
+  const params = { pointKey, part, dateFrom, dateTo, startedAt, ...applied, page, pageSize: PAGE_SIZE };
   const query = useQuery({
     queryKey: ["/api/hauling/point-shift-receipts", params],
     queryFn: async ({ signal }): Promise<DetailResponse> => {
@@ -48,17 +70,61 @@ export function PointShiftDetail({ selection, onClose }: { selection: PointShift
     refetchInterval: HAULING_REFRESH_MS,
     staleTime: 0,
   });
-  const data = query.data;
+  const data = query.isError ? undefined : query.data;
   const periodText = dateFrom === dateTo ? fmtD(dateFrom) : `${fmtD(dateFrom)} — ${fmtD(dateTo)}`;
   const description = part === "open"
     ? t("hl.sh.detailOpenPeriod", { from: fmtDT(startedAt) })
     : `${periodText} · ${t(part === "day" ? "hl.sh.detailDay" : part === "night" ? "hl.sh.detailNight" : "hl.sh.detailTotal")}`;
-  const mismatch = part === "open" && data && (selection.sourceTrips !== data.trips || !sameTotals(selection.sourceTotals ?? [], data.totals));
+  const mismatch = part === "open" && !hasFilters(applied) && data && (selection.sourceTrips !== data.trips || !sameTotals(selection.sourceTotals ?? [], data.totals));
+  const input = (key: ColumnKey, label: string, type: "text" | "number" | "date" | "time" = "text") => (
+    <input
+      type={type}
+      value={draft[key] ?? ""}
+      onChange={e => setFilter(key, e.target.value)}
+      aria-label={label}
+      title={label}
+      placeholder={type === "text" ? t("common.search") : type === "number" ? "=" : undefined}
+      maxLength={type === "text" ? 160 : undefined}
+      min={type === "number" && key !== "filterQuantity" ? 0 : undefined}
+      step={type === "number" ? (key === "filterQuantity" ? "any" : 1) : undefined}
+      className="sb-input !h-[30px] w-full min-w-0 px-2 text-left text-[11.5px] font-normal"
+      data-testid={`point-shift-${key}`}
+    />
+  );
+  const column = (label: string, key: ColumnKey, type: "text" | "number" = "text") => (
+    <div className={`space-y-1.5 ${type === "number" ? "min-w-[80px]" : "min-w-[112px]"}`}>
+      <div>{label}</div>
+      {input(key, label, type)}
+    </div>
+  );
   const head = [
-    t("hl.col.receiptNo"), t("hl.col.date"), t("hl.col.plate"), t("hl.col.driver"), t("hl.col.card"),
-    t("hl.col.from"), t("hl.dash.to"), t("hl.col.project"), t("hl.col.type"), t("hl.col.quantity"),
-    t("hl.sh.registrationTrips"), t("hl.col.contractor"), t("hl.col.shiftNo"), t("hl.col.operator"),
-    t("hl.col.printCount"), t("hl.col.source"), t("hl.col.note"),
+    column(t("hl.col.receiptNo"), "filterReceiptNo"),
+    <div className="min-w-[145px] space-y-1.5">
+      <div>{t("hl.sh.detailDateTime")}</div>
+      {input("filterDate", t("hl.col.date"), "date")}
+      {input("filterTime", t("hl.sh.detailTime"), "time")}
+    </div>,
+    column(t("hl.col.plate"), "filterPlate"),
+    column(t("hl.col.driver"), "filterDriver"),
+    column(t("hl.col.card"), "filterCard"),
+    column(t("hl.col.from"), "filterFrom"),
+    column(t("hl.dash.to"), "filterPoint"),
+    column(t("hl.col.project"), "filterProject"),
+    column(t("hl.col.type"), "filterTransportType"),
+    column(t("hl.col.quantity"), "filterQuantity", "number"),
+    column(t("hl.sh.registrationTrips"), "filterTrips", "number"),
+    column(t("hl.col.contractor"), "filterContractor"),
+    column(t("hl.col.shiftNo"), "filterShift"),
+    column(t("hl.col.operator"), "filterOperator"),
+    column(t("hl.col.printCount"), "filterPrintCount", "number"),
+    <div className="min-w-[132px] space-y-1.5">
+      <div>{t("hl.col.source")}</div>
+      <select className="sb-input !h-[30px] w-full min-w-0 px-2 text-left text-[11.5px] font-normal" aria-label={t("hl.col.source")} value={draft.filterSource ?? ""} onChange={e => setFilter("filterSource", e.target.value)} data-testid="point-shift-filterSource">
+        <option value="">{t("common.all")}</option>
+        {SOURCES.map(source => <option key={source} value={source}>{sourceLabel(source)}</option>)}
+      </select>
+    </div>,
+    column(t("hl.col.note"), "filterNote"),
   ];
   return (
     <Dialog open onOpenChange={open => { if (!open) onClose(); }}>
@@ -80,9 +146,17 @@ export function PointShiftDetail({ selection, onClose }: { selection: PointShift
             {mismatch && <p className="rounded-md border border-[#eeddb7] bg-[#fff8e8] px-3 py-2 text-[12px] text-[#79581a]" data-testid="point-shift-source-mismatch">{t("hl.sh.detailSourceMismatch")}</p>}
           </>
         )}
+        <div className="flex flex-wrap items-center justify-between gap-2 text-[12px] text-[#60758e]">
+          <span>{t("hl.sh.detailColumnFilters")}</span>
+          <Btn onClick={clearFilters} disabled={!hasFilters(draft) && !hasFilters(applied)} testId="clear-point-shift-filters">{t("hl.sh.detailClearFilters")}</Btn>
+        </div>
         <div className="min-w-0 overflow-hidden rounded-md border border-[#dce5ef]">
-          <DataState isLoading={query.isLoading} isError={query.isError} refetch={() => void query.refetch()} empty={!!data && data.total === 0}>
             <Table head={head} right={[9, 10, 14]} testId="table-point-shift-receipts">
+              {(!data || data.total === 0) && (
+                <tr><td colSpan={head.length}>
+                  <DataState isLoading={query.isLoading} isError={query.isError} refetch={() => void query.refetch()} empty={!!data && data.total === 0}>{null}</DataState>
+                </td></tr>
+              )}
               {data?.items.map(r => (
                 <tr key={r.id} data-testid={`row-point-shift-receipt-${r.id}`}>
                   <Td><b>{r.receiptNo ?? "—"}</b>{r.missingInSource && <MissingMark />}</Td>
@@ -104,14 +178,13 @@ export function PointShiftDetail({ selection, onClose }: { selection: PointShift
                   <Td>{r.note ?? "—"}</Td>
                 </tr>
               ))}
-              {data && <tr className="border-t border-[#dce5ef] bg-[#f3f7fc] font-semibold">
+              {data && data.total > 0 && <tr className="border-t border-[#dce5ef] bg-[#f3f7fc] font-semibold">
                 <td colSpan={9} className="px-3 py-2">{t("hl.sh.leadSum")}</td>
                 <Td right>{data.totals.length ? totalsText(data.totals) : "0"}</Td><Td right>{fmtNum(data.trips)}</Td>
                 <td colSpan={6} />
               </tr>}
             </Table>
             {data && <Pager page={data.page} pageSize={data.pageSize} total={data.total} shown={data.items.length} onPage={setPage} />}
-          </DataState>
         </div>
         <div className="flex justify-end"><Btn onClick={onClose} testId="button-close-point-shift-detail">{t("common.close")}</Btn></div>
       </DialogContent>

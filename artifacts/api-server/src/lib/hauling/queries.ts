@@ -34,7 +34,7 @@ import {
   type HaulingShiftRow,
   type HaulingSourceKind,
 } from "@workspace/db";
-import { addDays, bakuDateString, bakuDayEnd, bakuDayStart, isValidDateString } from "../time";
+import { addDays, bakuDateString, bakuDayEnd, bakuDayStart, isRealDate, isValidDateString } from "../time";
 import { normalizePlate } from "../text";
 import { listPeriodTotalsOverlapping } from "../imports/sessions";
 import { HaulingError } from "./sync";
@@ -652,12 +652,102 @@ function activityPointWhere(key: string, names: Map<string, string | null>): SQL
   return and(isNull(R.pointExtId), name === "" ? or(isNull(R.pointName), byName) : byName)!;
 }
 
+const POINT_SHIFT_TEXT_FILTERS = [
+  "filterReceiptNo", "filterPlate", "filterDriver", "filterCard", "filterFrom",
+  "filterPoint", "filterProject", "filterTransportType", "filterContractor",
+  "filterShift", "filterOperator", "filterNote",
+] as const;
+
+export type PointShiftColumnFilters = Partial<Record<(typeof POINT_SHIFT_TEXT_FILTERS)[number], string>> & {
+  filterDate?: string;
+  filterTime?: string;
+  filterQuantity?: number;
+  filterTrips?: number;
+  filterPrintCount?: number;
+  filterSource?: HaulingSourceKind;
+};
+
+/** Parse only the documented column filters. Zero is a valid numeric filter. */
+export function parsePointShiftColumnFilters(query: Record<string, unknown>): PointShiftColumnFilters | null {
+  const out: PointShiftColumnFilters = {};
+  for (const key of POINT_SHIFT_TEXT_FILTERS) {
+    const value = query[key];
+    if (value === undefined || value === "") continue;
+    if (typeof value !== "string" || value.length > 160) return null;
+    if (value.trim()) out[key] = value.trim();
+  }
+  const date = query.filterDate;
+  if (date !== undefined && date !== "") {
+    if (typeof date !== "string" || !isRealDate(date)) return null;
+    out.filterDate = date;
+  }
+  const time = query.filterTime;
+  if (time !== undefined && time !== "") {
+    if (typeof time !== "string" || !/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(time)) return null;
+    out.filterTime = time;
+  }
+  for (const key of ["filterQuantity", "filterTrips", "filterPrintCount"] as const) {
+    const value = query[key];
+    if (value === undefined || value === "") continue;
+    if (typeof value !== "string" || value.length > 32 || !/^-?\d+(?:[.,]\d+)?$/.test(value)) return null;
+    const n = Number(value.replace(",", "."));
+    if (!Number.isFinite(n) || Math.abs(n) > 100_000_000_000 ||
+        (key !== "filterQuantity" && (!Number.isInteger(n) || n < 0 || n > 2_147_483_647))) return null;
+    out[key] = n;
+  }
+  const source = query.filterSource;
+  if (source !== undefined && source !== "") {
+    if (source !== "live" && source !== "excel" && source !== "contractor") return null;
+    out.filterSource = source;
+  }
+  return out;
+}
+
+/** Literal case-insensitive substring, not SQL wildcard matching. */
+function pointShiftContains(column: AnyPgColumn | SQL, value: string): SQL {
+  return sql`strpos(lower(coalesce((${column})::text, '')), lower(${value})) > 0`;
+}
+
+function pointShiftColumnWhere(f: PointShiftColumnFilters, pointLabel: string | null): SQL[] {
+  const conditions: SQL[] = [];
+  const fields: [string | undefined, AnyPgColumn | SQL][] = [
+    [f.filterReceiptNo, R.receiptNo],
+    [f.filterDriver, R.driverName],
+    [f.filterCard, sql`coalesce(${R.cardNo}, case when ${R.isCardless} then 'Kartsız Без карты' end)`],
+    [f.filterFrom, sql`coalesce(${R.fromPlace}, ${R.projectName})`],
+    [f.filterPoint, sql`coalesce(${R.pointName}, ${pointLabel})`],
+    [f.filterProject, R.projectName],
+    [f.filterTransportType, R.transportTypeName],
+    [f.filterContractor, R.contractorName],
+    [f.filterShift, sql`coalesce(${R.shiftNo}::text, ${R.shiftLabel})`],
+    [f.filterOperator, R.operatorName],
+    [f.filterNote, R.note],
+  ];
+  for (const [value, column] of fields) {
+    if (value) conditions.push(pointShiftContains(column, value));
+  }
+  if (f.filterPlate) {
+    const normalized = normalizePlate(f.filterPlate);
+    const raw = pointShiftContains(R.plateNumber, f.filterPlate);
+    conditions.push(normalized ? or(raw, pointShiftContains(R.plateNormalized, normalized))! : raw);
+  }
+  // The visible timestamp is in Baku local time, not the database UTC time.
+  if (f.filterDate) conditions.push(sql`to_char(${R.unloadedAt} at time zone 'Asia/Baku', 'YYYY-MM-DD') = ${f.filterDate}`);
+  if (f.filterTime) conditions.push(sql`to_char(${R.unloadedAt} at time zone 'Asia/Baku', 'HH24:MI') = ${f.filterTime}`);
+  if (f.filterQuantity !== undefined) conditions.push(eq(R.quantity, f.filterQuantity));
+  if (f.filterTrips !== undefined) conditions.push(eq(R.trips, f.filterTrips));
+  if (f.filterPrintCount !== undefined) conditions.push(eq(R.printCount, f.filterPrintCount));
+  if (f.filterSource) conditions.push(eq(SOURCE_FLAG[f.filterSource], true));
+  return conditions;
+}
+
 export type PointShiftReceiptFilter = {
   pointKey: string;
   part: "day" | "night" | "total" | "open";
   dateFrom: string;
   dateTo: string;
   startedAt?: Date;
+  columns?: PointShiftColumnFilters;
 };
 
 /** Read-only drilldown into the very same unified operations as the period tables.
@@ -677,7 +767,10 @@ export async function pointShiftReceipts(f: PointShiftReceiptFilter, page: numbe
     const hours = f.part === "day" ? eq(activityBucket, "day") : f.part === "night" ? eq(activityBucket, "night") : inArray(activityBucket, ["day", "night"]);
     time = and(gte(R.unloadedAt, from), lt(R.unloadedAt, to), hours)!;
   }
-  const where = and(point, time)!;
+  const pointLabel = f.pointKey.startsWith("id:")
+    ? catalog.find(p => p.extId === f.pointKey.slice(3))?.name ?? null
+    : f.pointKey.slice(5) || null;
+  const where = and(point, time, ...pointShiftColumnWhere(f.columns ?? {}, pointLabel))!;
   const [list, count] = await Promise.all([
     listReceiptsWhere(where, page, pageSize),
     db.select({ vehicles: VEHICLES }).from(R).where(where),

@@ -42,6 +42,7 @@ import {
   listShifts,
   pointShiftActivity,
   pointShiftReceipts,
+  parsePointShiftColumnFilters,
   listPoints,
   listProjects,
   listTransportTypes,
@@ -196,7 +197,9 @@ router.get("/hauling/point-shift-receipts", view, async (req, res): Promise<void
   if (!Number.isSafeInteger(page) || page < 1 || page > 1_000_000 || !Number.isSafeInteger(pageSize) || pageSize < 1 || pageSize > 100) return bad(res, "Yanlış səhifə");
   const start = typeof startedAt === "string" ? new Date(startedAt) : undefined;
   if (part === "open" && (!start || !Number.isFinite(start.getTime()))) return bad(res, "Yanlış açılış vaxtı");
-  const { vehicles, ...list } = await pointShiftReceipts({ pointKey, part, dateFrom, dateTo, startedAt: start }, page, pageSize);
+  const columns = parsePointShiftColumnFilters(req.query);
+  if (!columns) return bad(res, "Yanlış filtr parametrləri");
+  const { vehicles, ...list } = await pointShiftReceipts({ pointKey, part, dateFrom, dateTo, startedAt: start, columns }, page, pageSize);
   res.setHeader("Cache-Control", "private, no-store");
   res.json({ ...ListHaulingReceiptsResponse.parse(list), vehicles });
 });

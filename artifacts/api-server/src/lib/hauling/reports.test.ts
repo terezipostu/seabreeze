@@ -474,6 +474,37 @@ describe("Panel", () => {
     assert.equal((await queries.pointShiftReceipts({ ...nextDay, pointKey: "id:nonexistent" }, 1, 50)).total, 0);
   });
 
+  test("məntəqə detalı: sütun filtrləri bütün nəticələrə və cəmlərə tətbiq olunur", async () => {
+    const day = { dateFrom: "2026-03-10", dateTo: "2026-03-10" };
+    const activity = await queries.pointShiftActivity(day.dateFrom, day.dateTo);
+    const ada = activity.points.find(p => p.name === "Ada")!;
+    const scope = { ...day, pointKey: ada.key, part: "day" as const };
+    const columns = { filterQuantity: 18, filterTransportType: "Torpaq", filterSource: "live" as const };
+    const filtered = await queries.pointShiftReceipts({ ...scope, columns }, 1, 1);
+    assert.equal(filtered.total, 2);
+    assert.equal(filtered.trips, 2);
+    assert.deepEqual(filtered.totals, M3(36, 2));
+    assert.equal(filtered.vehicles, 1);
+    assert.equal(filtered.items.length, 1);
+    const next = await queries.pointShiftReceipts({ ...scope, columns }, 2, 1);
+    assert.equal(next.total, 2);
+    assert.notEqual(next.items[0]!.id, filtered.items[0]!.id);
+    const time = await queries.pointShiftReceipts({ ...scope, columns: { filterDate: day.dateFrom, filterTime: "08:05", filterPlate: "99ts101" } }, 1, 50);
+    assert.equal(time.total, 1);
+    assert.equal(time.trips, 1);
+    const wrongTime = await queries.pointShiftReceipts({ ...scope, columns: { filterTime: "18:30" } }, 1, 50);
+    assert.equal(wrongTime.total, 0);
+    const night = await queries.pointShiftReceipts({ ...scope, part: "night", columns: { filterPrintCount: 0 } }, 1, 50);
+    assert.equal(night.total, 1);
+    assert.equal(night.trips, 1);
+    assert.deepEqual(night.totals, M3(12, 1));
+    assert.equal((await queries.pointShiftReceipts({ ...scope, columns: { filterPoint: "Aypara" } }, 1, 50)).total, 0);
+    assert.deepEqual(queries.parsePointShiftColumnFilters({ filterPrintCount: "0", filterQuantity: "18,5", filterDriver: " Sürücü " }), { filterDriver: "Sürücü", filterQuantity: 18.5, filterPrintCount: 0 });
+    for (const invalid of [{ filterTime: "24:00" }, { filterDate: "2026-02-30" }, { filterTrips: "-1" }, { filterSource: "unknown" }, { filterDriver: ["a", "b"] }]) {
+      assert.equal(queries.parsePointShiftColumnFilters(invalid), null);
+    }
+  });
+
   test("rəhbərlik paneli: tarix aralığı və birləşdirilmiş filtrlər", async () => {
     const all = await queries.dashboard({ ...PERIOD });
     assert.equal(all.unloads, 24);
