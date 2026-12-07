@@ -6,7 +6,7 @@ import { elapsed, fmtNum, fmtTime } from "@/lib/format";
 import { t } from "@/i18n";
 import { cn } from "@/lib/utils";
 import { useAuth } from "@/lib/auth";
-import { DumpingTruckIcon, EarthPileIcon, HaulingFleetIcon, CheckpointIcon } from "@/components/sb/hauling-metric-icons";
+import { DumpingTruckIcon, VolumeMeasurementIcon, HaulingFleetIcon, CheckpointIcon } from "@/components/sb/hauling-metric-icons";
 import { lastSevenDays } from "../dashboard-period";
 import type { ReactNode } from "react";
 import { SourceMarks, when, useNameFilters } from "../operations";
@@ -47,7 +47,7 @@ export default function Dashboard() {
       <div className={cn("mb-4 grid gap-px overflow-hidden rounded-[9px] border border-[#dce5ef] bg-[#dce5ef]", leadership ? "grid-cols-1 min-[480px]:grid-cols-2 xl:grid-cols-4" : "grid-cols-2 sm:grid-cols-4")}>
         {leadership ? <>
           <div className="bg-[#fcfdff]"><Metric label={t("hl.dash.leaderUnloadsLabel")} value={d ? fmtNum(d.unloads) : "—"} icon={DumpingTruckIcon} iconSize={50.625} iconPlacement="bottom" accent note={<PeriodBadge>{selected}</PeriodBadge>} noteClassName="whitespace-normal overflow-visible" testId="metric-unloads" /></div>
-          <div className="bg-[#fcfdff]"><Metric label={t("hl.dash.quantity")} value={d ? (d.totals.length ? total.value : qty(0)) : "—"} unit={total.unit} unitClassName={total.unit === "m³" ? "text-[17.25px]" : undefined} icon={EarthPileIcon} iconSize={50.625} iconPlacement="bottom" note={<PeriodBadge>{selected}</PeriodBadge>} noteClassName="whitespace-normal overflow-visible" testId="metric-quantity" /></div>
+          <div className="bg-[#fcfdff]"><Metric label={t("hl.dash.quantity")} value={d ? (d.totals.length ? total.value : qty(0)) : "—"} unit={total.unit} unitClassName={total.unit === "m³" ? "text-[17.25px]" : undefined} icon={VolumeMeasurementIcon} iconSize={50.625} iconPlacement="bottom" note={<PeriodBadge>{selected}</PeriodBadge>} noteClassName="whitespace-normal overflow-visible" testId="metric-quantity" /></div>
           <div className="bg-[#fcfdff]"><Metric label={t("hl.dash.uniqueVehicles")} value={d ? fmtNum(d.vehicles) : "—"} icon={HaulingFleetIcon} iconSize={50.625} iconPlacement="bottom" note={<PeriodBadge>{selected}</PeriodBadge>} noteClassName="whitespace-normal overflow-visible" testId="metric-unique-vehicles" /></div>
           <div className="bg-[#fcfdff]"><Metric label={t("hl.dash.workingPoints")} value={d ? fmtNum(openShifts) : "—"} unit={d ? `/ ${pointCount}` : undefined} note={<PeriodBadge>{t("hl.dash.current")}</PeriodBadge>} noteClassName="whitespace-normal overflow-visible" icon={CheckpointIcon} iconSize={50.625} iconPlacement="bottom" testId="metric-open-shifts" /></div>
         </> : <>
