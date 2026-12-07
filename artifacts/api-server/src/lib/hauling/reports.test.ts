@@ -433,6 +433,12 @@ describe("Panel", () => {
     assert.deepEqual(ada.night, { trips: 3, totals: M3(62, 3) });
     assert.deepEqual(ada.total, { trips: 8, totals: M3(159, 8) });
     assert.equal(ada.outside.trips, 0);
+    assert.equal(ada.hourlyTrips.reduce((n, trips) => n + trips, 0), ada.total.trips);
+    assert.equal(ada.hourlyTrips[8], 1);
+    assert.equal(ada.hourlyTrips[18], 1);
+    assert.ok(ada.hourlyTrips.slice(0, 8).every(trips => trips === 0));
+    assert.equal(ada.lastRegistrationAt, "2026-03-10T19:59:00.000Z");
+    assert.equal(aypara.lastRegistrationAt, null);
     assert.equal(aypara.total.trips, 0);
     assert.equal(ada.pointNo, 1);
     assert.equal(aypara.pointNo, 2);
@@ -443,6 +449,8 @@ describe("Panel", () => {
     const nextAypara = next.points.find(p => p.name === "Aypara")!;
     assert.deepEqual(nextAda.outside, { trips: 2, totals: M3(43, 2) });
     assert.equal(nextAda.total.trips, 0);
+    assert.equal(nextAda.lastRegistrationAt, null);
+    assert.equal(nextAypara.hourlyTrips.reduce((n, trips) => n + trips, 0), 5);
     assert.deepEqual(nextAypara.day, { trips: 5, totals: M3(106, 5) });
     assert.equal(nextAypara.night.trips, 0);
     const empty = await queries.pointShiftActivity("2026-03-07", "2026-03-07");

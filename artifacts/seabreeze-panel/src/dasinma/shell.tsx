@@ -70,6 +70,7 @@ export function HaulingShell({ children }: { children: ReactNode }) {
   const { can, session } = useAuth();
   const leadership = isHaulingLeadership(session.user.role);
   const [location] = useLocation();
+  const compactShifts = leadership && (location === `${BASE}/novbeler` || location === `${BASE}/novbeler/`);
   const [drawer, setDrawer] = useState(false);
 
   useEffect(() => setDrawer(false), [location]);
@@ -159,7 +160,7 @@ export function HaulingShell({ children }: { children: ReactNode }) {
           </aside>
         </div>
       )}
-      <div className="sb-shell-content lg:ml-[272px]">
+      <div className={cn("sb-shell-content lg:ml-[272px]", compactShifts && "sb-point-shifts-shell")}>
         <header className={cn("no-print sticky top-0 z-20 flex h-[54px] items-center justify-between border-b border-[#dde5ef] bg-[#fcfdff]/95 px-4 backdrop-blur sm:px-6", leadership && "lg:hidden")}>
           <div className="flex min-w-0 items-center gap-2 text-[12.5px]">
             <button className="-ml-1 mr-1 rounded p-1.5 text-[#30465f] hover:bg-[#eaf2fc] lg:hidden" onClick={() => setDrawer(true)} aria-label={t("nav.menu")} data-testid="button-open-drawer">
@@ -176,7 +177,7 @@ export function HaulingShell({ children }: { children: ReactNode }) {
           </div>
         </header>
         <NoticeStrip />
-        <main className="print-area px-4 py-5 sm:px-6">{children}</main>
+        <main className={cn("print-area px-4 py-5 sm:px-6", compactShifts && "sb-point-shifts-main")}>{children}</main>
       </div>
     </div>
   );

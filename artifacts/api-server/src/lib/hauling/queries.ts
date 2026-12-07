@@ -617,6 +617,8 @@ type PointActivityRow = {
   untimed: PointPeriodTotals;
   outside: PointPeriodTotals;
   total: PointPeriodTotals;
+  hourlyTrips: number[];
+  lastRegistrationAt: string | null;
 };
 const emptyPointTotals = (): PointPeriodTotals => ({ trips: 0, totals: [] });
 
@@ -811,7 +813,9 @@ export async function pointShiftActivity(dateFromParam?: string, dateToParam?: s
       .orderBy(desc(haulingShiftsTable.startedAt), desc(haulingShiftsTable.id)),
     db.select({
       extId: R.pointExtId, name: sql<string | null>`max(${R.pointName})`, bucket, unit: R.unitName, quantity: QTY, trips: TRIPS,
-    }).from(R).where(where).groupBy(R.pointExtId, looseName, bucket, R.unitName)
+      hour: sql<number | null>`extract(hour from (${R.unloadedAt} at time zone 'Asia/Baku'))::int`,
+      latest: sql<string | null>`to_char(max(${R.unloadedAt}) at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')`,
+    }).from(R).where(where).groupBy(R.pointExtId, looseName, bucket, R.unitName, activityHour)
       .orderBy(asc(R.pointExtId), sql`${looseName} asc nulls last`, asc(R.unitName)),
   ]);
   const rows = new Map<string, PointActivityRow>();
@@ -819,6 +823,7 @@ export async function pointShiftActivity(dateFromParam?: string, dateToParam?: s
   const make = (key: string, name: string | null, active: boolean): PointActivityRow => ({
     key, name, active, pointNo: 0, open: null, day: emptyPointTotals(), night: emptyPointTotals(),
     untimed: emptyPointTotals(), outside: emptyPointTotals(), total: emptyPointTotals(),
+    hourlyTrips: Array.from({ length: 24 }, () => 0), lastRegistrationAt: null,
   });
   for (const point of catalog) {
     const key = "id:" + point.extId;
@@ -841,7 +846,13 @@ export async function pointShiftActivity(dateFromParam?: string, dateToParam?: s
   for (const line of lines) {
     const point = findPoint(line.extId, line.name);
     addPointLine(point[line.bucket], line);
-    if (line.bucket === "day" || line.bucket === "night") addPointLine(point.total, line);
+    if (line.bucket === "day" || line.bucket === "night") {
+      addPointLine(point.total, line);
+      if (line.hour !== null && line.hour >= 8 && line.hour < 24) {
+        point.hourlyTrips[line.hour] = (point.hourlyTrips[line.hour] ?? 0) + line.trips;
+      }
+      if (line.latest && (!point.lastRegistrationAt || line.latest > point.lastRegistrationAt)) point.lastRegistrationAt = line.latest;
+    }
   }
   const points = [...rows.values()]
     .filter(row => row.active || row.open !== null || row.total.trips > 0 || row.untimed.trips > 0 || row.outside.trips > 0)

@@ -7,6 +7,7 @@ import { apiBase, elapsed, fmtDT, fmtNum } from "@/lib/format";
 import { t, type TKey } from "@/i18n";
 import { NameFilters, useNameFilters } from "../operations";
 import { PointShiftDetail, type PointShiftDetailSelection } from "../point-shift-detail";
+import { PointShiftAnalytics, type PointAnalyticsRow } from "../point-shift-analytics";
 import { DataState, HAULING_REFRESH_MS, MissingMark, PeriodPicker, Select, StatusBanner, Table, Td, bakuYmd, buildQuery, fmtD, isHaulingLeadership, periodRange, totalsText, useHaulingStatus, usePeriod, type UnitLine } from "../shared";
 
 const PAGE_SIZE = 50;
@@ -83,9 +84,7 @@ function OriginalShifts() {
 
 
 type ShiftTotals = { trips: number; totals: UnitLine[] };
-type PointActivity = {
-  key: string;
-  name: string | null;
+type PointActivity = PointAnalyticsRow & {
   pointNo: number;
   open: { startedAt: string; unloadCount: number; totals: UnitLine[] } | null;
   day: ShiftTotals;
@@ -180,15 +179,21 @@ function LeadershipShifts() {
   ];
 
   return (
-    <Page title={t("hl.nav.pointShifts")} sub={t("hl.sh.leadSub")}>
-      <StatusBanner status={status} />
-      <section className="sb-card mb-4 w-full min-w-0 min-[1440px]:w-3/4" data-testid="section-open-shifts">
-        <div className="flex items-center gap-2 px-4 py-3">
+    <div className="sb-point-shifts-page sb-enter">
+      <div className="shrink-0">
+        <h1 className="text-[25px] font-bold leading-8 tracking-[-.7px] sm:text-[27px]" data-testid="text-page-title">{t("hl.nav.pointShifts")}</h1>
+        <p className="mt-0.5 text-[12.5px] text-[#73849a]">{t("hl.sh.leadSub")}</p>
+      </div>
+      <div className="shrink-0 empty:hidden"><StatusBanner status={status} /></div>
+      <div className="sb-point-shifts-layout">
+        <div className="sb-point-shifts-tables">
+      <section className="sb-card sb-point-shifts-table" data-testid="section-open-shifts">
+        <div className="sb-point-shifts-table-title flex items-center gap-2 px-4 py-3">
           <h2 className="sb-section">{t("hl.sh.leadOpen")}</h2>
           <span className="ml-auto rounded bg-[#e5f4ee] px-1.5 py-0.5 text-[11.5px] font-semibold text-[#26775e]">{activity.data ? openPoints.length : "—"}</span>
         </div>
-        <DataState isLoading={activity.isLoading} isError={activity.isError} refetch={() => void activity.refetch()} empty={!!activity.data && openPoints.length === 0}>
           <Table head={openHead} right={[5, 6]} testId="table-open-shifts">
+            {openPoints.length === 0 && <tr><td colSpan={openHead.length} className="px-3 py-2 text-center text-[#60758e]"><PointTableState loading={activity.isLoading} error={activity.isError} retry={() => void activity.refetch()} /></td></tr>}
             {openPoints.map(p => (
               <tr key={p.key} className="sb-click" onClick={() => openDetail(p, "open")} data-testid={`row-active-point-${p.pointNo}`}>
                 <Td><b>{p.pointNo}</b></Td>
@@ -202,10 +207,9 @@ function LeadershipShifts() {
               </tr>
             ))}
           </Table>
-         </DataState>
       </section>
 
-      <div className="mb-3 flex flex-col gap-2">
+      <div className="sb-point-shifts-filters flex shrink-0 flex-col gap-1.5">
         <PeriodPicker period={{ ...period, range }} />
         <div className="flex flex-wrap items-center gap-2">
           <Select value={pointKey} onChange={setPointKey} testId="select-shifts-point" ariaLabel={t("hl.col.point")}>
@@ -219,22 +223,21 @@ function LeadershipShifts() {
             <option value="closed">{t("hl.sh.closed")}</option>
           </Select>
         </div>
-        <p className="text-[11.5px] text-[#60758e]">{t("hl.sh.leadPeriodNote")}</p>
+        <p className="text-[11.5px] leading-tight text-[#60758e]">{t("hl.sh.leadPeriodNote")}</p>
+        {outside.trips > 0 && <p className="text-[11px] leading-tight text-[#60758e]" data-testid="shift-outside-note">{t("hl.sh.leadOutside", { trips: fmtNum(outside.trips), quantity: totalsText(outside.totals) })}</p>}
+        {untimed.trips > 0 && <p className="text-[11px] leading-tight text-[#60758e]" data-testid="shift-untimed-note">{t("hl.sh.leadUntimed", { trips: fmtNum(untimed.trips), quantity: totalsText(untimed.totals) })}</p>}
       </div>
-
-      <DataState isLoading={activity.isLoading} isError={activity.isError} refetch={() => void activity.refetch()} empty={false}>
-        <div className="grid w-full min-w-0 gap-4 min-[1440px]:w-3/4">
           {PARTS.map(part => {
             // Show only points that actually recorded hauling in this report.
             // The combined report includes a point if either shift has trips.
             const partPoints = selected.filter(p => p[part.key].trips > 0);
             const sum = sumActivity(partPoints, part.key);
             return (
-              <section key={part.key} className="sb-card" data-testid={`section-point-shifts-${part.key}`}>
-                <div className="px-4 py-3"><h2 className="sb-section">{t(part.title)}</h2></div>
+              <section key={part.key} className="sb-card sb-point-shifts-table" data-testid={`section-point-shifts-${part.key}`}>
+                <div className="sb-point-shifts-table-title px-4 py-3"><h2 className="sb-section">{t(part.title)}</h2></div>
                 <Table head={partHead} right={[2, 3]} testId={`table-point-shifts-${part.key}`}>
                   {partPoints.length === 0 && (
-                    <tr><td colSpan={partHead.length} className="px-3 py-4 text-center text-[12.5px] text-[#60758e]">{t("hl.noData")}</td></tr>
+                    <tr><td colSpan={partHead.length} className="px-3 py-2 text-center text-[12.5px] text-[#60758e]"><PointTableState loading={activity.isLoading} error={activity.isError} retry={() => void activity.refetch()} /></td></tr>
                   )}
                   {partPoints.map(p => (
                     <tr key={p.key} className="sb-click" onClick={() => openDetail(p, part.key)} data-testid={`row-point-shift-${part.key}-${p.pointNo}`}>
@@ -244,19 +247,24 @@ function LeadershipShifts() {
                       <Td right><b>{p[part.key].totals.length ? totalsText(p[part.key].totals) : "0"}</b></Td>
                     </tr>
                   ))}
-                  <tr className="border-t border-[#dce5ef] bg-[#f3f7fc] font-semibold">
+                  {activity.data && <tr className="sb-point-shifts-total border-t border-[#dce5ef] bg-[#f3f7fc] font-semibold">
                     <Td>{""}</Td><Td>{t("hl.sh.leadSum")}</Td>
                     <Td right>{fmtNum(sum.trips)}</Td><Td right>{sum.totals.length ? totalsText(sum.totals) : "0"}</Td>
-                  </tr>
+                  </tr>}
                 </Table>
               </section>
             );
           })}
-          {outside.trips > 0 && <p className="text-[12px] text-[#60758e]" data-testid="shift-outside-note">{t("hl.sh.leadOutside", { trips: fmtNum(outside.trips), quantity: totalsText(outside.totals) })}</p>}
-          {untimed.trips > 0 && <p className="text-[12px] text-[#60758e]" data-testid="shift-untimed-note">{t("hl.sh.leadUntimed", { trips: fmtNum(untimed.trips), quantity: totalsText(untimed.totals) })}</p>}
         </div>
-      </DataState>
+        <PointShiftAnalytics points={activity.data && !activity.isError ? points : undefined} selected={selected} now={now} />
+      </div>
       {detail && <PointShiftDetail selection={detail} onClose={() => setDetail(null)} />}
-    </Page>
+    </div>
   );
+}
+
+function PointTableState({ loading, error, retry }: { loading: boolean; error: boolean; retry: () => void }) {
+  if (loading) return <span className="inline-block h-3 w-20 animate-pulse rounded bg-[#e3eaf3]" role="status" aria-label={t("hl.sh.analyticsLoading")} />;
+  if (error) return <button type="button" className="text-[#1763c5] underline" onClick={retry}>{t("common.retry")}</button>;
+  return <>{t("hl.noData")}</>;
 }

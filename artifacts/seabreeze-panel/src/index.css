@@ -414,3 +414,33 @@ textarea.sb-input { height: auto; padding: 7px 9px; }
   body { background: #fff !important; }
   .print-area { margin: 0 !important; padding: 0 !important; }
 }
+
+/* Leadership point/shift view: 75/25, four tables + four indicators. */
+.sb-point-shifts-page { display: flex; flex-direction: column; gap: 10px; }
+.sb-point-shifts-layout { display: grid; grid-template-columns: minmax(0,1fr); gap: 10px; min-width: 0; }
+.sb-point-shifts-tables, .sb-point-shifts-analytics { display: flex; flex-direction: column; gap: 8px; min-width: 0; min-height: 0; }
+.sb-point-shifts-table { min-width: 0; overflow: hidden; }
+.sb-point-hourly-chart { height: 106px; }
+.sb-point-ranking-list { max-height: 240px; scrollbar-width: thin; }
+@media screen and (min-width: 1280px) {
+  .sb-point-shifts-layout { grid-template-columns: minmax(0,3fr) minmax(0,1fr); }
+}
+@media screen and (min-width: 1280px) and (min-height: 640px) {
+  .sb-point-shifts-shell { height: 100dvh; min-height: 0; display: flex; flex-direction: column; overflow: hidden; }
+  .sb-point-shifts-shell > .sb-notice-wrap { flex: 0 0 auto; }
+  .sb-point-shifts-main { flex: 1 1 0%; min-height: 0; overflow: hidden; padding-top: 12px; padding-bottom: 12px; }
+  .sb-point-shifts-page { height: 100%; min-height: 0; gap: 8px; overflow: hidden; animation: none; }
+  .sb-point-shifts-layout { flex: 1 1 0%; min-height: 0; overflow: hidden; }
+  .sb-point-shifts-tables { min-height: 0; overflow: hidden; }
+  .sb-point-shifts-table { display: flex; flex: 1 1 0%; min-height: 0; flex-direction: column; }
+  .sb-point-shifts-table-title { flex-shrink: 0; padding-top: 5px; padding-bottom: 5px; }
+  .sb-point-shifts-table > [data-testid^="table-"] { flex: 1 1 0%; min-height: 0; overflow: auto; scrollbar-width: thin; }
+  .sb-point-shifts-table .sb-table th { position: sticky; z-index: 1; top: 0; padding-top: 4px; padding-bottom: 4px; }
+  .sb-point-shifts-table .sb-table td { padding-top: 4px; padding-bottom: 4px; }
+  .sb-point-shifts-table .sb-point-shifts-total td { position: sticky; bottom: 0; background: #f3f7fc; }
+  .sb-point-shifts-analytics { min-height: 0; overflow: hidden; }
+  .sb-point-status-card, .sb-point-last-card, .sb-point-hourly-card { flex-shrink: 0; }
+  .sb-point-ranking-card { flex: 1 1 0%; }
+  .sb-point-ranking-list { max-height: none; }
+  .sb-point-hourly-chart { height: clamp(70px, 12vh, 116px); }
+}
