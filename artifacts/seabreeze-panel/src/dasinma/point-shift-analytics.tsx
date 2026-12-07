@@ -1,6 +1,7 @@
 import { t } from "@/i18n";
 import { elapsed, fmtDT, fmtNum } from "@/lib/format";
-import { qty, type UnitLine } from "./shared";
+import type { UnitLine } from "./shared";
+import { PointFillDonut } from "./point-fill-donut";
 
 export type PointAnalyticsRow = {
   key: string;
@@ -30,7 +31,6 @@ export function PointShiftAnalytics({ points, selected, now }: { points: readonl
     key: p.key, name: p.name ?? "—",
     volume: p.total.totals.filter(line => ["m³", "m3", "m^3"].includes(line.unit?.trim().toLowerCase() ?? "")).reduce((n, line) => n + line.quantity, 0),
   })).filter(p => p.volume > 0).sort((a, b) => b.volume - a.volume || a.name.localeCompare(b.name, "az-AZ"));
-  const volume = ranking.reduce((n, p) => n + p.volume, 0);
   const last = selected.reduce<PointAnalyticsRow | null>((best, p) =>
     p.lastRegistrationAt && (!best?.lastRegistrationAt || p.lastRegistrationAt > best.lastRegistrationAt) ? p : best, null);
   const lastAt = last?.lastRegistrationAt ?? null;
@@ -56,16 +56,7 @@ export function PointShiftAnalytics({ points, selected, now }: { points: readonl
       </section>
       <section className="sb-card sb-point-ranking-card flex min-h-0 flex-col gap-2 p-2.5" data-testid="point-shift-fill-ranking">
         <AnalyticsTitle>{t("hl.sh.analyticsFillRanking")}</AnalyticsTitle>
-        <div className="sb-point-ranking-list min-h-0 space-y-2 overflow-auto">
-          {points && ranking.length > 0 ? ranking.map(p => (
-            <div key={p.key} className="space-y-1">
-              <div className="flex items-baseline justify-between gap-1 text-[11.5px]">
-                <span className="min-w-0 break-words font-medium text-[#526982]">{p.name}</span><b className="shrink-0 whitespace-nowrap">{qty(p.volume)} m³</b>
-              </div>
-              <div className="h-[7px] overflow-hidden rounded-full bg-[#e7edf4]"><div className="h-full rounded-full bg-[#1e6fd9]" style={{ width: `${volume > 0 ? 100 * p.volume / volume : 0}%` }} /></div>
-            </div>
-          )) : empty}
-        </div>
+        {points && ranking.length > 0 ? <PointFillDonut ranking={ranking} /> : <div>{empty}</div>}
       </section>
       <section className="sb-card sb-point-last-card p-2.5" data-testid="point-shift-last-registration">
         <AnalyticsTitle>{t("hl.sh.analyticsLast")}</AnalyticsTitle>

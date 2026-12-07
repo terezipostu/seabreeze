@@ -384,6 +384,7 @@ export const part3 = {
   "hl.sh.analyticsStatus": "Состояние пунктов",
   "hl.sh.analyticsWorking": "Работают",
   "hl.sh.analyticsFillRanking": "Пункты с наибольшим объёмом засыпки",
+  "hl.sh.analyticsFillTotal": "Всего",
   "hl.sh.analyticsLast": "Последняя регистрация",
   "hl.sh.analyticsHourly": "Интенсивность по часам",
   "hl.sh.analyticsPeak": "Самый интенсивный час",

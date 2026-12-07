@@ -1011,6 +1011,7 @@ export const az = {
   "hl.sh.analyticsStatus": "Məntəqələrin vəziyyəti",
   "hl.sh.analyticsWorking": "İşlək",
   "hl.sh.analyticsFillRanking": "Ən çox dolğu verilən məntəqələr",
+  "hl.sh.analyticsFillTotal": "Ümumi",
   "hl.sh.analyticsLast": "Son qeydiyyat",
   "hl.sh.analyticsHourly": "Saatlar üzrə intensivlik",
   "hl.sh.analyticsPeak": "Ən intensiv saat",
