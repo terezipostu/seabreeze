@@ -386,7 +386,7 @@ export const part3 = {
   "hl.sh.analyticsFillRanking": "Пункты с наибольшим объёмом засыпки",
   "hl.sh.analyticsFillTotal": "Всего",
   "hl.sh.analyticsLast": "Последняя регистрация",
-  "hl.sh.analyticsHourly": "Интенсивность по часам",
+  "hl.sh.analyticsHourly": "Интенсивность и количество рейсов по часам",
   "hl.sh.analyticsPeak": "Самый интенсивный час",
   "hl.sh.analyticsTripsPerHour": "рейсов/час",
   "hl.sh.analyticsAgo": "{time} назад",

@@ -1013,7 +1013,7 @@ export const az = {
   "hl.sh.analyticsFillRanking": "Ən çox dolğu verilən məntəqələr",
   "hl.sh.analyticsFillTotal": "Ümumi",
   "hl.sh.analyticsLast": "Son qeydiyyat",
-  "hl.sh.analyticsHourly": "Saatlar üzrə intensivlik",
+  "hl.sh.analyticsHourly": "Saatlar üzrə intensivlik və reys sayları",
   "hl.sh.analyticsPeak": "Ən intensiv saat",
   "hl.sh.analyticsTripsPerHour": "reys/saat",
   "hl.sh.analyticsAgo": "{time} əvvəl",
