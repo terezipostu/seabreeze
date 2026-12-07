@@ -182,7 +182,7 @@ function LeadershipShifts() {
   return (
     <Page title={t("hl.nav.pointShifts")} sub={t("hl.sh.leadSub")}>
       <StatusBanner status={status} />
-      <section className="sb-card mb-4" data-testid="section-open-shifts">
+      <section className="sb-card mb-4 w-full min-w-0 min-[1440px]:w-3/4" data-testid="section-open-shifts">
         <div className="flex items-center gap-2 px-4 py-3">
           <h2 className="sb-section">{t("hl.sh.leadOpen")}</h2>
           <span className="ml-auto rounded bg-[#e5f4ee] px-1.5 py-0.5 text-[11.5px] font-semibold text-[#26775e]">{activity.data ? openPoints.length : "—"}</span>
@@ -223,7 +223,7 @@ function LeadershipShifts() {
       </div>
 
       <DataState isLoading={activity.isLoading} isError={activity.isError} refetch={() => void activity.refetch()} empty={false}>
-        <div className="grid gap-4">
+        <div className="grid w-full min-w-0 gap-4 min-[1440px]:w-3/4">
           {PARTS.map(part => {
             // Show only points that actually recorded hauling in this report.
             // The combined report includes a point if either shift has trips.
