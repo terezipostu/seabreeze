@@ -160,7 +160,7 @@ export function HaulingShell({ children }: { children: ReactNode }) {
         </div>
       )}
       <div className="sb-shell-content lg:ml-[272px]">
-        <header className="no-print sticky top-0 z-20 flex h-[54px] items-center justify-between border-b border-[#dde5ef] bg-[#fcfdff]/95 px-4 backdrop-blur sm:px-6">
+        <header className={cn("no-print sticky top-0 z-20 flex h-[54px] items-center justify-between border-b border-[#dde5ef] bg-[#fcfdff]/95 px-4 backdrop-blur sm:px-6", leadership && "lg:hidden")}>
           <div className="flex min-w-0 items-center gap-2 text-[12.5px]">
             <button className="-ml-1 mr-1 rounded p-1.5 text-[#30465f] hover:bg-[#eaf2fc] lg:hidden" onClick={() => setDrawer(true)} aria-label={t("nav.menu")} data-testid="button-open-drawer">
               <Menu size={18} />
