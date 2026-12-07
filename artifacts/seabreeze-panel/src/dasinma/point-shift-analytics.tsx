@@ -20,11 +20,6 @@ function AnalyticsTitle({ children }: { children: string }) {
 }
 
 export function PointShiftAnalytics({ points, selected, now }: { points: readonly PointAnalyticsRow[] | undefined; selected: readonly PointAnalyticsRow[]; now: Date }) {
-  // The live status ring uses current catalog points, not old imported or retired points.
-  const catalog = points?.filter(p => p.active || p.open !== null) ?? [];
-  const open = catalog.filter(p => p.open !== null).length;
-  const count = catalog.length;
-  const closed = count - open;
   // Do not add quantities measured in other units to cubic metres.
   const ranking = selected.map(p => ({
     key: p.key, name: p.name ?? "—",
@@ -35,23 +30,9 @@ export function PointShiftAnalytics({ points, selected, now }: { points: readonl
   const lastAt = last?.lastRegistrationAt ?? null;
   const intensity = hourlyIntensity(selected);
   const { max, peak } = intensity;
-  const ring = count > 0 ? open / count * 100 : 0;
   const empty = <span className="text-[11px] text-[#73849a]">{points ? t("hl.noData") : "—"}</span>;
   return (
     <aside className="sb-point-shifts-analytics" data-testid="point-shift-analytics">
-      <section className="sb-card sb-point-status-card p-2.5" data-testid="point-shift-status-card">
-        <AnalyticsTitle>{t("hl.sh.analyticsStatus")}</AnalyticsTitle>
-        <div className="mt-1 flex items-center gap-2">
-          <div className="relative flex h-[64px] w-[64px] shrink-0 items-center justify-center rounded-full" style={{ background: `conic-gradient(#35977b ${ring}%, #e1e9f3 0)` }}>
-            <div className="absolute inset-[7px] rounded-full bg-[#fcfdff]" />
-            <b className="relative text-[16px] leading-none">{points ? `${open}/${count}` : "—"}</b>
-          </div>
-          <div className="min-w-0 flex-1 space-y-1 text-[11.5px]">
-            <div className="flex items-center justify-between gap-1"><span className="text-[#26775e]">{t("hl.sh.analyticsWorking")}</span><b>{points ? fmtNum(open) : "—"}</b></div>
-            <div className="flex items-center justify-between gap-1"><span className="text-[#60758e]">{t("hl.sh.closed")}</span><b>{points ? fmtNum(closed) : "—"}</b></div>
-          </div>
-        </div>
-      </section>
       <section className="sb-card sb-point-ranking-card flex min-h-0 flex-col gap-1 p-1.5" data-testid="point-shift-fill-ranking">
         <AnalyticsTitle>{t("hl.sh.analyticsFillRanking")}</AnalyticsTitle>
         {points && ranking.length > 0 ? <PointFillGrid ranking={ranking} /> : <div>{empty}</div>}

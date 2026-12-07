@@ -415,7 +415,7 @@ textarea.sb-input { height: auto; padding: 7px 9px; }
   .print-area { margin: 0 !important; padding: 0 !important; }
 }
 
-/* Leadership point/shift view: 75/25, four tables + four indicators. */
+/* Leadership point/shift view: 75/25, four tables + three indicators. */
 .sb-point-shifts-page { display: flex; flex-direction: column; gap: 10px; }
 .sb-point-shifts-layout { display: grid; grid-template-columns: minmax(0,1fr); gap: 10px; min-width: 0; }
 .sb-point-shifts-tables, .sb-point-shifts-analytics { display: flex; flex-direction: column; gap: 8px; min-width: 0; min-height: 0; }
@@ -470,7 +470,7 @@ textarea.sb-input { height: auto; padding: 7px 9px; }
   .sb-point-shifts-table .sb-table td { padding-top: 4px; padding-bottom: 4px; }
   .sb-point-shifts-table .sb-point-shifts-total td { position: sticky; bottom: 0; background: #f3f7fc; }
   .sb-point-shifts-analytics { min-height: 0; overflow: hidden; }
-  .sb-point-status-card, .sb-point-last-card, .sb-point-hourly-card { flex-shrink: 0; }
+  .sb-point-last-card, .sb-point-hourly-card { flex-shrink: 0; }
   .sb-point-ranking-card { flex: 1 1 0%; }
   .sb-point-fill-grid { flex: 1 1 0%; overflow: hidden; }
   .sb-point-fill-grid-body { flex: 1 1 0%; height: auto; }
