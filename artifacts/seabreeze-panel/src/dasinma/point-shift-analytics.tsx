@@ -69,9 +69,12 @@ export function PointShiftAnalytics({ points, selected, now }: { points: readonl
         <div className="sb-point-hourly-chart min-h-0">
           {points ? <PointHourlyIntensity intensity={intensity} /> : empty}
         </div>
-        <div className="shrink-0 border-t border-[#e7edf4] pt-1 text-[11px] text-[#60758e]">
-          {t("hl.sh.analyticsPeak")}: <b className="text-[#0b1f3a]">{points && peak !== undefined ? `${hourLabel(peak)}–${hourLabel(peak + 1)}` : "—"}</b>
-          {points && peak !== undefined && <div className="font-semibold text-[#1763c5]">{fmtNum(max)} {t("hl.sh.analyticsTripsPerHour")}</div>}
+        <div className="sb-hourly-peak shrink-0 border-t border-[#e7edf4] pt-1">
+          <div className="min-w-0">
+            <span className="block text-[11.5px] text-[#60758e]">{t("hl.sh.analyticsPeak")}</span>
+            <b className="block whitespace-nowrap text-[13px] text-[#0b1f3a]">{points && peak !== undefined ? `${hourLabel(peak)}–${hourLabel(peak + 1)}` : "—"}</b>
+          </div>
+          {points && peak !== undefined && <b className="text-right text-[14px] leading-tight text-[#1763c5]">{fmtNum(max)} {t("hl.sh.analyticsTripsPerHour")}</b>}
         </div>
       </section>
     </aside>

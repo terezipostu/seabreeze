@@ -420,21 +420,26 @@ textarea.sb-input { height: auto; padding: 7px 9px; }
 .sb-point-shifts-layout { display: grid; grid-template-columns: minmax(0,1fr); gap: 10px; min-width: 0; }
 .sb-point-shifts-tables, .sb-point-shifts-analytics { display: flex; flex-direction: column; gap: 8px; min-width: 0; min-height: 0; }
 .sb-point-shifts-table { min-width: 0; overflow: hidden; }
-.sb-point-hourly-chart { height: 106px; overflow-y: auto; scrollbar-width: thin; }
-.sb-hourly-shift-groups { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
-.sb-hourly-shift { padding: 1px 3px; border-radius: 4px; min-width: 0; background: #edf4fc; --hour-color: #2165b5; }
-.sb-hourly-shift[data-shift="night"] { background: #eef1f6; --hour-color: #748bab; }
-.sb-hourly-shift-header { display: flex; justify-content: space-between; align-items: center; gap: 3px; min-width: 0; color: var(--hour-color); font-size: 9.5px; font-weight: 700; line-height: 11px; }
-.sb-hourly-shift-header > span:first-child { display: flex; align-items: center; min-width: 0; gap: 2px; }
+/* Readable horizontal intensity: two columns, full day/night groups, common scale.
+   The hourly card takes only the height its content needs; the fill ranking
+   uses the remaining height and retains its own adaptive pagination. */
+.sb-point-hourly-chart { min-width: 0; height: auto; }
+.sb-hourly-shift-groups { display: flex; flex-direction: column; gap: 5px; min-width: 0; --hour-row: 22px; }
+.sb-hourly-shift { padding: 5px 6px; border-radius: 5px; min-width: 0; background: #edf4fc; --hour-color: #2165b5; --hour-text: #174d91; }
+.sb-hourly-shift[data-shift="night"] { background: #eef1f6; --hour-color: #748bab; --hour-text: #405978; }
+.sb-hourly-shift-header { display: flex; justify-content: space-between; align-items: center; gap: 5px; min-width: 0; color: var(--hour-text); font-size: 12px; font-weight: 700; line-height: 15px; padding-bottom: 4px; border-bottom: 1px solid #dce5ef; margin-bottom: 2px; }
+.sb-hourly-shift-header > span:first-child { display: flex; align-items: center; min-width: 0; gap: 4px; }
 .sb-hourly-shift-header > b { flex-shrink: 0; white-space: nowrap; }
-.sb-hourly-shift-grid { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); column-gap: 5px; }
-.sb-hourly-shift-hour { display: grid; grid-template-columns: auto minmax(4px,1fr) auto; align-items: center; gap: 2px; min-width: 0; font-size: 9px; line-height: 10px; }
-.sb-hourly-shift-hour-time { color: #526982; white-space: nowrap; }
-.sb-hourly-shift-hour-value { color: var(--hour-color); font-weight: 700; white-space: nowrap; max-width: 54px; overflow: hidden; text-overflow: ellipsis; }
-.sb-hourly-shift-track { display: block; height: 4px; overflow: hidden; border-radius: 2px; background: #dce5ef; }
-.sb-hourly-shift-bar { display: block; height: 100%; border-radius: 2px; background: var(--hour-color); }
+.sb-hourly-shift-grid { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); column-gap: 8px; }
+.sb-hourly-shift-hour { display: grid; grid-template-columns: auto minmax(8px,1fr) auto; align-items: center; gap: 4px; min-width: 0; min-height: var(--hour-row); font-size: 12px; line-height: 15px; font-variant-numeric: tabular-nums; border-radius: 3px; }
+.sb-hourly-shift-hour-time { color: #40566f; white-space: nowrap; font-weight: 500; }
+.sb-hourly-shift-hour-value { color: var(--hour-text); font-weight: 700; white-space: nowrap; min-width: 2ch; max-width: 7ch; overflow: hidden; text-overflow: ellipsis; text-align: right; }
+.sb-hourly-shift-track { display: block; height: 8px; overflow: hidden; border-radius: 4px; background: #d8e3ef; }
+.sb-hourly-shift-bar { display: block; height: 100%; border-radius: 4px; background: var(--hour-color); }
 .sb-hourly-shift-hour[data-peak="true"] .sb-hourly-shift-bar { background: #174d91; }
 .sb-hourly-shift-hour[data-peak="true"] .sb-hourly-shift-hour-value { color: #174d91; }
+.sb-hourly-shift-hour[data-peak="true"] .sb-hourly-shift-hour-time { color: #174d91; font-weight: 700; }
+.sb-hourly-peak { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
 .sb-point-fill-grid { display: flex; flex-direction: column; min-width: 0; min-height: 0; gap: 3px; }
 .sb-point-fill-grid-body { min-height: 0; height: calc(var(--fill-grid-rows, 5) * 44px + 8px); overflow-y: auto; scrollbar-width: thin; }
 .sb-point-fill-items { display: grid; height: 100%; min-width: 0; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 2px 3px; align-content: start; }
@@ -469,5 +474,15 @@ textarea.sb-input { height: auto; padding: 7px 9px; }
   .sb-point-ranking-card { flex: 1 1 0%; }
   .sb-point-fill-grid { flex: 1 1 0%; overflow: hidden; }
   .sb-point-fill-grid-body { flex: 1 1 0%; height: auto; }
-  .sb-point-hourly-chart { height: clamp(70px, 12vh, 116px); }
+  .sb-hourly-shift-groups { --hour-row: clamp(18px, 2.4vh, 24px); }
+  /* On short desktop viewports preserve the fixed page and allow internal
+     chart scrolling only if the available space is exceptionally limited. */
+  .sb-point-hourly-chart { max-height: min(310px, 39vh); overflow-y: auto; scrollbar-width: thin; }
+}
+
+@media screen and (min-width: 1280px) and (max-width: 1550px) {
+  .sb-hourly-shift { padding-inline: 4px; }
+  .sb-hourly-shift-header { font-size: 11.5px; gap: 3px; }
+  .sb-hourly-shift-grid { column-gap: 5px; }
+  .sb-hourly-shift-hour { gap: 3px; }
 }
