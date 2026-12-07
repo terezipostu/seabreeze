@@ -8,7 +8,7 @@ import { cn } from "@/lib/utils";
 import { useAuth } from "@/lib/auth";
 import { DumpingTruckIcon, VolumeMeasurementIcon, HaulingFleetIcon, CheckpointIcon } from "@/components/sb/hauling-metric-icons";
 import { lastSevenDays } from "../dashboard-period";
-import { dashboardPointFiltersActive, visibleDashboardPoints } from "../dashboard-points";
+import { dashboardPointFiltersActive, orderDashboardPoints, visibleDashboardPoints } from "../dashboard-points";
 import type { ReactNode } from "react";
 import { SourceMarks, when, useNameFilters } from "../operations";
 import { BASE, HAULING_REFRESH_MS, isHaulingLeadership, Metric, MissingMark, StatusBanner, Table, Td, PeriodPicker, bakuYmd, fmtD, periodRange, qty, totalsMetric, totalsText, unitWord, useHaulingStatus, usePeriod } from "../shared";
@@ -39,7 +39,8 @@ export default function Dashboard() {
   const openShifts = leadership ? d?.currentOpenShifts ?? 0 : d?.points.filter((p) => p.openShiftNo !== null).length ?? 0;
   const pointCount = leadership ? d?.currentPointCount ?? 0 : d?.points.length ?? 0;
   const pointFiltersActive = leadership && dashboardPointFiltersActive(period.key, filters.params);
-  const visiblePoints = visibleDashboardPoints(d?.points ?? [], pointFiltersActive);
+  const matchingPoints = visibleDashboardPoints(d?.points ?? [], pointFiltersActive);
+  const visiblePoints = leadership ? orderDashboardPoints(matchingPoints) : matchingPoints;
   const noData = !!d && (pointFiltersActive ? visiblePoints.length === 0 : d.unloads === 0 && d.points.length === 0);
   const total = totalsMetric(d?.totals);
   const pointsTitle = leadership ? <span className="inline-flex flex-wrap items-center gap-2">{t("hl.dash.pointsPeriod", { period: "" }).trim()} <PeriodBadge>{selected}</PeriodBadge></span> : t("hl.dash.points");

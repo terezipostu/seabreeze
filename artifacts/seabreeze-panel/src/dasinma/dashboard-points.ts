@@ -1,4 +1,4 @@
-/** Presentation-only helpers: keep the server's order and all original statistics. */
+/** Presentation-only helpers: filter and order cards without changing any statistics. */
 type PointMetrics = {
   unloads: number;
   vehicles: number;
@@ -20,4 +20,16 @@ export function dashboardPointFiltersActive(period: string, filters: PointFilter
 export function visibleDashboardPoints<T extends PointMetrics>(points: readonly T[], hideZeros: boolean): readonly T[] {
   if (!hideZeros) return points;
   return points.filter((p) => p.unloads !== 0 || p.vehicles !== 0 || p.totals.some((total) => total.quantity !== 0 || (total.trips ?? 0) !== 0));
+}
+
+/** Active points come first in their existing relative order. Inactive points
+ * follow in Azerbaijani alphabetical order; unnamed points come last.
+ * Do not mutate the server/query-cache array. */
+export function orderDashboardPoints<T extends { name: string | null; openShiftNo: number | null }>(points: readonly T[]): T[] {
+  const active = points.filter(p => p.openShiftNo !== null);
+  const inactive = points.filter(p => p.openShiftNo === null).sort((a, b) => {
+    if (a.name === null || b.name === null) return Number(a.name === null) - Number(b.name === null);
+    return a.name.localeCompare(b.name, "az-AZ");
+  });
+  return [...active, ...inactive];
 }

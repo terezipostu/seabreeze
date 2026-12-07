@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { dashboardPointFiltersActive, visibleDashboardPoints } from "./dashboard-points";
+import { dashboardPointFiltersActive, orderDashboardPoints, visibleDashboardPoints } from "./dashboard-points";
 
 const zero = { name: "Ada1", unloads: 0, vehicles: 0, totals: [], openShiftNo: 27 };
 const match = { name: "Aypara", unloads: 10, vehicles: 4, totals: [{ quantity: 180, trips: 10 }], openShiftNo: 28 };
@@ -27,4 +27,24 @@ test("nonzero results remain in server order, including historical operations", 
   assert.deepEqual(visibleDashboardPoints([zero, historical, match, zeroTotal], true), [historical, match]);
   assert.deepEqual(visibleDashboardPoints([{ ...zero, totals: [{ quantity: 18 }] }], true).length, 1);
   assert.deepEqual(visibleDashboardPoints([{ ...zero, vehicles: 1 }], true).length, 1);
+});
+
+test("active points take priority, inactive points follow Azerbaijani alphabetical order", () => {
+  const activeZ = { ...match, name: "Zəfər", openShiftNo: 30 };
+  const activeA = { ...zero, name: "Ada1" };
+  const inactive = ["Şahdağ", "Parking1", "Çinar", "Aypara", "Günəş paneli", "Bakı", "Sahil"].map(name => ({ ...zeroTotal, name }));
+  const unnamed = { ...zeroTotal, name: null };
+  const input = [inactive[0]!, activeZ, inactive[1]!, inactive[2]!, activeA, ...inactive.slice(3), unnamed];
+  const before = [...input];
+  assert.deepEqual(orderDashboardPoints(input).map(p => p.name), ["Zəfər", "Ada1", "Aypara", "Bakı", "Çinar", "Günəş paneli", "Parking1", "Sahil", "Şahdağ", null]);
+  assert.deepEqual(input, before);
+});
+
+test("a newly opened point moves before inactive points without bypassing existing filters", () => {
+  const inactiveMatch = { ...match, openShiftNo: null };
+  const activeHistorical = { ...historical, openShiftNo: 31 };
+  const input = [inactiveMatch, zero, activeHistorical];
+  assert.deepEqual(orderDashboardPoints(visibleDashboardPoints(input, true)), [activeHistorical, inactiveMatch]);
+  assert.deepEqual(orderDashboardPoints([inactiveMatch, { ...activeHistorical, openShiftNo: null }]).map(p => p.name), ["Aypara", "Historical"]);
+  assert.deepEqual(orderDashboardPoints([]), []);
 });
