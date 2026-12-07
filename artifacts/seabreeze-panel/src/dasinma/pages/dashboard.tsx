@@ -8,6 +8,7 @@ import { cn } from "@/lib/utils";
 import { useAuth } from "@/lib/auth";
 import { DumpingTruckIcon, VolumeMeasurementIcon, HaulingFleetIcon, CheckpointIcon } from "@/components/sb/hauling-metric-icons";
 import { lastSevenDays } from "../dashboard-period";
+import { dashboardPointFiltersActive, visibleDashboardPoints } from "../dashboard-points";
 import type { ReactNode } from "react";
 import { SourceMarks, when, useNameFilters } from "../operations";
 import { BASE, HAULING_REFRESH_MS, isHaulingLeadership, Metric, MissingMark, StatusBanner, Table, Td, PeriodPicker, bakuYmd, fmtD, periodRange, qty, totalsMetric, totalsText, unitWord, useHaulingStatus, usePeriod } from "../shared";
@@ -37,7 +38,9 @@ export default function Dashboard() {
   const d = q.isError ? undefined : q.data;
   const openShifts = leadership ? d?.currentOpenShifts ?? 0 : d?.points.filter((p) => p.openShiftNo !== null).length ?? 0;
   const pointCount = leadership ? d?.currentPointCount ?? 0 : d?.points.length ?? 0;
-  const noData = !!d && d.unloads === 0 && d.points.length === 0;
+  const pointFiltersActive = leadership && dashboardPointFiltersActive(period.key, filters.params);
+  const visiblePoints = visibleDashboardPoints(d?.points ?? [], pointFiltersActive);
+  const noData = !!d && (pointFiltersActive ? visiblePoints.length === 0 : d.unloads === 0 && d.points.length === 0);
   const total = totalsMetric(d?.totals);
   const pointsTitle = leadership ? <span className="inline-flex flex-wrap items-center gap-2">{t("hl.dash.pointsPeriod", { period: "" }).trim()} <PeriodBadge>{selected}</PeriodBadge></span> : t("hl.dash.points");
 
@@ -90,18 +93,18 @@ export default function Dashboard() {
       ) : q.isError ? (
         <ErrorState onRetry={() => void q.refetch()} />
       ) : noData ? (
-        <Section title={pointsTitle} testId="section-points"><EmptyState title={t("hl.noData")} text={leadership ? t("hl.noDataText") : t("hl.noDataToday")} /></Section>
+        <Section title={pointsTitle} testId="section-points"><EmptyState title={t(pointFiltersActive ? "hl.dash.noMatchingPoints" : "hl.noData")} text={leadership ? t("hl.noDataText") : t("hl.noDataToday")} /></Section>
       ) : (
         <div className="grid gap-4" style={{ gridTemplateColumns: "minmax(0, 1fr)" }}>
           <Section title={pointsTitle} testId="section-points">
             {leadership && d!.unloads === 0 && d!.points.every((point) => point.vehicles === 0 && point.totals.length === 0) && (
               <div className="border-t border-[#e7edf4] px-4 py-3 text-[12px] text-[#60758e]" data-testid="dashboard-no-matching-operations">{t("hl.noDataText")}</div>
             )}
-            <div className="grid gap-px border-t border-[#e7edf4] bg-[#e7edf4]" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 240px), 1fr))" }}>
-              {d!.points.map((p, i) => (
+            <div className="grid gap-px border-t border-[#e7edf4] bg-[#e7edf4]" style={{ gridTemplateColumns: leadership ? "repeat(auto-fill, minmax(min(100%, 240px), 1fr))" : "repeat(auto-fit, minmax(min(100%, 240px), 1fr))", gridAutoRows: leadership ? "145px" : undefined }} data-testid="dashboard-points-grid">
+              {visiblePoints.map((p, i) => (
                 <div key={p.extId ?? `none-${i}`} className="min-w-0 bg-[#fcfdff] p-4" data-testid={`point-${p.extId ?? "none"}`}>
-                  <div className={cn("flex items-start justify-between gap-2", leadership && "min-h-[34px]")}>
-                    <b className={cn("text-[14.5px]", leadership ? "min-w-0 break-words" : "truncate")}>{p.name ?? "—"}</b>
+                  <div className={cn("flex items-start justify-between gap-2", leadership && "h-[34px] min-h-[34px]")}>
+                    <b title={leadership ? p.name ?? "—" : undefined} className={cn("text-[14.5px]", leadership ? "min-w-0 break-words line-clamp-2 leading-[17px]" : "truncate")}>{p.name ?? "—"}</b>
                     <span className={cn("shrink-0 rounded px-1.5 py-1 text-[11.5px] font-semibold leading-none", p.openShiftNo !== null ? "bg-[#e5f4ee] text-[#26775e]" : "bg-[#edf0f5] text-[#6a7d93]")}>
                       {leadership ? t(p.openShiftNo !== null ? "hl.dash.pointActive" : "hl.dash.pointInactive") : p.openShiftNo !== null ? `${t("hl.dash.openShiftNo")} ${p.openShiftNo}` : t("hl.dash.noOpenShift")}
                     </span>
@@ -117,7 +120,7 @@ export default function Dashboard() {
                       </div>
                       <div className="min-w-0" data-testid={`point-quantity-${p.extId ?? "none"}`}>
                         <PointHeading label={t("hl.dash.quantity")} unit={p.totals.length === 0 ? "m³" : p.totals.length === 1 ? p.totals[0]?.unit || t("hl.noUnit") : t("hl.col.unit")} />
-                        {p.totals.length <= 1 ? <b className="block text-[20.5px] tracking-[-.5px]">{qty(p.totals[0]?.quantity ?? 0)}</b> : <b className="block text-[13px] leading-[1.5]">{totalsText(p.totals)}</b>}
+                        {p.totals.length <= 1 ? <b className="block text-[20.5px] tracking-[-.5px]">{qty(p.totals[0]?.quantity ?? 0)}</b> : <b title={totalsText(p.totals)} className="block max-h-[31px] overflow-y-auto break-words text-[13px] leading-[1.5]">{totalsText(p.totals)}</b>}
                       </div>
                       <div className="min-w-0">
                         <PointHeading label={t("hl.dash.vehicles")} unit={t("hl.dash.pointCountUnit")} />

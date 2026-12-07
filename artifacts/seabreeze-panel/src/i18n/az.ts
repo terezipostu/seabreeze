@@ -920,6 +920,7 @@ export const az = {
   "hl.noUnit": "vahidsiz",
 
   "hl.noData": "Məlumat yoxdur",
+  "hl.dash.noMatchingPoints": "Məlumat tapılmadı",
   "hl.noDataText": "Seçilmiş dövr və filtrlər üzrə yazı tapılmadı.",
   "hl.noDataToday": "Bu gün üçün boşaltma yazısı yoxdur.",
   "hl.noDataCatalog": "Bu soraqça üzrə yazı yoxdur.",

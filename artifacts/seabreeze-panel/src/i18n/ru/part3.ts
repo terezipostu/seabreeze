@@ -293,6 +293,7 @@ export const part3 = {
   "hl.noUnit": "без единицы",
 
   "hl.noData": "Данных нет",
+  "hl.dash.noMatchingPoints": "Данные не найдены",
   "hl.noDataText": "По выбранному периоду и фильтрам записей не найдено.",
   "hl.noDataToday": "За сегодня записей о выгрузках нет.",
   "hl.noDataCatalog": "В этом справочнике записей нет.",
