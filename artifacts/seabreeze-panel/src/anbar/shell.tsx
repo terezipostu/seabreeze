@@ -7,6 +7,7 @@ import { OwnProfileBlock } from "@/components/sb/profile";
 import { t, type TKey } from "@/i18n";
 import { useAuth } from "@/lib/auth";
 import { cn } from "@/lib/utils";
+import { isLeadershipRole } from "@/lib/leadership";
 
 const logo = `${import.meta.env.BASE_URL}images/seabreeze-logo-alpha.png`;
 export const BASE = "/anbar";
@@ -27,7 +28,8 @@ export const NAV: NavItem[] = [
  */
 export function WarehouseShell({ children }: { children: ReactNode }) {
   const [location] = useLocation();
-  const { can } = useAuth();
+  const { can, session } = useAuth();
+  const leadership = isLeadershipRole(session.user.role);
   const [drawer, setDrawer] = useState(false);
   // The department's viewing staff see «Yüklər» and «Müraciətlər» only: «İdxal» is shown to whoever may import.
   const nav = NAV.filter((n) => !n.needs || can(n.needs));
@@ -88,9 +90,11 @@ export function WarehouseShell({ children }: { children: ReactNode }) {
               <Menu size={18} />
             </button>
             <img src={logo} alt={t("app.company")} className="mr-1 h-6 w-auto lg:hidden" />
-            <span className="hidden text-[#7a8b9e] lg:inline">{t("wh.name")}</span>
-            {current && <span className="hidden text-[#b1bfcd] lg:inline">/</span>}
-            <b data-testid="text-breadcrumb">{current ? t(current.label) : ""}</b>
+            {!leadership && <>
+              <span className="hidden text-[#7a8b9e] lg:inline">{t("wh.name")}</span>
+              {current && <span className="hidden text-[#b1bfcd] lg:inline">/</span>}
+              <b data-testid="text-breadcrumb">{current ? t(current.label) : ""}</b>
+            </>}
           </div>
         </header>
         <NoticeStrip />

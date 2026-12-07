@@ -6,9 +6,10 @@ import { useAuth } from "@/lib/auth";
 import { apiBase, fmtDT, fmtNum } from "@/lib/format";
 import { t, type TKey } from "@/i18n";
 import { cn } from "@/lib/utils";
+import { isLeadershipRole } from "@/lib/leadership";
 
 export const BASE = "/dasinma";
-export const isHaulingLeadership = (role: string): boolean => role === "manager" || role === "top_manager";
+export const isHaulingLeadership = isLeadershipRole;
 export const HAULING_REFRESH_MS = 5_000;
 
 // ------------------------------------------------------------------ Baku dates & periods
@@ -226,7 +227,7 @@ export function DataState({ isLoading, isError, refetch, empty, emptyText, child
   return <>{children}</>;
 }
 
-export function Metric({ label, value, unit, note, icon: Icon, accent, tone, testId }: { label: string; value: ReactNode; unit?: string; note?: ReactNode; icon: React.ComponentType<{ size?: number; className?: string; strokeWidth?: number }>; accent?: boolean; tone?: "amber" | "red"; testId?: string }) {
+export function Metric({ label, value, unit, note, icon: Icon, accent, tone, testId, unitClassName, noteClassName }: { label: string; value: ReactNode; unit?: string; note?: ReactNode; icon: React.ComponentType<{ size?: number; className?: string; strokeWidth?: number }>; accent?: boolean; tone?: "amber" | "red"; testId?: string; unitClassName?: string; noteClassName?: string }) {
   return (
     <div className="min-w-0 p-4" data-testid={testId}>
       <div className="mb-3 flex items-center justify-between">
@@ -235,9 +236,9 @@ export function Metric({ label, value, unit, note, icon: Icon, accent, tone, tes
       </div>
       <div className="flex items-baseline gap-2">
         <strong className={cn("truncate text-[29.5px] leading-none tracking-[-1px] sm:text-[34px]", accent && "text-[#1e6fd9]", tone === "amber" && "text-[#b08126]", tone === "red" && "text-[#b65a54]")}>{value}</strong>
-        {unit && <span className="shrink-0 text-[11.5px] text-[#6f8094]">{unit}</span>}
+        {unit && <span className={cn("shrink-0 text-[11.5px] text-[#6f8094]", unitClassName)}>{unit}</span>}
       </div>
-      {note && <p className="mt-3 truncate text-[10.5px] text-[#8493a5]">{note}</p>}
+      {note && <p className={cn("mt-3 truncate text-[10.5px] text-[#8493a5]", noteClassName)}>{note}</p>}
     </div>
   );
 }

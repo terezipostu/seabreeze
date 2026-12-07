@@ -116,6 +116,7 @@ export const az = {
   // The only text on a card is the department's name; a locked card is marked by the lock sign alone.
   "dept.title": "Şöbəni seçin",
   "dept.hauling": "Daşınma",
+  "dept.menuLabel": "Şöbə: {name}",
   "dept.scale": "Tərəzi",
   "dept.warehouse": "Mərkəzi Anbar",
   "dept.transport": "Nəqliyyat",
@@ -899,6 +900,7 @@ export const az = {
 
   // ---------------------------------------------------------------- Daşınma
   "hl.name": "Daşınma Departamenti",
+  "hl.leaderName": "Dolğu və daşınma şöbəsi",
   "hl.group.ops": "Əməliyyatlar",
   "hl.group.reports": "Hesabatlar",
   "hl.nav.home": "Panel",
@@ -923,6 +925,14 @@ export const az = {
   "hl.noDataCatalog": "Bu soraqça üzrə yazı yoxdur.",
 
   "hl.dash.title": "Daşınma paneli",
+  "hl.dash.leaderTitle": "Dolğu və daşınma paneli",
+  "hl.dash.leaderUnloadsLabel": "Boşaltma (reys) sayı",
+  "hl.dash.workingPoints": "İşlək məntəqələr",
+  "hl.dash.pointActive": "Fəaliyyətdədir",
+  "hl.dash.pointInactive": "Fəaliyyətdə deyil",
+  "hl.dash.pointUnloads": "Boşaltma",
+  "hl.dash.pointTripUnit": "reys",
+  "hl.dash.pointCountUnit": "say",
   "hl.dash.sub": "Bu gün boşaltma məntəqələrində nə baş verir",
   "hl.dash.unloads": "Boşaltma (səfər)",
   "hl.dash.quantity": "Miqdar",

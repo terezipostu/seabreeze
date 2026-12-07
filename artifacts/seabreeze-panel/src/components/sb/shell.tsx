@@ -13,6 +13,7 @@ import { useLocalTrips } from "@/lib/offline/hooks";
 import { mergeOnSite } from "@/lib/offline/local-trip";
 import { t, type TKey } from "@/i18n";
 import { cn } from "@/lib/utils";
+import { isLeadershipRole } from "@/lib/leadership";
 import { DepartmentsMenu } from "./department-cards";
 import { NoticeStrip } from "./notice-strip";
 import { OfflineStrip } from "./offline-strip";
@@ -23,7 +24,8 @@ const logo = `${import.meta.env.BASE_URL}images/seabreeze-logo-alpha.png`;
 type NavItem = { href: string; label: TKey; icon: typeof List; show: boolean; badge?: number; warn?: boolean };
 
 export function Shell({ children }: { children: ReactNode }) {
-  const { can, canAny, tracksTrips } = useAuth();
+  const { can, canAny, tracksTrips, session } = useAuth();
+  const leadership = isLeadershipRole(session.user.role);
   const [location] = useLocation();
   const [drawer, setDrawer] = useState(false);
 
@@ -165,9 +167,11 @@ export function Shell({ children }: { children: ReactNode }) {
               <Menu size={18} />
             </button>
             <img src={logo} alt={t("app.company")} className="mr-1 h-6 w-auto lg:hidden" />
-            <span className="hidden text-[#7a8b9e] lg:inline">{t("app.name")}</span>
-            {crumb && <span className="hidden text-[#b1bfcd] lg:inline">/</span>}
-            <b data-testid="text-breadcrumb">{crumb}</b>
+            {!leadership && <>
+              <span className="hidden text-[#7a8b9e] lg:inline">{t("app.name")}</span>
+              {crumb && <span className="hidden text-[#b1bfcd] lg:inline">/</span>}
+              <b data-testid="text-breadcrumb">{crumb}</b>
+            </>}
           </div>
         </header>
         <OfflineStrip />

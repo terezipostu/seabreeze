@@ -6,6 +6,8 @@ import { useAuth } from "@/lib/auth";
 import { useDepartment, type Department } from "@/lib/department";
 import { t, type TKey } from "@/i18n";
 import { cn } from "@/lib/utils";
+import { isLeadershipRole } from "@/lib/leadership";
+import { SandTruckIcon } from "./sand-truck-icon";
 
 type Card = {
   department: Department;
@@ -56,28 +58,32 @@ type Variant = "window" | "panel" | "inline";
  * sign alone.
  */
 export function DepartmentCards({ variant, onPicked }: { variant: Variant; onPicked?: () => void }) {
-  const { can } = useAuth();
+  const { can, session } = useAuth();
+  const leadership = isLeadershipRole(session.user.role);
   const { department: current } = useDepartment();
   const pick = useDepartmentPick();
   /** The window shows square cards in a row; the sidebar menu is a vertical list, one department per line. */
   const list = variant !== "window";
+  const leaderList = list && leadership;
   const cell = list ? "min-h-[44px]" : "min-h-[112px]";
   const iconBox = list ? "h-8 w-8" : "h-11 w-11";
   const iconSize = list ? 16 : 22;
-  const name = list ? "text-[13.5px] font-semibold leading-4" : "mt-2.5 text-[13.5px] font-bold leading-4";
-  const layout = list ? "flex-row justify-start gap-3 px-3 text-left" : "flex-col justify-center px-2 text-center";
+  const name = list ? cn("text-[13.5px] font-semibold leading-4", leaderList && "order-first min-w-0 flex-1") : "mt-2.5 text-[13.5px] font-bold leading-4";
+  const layout = list ? cn("flex-row gap-3 px-3 text-left", leaderList ? "justify-between" : "justify-start") : "flex-col justify-center px-2 text-center";
 
   return (
     <ul className={cn("m-0 grid list-none p-0", list ? "grid-cols-1 gap-1.5" : "grid-cols-2 gap-3 sm:grid-cols-4")} data-testid="grid-departments">
       {CARDS.map((c) => {
         const testId = `tile-dept-${c.department}`;
+        const Icon = leadership && c.department === "hauling" ? SandTruckIcon : c.icon;
+        const label = leaderList ? t("dept.menuLabel", { name: t(c.label) }) : t(c.label);
         if (!can(c.perm)) {
           return (
             <li key={c.department}>
               <div aria-disabled="true" data-locked="true" data-testid={testId} className={cn("relative flex h-full cursor-not-allowed items-center rounded-lg border border-[#dbe4ef] bg-[#f3f6fa] text-[#7d8fa5]", layout, cell)}>
-                <Lock size={list ? 12 : 13} role="img" aria-label={t("dept.lockedSign")} className={cn("absolute text-[#6f8298]", list ? "right-3 top-1/2 -translate-y-1/2" : "right-2 top-2")} data-testid={`${testId}-lock`} />
-                <span className={cn("flex shrink-0 items-center justify-center rounded-full bg-[#e6ecf4]", iconBox)}><c.icon size={iconSize} strokeWidth={1.6} /></span>
-                <span className={name}>{t(c.label)}</span>
+                <Lock size={list ? 12 : 13} role="img" aria-label={t("dept.lockedSign")} className={cn("text-[#6f8298]", leaderList ? "order-1 shrink-0" : list ? "absolute right-3 top-1/2 -translate-y-1/2" : "absolute right-2 top-2")} data-testid={`${testId}-lock`} />
+                <span className={cn("flex shrink-0 items-center justify-center rounded-full bg-[#e6ecf4]", iconBox, leaderList && "order-last")}><Icon size={iconSize} strokeWidth={1.6} /></span>
+                <span className={name}>{label}</span>
               </div>
             </li>
           );
@@ -100,10 +106,10 @@ export function DepartmentCards({ variant, onPicked }: { variant: Variant; onPic
                 cell,
               )}
             >
-              <span className={cn("flex shrink-0 items-center justify-center rounded-full transition-colors group-hover:bg-[#1e6fd9] group-hover:text-white", isCurrent ? "bg-[#1e6fd9] text-white" : "bg-[#e4effe] text-[#1763c5]", iconBox)}>
-                <c.icon size={iconSize} strokeWidth={1.7} />
+              <span className={cn("flex shrink-0 items-center justify-center rounded-full transition-colors group-hover:bg-[#1e6fd9] group-hover:text-white", isCurrent ? "bg-[#1e6fd9] text-white" : "bg-[#e4effe] text-[#1763c5]", iconBox, leaderList && "order-last")}>
+                <Icon size={iconSize} strokeWidth={1.7} />
               </span>
-              <span className={name}>{t(c.label)}</span>
+              <span className={name}>{label}</span>
             </button>
           </li>
         );

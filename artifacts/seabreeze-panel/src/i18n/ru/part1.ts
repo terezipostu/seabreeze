@@ -117,6 +117,7 @@ export const part1 = {
 
   "dept.title": "Выберите отдел",
   "dept.hauling": "Перевозки",
+  "dept.menuLabel": "Отдел: {name}",
   "dept.scale": "Весовая",
   "dept.warehouse": "Центральный склад",
   "dept.transport": "Транспорт",

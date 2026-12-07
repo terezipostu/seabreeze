@@ -114,7 +114,7 @@ export function HaulingShell({ children }: { children: ReactNode }) {
       </Link>
       <OwnProfileBlock className="mt-4" />
       <div className="mt-4 flex items-center justify-between gap-2 border-t border-[#d5e0ed] pt-4">
-        <span className="text-[11.5px] font-bold uppercase tracking-[1.2px] text-[#4a607a]">{t("hl.name")}</span>
+        <span className="text-[11.5px] font-bold uppercase tracking-[1.2px] text-[#4a607a]">{t(leadership ? "hl.leaderName" : "hl.name")}</span>
       </div>
       {/* On a wide screen only the links scroll; the logo, the profile and «Şöbələr» stay in view. */}
       <div className="sb-nav-scroll">
@@ -166,11 +166,13 @@ export function HaulingShell({ children }: { children: ReactNode }) {
               <Menu size={18} />
             </button>
             <img src={logo} alt={t("app.company")} className="mr-1 h-6 w-auto lg:hidden" />
-            <span className="hidden text-[#7a8b9e] lg:inline">{t("hl.name")}</span>
-            {currentGroup && <span className="hidden text-[#b1bfcd] lg:inline">/</span>}
-            {currentGroup && <span className="hidden text-[#7a8b9e] lg:inline">{t(currentGroup.title)}</span>}
-            {current && <span className="hidden text-[#b1bfcd] lg:inline">/</span>}
-            <b className="truncate" data-testid="text-breadcrumb">{current ? navLabel(current) : ""}</b>
+            {!leadership && <>
+              <span className="hidden text-[#7a8b9e] lg:inline">{t("hl.name")}</span>
+              {currentGroup && <span className="hidden text-[#b1bfcd] lg:inline">/</span>}
+              {currentGroup && <span className="hidden text-[#7a8b9e] lg:inline">{t(currentGroup.title)}</span>}
+              {current && <span className="hidden text-[#b1bfcd] lg:inline">/</span>}
+              <b className="truncate" data-testid="text-breadcrumb">{current ? navLabel(current) : ""}</b>
+            </>}
           </div>
         </header>
         <NoticeStrip />

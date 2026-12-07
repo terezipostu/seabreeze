@@ -6,6 +6,8 @@ import { NoticeStrip } from "@/components/sb/notice-strip";
 import { OwnProfileBlock } from "@/components/sb/profile";
 import { t, type TKey } from "@/i18n";
 import { cn } from "@/lib/utils";
+import { useAuth } from "@/lib/auth";
+import { isLeadershipRole } from "@/lib/leadership";
 
 const logo = `${import.meta.env.BASE_URL}images/seabreeze-logo-alpha.png`;
 export const BASE = "/neqliyyat";
@@ -26,6 +28,8 @@ export const NAV: NavItem[] = [
  * «Şöbələr» entry at the bottom, sticky header with the breadcrumb only.
  */
 export function TransportShell({ children }: { children: ReactNode }) {
+  const { session } = useAuth();
+  const leadership = isLeadershipRole(session.user.role);
   const [location] = useLocation();
   const [drawer, setDrawer] = useState(false);
 
@@ -85,9 +89,11 @@ export function TransportShell({ children }: { children: ReactNode }) {
               <Menu size={18} />
             </button>
             <img src={logo} alt={t("app.company")} className="mr-1 h-6 w-auto lg:hidden" />
-            <span className="hidden text-[#7a8b9e] lg:inline">{t("tr.name")}</span>
-            {current && <span className="hidden text-[#b1bfcd] lg:inline">/</span>}
-            <b data-testid="text-breadcrumb">{current ? t(current.label) : ""}</b>
+            {!leadership && <>
+              <span className="hidden text-[#7a8b9e] lg:inline">{t("tr.name")}</span>
+              {current && <span className="hidden text-[#b1bfcd] lg:inline">/</span>}
+              <b data-testid="text-breadcrumb">{current ? t(current.label) : ""}</b>
+            </>}
           </div>
         </header>
         <NoticeStrip />

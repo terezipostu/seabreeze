@@ -6,8 +6,19 @@ import { elapsed, fmtNum, fmtTime } from "@/lib/format";
 import { t } from "@/i18n";
 import { cn } from "@/lib/utils";
 import { useAuth } from "@/lib/auth";
+import { SandTruckIcon } from "@/components/sb/sand-truck-icon";
+import { lastSevenDays } from "../dashboard-period";
+import type { ReactNode } from "react";
 import { SourceMarks, when, useNameFilters } from "../operations";
-import { BASE, HAULING_REFRESH_MS, isHaulingLeadership, Metric, MissingMark, StatusBanner, Table, Td, PeriodPicker, fmtD, periodRange, qty, totalsMetric, totalsText, unitWord, useHaulingStatus, usePeriod } from "../shared";
+import { BASE, HAULING_REFRESH_MS, isHaulingLeadership, Metric, MissingMark, StatusBanner, Table, Td, PeriodPicker, bakuYmd, fmtD, periodRange, qty, totalsMetric, totalsText, unitWord, useHaulingStatus, usePeriod } from "../shared";
+
+function PeriodBadge({ children }: { children: ReactNode }) {
+  return <span className="inline-flex min-h-7 max-w-full items-center rounded bg-[#1e6fd9] px-2.5 py-1 text-[12px] font-semibold leading-4 text-white whitespace-normal">{children}</span>;
+}
+
+function PointHeading({ label, unit }: { label: string; unit: string }) {
+  return <div className="sb-label flex min-h-[2.25rem] flex-col items-center justify-start text-center text-[10.5px] leading-[1.2]"><span>{label}</span><span>({unit})</span></div>;
+}
 
 export default function Dashboard() {
   const { status } = useHaulingStatus();
@@ -15,7 +26,7 @@ export default function Dashboard() {
   const leadership = isHaulingLeadership(session.user.role);
   const period = usePeriod("today");
   const filters = useNameFilters();
-  const range = period.key === "custom" ? period.range : periodRange(period.key);
+  const range = period.key === "custom" ? period.range : leadership && period.key === "week" ? lastSevenDays(bakuYmd()) : periodRange(period.key);
   const from = range.from <= range.to ? range.from : range.to;
   const to = range.from <= range.to ? range.to : range.from;
   const periodLabel = period.key === "today" ? t("hl.dash.periodToday") : period.key === "yesterday" ? t("hl.dash.periodYesterday") : from === to ? fmtD(from) : `${fmtD(from)} — ${fmtD(to)}`;
@@ -28,16 +39,17 @@ export default function Dashboard() {
   const pointCount = leadership ? d?.currentPointCount ?? 0 : d?.points.length ?? 0;
   const noData = !!d && d.unloads === 0 && d.points.length === 0;
   const total = totalsMetric(d?.totals);
+  const pointsTitle = leadership ? <span className="inline-flex flex-wrap items-center gap-2">{t("hl.dash.pointsPeriod", { period: "" }).trim()} <PeriodBadge>{selected}</PeriodBadge></span> : t("hl.dash.points");
 
   return (
-    <Page title={t("hl.dash.title")} sub={leadership ? t("hl.dash.periodSub", { period: selected }) : t("hl.dash.sub")}>
+    <Page title={t(leadership ? "hl.dash.leaderTitle" : "hl.dash.title")} sub={leadership ? t("hl.dash.periodSub", { period: selected }) : t("hl.dash.sub")}>
       <StatusBanner status={status} />
       <div className="mb-4 grid grid-cols-2 gap-px overflow-hidden rounded-[9px] border border-[#dce5ef] bg-[#dce5ef] sm:grid-cols-4">
         {leadership ? <>
-          <div className="bg-[#fcfdff]"><Metric label={t("hl.dash.unloadsLabel")} value={d ? fmtNum(d.unloads) : "—"} icon={Container} accent note={<span className="font-semibold text-[#1e6fd9]">{selected}</span>} testId="metric-unloads" /></div>
-          <div className="bg-[#fcfdff]"><Metric label={t("hl.dash.quantity")} value={d ? (d.totals.length ? total.value : qty(0)) : "—"} unit={total.unit} icon={Boxes} note={<span className="font-semibold text-[#1e6fd9]">{selected}</span>} testId="metric-quantity" /></div>
-          <div className="bg-[#fcfdff]"><Metric label={t("hl.dash.uniqueVehicles")} value={d ? fmtNum(d.vehicles) : "—"} icon={Hash} note={<span className="font-semibold text-[#1e6fd9]">{selected}</span>} testId="metric-unique-vehicles" /></div>
-          <div className="bg-[#fcfdff]"><Metric label={t("hl.dash.openShiftsLabel")} value={d ? fmtNum(openShifts) : "—"} unit={d ? `/ ${pointCount}` : undefined} note={<span className="font-semibold text-[#1e6fd9]">{t("hl.dash.current")}</span>} icon={Clock3} testId="metric-open-shifts" /></div>
+          <div className="bg-[#fcfdff]"><Metric label={t("hl.dash.leaderUnloadsLabel")} value={d ? fmtNum(d.unloads) : "—"} icon={SandTruckIcon} accent note={<PeriodBadge>{selected}</PeriodBadge>} noteClassName="whitespace-normal overflow-visible" testId="metric-unloads" /></div>
+          <div className="bg-[#fcfdff]"><Metric label={t("hl.dash.quantity")} value={d ? (d.totals.length ? total.value : qty(0)) : "—"} unit={total.unit} unitClassName={total.unit === "m³" ? "text-[17.25px]" : undefined} icon={Boxes} note={<PeriodBadge>{selected}</PeriodBadge>} noteClassName="whitespace-normal overflow-visible" testId="metric-quantity" /></div>
+          <div className="bg-[#fcfdff]"><Metric label={t("hl.dash.uniqueVehicles")} value={d ? fmtNum(d.vehicles) : "—"} icon={Hash} note={<PeriodBadge>{selected}</PeriodBadge>} noteClassName="whitespace-normal overflow-visible" testId="metric-unique-vehicles" /></div>
+          <div className="bg-[#fcfdff]"><Metric label={t("hl.dash.workingPoints")} value={d ? fmtNum(openShifts) : "—"} unit={d ? `/ ${pointCount}` : undefined} note={<PeriodBadge>{t("hl.dash.current")}</PeriodBadge>} noteClassName="whitespace-normal overflow-visible" icon={Clock3} testId="metric-open-shifts" /></div>
         </> : <>
         <div className="bg-[#fcfdff]"><Metric label={t("hl.dash.unloads")} value={d ? fmtNum(d.unloads) : "—"} icon={Container} accent note={t("hl.dash.periodToday")} testId="metric-unloads" /></div>
         <div className="bg-[#fcfdff]"><Metric label={t("hl.dash.quantity")} value={d ? (d.totals.length ? total.value : qty(0)) : "—"} unit={total.unit} icon={Boxes} testId="metric-quantity" /></div>
@@ -48,7 +60,7 @@ export default function Dashboard() {
       {leadership && (
         <section className="sb-card mb-4 space-y-3 p-3" data-testid="dashboard-filters">
           <PeriodPicker period={{ ...period, range: { from, to } }} testId="dashboard-period" />
-          <div className="grid grid-cols-2 gap-2">
+          <div className="grid grid-cols-3 gap-2">
             <label className="min-w-0 space-y-1">
               <span className="sb-label">{t("hl.dash.from")}</span>
               <select className="sb-input w-full" value={filters.state.project} onChange={(e) => filters.set("project", e.target.value)} data-testid="select-dashboard-project">
@@ -63,14 +75,14 @@ export default function Dashboard() {
                 {[...new Set([...(names.data?.points ?? []), ...(filters.state.point ? [filters.state.point] : [])])].map((n) => <option key={n} value={n}>{n}</option>)}
               </select>
             </label>
+            <label className="min-w-0 space-y-1">
+              <span className="sb-label">{t("hl.dash.material")}</span>
+              <select className="sb-input w-full" value={filters.state.transportType} onChange={(e) => filters.set("transportType", e.target.value)} data-testid="select-dashboard-transportType">
+                <option value="">{t("common.all")}</option>
+                {["Torpaq", "Qum", "Skala"].map((n) => <option key={n} value={n}>{n}</option>)}
+              </select>
+            </label>
           </div>
-          <label className="block space-y-1">
-            <span className="sb-label">{t("hl.dash.material")}</span>
-            <select className="sb-input w-full" value={filters.state.transportType} onChange={(e) => filters.set("transportType", e.target.value)} data-testid="select-dashboard-transportType">
-              <option value="">{t("common.all")}</option>
-              {["Torpaq", "Qum", "Skala"].map((n) => <option key={n} value={n}>{n}</option>)}
-            </select>
-          </label>
         </section>
       )}
       {q.isLoading ? (
@@ -78,26 +90,41 @@ export default function Dashboard() {
       ) : q.isError ? (
         <ErrorState onRetry={() => void q.refetch()} />
       ) : noData ? (
-        <Section title={leadership ? t("hl.dash.pointsPeriod", { period: selected }) : t("hl.dash.points")} testId="section-points"><EmptyState title={t("hl.noData")} text={leadership ? t("hl.noDataText") : t("hl.noDataToday")} /></Section>
+        <Section title={pointsTitle} testId="section-points"><EmptyState title={t("hl.noData")} text={leadership ? t("hl.noDataText") : t("hl.noDataToday")} /></Section>
       ) : (
         <div className="grid gap-4" style={{ gridTemplateColumns: "minmax(0, 1fr)" }}>
-          <Section title={leadership ? t("hl.dash.pointsPeriod", { period: selected }) : t("hl.dash.points")} testId="section-points">
+          <Section title={pointsTitle} testId="section-points">
             {leadership && d!.unloads === 0 && d!.points.every((point) => point.vehicles === 0 && point.totals.length === 0) && (
               <div className="border-t border-[#e7edf4] px-4 py-3 text-[12px] text-[#60758e]" data-testid="dashboard-no-matching-operations">{t("hl.noDataText")}</div>
             )}
             <div className="grid gap-px border-t border-[#e7edf4] bg-[#e7edf4]" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 240px), 1fr))" }}>
               {d!.points.map((p, i) => (
                 <div key={p.extId ?? `none-${i}`} className="min-w-0 bg-[#fcfdff] p-4" data-testid={`point-${p.extId ?? "none"}`}>
-                  <div className="flex items-start justify-between gap-2">
-                    <b className="truncate text-[14.5px]">{p.name ?? "—"}</b>
+                  <div className={cn("flex items-start justify-between gap-2", leadership && "min-h-[34px]")}>
+                    <b className={cn("text-[14.5px]", leadership ? "min-w-0 break-words" : "truncate")}>{p.name ?? "—"}</b>
                     <span className={cn("shrink-0 rounded px-1.5 py-1 text-[11.5px] font-semibold leading-none", p.openShiftNo !== null ? "bg-[#e5f4ee] text-[#26775e]" : "bg-[#edf0f5] text-[#6a7d93]")}>
-                      {p.openShiftNo !== null ? `${t("hl.dash.openShiftNo")} ${p.openShiftNo}` : t("hl.dash.noOpenShift")}
+                      {leadership ? t(p.openShiftNo !== null ? "hl.dash.pointActive" : "hl.dash.pointInactive") : p.openShiftNo !== null ? `${t("hl.dash.openShiftNo")} ${p.openShiftNo}` : t("hl.dash.noOpenShift")}
                     </span>
                   </div>
-                  <div className="mt-1 truncate text-[12px] text-[#7a8da4]">
-                    {p.openShiftNo !== null ? `${leadership ? t("hl.sh.leadOperators") : p.operatorName ?? "—"} · ${fmtTime(p.openShiftSince)} ${t("hl.dash.since")} · ${elapsed(p.openShiftSince)}` : "\u00a0"}
-                  </div>
-                  <div className="mt-3 grid grid-cols-3 gap-2">
+                  {!leadership && <div className="mt-1 truncate text-[12px] text-[#7a8da4]">
+                    {p.openShiftNo !== null ? `${p.operatorName ?? "—"} · ${fmtTime(p.openShiftSince)} ${t("hl.dash.since")} · ${elapsed(p.openShiftSince)}` : "\u00a0"}
+                  </div>}
+                  {leadership ? (
+                    <div className="mt-3 grid grid-cols-3 gap-2 text-center">
+                      <div className="min-w-0">
+                        <PointHeading label={t("hl.dash.pointUnloads")} unit={t("hl.dash.pointTripUnit")} />
+                        <b className="block text-[20.5px] tracking-[-.5px] text-[#1e6fd9]">{fmtNum(p.unloads)}</b>
+                      </div>
+                      <div className="min-w-0" data-testid={`point-quantity-${p.extId ?? "none"}`}>
+                        <PointHeading label={t("hl.dash.quantity")} unit={p.totals.length === 0 ? "m³" : p.totals.length === 1 ? p.totals[0]?.unit || t("hl.noUnit") : t("hl.col.unit")} />
+                        {p.totals.length <= 1 ? <b className="block text-[20.5px] tracking-[-.5px]">{qty(p.totals[0]?.quantity ?? 0)}</b> : <b className="block text-[13px] leading-[1.5]">{totalsText(p.totals)}</b>}
+                      </div>
+                      <div className="min-w-0">
+                        <PointHeading label={t("hl.dash.vehicles")} unit={t("hl.dash.pointCountUnit")} />
+                        <b className="block text-[20.5px] tracking-[-.5px]">{fmtNum(p.vehicles)}</b>
+                      </div>
+                    </div>
+                  ) : <div className="mt-3 grid grid-cols-3 gap-2">
                     <div className="min-w-0"><div className="sb-label text-[10.5px]">{t("hl.dash.unloads")}</div><b className="text-[20.5px] tracking-[-.5px] text-[#1e6fd9]">{fmtNum(p.unloads)}</b></div>
                     <div className="min-w-0" data-testid={`point-quantity-${p.extId ?? "none"}`}>
                       <div className="sb-label text-[10.5px]">{t("hl.dash.quantity")}</div>
@@ -108,7 +135,7 @@ export default function Dashboard() {
                       )}
                     </div>
                     <div className="min-w-0"><div className="sb-label text-[10.5px]">{t("hl.dash.vehicles")}</div><b className="text-[20.5px] tracking-[-.5px]">{fmtNum(p.vehicles)}</b></div>
-                  </div>
+                  </div>}
                 </div>
               ))}
             </div>

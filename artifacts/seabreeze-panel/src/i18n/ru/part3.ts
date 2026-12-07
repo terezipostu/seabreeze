@@ -274,6 +274,7 @@ export const part3 = {
   "unit.pack": "пачка",
 
   "hl.name": "Департамент перевозок",
+  "hl.leaderName": "Отдел засыпки и перевозок",
   "hl.group.ops": "Операции",
   "hl.group.reports": "Отчёты",
   "hl.nav.home": "Панель",
@@ -297,6 +298,14 @@ export const part3 = {
   "hl.noDataCatalog": "В этом справочнике записей нет.",
 
   "hl.dash.title": "Панель перевозок",
+  "hl.dash.leaderTitle": "Панель засыпки и перевозок",
+  "hl.dash.leaderUnloadsLabel": "Количество выгрузок (рейсы)",
+  "hl.dash.workingPoints": "Работающие пункты",
+  "hl.dash.pointActive": "Работает",
+  "hl.dash.pointInactive": "Не работает",
+  "hl.dash.pointUnloads": "Выгрузка",
+  "hl.dash.pointTripUnit": "рейсы",
+  "hl.dash.pointCountUnit": "шт.",
   "hl.dash.sub": "Что сегодня происходит на пунктах выгрузки",
   "hl.dash.unloads": "Выгрузки (рейсы)",
   "hl.dash.quantity": "Количество",
