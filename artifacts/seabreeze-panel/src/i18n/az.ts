@@ -1074,6 +1074,7 @@ export const az = {
   "hl.rp.title": "Detallı hesabatlar",
   "hl.rp.sub": "Seçilmiş kəsim üzrə cədvəl, Excel və çap",
   "hl.rp.total": "Cəmi",
+  "hl.rp.tripCount": "Reys sayı",
   "hl.rp.k.transport_type": "Daşıma növü",
   "hl.rp.k.project": "Layihə",
   "hl.rp.k.point": "Məntəqə",

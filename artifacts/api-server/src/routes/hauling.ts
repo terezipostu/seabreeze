@@ -252,7 +252,8 @@ router.get("/hauling/reports/detail", view, async (req, res): Promise<void> => {
   if (!q.success) return bad(res, "Yanlış sorğu parametrləri");
   try {
     const { kind, ...filters } = q.data;
-    res.json(GetHaulingReportResponse.parse(await report(kind, filters)));
+    const leadership = req.user!.role === "manager" || req.user!.role === "top_manager";
+    res.json(GetHaulingReportResponse.parse(await report(kind, filters, { leadership })));
   } catch (err) {
     if (!sendError(res, err)) throw err;
   }
@@ -263,7 +264,8 @@ router.get("/hauling/reports/detail/export", exporter, async (req, res): Promise
   if (!q.success) return bad(res, "Yanlış sorğu parametrləri");
   try {
     const { kind, ...filters } = q.data;
-    const table = await report(kind, filters);
+    const leadership = req.user!.role === "manager" || req.user!.role === "top_manager";
+    const table = await report(kind, filters, { leadership });
     const settings = await getSettings();
     const label = periodLabel(table.dateFrom, table.dateTo);
     await logFromRequest(req, { action: "hauling.export", entityType: "export", summary: `Daşınma: «${REPORT_TITLES[kind]}» hesabatı Excel ixracı (${label})`, details: q.data as Record<string, unknown> });

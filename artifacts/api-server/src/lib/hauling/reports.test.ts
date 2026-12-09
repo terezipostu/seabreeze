@@ -24,7 +24,7 @@ process.env["DASINMA_API_KEY"] = SOURCE_TEST_KEY;
 process.env["DASINMA_API_BASE_URL"] = SOURCE_TEST_ADDRESS;
 process.env["LOG_LEVEL"] ??= "silent";
 
-const { db, pool, haulingReceiptsTable, haulingShiftsTable, haulingSyncRunsTable } = await import("@workspace/db");
+const { db, pool, haulingReceiptsTable, haulingShiftsTable, haulingSyncRunsTable, haulingOperationsTable } = await import("@workspace/db");
 const { asc, eq, sql } = await import("drizzle-orm");
 const sync = await import("./sync");
 const queries = await import("./queries");
@@ -279,6 +279,35 @@ describe("Detallı hesabatlar", () => {
       { label: "Torpaq", trips: 21, vehicles: 7, quantity: 446, share: 89.2 },
       { label: "Zibil", trips: 3, vehicles: 1, quantity: 54, share: 10.8 },
     ]);
+  });
+
+  test("rəhbərlik detallı hesabatı: sabit material kateqoriyaları və reys başlığı", async () => {
+    const options = { leadership: true };
+    const leader = await queries.report("transport_type", { ...PERIOD, transportType: "Torpaq" }, options);
+    assert.equal(leader.totals["trips"], 21);
+    assert.equal(leader.columns.find(c => c.key === "trips")?.label, "Reys sayı");
+    const ordinary = await queries.report("transport_type", PERIOD);
+    assert.equal(ordinary.columns.find(c => c.key === "trips")?.label, "Boşaltma (səfər)");
+    assert.equal(ordinary.totals["trips"], 24);
+    assert.equal((await queries.report("transport_type", { ...PERIOD, transportType: "Skala" }, options)).totals["trips"], 0);
+    // Dedicated test database only: temporarily represent fixture rows with
+    // the actual source material names.
+    const changed = await db.update(haulingOperationsTable).set({ transportTypeName: "Dəniz qumu" })
+      .where(eq(haulingOperationsTable.transportTypeName, "Zibil")).returning({ id: haulingOperationsTable.id });
+    try {
+      assert.equal(changed.length, 3);
+      const sand = await queries.report("transport_type", { ...PERIOD, transportType: "Qum" }, options);
+      assert.equal(sand.totals["trips"], 3);
+      assert.equal(sand.totals["quantity"], 54);
+      assert.equal(sand.rows[0]?.["label"], "Dəniz qumu");
+      assert.equal((await queries.report("transport_type", { ...PERIOD, transportType: "Qum" })).totals["trips"], 0);
+      assert.equal((await queries.report("transport_type", { ...PERIOD, transportType: "Dəniz qumu" })).totals["trips"], 3);
+      for (const row of changed) await db.update(haulingOperationsTable).set({ transportTypeName: "Skala" }).where(eq(haulingOperationsTable.id, row.id));
+      assert.equal((await queries.report("transport_type", { ...PERIOD, transportType: "Skala" }, options)).totals["trips"], 3);
+      assert.equal((await queries.report("transport_type", { ...PERIOD, transportType: "Qum" }, options)).totals["trips"], 0);
+    } finally {
+      for (const row of changed) await db.update(haulingOperationsTable).set({ transportTypeName: "Zibil" }).where(eq(haulingOperationsTable.id, row.id));
+    }
   });
 
   test("layihə üzrə", async () => {

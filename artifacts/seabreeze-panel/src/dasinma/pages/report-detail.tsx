@@ -5,11 +5,12 @@ import {
   useGetHaulingReport, type HaulingReportColumn,
 } from "@workspace/api-client-react";
 import { Page } from "@/components/sb/ui";
+import { useAuth } from "@/lib/auth";
 import { fmtDT, fmtNum, fmtTime } from "@/lib/format";
 import { t, type TKey } from "@/i18n";
 import { cn } from "@/lib/utils";
-import { NameFilters, useNameFilters } from "../operations";
-import { BASE, DataState, ExportButtons, PeriodPicker, PrintHeader, StatusBanner, Table, Td, buildQuery, fmtD, pct, qty, unitName, unitWord, useHaulingStatus, usePeriod } from "../shared";
+import { LEADERSHIP_REPORT_WIDTH, NameFilters, useNameFilters } from "../operations";
+import { BASE, DataState, ExportButtons, PeriodPicker, PrintHeader, StatusBanner, Table, Td, buildQuery, fmtD, pct, qty, unitName, unitWord, useHaulingStatus, usePeriod, isHaulingLeadership } from "../shared";
 
 const KINDS = Object.values(HaulingReportKind);
 type Kind = (typeof KINDS)[number];
@@ -32,6 +33,8 @@ function cell(col: HaulingReportColumn, v: unknown) {
 const NUMERIC = new Set(["int", "qty", "pct"]);
 
 export default function ReportDetail() {
+  const { session } = useAuth();
+  const leadership = isHaulingLeadership(session.user.role);
   const { status } = useHaulingStatus();
   const search = useSearch();
   const [, go] = useLocation();
@@ -53,7 +56,10 @@ export default function ReportDetail() {
   const q = useGetHaulingReport(params, { query: { queryKey: getGetHaulingReportQueryKey(params), placeholderData: (prev) => prev } });
   const d = q.data;
   // With more than one unit in the period every per-unit column says which unit it is.
-  const heading = (c: HaulingReportColumn) => (d && d.units.length > 1 && c.unit !== undefined ? `${c.label} · ${unitName(c.unit)}` : c.label);
+  const heading = (c: HaulingReportColumn) => {
+    const label = leadership && c.key === "trips" ? t("hl.rp.tripCount") : c.label;
+    return d && d.units.length > 1 && c.unit !== undefined ? `${label} · ${unitName(c.unit)}` : label;
+  };
   const exportPath = `/hauling/reports/detail/export${buildQuery({ kind, dateFrom: period.range.from, dateTo: period.range.to, ...filters.params })}`;
   const right = d ? d.columns.map((c, i) => (NUMERIC.has(c.type) ? i : -1)).filter((i) => i >= 0) : [];
   const title = t(`hl.rp.k.${kind}` as TKey);
@@ -71,10 +77,10 @@ export default function ReportDetail() {
           ))}
         </div>
         <PeriodPicker period={period} />
-        <NameFilters filters={filters} testId="report" />
+        <NameFilters filters={filters} testId="report" leadershipReport={leadership} />
       </div>
 
-      <section className="sb-card" data-testid={`report-${kind}`}>
+      <section className={cn("sb-card", leadership && kind === "transport_type" && LEADERSHIP_REPORT_WIDTH, "print:max-w-none")} data-testid={`report-${kind}`}>
         <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-3">
           <h2 className="sb-section">{title}</h2>
           <span className="text-[12px] text-[#7a8da4]">{fmtD(period.range.from)} — {fmtD(period.range.to)}{d && d.rows.length > 0 ? ` · ${t("hl.cat.count", { n: fmtNum(d.rows.length) })}` : ""}</span>

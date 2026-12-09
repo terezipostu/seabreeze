@@ -68,7 +68,7 @@ export type ResolvedPeriod = { dateFrom: string; dateTo: string; where: SQL };
 const SOURCE_FLAG = { live: R.hasLive, excel: R.hasExcel, contractor: R.hasContractor } as const;
 
 /** Resolves the Baku-day period (default: today) and the other filters into one WHERE for operations. */
-export async function resolveReceiptFilter(f: PeriodFilter, defaults: { dateFrom?: string; dateTo?: string } = {}): Promise<ResolvedPeriod> {
+export async function resolveReceiptFilter(f: PeriodFilter, defaults: { dateFrom?: string; dateTo?: string } = {}, options: { leadershipMaterials?: boolean } = {}): Promise<ResolvedPeriod> {
   const today = bakuDateString(new Date());
   let dateFrom = isValidDateString(f.dateFrom) ? f.dateFrom : (defaults.dateFrom ?? today);
   let dateTo = isValidDateString(f.dateTo) ? f.dateTo : (defaults.dateTo ?? today);
@@ -92,7 +92,18 @@ export async function resolveReceiptFilter(f: PeriodFilter, defaults: { dateFrom
   }
   if (f.project) conds.push(eq(R.projectName, f.project));
   if (f.point) conds.push(eq(R.pointName, f.point));
-  if (f.transportType) conds.push(eq(R.transportTypeName, f.transportType));
+  if (f.transportType) {
+    // Leadership report labels are stable material categories. "Qum" includes
+    // source names such as "Dəniz qumu"; keep exact names for other callers.
+    const material = sql`lower(btrim(${R.transportTypeName}))`;
+    if (options.leadershipMaterials && f.transportType === "Qum") {
+      conds.push(sql`${material} ~ '(^|[[:space:]])qum(u)?$'`);
+    } else if (options.leadershipMaterials && (f.transportType === "Torpaq" || f.transportType === "Skala")) {
+      conds.push(sql`${material} = ${f.transportType.toLowerCase()}`);
+    } else {
+      conds.push(eq(R.transportTypeName, f.transportType));
+    }
+  }
   // every contractor an operation is counted for — a shared haul is found under either name
   if (f.contractor) conds.push(arrayContains(R.contractorNames, [f.contractor]));
   if (f.source) conds.push(eq(SOURCE_FLAG[f.source], true));
@@ -1133,9 +1144,9 @@ function dims(kind: ReportKind): { dims: Dim[]; measures: ReportColumn[]; order:
   }
 }
 
-export async function report(kind: ReportKind, f: PeriodFilter): Promise<ReportTable> {
+export async function report(kind: ReportKind, f: PeriodFilter, options: { leadership?: boolean } = {}): Promise<ReportTable> {
   if (!REPORT_KINDS.includes(kind)) throw new HaulingError(400, "Naməlum hesabat növü");
-  const { dateFrom, dateTo, where } = await resolveReceiptFilter(f);
+  const { dateFrom, dateTo, where } = await resolveReceiptFilter(f, {}, { leadershipMaterials: options.leadership === true });
   const spec = dims(kind);
   const units = await unitTotals(where);
   const select: Record<string, SQL> = {};
@@ -1193,5 +1204,6 @@ export async function report(kind: ReportKind, f: PeriodFilter): Promise<ReportT
     ...spec.dims.filter((d) => !d.hidden && (!d.optional || has(d.key))).map(({ key, label, type }) => ({ key, label, type })),
     ...measures,
   ];
-  return { kind, title: REPORT_TITLES[kind], dateFrom, dateTo, units: units.map((u) => u.unit), columns, rows, totals };
+  const reportColumns = options.leadership ? columns.map(c => c.key === "trips" ? { ...c, label: "Reys sayı" } : c) : columns;
+  return { kind, title: REPORT_TITLES[kind], dateFrom, dateTo, units: units.map((u) => u.unit), columns: reportColumns, rows, totals };
 }

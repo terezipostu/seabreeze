@@ -447,6 +447,7 @@ export const part3 = {
   "hl.rp.title": "Детальные отчёты",
   "hl.rp.sub": "Таблица по выбранному разрезу, Excel и печать",
   "hl.rp.total": "Всего",
+  "hl.rp.tripCount": "Количество рейсов",
   "hl.rp.k.transport_type": "Вид перевозки",
   "hl.rp.k.project": "Проект",
   "hl.rp.k.point": "Пункт",
