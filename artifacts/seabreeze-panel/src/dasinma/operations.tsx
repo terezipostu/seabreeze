@@ -61,7 +61,7 @@ const NAME_FILTERS: { key: NameFilterKey; list: "points" | "transportTypes" | "p
 ];
 
 export const LEADERSHIP_REPORT_WIDTH = "w-full max-w-[1040px]";
-const LEADERSHIP_REPORT_MATERIALS = ["Qum", "Torpaq", "Skala"] as const;
+export const LEADERSHIP_MATERIALS = ["Qum", "Torpaq", "Skala"] as const;
 
 export function NameFilters({ filters, testId, only, children, leadershipReport = false }: { filters: ReturnType<typeof useNameFilters>; testId: string; only?: NameFilterKey[]; children?: ReactNode; leadershipReport?: boolean }) {
   const names = useGetHaulingFilters({ query: { queryKey: getGetHaulingFiltersQueryKey(), staleTime: 60_000 } });
@@ -78,7 +78,7 @@ export function NameFilters({ filters, testId, only, children, leadershipReport 
       <div className={cn(LEADERSHIP_REPORT_WIDTH, "grid grid-cols-2 gap-2 sm:grid-cols-3 min-[1280px]:grid-cols-[minmax(0,1.5fr)_minmax(0,1.1fr)_minmax(0,1.2fr)_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)]")} data-testid="leadership-report-filters">
         {nameSelect("project", "hl.dash.from", list("project", names.data?.projects ?? []))}
         {nameSelect("point", "hl.dash.to", list("point", names.data?.points ?? []))}
-        {nameSelect("transportType", "hl.f.type", LEADERSHIP_REPORT_MATERIALS)}
+        {nameSelect("transportType", "hl.f.type", LEADERSHIP_MATERIALS)}
         <input className="sb-input min-w-0 w-full" placeholder={t("hl.f.plate")} aria-label={t("hl.f.plate")} value={filters.state.plate} onChange={e => filters.set("plate", e.target.value)} data-testid={`input-${testId}-plate`} />
         {nameSelect("contractor", "hl.f.contractor", list("contractor", names.data?.contractors ?? []))}
         <select className="sb-input min-w-0 w-full" value={filters.state.source} onChange={e => filters.set("source", e.target.value as "" | HaulingSource)} data-testid={`select-${testId}-source`} aria-label={t("hl.f.source")}>

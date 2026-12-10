@@ -103,9 +103,10 @@ router.get("/hauling/dashboard", view, async (req, res): Promise<void> => {
   if (!q.success) return bad(res, "Yanlış sorğu parametrləri");
   const { date, ...filters } = q.data;
   const filtered = Object.values(filters).some((value) => value !== undefined);
+  const leadership = req.user!.role === "manager" || req.user!.role === "top_manager";
   res.json(GetHaulingDashboardResponse.parse(await dashboard(filtered ? {
     ...filters, dateFrom: filters.dateFrom ?? date, dateTo: filters.dateTo ?? date,
-  } : date)));
+  } : date, { leadership })));
 });
 
 router.get("/hauling/receipts", view, async (req, res): Promise<void> => {

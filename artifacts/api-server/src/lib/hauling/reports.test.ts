@@ -281,30 +281,45 @@ describe("Detallı hesabatlar", () => {
     ]);
   });
 
-  test("rəhbərlik detallı hesabatı: sabit material kateqoriyaları və reys başlığı", async () => {
+  test("rəhbərlik paneli və detallı hesabat: eyni material kateqoriyaları və reys başlığı", async () => {
     const options = { leadership: true };
-    const leader = await queries.report("transport_type", { ...PERIOD, transportType: "Torpaq" }, options);
+    const compare = async (filters: Parameters<typeof queries.report>[1]) => {
+      const panel = await queries.dashboard(filters, options);
+      const detail = await queries.report("transport_type", filters, options);
+      assert.equal(panel.unloads, detail.totals["trips"]);
+      assert.equal(panel.vehicles, detail.totals["vehicles"]);
+      assert.equal(panel.points.reduce((sum, p) => sum + p.unloads, 0), panel.unloads);
+      assert.deepEqual(panel.totals.map(u => u.quantity), detail.units.map((_, i) => detail.totals[queries.unitKey("quantity", i)]));
+      return { panel, detail };
+    };
+    const { detail: leader } = await compare({ ...PERIOD, transportType: "Torpaq" });
     assert.equal(leader.totals["trips"], 21);
     assert.equal(leader.columns.find(c => c.key === "trips")?.label, "Reys sayı");
     const ordinary = await queries.report("transport_type", PERIOD);
     assert.equal(ordinary.columns.find(c => c.key === "trips")?.label, "Boşaltma (səfər)");
     assert.equal(ordinary.totals["trips"], 24);
-    assert.equal((await queries.report("transport_type", { ...PERIOD, transportType: "Skala" }, options)).totals["trips"], 0);
+    assert.equal((await compare({ ...PERIOD, transportType: "Skala" })).panel.unloads, 0);
     // Dedicated test database only: temporarily represent fixture rows with
     // the actual source material names.
     const changed = await db.update(haulingOperationsTable).set({ transportTypeName: "Dəniz qumu" })
       .where(eq(haulingOperationsTable.transportTypeName, "Zibil")).returning({ id: haulingOperationsTable.id });
     try {
       assert.equal(changed.length, 3);
-      const sand = await queries.report("transport_type", { ...PERIOD, transportType: "Qum" }, options);
+      const { panel, detail: sand } = await compare({ ...PERIOD, transportType: "Qum" });
+      assert.equal(panel.unloads, 3);
+      assert.deepEqual(panel.totals, M3(54, 3));
       assert.equal(sand.totals["trips"], 3);
+      await compare({ ...PERIOD, transportType: "Qum", point: "Ada", project: "Zibil sahəsi" });
+      await compare({ ...PERIOD, transportType: "Qum", point: "Aypara" });
+      assert.equal((await queries.dashboard({ ...PERIOD, transportType: "Qum" })).unloads, 0);
       assert.equal(sand.totals["quantity"], 54);
       assert.equal(sand.rows[0]?.["label"], "Dəniz qumu");
       assert.equal((await queries.report("transport_type", { ...PERIOD, transportType: "Qum" })).totals["trips"], 0);
       assert.equal((await queries.report("transport_type", { ...PERIOD, transportType: "Dəniz qumu" })).totals["trips"], 3);
       for (const row of changed) await db.update(haulingOperationsTable).set({ transportTypeName: "Skala" }).where(eq(haulingOperationsTable.id, row.id));
-      assert.equal((await queries.report("transport_type", { ...PERIOD, transportType: "Skala" }, options)).totals["trips"], 3);
-      assert.equal((await queries.report("transport_type", { ...PERIOD, transportType: "Qum" }, options)).totals["trips"], 0);
+      assert.equal((await compare({ ...PERIOD, transportType: "Skala" })).panel.unloads, 3);
+      assert.equal((await compare({ ...PERIOD, transportType: "Qum" })).panel.unloads, 0);
+      assert.equal((await compare(PERIOD)).panel.unloads, 24);
     } finally {
       for (const row of changed) await db.update(haulingOperationsTable).set({ transportTypeName: "Zibil" }).where(eq(haulingOperationsTable.id, row.id));
     }

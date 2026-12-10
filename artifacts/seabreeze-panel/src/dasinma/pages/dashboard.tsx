@@ -7,10 +7,10 @@ import { t } from "@/i18n";
 import { cn } from "@/lib/utils";
 import { useAuth } from "@/lib/auth";
 import { DumpingTruckIcon, VolumeMeasurementIcon, HaulingFleetIcon, CheckpointIcon } from "@/components/sb/hauling-metric-icons";
-import { lastSevenDays } from "../dashboard-period";
+import { leadershipReportRange } from "../dashboard-period";
 import { dashboardPointFiltersActive, orderDashboardPoints, visibleDashboardPoints } from "../dashboard-points";
 import type { ReactNode } from "react";
-import { SourceMarks, when, useNameFilters } from "../operations";
+import { LEADERSHIP_MATERIALS, SourceMarks, when, useNameFilters } from "../operations";
 import { BASE, HAULING_REFRESH_MS, isHaulingLeadership, Metric, MissingMark, StatusBanner, Table, Td, PeriodPicker, bakuYmd, fmtD, periodRange, qty, totalsMetric, totalsText, unitWord, useHaulingStatus, usePeriod } from "../shared";
 
 function PeriodBadge({ children }: { children: ReactNode }) {
@@ -27,7 +27,8 @@ export default function Dashboard() {
   const leadership = isHaulingLeadership(session.user.role);
   const period = usePeriod("today");
   const filters = useNameFilters();
-  const range = period.key === "custom" ? period.range : leadership && period.key === "week" ? lastSevenDays(bakuYmd()) : periodRange(period.key);
+  const baseRange = period.key === "custom" ? period.range : periodRange(period.key);
+  const range = leadership ? leadershipReportRange(period.key, baseRange, bakuYmd()) : baseRange;
   const from = range.from <= range.to ? range.from : range.to;
   const to = range.from <= range.to ? range.to : range.from;
   const periodLabel = period.key === "today" ? t("hl.dash.periodToday") : period.key === "yesterday" ? t("hl.dash.periodYesterday") : from === to ? fmtD(from) : `${fmtD(from)} — ${fmtD(to)}`;
@@ -83,7 +84,7 @@ export default function Dashboard() {
               <span className="sb-label">{t("hl.dash.material")}</span>
               <select className="sb-input w-full" value={filters.state.transportType} onChange={(e) => filters.set("transportType", e.target.value)} data-testid="select-dashboard-transportType">
                 <option value="">{t("common.all")}</option>
-                {["Torpaq", "Qum", "Skala"].map((n) => <option key={n} value={n}>{n}</option>)}
+                {LEADERSHIP_MATERIALS.map((n) => <option key={n} value={n}>{n}</option>)}
               </select>
             </label>
           </div>

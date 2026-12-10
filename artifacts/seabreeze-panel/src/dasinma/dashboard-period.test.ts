@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { lastSevenDays } from "./dashboard-period";
+import { lastSevenDays, leadershipReportRange } from "./dashboard-period";
 import { isLeadershipRole } from "../lib/leadership";
 
 test("leadership dashboard week includes today and the preceding six days", () => {
@@ -14,4 +14,12 @@ test("leadership presentation is limited to manager and top_manager", () => {
   for (const role of ["admin", "super_admin", "operator", "warehouse_manager", ""]) {
     assert.equal(isLeadershipRole(role), false);
   }
+});
+
+test("leadership report and dashboard use the same week and custom date bounds", () => {
+  const calendarWeek = { from: "2026-12-07", to: "2026-12-10" };
+  assert.deepEqual(leadershipReportRange("week", calendarWeek, "2026-12-10"), { from: "2026-12-04", to: "2026-12-10" });
+  const month = { from: "2026-12-01", to: "2026-12-10" };
+  assert.deepEqual(leadershipReportRange("month", month, "2026-12-10"), month);
+  assert.deepEqual(leadershipReportRange("custom", { from: "2026-12-10", to: "2026-12-01" }, "2026-12-10"), month);
 });

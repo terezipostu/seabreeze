@@ -93,7 +93,7 @@ export async function resolveReceiptFilter(f: PeriodFilter, defaults: { dateFrom
   if (f.project) conds.push(eq(R.projectName, f.project));
   if (f.point) conds.push(eq(R.pointName, f.point));
   if (f.transportType) {
-    // Leadership report labels are stable material categories. "Qum" includes
+    // Leadership dashboard and report labels are stable material categories. "Qum" includes
     // source names such as "Dəniz qumu"; keep exact names for other callers.
     const material = sql`lower(btrim(${R.transportTypeName}))`;
     if (options.leadershipMaterials && f.transportType === "Qum") {
@@ -537,10 +537,10 @@ type PointDay = {
   totals: UnitTotal[];
 };
 
-export async function dashboard(dateParam?: string | PeriodFilter) {
+export async function dashboard(dateParam?: string | PeriodFilter, options: { leadership?: boolean } = {}) {
   const filtered = typeof dateParam === "object" && dateParam !== null;
   const single = typeof dateParam === "string" ? dateParam : undefined;
-  const period = await resolveReceiptFilter(typeof dateParam === "object" ? dateParam : { dateFrom: single, dateTo: single });
+  const period = await resolveReceiptFilter(typeof dateParam === "object" ? dateParam : { dateFrom: single, dateTo: single }, {}, { leadershipMaterials: options.leadership === true });
   const date = period.dateFrom;
   const dayWhere = period.where;
   const units = await unitTotals(dayWhere);
