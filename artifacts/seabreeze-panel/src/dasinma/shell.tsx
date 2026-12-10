@@ -12,7 +12,7 @@ import { OwnProfileBlock } from "@/components/sb/profile";
 import { t, type TKey } from "@/i18n";
 import { cn } from "@/lib/utils";
 import { BASE, isHaulingLeadership } from "./shared";
-import { isManagerHiddenSection } from "@/lib/leadership";
+import { isLeadershipHiddenSection } from "@/lib/leadership";
 
 const logo = `${import.meta.env.BASE_URL}images/seabreeze-logo-alpha.png`;
 
@@ -101,7 +101,7 @@ export function HaulingShell({ children }: { children: ReactNode }) {
   // How many rows wait on «Yoxlama» — asked only by those who can decide.
   const waitingParams = { page: 1, pageSize: 1 };
   const waiting = useListHaulingMatchReviews(waitingParams, { query: { enabled: manage, queryKey: getListHaulingMatchReviewsQueryKey(waitingParams), staleTime: 30_000 } }).data?.total ?? 0;
-  const groups = NAV.map((g) => ({ ...g, items: g.items.filter((i) => (!i.manage || manage) && (!leadership || (i.href !== `${BASE}/cekler` && i.href !== `${BASE}/hesabatlar`)) && !isManagerHiddenSection(session.user.role, "hauling", i.href)) })).filter((g) => g.items.length);
+  const groups = NAV.map((g) => ({ ...g, items: g.items.filter((i) => (!i.manage || manage) && (!leadership || (i.href !== `${BASE}/cekler` && i.href !== `${BASE}/hesabatlar`)) && !isLeadershipHiddenSection(session.user.role, "hauling", i.href)) })).filter((g) => g.items.length);
   const all = groups.flatMap((g) => g.items);
   const isActive = (href: string) => (href === BASE ? location === BASE || location === `${BASE}/` : location === href || location.startsWith(href + "/"));
   // Longest matching prefix wins (hesabatlar vs hesabatlar/detalli).

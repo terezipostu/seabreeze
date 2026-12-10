@@ -13,7 +13,7 @@ import { useLocalTrips } from "@/lib/offline/hooks";
 import { mergeOnSite } from "@/lib/offline/local-trip";
 import { t, type TKey } from "@/i18n";
 import { cn } from "@/lib/utils";
-import { isLeadershipRole, isManagerHiddenSection } from "@/lib/leadership";
+import { isLeadershipRole, isLeadershipHiddenSection } from "@/lib/leadership";
 import { DepartmentsMenu } from "./department-cards";
 import { NoticeStrip } from "./notice-strip";
 import { OfflineStrip } from "./offline-strip";
@@ -71,8 +71,8 @@ export function Shell({ children }: { children: ReactNode }) {
     { href: "/waiting", label: "nav.waiting", icon: Hourglass, show: tracksTrips && waiting.length > 0, badge: waiting.filter((x) => x.state !== "closed").length || undefined, warn: true },
     { href: "/corrections", label: "nav.corrections", icon: CheckCheck, show: canCorr, badge: corr.data?.pendingCount || undefined, warn: true },
     { href: "/requests", label: "nav.botRequests", icon: MessageSquareText, show: canBotReq || canCargo, badge: ((canBotReq ? botRequests.data?.pending : 0) ?? 0) + ((canCargo ? cargo.data?.pending : 0) ?? 0) || undefined, warn: true },
-    { href: "/archive-documents", label: "nav.botArchive", icon: Receipt, show: can("bot.archive.view") && !isManagerHiddenSection(session.user.role, "scale", "/archive-documents") },
-    { href: "/vehicles", label: "nav.vehicles", icon: Users, show: can("vehicles.view") && !isManagerHiddenSection(session.user.role, "scale", "/vehicles") },
+    { href: "/archive-documents", label: "nav.botArchive", icon: Receipt, show: can("bot.archive.view") && !isLeadershipHiddenSection(session.user.role, "scale", "/archive-documents") },
+    { href: "/vehicles", label: "nav.vehicles", icon: Users, show: can("vehicles.view") && !isLeadershipHiddenSection(session.user.role, "scale", "/vehicles") },
     { href: "/catalogs", label: "nav.catalogs", icon: BookOpen, show: can("catalogs.view") },
   ];
   const admin: NavItem[] = [
