@@ -8,6 +8,7 @@ import NotFound from "@/pages/not-found";
 import { t } from "@/i18n";
 import { BASE, isHaulingLeadership } from "./shared";
 import { HaulingShell } from "./shell";
+import { isManagerHiddenSection } from "@/lib/leadership";
 
 const Dashboard = lazy(() => import("./pages/dashboard"));
 const Receipts = lazy(() => import("./pages/receipts"));
@@ -69,8 +70,8 @@ export default function HaulingApp() {
             <Route path={`${BASE}/hesabatlar`}>{leadership ? <Redirect to={BASE} replace /> : <Overview />}</Route>
             <Route path={`${BASE}/hesabatlar/detalli`} component={ReportDetail} />
             <Route path={`${BASE}/gundelik-icmal`} component={Daily} />
-            <Route path={`${BASE}/podratci`} component={ContractorSummary} />
-            <Route path={`${BASE}/podratci/setirler`} component={ContractorRows} />
+            <Route path={`${BASE}/podratci`}>{isManagerHiddenSection(session.user.role, "hauling", `${BASE}/podratci`) ? <Redirect to={BASE} replace /> : <ContractorSummary />}</Route>
+            <Route path={`${BASE}/podratci/setirler`}>{isManagerHiddenSection(session.user.role, "hauling", `${BASE}/podratci/setirler`) ? <Redirect to={BASE} replace /> : <ContractorRows />}</Route>
             <Route path={`${BASE}/podratci/idxal`}>
               <Guard perm="hauling.manage"><ContractorImport /></Guard>
             </Route>

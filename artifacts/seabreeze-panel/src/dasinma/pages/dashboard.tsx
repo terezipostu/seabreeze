@@ -8,9 +8,10 @@ import { cn } from "@/lib/utils";
 import { useAuth } from "@/lib/auth";
 import { DumpingTruckIcon, VolumeMeasurementIcon, HaulingFleetIcon, CheckpointIcon } from "@/components/sb/hauling-metric-icons";
 import { leadershipReportRange } from "../dashboard-period";
-import { dashboardPointFiltersActive, orderDashboardPoints, visibleDashboardPoints } from "../dashboard-points";
+import { dashboardPointFiltersActive, hideTestDashboardPoints, orderDashboardPoints, visibleDashboardPoints } from "../dashboard-points";
 import type { ReactNode } from "react";
 import { LEADERSHIP_MATERIALS, SourceMarks, when, useNameFilters } from "../operations";
+import { HoverFilterSelect } from "@/components/sb/hover-filter-select";
 import { BASE, HAULING_REFRESH_MS, isHaulingLeadership, Metric, MissingMark, StatusBanner, Table, Td, PeriodPicker, bakuYmd, fmtD, periodRange, qty, totalsMetric, totalsText, unitWord, useHaulingStatus, usePeriod } from "../shared";
 
 function PeriodBadge({ children }: { children: ReactNode }) {
@@ -41,8 +42,8 @@ export default function Dashboard() {
   const pointCount = leadership ? d?.currentPointCount ?? 0 : d?.points.length ?? 0;
   const pointFiltersActive = leadership && dashboardPointFiltersActive(period.key, filters.params);
   const matchingPoints = visibleDashboardPoints(d?.points ?? [], pointFiltersActive);
-  const visiblePoints = leadership ? orderDashboardPoints(matchingPoints) : matchingPoints;
-  const noData = !!d && (pointFiltersActive ? visiblePoints.length === 0 : d.unloads === 0 && d.points.length === 0);
+  const visiblePoints = leadership ? orderDashboardPoints(hideTestDashboardPoints(matchingPoints)) : matchingPoints;
+  const noData = !!d && (pointFiltersActive ? visiblePoints.length === 0 : d.unloads === 0 && visiblePoints.length === 0);
   const total = totalsMetric(d?.totals);
   const pointsTitle = leadership ? <span className="inline-flex flex-wrap items-center gap-2">{t("hl.dash.pointsPeriod", { period: "" }).trim()} <PeriodBadge>{selected}</PeriodBadge></span> : t("hl.dash.points");
 
@@ -66,27 +67,27 @@ export default function Dashboard() {
         <section className="sb-card mb-4 space-y-3 p-3" data-testid="dashboard-filters">
           <PeriodPicker period={{ ...period, range: { from, to } }} testId="dashboard-period" />
           <div className="grid grid-cols-3 gap-2">
-            <label className="min-w-0 space-y-1">
+            <div className="min-w-0 space-y-1">
               <span className="sb-label">{t("hl.dash.from")}</span>
-              <select className="sb-input w-full" value={filters.state.project} onChange={(e) => filters.set("project", e.target.value)} data-testid="select-dashboard-project">
+              <HoverFilterSelect className="w-full" value={filters.state.project} onChange={v => filters.set("project", v)} testId="select-dashboard-project" ariaLabel={t("hl.dash.from")}>
                 <option value="">{t("common.all")}</option>
                 {[...new Set([...(names.data?.projects ?? []), ...(filters.state.project ? [filters.state.project] : [])])].map((n) => <option key={n} value={n}>{n}</option>)}
-              </select>
-            </label>
-            <label className="min-w-0 space-y-1">
+              </HoverFilterSelect>
+            </div>
+            <div className="min-w-0 space-y-1">
               <span className="sb-label">{t("hl.dash.to")}</span>
-              <select className="sb-input w-full" value={filters.state.point} onChange={(e) => filters.set("point", e.target.value)} data-testid="select-dashboard-point">
+              <HoverFilterSelect className="w-full" value={filters.state.point} onChange={v => filters.set("point", v)} testId="select-dashboard-point" ariaLabel={t("hl.dash.to")}>
                 <option value="">{t("common.all")}</option>
                 {[...new Set([...(names.data?.points ?? []), ...(filters.state.point ? [filters.state.point] : [])])].map((n) => <option key={n} value={n}>{n}</option>)}
-              </select>
-            </label>
-            <label className="min-w-0 space-y-1">
+              </HoverFilterSelect>
+            </div>
+            <div className="min-w-0 space-y-1">
               <span className="sb-label">{t("hl.dash.material")}</span>
-              <select className="sb-input w-full" value={filters.state.transportType} onChange={(e) => filters.set("transportType", e.target.value)} data-testid="select-dashboard-transportType">
+              <HoverFilterSelect className="w-full" value={filters.state.transportType} onChange={v => filters.set("transportType", v)} testId="select-dashboard-transportType" ariaLabel={t("hl.dash.material")}>
                 <option value="">{t("common.all")}</option>
                 {LEADERSHIP_MATERIALS.map((n) => <option key={n} value={n}>{n}</option>)}
-              </select>
-            </label>
+              </HoverFilterSelect>
+            </div>
           </div>
         </section>
       )}

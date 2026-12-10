@@ -212,12 +212,12 @@ function LeadershipShifts() {
       <div className="sb-point-shifts-filters flex shrink-0 flex-col gap-1.5">
         <PeriodPicker period={{ ...period, range }} />
         <div className="flex flex-wrap items-center gap-2">
-          <Select value={pointKey} onChange={setPointKey} testId="select-shifts-point" ariaLabel={t("hl.col.point")}>
+          <Select hoverOpen value={pointKey} onChange={setPointKey} testId="select-shifts-point" ariaLabel={t("hl.col.point")}>
             <option value="">{t("hl.col.point")}: {t("common.all")}</option>
             {pointKey && !points.some(p => p.key === pointKey) && <option value={pointKey}>—</option>}
             {points.map(p => <option key={p.key} value={p.key}>{p.name ?? "—"}</option>)}
           </Select>
-          <Select value={pointStatus} onChange={(value) => setPointStatus(value as "" | "open" | "closed")} testId="select-shifts-status" ariaLabel={t("hl.sh.leadStatus")}>
+          <Select hoverOpen value={pointStatus} onChange={(value) => setPointStatus(value as "" | "open" | "closed")} testId="select-shifts-status" ariaLabel={t("hl.sh.leadStatus")}>
             <option value="">{t("hl.sh.leadStatus")}: {t("common.all")}</option>
             <option value="open">{t("hl.sh.open")}</option>
             <option value="closed">{t("hl.sh.closed")}</option>

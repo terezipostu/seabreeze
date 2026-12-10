@@ -5,6 +5,7 @@ import {
   type GetScaleReportParams, type ScaleReport, type ScaleReportColumn, type ScaleReportRow,
 } from "@workspace/api-client-react";
 import { useAuth } from "@/lib/auth";
+import { isLeadershipRole } from "@/lib/leadership";
 import { useLabels } from "@/lib/meta";
 import { apiBase, fmtDT, fmtKg, fmtNum } from "@/lib/format";
 import { isYmd, positiveInt, useDebouncedText, useUrlState } from "@/lib/url-state";
@@ -139,7 +140,8 @@ function ReportTable({ report, labels }: { report: ScaleReport; labels: Record<s
 }
 
 export default function Reports() {
-  const { can, visibleTypes } = useAuth();
+  const { can, visibleTypes, session } = useAuth();
+  const leadership = isLeadershipRole(session.user.role);
   const L = useLabels();
   const url = useUrlState();
   const types = visibleTypes ? TYPES.filter((o) => visibleTypes.includes(o)) : TYPES;
@@ -258,12 +260,12 @@ export default function Reports() {
         </div>
         <div className="flex flex-wrap items-center gap-2">
           {typed && (
-            <Select value={operationType ?? ""} onChange={(v) => url.set({ operationType: v || null, page: null })} testId="select-report-type" ariaLabel={t("rec.type")} className="!h-8">
+            <Select hoverOpen={leadership} value={operationType ?? ""} onChange={(v) => url.set({ operationType: v || null, page: null })} testId="select-report-type" ariaLabel={t("rec.type")} className="!h-8">
               <option value="">{t("rec.type")}</option>
               {types.map((o) => <option key={o} value={o}>{L.op(o)}</option>)}
             </Select>
           )}
-          <Select value={direction ?? ""} onChange={(v) => url.set({ direction: v || null, page: null })} testId="select-report-direction" ariaLabel={t("rec.direction")} className="!h-8">
+          <Select hoverOpen={leadership} value={direction ?? ""} onChange={(v) => url.set({ direction: v || null, page: null })} testId="select-report-direction" ariaLabel={t("rec.direction")} className="!h-8">
             <option value="">{t("rec.direction")}</option>
             {DIRECTIONS.map((o) => <option key={o} value={o}>{L.dir(o)}</option>)}
           </Select>

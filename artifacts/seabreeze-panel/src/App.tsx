@@ -5,6 +5,7 @@ import { Toaster } from '@/components/ui/toaster';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { Redirect, Route, Switch, useLocation, Router as WouterRouter } from 'wouter';
 import { AuthProvider, useAuth } from '@/lib/auth';
+import { isManagerHiddenSection } from '@/lib/leadership';
 import { DepartmentProvider, useDepartment } from '@/lib/department';
 import { useOffline } from '@/lib/offline/hooks';
 import { newerVersionReady } from '@/lib/offline/sw-register';
@@ -143,6 +144,8 @@ function useNewerVersion() {
 }
 
 function Router() {
+  const { session } = useAuth();
+  const role = session.user.role;
   const { online } = useOffline();
   const worksOffline = useWorksOffline();
   useNewerVersion();
@@ -184,7 +187,7 @@ function Router() {
             <Guard perms={['corrections.create', 'corrections.review']}><Corrections /></Guard>
           </Route>
           <Route path="/vehicles">
-            <Guard perms={['vehicles.view']}><Vehicles /></Guard>
+            {isManagerHiddenSection(role, "scale", "/vehicles") ? <Redirect to="/" replace /> : <Guard perms={['vehicles.view']}><Vehicles /></Guard>}
           </Route>
           <Route path="/vehicles/:id">
             <Guard perms={['vehicles.view']}><VehicleCard /></Guard>
@@ -220,7 +223,7 @@ function Router() {
             <Guard perms={['bot.requests.view', 'bot.requests.decide', 'cargo.view']}><BotRequests /></Guard>
           </Route>
           <Route path="/archive-documents">
-            <Guard perms={['bot.archive.view']}><BotArchive /></Guard>
+            {isManagerHiddenSection(role, "scale", "/archive-documents") ? <Redirect to="/" replace /> : <Guard perms={['bot.archive.view']}><BotArchive /></Guard>}
           </Route>
           {/* «Anbar müraciətləri» is no section any more: its address (old links, `?cargo=ID`) leads to the one «Müraciətlər». */}
           <Route path="/warehouse-requests">

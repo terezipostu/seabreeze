@@ -13,6 +13,8 @@ import { cn } from "@/lib/utils";
 import { Btn, EmptyState, ErrorState, LinkBtn, Page, Pager, SkeletonRows, btnClass } from "@/components/sb/ui";
 import { CatalogPicker, type Picked } from "@/components/sb/catalog-picker";
 import { RecordsTable } from "@/components/sb/records";
+import { isLeadershipRole } from "@/lib/leadership";
+import { Select } from "@/dasinma/shared";
 
 const PAGE_SIZE = 50;
 
@@ -41,7 +43,8 @@ type Scope = { key: string; text: string; remove: UrlPatch };
  * same records, and coming back from a record card finds the list as it was.
  */
 export default function Records() {
-  const { canAny, visibleTypes, tracksTrips } = useAuth();
+  const { canAny, visibleTypes, tracksTrips, session } = useAuth();
+  const leadership = isLeadershipRole(session.user.role);
   const L = useLabels();
   const url = useUrlState();
   const types = visibleTypes ? TYPES.filter((o) => visibleTypes.includes(o)) : TYPES;
@@ -153,14 +156,14 @@ export default function Records() {
           </div>
           <input type="date" value={dateFrom} onChange={(e) => set({ dateFrom: e.target.value || null })} className="sb-input !h-8 !w-[140px]" aria-label={t("common.dateFrom")} title={t("common.dateFrom")} data-testid="input-date-from" />
           <input type="date" value={dateTo} onChange={(e) => set({ dateTo: e.target.value || null })} className="sb-input !h-8 !w-[140px]" aria-label={t("common.dateTo")} title={t("common.dateTo")} data-testid="input-date-to" />
-          <select value={operationType ?? ""} onChange={(e) => set({ operationType: e.target.value || null })} className="sb-input !h-8 !w-[160px]" data-testid="select-type">
+          <Select hoverOpen={leadership} value={operationType ?? ""} onChange={v => set({ operationType: v || null })} className="!h-8 !w-[160px]" testId="select-type" ariaLabel={t("rec.type")}>
             <option value="">{t("rec.type")}</option>
             {types.map((o) => <option key={o} value={o}>{L.op(o)}</option>)}
-          </select>
-          <select value={direction ?? ""} onChange={(e) => set({ direction: e.target.value || null })} className="sb-input !h-8 !w-[110px]" data-testid="select-direction">
+          </Select>
+          <Select hoverOpen={leadership} value={direction ?? ""} onChange={v => set({ direction: v || null })} className="!h-8 !w-[110px]" testId="select-direction" ariaLabel={t("rec.direction")}>
             <option value="">{t("rec.direction")}</option>
             {DIRECTIONS.map((o) => <option key={o} value={o}>{L.dir(o)}</option>)}
-          </select>
+          </Select>
           <Btn onClick={() => setExtraOpen(!extra)} className={cn(extra && "border-[#b9d3f3] bg-[#e8f1fd] text-[#1763c5]")} testId="button-more-filters"><Filter size={13} />{t("list.moreFilters")}</Btn>
           <Btn onClick={clear} variant="ghost" testId="button-clear-filters"><X size={13} />{t("common.clear")}</Btn>
         </div>

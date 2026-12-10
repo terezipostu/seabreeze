@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { lastSevenDays, leadershipReportRange } from "./dashboard-period";
-import { isLeadershipRole } from "../lib/leadership";
+import { isLeadershipRole, isManagerHiddenSection } from "../lib/leadership";
 
 test("leadership dashboard week includes today and the preceding six days", () => {
   assert.deepEqual(lastSevenDays("2026-12-07"), { from: "2026-12-01", to: "2026-12-07" });
@@ -22,4 +22,21 @@ test("leadership report and dashboard use the same week and custom date bounds",
   const month = { from: "2026-12-01", to: "2026-12-10" };
   assert.deepEqual(leadershipReportRange("month", month, "2026-12-10"), month);
   assert.deepEqual(leadershipReportRange("custom", { from: "2026-12-10", to: "2026-12-01" }, "2026-12-10"), month);
+});
+
+test("only manager hides the four specified sections", () => {
+  for (const href of ["/vehicles", "/archive-documents"]) {
+    assert.equal(isManagerHiddenSection("manager", "scale", href), true);
+    assert.equal(isManagerHiddenSection("top_manager", "scale", href), false);
+    assert.equal(isManagerHiddenSection("admin", "scale", href), false);
+    assert.equal(isManagerHiddenSection("manager", "hauling", href), false);
+  }
+  for (const href of ["/dasinma/podratci", "/dasinma/podratci/setirler"]) {
+    assert.equal(isManagerHiddenSection("manager", "hauling", href), true);
+    assert.equal(isManagerHiddenSection("top_manager", "hauling", href), false);
+    assert.equal(isManagerHiddenSection("operator", "hauling", href), false);
+  }
+  assert.equal(isManagerHiddenSection("manager", "scale", "/records"), false);
+  assert.equal(isManagerHiddenSection("manager", "scale", "/vehicles/42"), false);
+  assert.equal(isManagerHiddenSection("manager", "hauling", "/dasinma/podratci/idxal"), false);
 });

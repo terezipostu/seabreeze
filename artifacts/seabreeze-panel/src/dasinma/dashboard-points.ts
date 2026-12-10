@@ -33,3 +33,12 @@ export function orderDashboardPoints<T extends { name: string | null; openShiftN
   });
   return [...active, ...inactive];
 }
+
+/** Hide only the explicitly named test checkpoint in leadership point cards.
+ * This is not a data filter: preserve all recorded operations and totals. */
+export function hideTestDashboardPoints<T extends { name: string | null }>(points: readonly T[]): T[] {
+  return points.filter(p => {
+    const name = (p.name ?? "").toLocaleLowerCase("az-AZ").replace(/ə/g, "e").replace(/[\s_-]+/g, "").trim();
+    return name !== "testmenteqe" && name !== "testmenteqesi";
+  });
+}

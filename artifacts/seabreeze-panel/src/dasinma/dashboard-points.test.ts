@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { dashboardPointFiltersActive, orderDashboardPoints, visibleDashboardPoints } from "./dashboard-points";
+import { dashboardPointFiltersActive, hideTestDashboardPoints, orderDashboardPoints, visibleDashboardPoints } from "./dashboard-points";
 
 const zero = { name: "Ada1", unloads: 0, vehicles: 0, totals: [], openShiftNo: 27 };
 const match = { name: "Aypara", unloads: 10, vehicles: 4, totals: [{ quantity: 180, trips: 10 }], openShiftNo: 28 };
@@ -47,4 +47,11 @@ test("a newly opened point moves before inactive points without bypassing existi
   assert.deepEqual(orderDashboardPoints(visibleDashboardPoints(input, true)), [activeHistorical, inactiveMatch]);
   assert.deepEqual(orderDashboardPoints([inactiveMatch, { ...activeHistorical, openShiftNo: null }]).map(p => p.name), ["Aypara", "Historical"]);
   assert.deepEqual(orderDashboardPoints([]), []);
+});
+
+test("leadership dashboard hides only the test checkpoint, not actual points or their records", () => {
+  const input = [zero, { ...match, name: "Test Məntəqə" }, { ...match, name: "Test Menteqe" }, { ...match, name: "TEST MƏNTƏQƏSİ" }, { ...match, name: "Test Sahəsi" }, match, { ...match, name: null }];
+  assert.deepEqual(hideTestDashboardPoints(input).map(p => p.name), ["Ada1", "Test Sahəsi", "Aypara", null]);
+  assert.equal(input.length, 7);
+  assert.equal(input[1]!.unloads, 10);
 });

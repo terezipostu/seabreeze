@@ -9,6 +9,7 @@ import { useAuth } from "@/lib/auth";
 import { fmtDT, fmtNum } from "@/lib/format";
 import { t, type TKey } from "@/i18n";
 import { cn } from "@/lib/utils";
+import { HoverFilterSelect } from "@/components/sb/hover-filter-select";
 import { BASE, MissingMark, Select, fmtD, qty, unitWord } from "./shared";
 
 /**
@@ -68,10 +69,10 @@ export function NameFilters({ filters, testId, only, children, leadershipReport 
   const shown = NAME_FILTERS.filter((f) => !only || only.includes(f.key));
   if (leadershipReport) {
     const nameSelect = (key: NameFilterKey, label: TKey, options: readonly string[]) => (
-      <select className="sb-input min-w-0 w-full" value={filters.state[key]} onChange={e => filters.set(key, e.target.value)} data-testid={`select-${testId}-${key}`} aria-label={t(label)}>
+      <HoverFilterSelect className="min-w-0 w-full" value={filters.state[key]} onChange={v => filters.set(key, v)} testId={`select-${testId}-${key}`} ariaLabel={t(label)}>
         <option value="">{t(label)}: {t("common.all")}</option>
         {options.map(n => <option key={n} value={n}>{n}</option>)}
-      </select>
+      </HoverFilterSelect>
     );
     const list = (key: NameFilterKey, values: readonly string[]) => [...new Set([...values, ...(filters.state[key] ? [filters.state[key]] : [])])];
     return (
@@ -81,10 +82,10 @@ export function NameFilters({ filters, testId, only, children, leadershipReport 
         {nameSelect("transportType", "hl.f.type", LEADERSHIP_MATERIALS)}
         <input className="sb-input min-w-0 w-full" placeholder={t("hl.f.plate")} aria-label={t("hl.f.plate")} value={filters.state.plate} onChange={e => filters.set("plate", e.target.value)} data-testid={`input-${testId}-plate`} />
         {nameSelect("contractor", "hl.f.contractor", list("contractor", names.data?.contractors ?? []))}
-        <select className="sb-input min-w-0 w-full" value={filters.state.source} onChange={e => filters.set("source", e.target.value as "" | HaulingSource)} data-testid={`select-${testId}-source`} aria-label={t("hl.f.source")}>
+        <HoverFilterSelect className="min-w-0 w-full" value={filters.state.source} onChange={v => filters.set("source", v as "" | HaulingSource)} testId={`select-${testId}-source`} ariaLabel={t("hl.f.source")}>
           <option value="">{t("hl.f.source")}: {t("common.all")}</option>
           {SOURCES.map(s => <option key={s} value={s}>{sourceLabel(s)}</option>)}
-        </select>
+        </HoverFilterSelect>
         {children}
       </div>
     );

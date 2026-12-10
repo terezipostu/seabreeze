@@ -7,6 +7,7 @@ import { apiBase, fmtDT, fmtNum } from "@/lib/format";
 import { t, type TKey } from "@/i18n";
 import { cn } from "@/lib/utils";
 import { isLeadershipRole } from "@/lib/leadership";
+import { HoverFilterSelect } from "@/components/sb/hover-filter-select";
 
 export const BASE = "/dasinma";
 export const isHaulingLeadership = isLeadershipRole;
@@ -307,7 +308,8 @@ export function Bars({
 
 // ------------------------------------------------------------------ filters
 
-export function Select({ value, onChange, children, testId, className, ariaLabel }: { value: string; onChange: (v: string) => void; children: ReactNode; testId?: string; className?: string; ariaLabel?: string }) {
+export function Select({ value, onChange, children, testId, className, ariaLabel, hoverOpen = false, fullWidth = false }: { value: string; onChange: (v: string) => void; children: ReactNode; testId?: string; className?: string; ariaLabel?: string; hoverOpen?: boolean; fullWidth?: boolean }) {
+  if (hoverOpen) return <HoverFilterSelect value={value} onChange={onChange} testId={testId} ariaLabel={ariaLabel} className={cn("h-[31px]", className)} style={{ width: fullWidth ? "100%" : "auto" }}>{children}</HoverFilterSelect>;
   return (
     <select value={value} onChange={(e) => onChange(e.target.value)} className={cn("sb-input h-[31px] min-w-0 max-w-full", className)} style={{ width: "auto" }} data-testid={testId} aria-label={ariaLabel}>
       {children}
