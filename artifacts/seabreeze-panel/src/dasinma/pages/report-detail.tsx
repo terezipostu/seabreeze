@@ -68,7 +68,7 @@ export default function ReportDetail() {
   const title = t(`hl.rp.k.${kind}` as TKey);
 
   return (
-    <Page title={t("hl.rp.title")} sub={t("hl.rp.sub")} actions={<ExportButtons excelPath={exportPath} disabled={!d || d.rows.length === 0} testId="report" />}>
+    <Page title={t("hl.rp.title")} sub={leadership ? undefined : t("hl.rp.sub")} actions={leadership ? undefined : <ExportButtons excelPath={exportPath} disabled={!d || d.rows.length === 0} testId="report" />}>
       <StatusBanner status={status} />
       <PrintHeader title={`${t("hl.rp.title")} · ${title}`} from={range.from} to={range.to} />
       <div className="no-print mb-3 flex flex-col gap-2">
