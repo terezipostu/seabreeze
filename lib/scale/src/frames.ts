@@ -24,7 +24,7 @@
 export const CR = 0x0d;
 export const LF = 0x0a;
 
-/** A line longer than this without CR LF is flushed as garbage. */
+/** Bound the diagnostic buffer; overlong lines are discarded until CR LF. */
 export const MAX_LINE_BYTES = 64;
 
 export type WeightUnit = "kg" | "t";
@@ -98,14 +98,17 @@ function unknown(problem: FrameProblem): UnknownFrame {
 }
 
 /**
- * The 8-byte data field: optional padding, an optional sign, digits and at
- * most three decimals. Returns the value × 1000 as an exact integer, or `null`
- * when the field is anything else.
+ * The 8-byte data field: ASCII-space padding on either side of the number,
+ * an optional sign, digits and at most three decimals. Real CI-200A output
+ * can reserve a trailing space when displaying whole kilograms.
+ * Returns the value × 1000 as an exact integer, or `null` otherwise.
+ * Never strip control bytes, embedded blanks or invalid characters.
  */
 export function parseDataField(text: string): number | null {
   if (text.length !== 8) return null;
-  const m = /^ *([+-]?) *(\d+)(?:\.(\d{0,3}))?$/.exec(text);
-  if (!m) return null;
+  const m = /^ *([+-]?) *(\d+)(?:\.(\d{0,3}))? *$/.exec(text);
+  // JS's $ can also match before a final newline. Insist on all eight bytes.
+  if (!m || m[0].length !== text.length) return null;
   const whole = Number(m[2]);
   const fraction = Number((m[3] ?? "").padEnd(3, "0"));
   const milli = whole * 1000 + fraction;
@@ -226,19 +229,39 @@ export function parseFrame(body: Uint8Array): ParsedFrame {
  */
 export class FrameSplitter {
   private buffer: number[] = [];
+  private discarding = false;
+  private discardSawCR = false;
 
-  /** Feeds received bytes; returns the completed lines (terminator removed), oldest first. */
+  /**
+   * Feeds received bytes; returns completed lines (terminator removed) and
+   * one overlong diagnostic sample, oldest first. After an overlong line
+   * do not treat its suffix as a new frame, even if it resembles a valid
+   * positive weight. Wait for a real CR LF boundary, including across chunks.
+   */
   push(chunk: Uint8Array): Uint8Array[] {
     const lines: Uint8Array[] = [];
     for (const byte of chunk) {
+      if (this.discarding) {
+        if (this.discardSawCR && byte === LF) {
+          this.discarding = false;
+          this.discardSawCR = false;
+        } else {
+          this.discardSawCR = byte === CR;
+        }
+        continue;
+      }
       this.buffer.push(byte);
       const n = this.buffer.length;
       if (n >= 2 && this.buffer[n - 2] === CR && this.buffer[n - 1] === LF) {
         lines.push(Uint8Array.from(this.buffer.slice(0, n - 2)));
         this.buffer = [];
       } else if (n > MAX_LINE_BYTES) {
+        // Keep a bounded raw sample visible. Its length makes it unrecognised.
+        // Drop the remainder of this damaged line, not just the first chunk.
         lines.push(Uint8Array.from(this.buffer));
         this.buffer = [];
+        this.discarding = true;
+        this.discardSawCR = byte === CR;
       }
     }
     return lines;
@@ -246,6 +269,8 @@ export class FrameSplitter {
 
   reset(): void {
     this.buffer = [];
+    this.discarding = false;
+    this.discardSawCR = false;
   }
 }
 

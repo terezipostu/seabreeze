@@ -37,6 +37,9 @@ import { and18Frame, cas10Frame, cas22Frame, stableGrossHex } from "./testing";
 const STABLE_12340 = "53542c47532c00c42c2020203132333430206b670d0a";
 /** A frame captured from a real CI-200: 0.0 kg, stable, gross, zero lamp on. */
 const REAL_ZERO = "53542c47532c00c52c2020202020302e30206b670d0a";
+/** Raw body captured from the 10 Dec 2026 indicator connection screenshot,
+ * with the protocol's CR LF appended (the screen displays bodies only). */
+const REAL_PADDED_ZERO = "53542c47532c00c52c2020202020203020206b670d0a";
 
 function bytes(hex: string): Uint8Array {
   const b = hexToBytes(hex);
@@ -86,6 +89,34 @@ test("22-byte frame: the real capture decodes as a stable zero and is not a weig
     text: "     0.0",
   });
   assert.deepEqual(checkOfficial(frame), { ok: false, reason: "not_positive" });
+});
+
+test("22-byte CI-200A integer display: trailing ASCII padding is recognised without changing the reading rules", () => {
+  const frame = parseFrameHex(REAL_PADDED_ZERO);
+  assert.deepEqual(frame, {
+    type: "weight", format: "cas22", stable: true, mode: "gross",
+    hold: false, zero: true, tare: false, deviceId: 0, unit: "kg",
+    milli: 0, weightKg: 0, text: "      0 ",
+  });
+  assert.deepEqual(checkOfficial(frame), { ok: false, reason: "not_positive" });
+
+  const raw = bytesToHex(cas22Frame({ data: "12340 " }));
+  const good = parseFrameHex(raw);
+  assert.equal(good.type === "weight" && good.text, "  12340 ");
+  assert.deepEqual(checkOfficial(good), { ok: true, weightKg: 12340, milli: 12_340_000, unit: "kg" });
+  assert.deepEqual(decideLive(timed(raw, 900), null, 1000), { ok: false, reason: "settling" });
+  assert.deepEqual(decideLive(timed(raw, 900), timed(raw, 800), 1000), { ok: true, weightKg: 12340, hex: raw, at: 900 });
+  for (const [data, reason] of [
+    [cas22Frame({ data: "12340 ", status: "US" }), "unstable"],
+    [cas22Frame({ data: "12340 ", mode: "NT" }), "net"],
+    [cas22Frame({ data: "12340 ", hold: true }), "hold"],
+    [cas22Frame({ data: "-1234 " }), "not_positive"],
+  ] as const) {
+    assert.deepEqual(checkOfficial(parseFrameHex(bytesToHex(data))), { ok: false, reason });
+  }
+  const broken = bytes(raw);
+  broken[16] = 0x7f;
+  assert.deepEqual(checkOfficial(parseFrameHex(bytesToHex(broken))), { ok: false, reason: "unrecognised" });
 });
 
 test("22-byte frame: unstable, overload, net and hold are recognised and refused", () => {
@@ -218,6 +249,17 @@ test("data field: accepted and refused spellings", () => {
   assert.equal(parseDataField("-   12.5"), -12_500);
   assert.equal(parseDataField("    -0.0"), 0);
   assert.equal(parseDataField("   0.005"), 5);
+  assert.equal(parseDataField("      0 "), 0);
+  assert.equal(parseDataField("  12340 "), 12_340_000);
+  assert.equal(parseDataField(" 12.34  "), 12_340);
+  assert.equal(parseDataField("-1234   "), -1_234_000);
+  assert.equal(parseDataField("12340   "), 12_340_000);
+  assert.equal(parseDataField("  12340\t"), null);
+  assert.equal(parseDataField("  12340\n"), null);
+  assert.equal(parseDataField("  12340\r"), null);
+  assert.equal(parseDataField("  12340\u007f"), null);
+  assert.equal(parseDataField("        "), null);
+  assert.equal(parseDataField("  12 34 "), null);
   assert.equal(parseDataField("12340"), null, "shorter than 8 bytes");
   assert.equal(parseDataField("  12 340"), null, "blank inside the number");
   assert.equal(parseDataField("  12,340"), null, "comma");
@@ -259,6 +301,41 @@ test("splitter: a lone CR or LF does not end a line; endless garbage is flushed"
   assert.equal(garbage.length, 1);
   assert.equal(garbage[0]!.length, MAX_LINE_BYTES + 1);
   assert.deepEqual(parseFrame(garbage[0]!), { type: "unknown", problem: "length" });
+});
+
+test("splitter: a valid-looking suffix of an overlong noisy line is never a weight", () => {
+  const splitter = new FrameSplitter();
+  const good = bytes(STABLE_12340);
+  const noise = new Uint8Array(MAX_LINE_BYTES + 1).fill(0x7f);
+  const garbage = splitter.push(noise);
+  assert.equal(garbage.length, 1);
+  assert.deepEqual(checkOfficial(parseFrame(garbage[0]!)), { ok: false, reason: "unrecognised" });
+  // A full weight-shaped tail before the first real boundary is still damage.
+  assert.deepEqual(splitter.push(good.subarray(0, good.length - 1)), []);
+  assert.deepEqual(splitter.push(good.subarray(good.length - 1)), []);
+  // Only genuinely complete, subsequent frames are used again.
+  const clean = splitter.push(bytes(STABLE_12340 + STABLE_12340));
+  assert.equal(clean.length, 2);
+  assert.equal(frameToHex(clean[0]!), STABLE_12340);
+  assert.equal(frameToHex(clean[1]!), STABLE_12340);
+  const timedLine = (body: Uint8Array, at: number): TimedFrame => ({ frame: parseFrame(body), hex: frameToHex(body), at });
+  assert.deepEqual(decideLive(timedLine(clean[0]!, 900), timedLine(garbage[0]!, 800), 1000), { ok: false, reason: "settling" });
+  assert.equal(decideLive(timedLine(clean[1]!, 950), timedLine(clean[0]!, 900), 1000).ok, true);
+});
+
+test("splitter: recovery recognises CR LF across a chunk boundary and reset clears discard mode", () => {
+  const splitter = new FrameSplitter();
+  const overlong = new Uint8Array(MAX_LINE_BYTES + 1).fill(0x7f);
+  overlong[overlong.length - 1] = 0x0d;
+  assert.equal(splitter.push(overlong).length, 1);
+  const next = splitter.push(Uint8Array.from([0x0a, ...bytes(STABLE_12340)]));
+  assert.equal(next.length, 1);
+  assert.equal(frameToHex(next[0]!), STABLE_12340);
+  assert.equal(splitter.push(new Uint8Array(MAX_LINE_BYTES + 1).fill(0x7f)).length, 1);
+  splitter.reset();
+  const afterReset = splitter.push(bytes(STABLE_12340));
+  assert.equal(afterReset.length, 1);
+  assert.equal(frameToHex(afterReset[0]!), STABLE_12340);
 });
 
 // ---------------------------------------------------------------- helpers
