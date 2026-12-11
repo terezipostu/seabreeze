@@ -8,6 +8,7 @@ import { attachUser } from "./lib/auth";
 import { corsOptions } from "./lib/cors";
 import { answerInLanguage, requestLanguage } from "./lib/i18n/response";
 import botWebhookRouter from "./routes/bot-webhook";
+import { createPerformanceMonitor } from "./lib/performance-monitor";
 
 const sessionSecret = process.env["SESSION_SECRET"];
 if (!sessionSecret) {
@@ -43,6 +44,7 @@ app.use(
     },
   }),
 );
+app.use(createPerformanceMonitor());
 app.use(cors(corsOptions()));
 app.use(botWebhookRouter);
 app.use(express.json({ limit: "2mb" }));
