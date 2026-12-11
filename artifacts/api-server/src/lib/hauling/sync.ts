@@ -324,6 +324,61 @@ async function upsert<T extends Mapped>(table: unknown, rows: T[], now: Date, ex
   return rows.length;
 }
 
+/**
+ * Optional receipt-only transport experiment. Use the actual SQL column names
+ * (unloadedAt, for example, is issued_at) and PostgreSQL's existing composite
+ * type, so the database performs the same typed conversion before conflict
+ * comparison. A single bound JSON string replaces thousands of bind values.
+ * Do not include id: its existing sequence/default must still be used.
+ */
+async function upsertReceiptsJsonb(
+  rows: ReturnType<typeof mapReceipt>[], now: Date, ex: Executor, setWhere: SQL,
+): Promise<number> {
+  if (!rows.length) return 0;
+  const table = haulingReceiptsTable;
+  const columns = Object.entries(getTableColumns(table)).filter(([key]) => key !== "id");
+  const names = sql.join(columns.map(([, col]) => sql.identifier(col.name)), sql`, `);
+  const selected = sql.join(columns.map(([, col]) => sql`incoming.${sql.identifier(col.name)}`), sql`, `);
+  const updates = sql.join(
+    columns.filter(([key]) => key !== "extId").map(([, col]) =>
+      sql`${sql.identifier(col.name)} = excluded.${sql.identifier(col.name)}`),
+    sql`, `,
+  );
+  // Keep the same row-count bound as the VALUES experiment for an A/B test.
+  const chunkSize = receiptBatchSize(process.env.SEABREEZE_HAULING_RECEIPT_BATCH_SIZE);
+  for (let i = 0; i < rows.length; i += chunkSize) {
+    const payload = JSON.stringify(rows.slice(i, i + chunkSize).map((row) => {
+      // Required keys include every existing non-id column. A future schema
+      // addition must be handled explicitly, not silently written as null.
+      const values: Omit<typeof table.$inferSelect, "id"> = {
+        ...row, syncedAt: now, missingSince: null,
+      };
+      return Object.fromEntries(columns.map(([key, col]) => {
+        const value = values[key as keyof typeof values];
+        if (value === undefined) throw new Error("receipt_jsonb_missing_column");
+        // Preserve Date/number input semantics and Node's UTF-8 encoding,
+        // including replacement of an unpaired UTF-16 surrogate in text.
+        const encoded = value instanceof Date ? value.toISOString()
+          : typeof value === "number" ? String(value)
+          : typeof value === "string" ? Buffer.from(value, "utf8").toString("utf8")
+          : value;
+        return [col.name, encoded];
+      }));
+    }));
+    // Explicit columns, no schema changes, no interpolation of source values
+    // into SQL text. WHERE true disambiguates INSERT SELECT ... ON CONFLICT.
+    await ex.execute(sql`
+      insert into ${table} (${names})
+      select ${selected}
+      from jsonb_populate_recordset(null::${table}, ${payload}::jsonb) as incoming
+      where true
+      on conflict (${sql.identifier(table.extId.name)}) do update set ${updates}
+      where ${setWhere}
+    `);
+  }
+  return rows.length;
+}
+
 /** Rows held and not marked as missing. */
 async function heldCount(table: unknown, ex: Executor = db, extra?: SQL): Promise<number> {
   const t = table as MirrorTable;
@@ -371,7 +426,12 @@ async function readReceipts(ctx: RunContext): Promise<void> {
   // Storing and marking go together: a failure in between leaves the table as it was.
   await timed(ctx.timing, "receipts.transaction", () => db.transaction(async (tx) => {
     if (list.length === 0 && (await heldCount(haulingReceiptsTable, tx)) > 0) throw new SourceError("empty_answer");
-    result.rows = await timed(ctx.timing, "receipts.upsert", () => upsert(haulingReceiptsTable, rows, ctx.now, tx));
+    const jsonbFilter = process.env.SEABREEZE_HAULING_RECEIPT_JSONB === "1"
+      ? receiptChangeFilter(process.env.SEABREEZE_HAULING_SKIP_UNCHANGED_RECEIPTS)
+      : undefined;
+    result.rows = await timed(ctx.timing, "receipts.upsert", () => jsonbFilter
+      ? upsertReceiptsJsonb(rows, ctx.now, tx, jsonbFilter)
+      : upsert(haulingReceiptsTable, rows, ctx.now, tx));
     if (rejected === 0) result.missing = await timed(ctx.timing, "receipts.markMissing", () => markMissing(haulingReceiptsTable, rows.map((r) => r.extId), ctx.now, tx));
   }));
   if (rejected > 0) throw rejectedError(rejected, reasons);

@@ -521,6 +521,124 @@ describe("Uğursuz, natamam və boş cavab saxlanmış məlumatı əvəz etmir",
     }
   });
 
+  test("optional receipt JSONB mode matches VALUES data and preserves partial and returning receipts", async () => {
+    const flags = ["SEABREEZE_HAULING_SKIP_UNCHANGED_RECEIPTS", "SEABREEZE_HAULING_RECEIPT_BATCH_SIZE", "SEABREEZE_HAULING_RECEIPT_JSONB"] as const;
+    const previous = flags.map((key) => process.env[key]);
+    process.env[flags[0]] = "1";
+    process.env[flags[1]] = "500";
+    const customise = () => {
+      const row = src(source.data.receipts, 10_005);
+      row["quantity"] = "21.1236";
+      row["unloadedAt"] = "2026-05-13T09:12:15.123+04:00";
+      row["driverName"] = "Əli 'test' \"şüşə\"";
+      row["note"] = "Sətir 1\nSətir 2 \\ test";
+      row["driverPhone"] = null;
+      row["isCardless"] = false;
+      row["printCount"] = 0;
+    };
+    const businessRows = async () => (await db.select().from(haulingReceiptsTable).orderBy(asc(haulingReceiptsTable.extId)))
+      .map(({ id, syncedAt, ...rest }) => rest);
+    try {
+      delete process.env[flags[2]];
+      await fresh();
+      customise();
+      const legacy = await read();
+      assert.equal(legacy?.status, "ok", legacy?.error ?? undefined);
+      const expected = await businessRows();
+      assert.equal(expected.length, 24);
+      process.env[flags[2]] = "1";
+      await fresh();
+      customise();
+      const first = await read();
+      assert.equal(first?.status, "ok", first?.error ?? undefined);
+      assert.deepEqual(first?.resources.receipts, legacy?.resources.receipts);
+      assert.deepEqual(await businessRows(), expected);
+      const original = await receipt("10005");
+      const sentinel = new Date("2000-01-01T00:00:00.000Z");
+      await db.update(haulingReceiptsTable).set({ syncedAt: sentinel });
+      assert.equal((await read())?.status, "ok");
+      assert.equal((await receipt("10005")).syncedAt.getTime(), sentinel.getTime());
+      const all = source.data.receipts;
+      src(all, 10_005)["quantity"] = 22.5;
+      src(all, 10_005)["note"] = null;
+      source.data.receipts = without(all, 10_024);
+      assert.equal((await read())?.status, "ok");
+      const changed = await receipt("10005");
+      assert.equal(changed.id, original.id);
+      assert.equal(changed.quantity, 22.5);
+      assert.equal(changed.note, null);
+      assert.notEqual(changed.syncedAt.getTime(), sentinel.getTime());
+      const gone = await receipt("10024");
+      assert.ok(gone.missingSince);
+      source.data.receipts = all;
+      assert.equal((await read())?.status, "ok");
+      assert.equal((await receipt("10024")).id, gone.id);
+      assert.equal((await receipt("10024")).missingSince, null);
+      const before = await receipt("10003");
+      const bad = src(all, 10_003);
+      bad["unloadedAt"] = "invalid";
+      src(all, 10_005)["quantity"] = 23;
+      source.data.receipts = without(all, 10_024);
+      const partial = await read();
+      assert.equal(partial?.status, "error");
+      assert.equal(partial?.resources.receipts?.rejected, 1);
+      assert.equal(partial?.resources.receipts?.missing, 0);
+      assert.deepEqual(await receipt("10003"), before);
+      assert.equal((await receipt("10005")).quantity, 23);
+      assert.equal((await receipt("10024")).missingSince, null);
+      source.data.receipts = [];
+      const empty = await read();
+      assert.equal(empty?.status, "error");
+      assert.equal(await count("hauling_receipts"), 24);
+      assert.equal((await receipt("10024")).missingSince, null);
+    } finally {
+      flags.forEach((key, i) => {
+        const value = previous[i];
+        if (value === undefined) delete process.env[key];
+        else process.env[key] = value;
+      });
+    }
+  });
+
+  test("optional receipt JSONB mode rolls back earlier batches when a later batch fails", async () => {
+    const flags = ["SEABREEZE_HAULING_SKIP_UNCHANGED_RECEIPTS", "SEABREEZE_HAULING_RECEIPT_BATCH_SIZE", "SEABREEZE_HAULING_RECEIPT_JSONB"] as const;
+    const previous = flags.map((key) => process.env[key]);
+    process.env[flags[0]] = "1";
+    process.env[flags[1]] = "500";
+    process.env[flags[2]] = "1";
+    try {
+      await fresh();
+      const example = source.data.receipts[0]!;
+      source.data.receipts = Array.from({ length: 501 }, (_, i) => ({
+        ...example, id: 30000 + i, receiptNumber: String(30000 + i), tripNumber: i + 1,
+      }));
+      const first = await read();
+      assert.equal(first?.status, "ok", first?.error ?? undefined);
+      assert.equal(first?.resources.receipts?.rows, 501);
+      assert.equal(await count("hauling_receipts"), 501);
+      const before = await db.select().from(haulingReceiptsTable).orderBy(asc(haulingReceiptsTable.extId));
+      source.data.receipts[0]!["quantity"] = 23;
+      // numeric(14,3) cannot store this value. The first 500 rows must not commit.
+      source.data.receipts[500]!["quantity"] = 1_000_000_000_000;
+      const failed = await read();
+      assert.equal(failed?.status, "error");
+      assert.equal(failed?.resources.receipts?.ok, false);
+      assert.deepEqual(await db.select().from(haulingReceiptsTable).orderBy(asc(haulingReceiptsTable.extId)), before);
+      source.data.receipts[500]!["quantity"] = 24;
+      const recovered = await read();
+      assert.equal(recovered?.status, "ok", recovered?.error ?? undefined);
+      assert.equal((await receipt("30000")).quantity, 23);
+      assert.equal((await receipt("30500")).quantity, 24);
+      assert.equal(await count("hauling_receipts"), 501);
+    } finally {
+      flags.forEach((key, i) => {
+        const value = previous[i];
+        if (value === undefined) delete process.env[key];
+        else process.env[key] = value;
+      });
+    }
+  });
+
   test("optional sync timings report fixed stages without changing receipt results", async () => {
     await fresh();
     const previous = process.env.SEABREEZE_HAULING_SYNC_TIMING;
