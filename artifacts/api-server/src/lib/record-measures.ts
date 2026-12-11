@@ -90,8 +90,8 @@ export function exitedBetween(start: Date, end: Date): SQL {
  * same window. `conds` narrows the records — never by time.
  */
 export async function figuresBetween(start: Date, end: Date, conds: Array<SQL | undefined> = []): Promise<RecordFigures> {
-  const [placed] = await db
-    .select({
+  const [[placed], [exited]] = await Promise.all([
+    db.select({
       records: RECORD_MEASURES.records,
       entries: RECORD_MEASURES.entries,
       scaleKg: RECORD_MEASURES.scaleKg,
@@ -99,13 +99,10 @@ export async function figuresBetween(start: Date, end: Date, conds: Array<SQL | 
       historicalKg: RECORD_MEASURES.historicalKg,
       historicalRecords: RECORD_MEASURES.historicalRecords,
       cancelled: RECORD_MEASURES.cancelled,
-    })
-    .from(T)
-    .where(and(placedBetween(start, end), ...conds));
-  const [exited] = await db
-    .select({ exits: sql<number>`count(*)::int` })
-    .from(T)
-    .where(and(exitedBetween(start, end), ...conds));
+    }).from(T).where(and(placedBetween(start, end), ...conds)),
+    db.select({ exits: sql<number>`count(*)::int` })
+      .from(T).where(and(exitedBetween(start, end), ...conds)),
+  ]);
   return { ...NO_FIGURES, ...placed, exits: exited?.exits ?? 0 };
 }
 

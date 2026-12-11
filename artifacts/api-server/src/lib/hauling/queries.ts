@@ -241,8 +241,11 @@ export async function unitTotals(where: SQL | undefined): Promise<UnitTotal[]> {
 
 /** Trips, vehicles and the per-unit totals of any set of operations. */
 export async function operationTotals(where: SQL | undefined): Promise<{ trips: number; vehicles: number; totals: UnitTotal[] }> {
-  const [tot] = await db.select({ trips: TRIPS, vehicles: VEHICLES }).from(R).where(where);
-  return { trips: tot?.trips ?? 0, vehicles: tot?.vehicles ?? 0, totals: await unitTotals(where) };
+  const [[tot], totals] = await Promise.all([
+    db.select({ trips: TRIPS, vehicles: VEHICLES }).from(R).where(where),
+    unitTotals(where),
+  ]);
+  return { trips: tot?.trips ?? 0, vehicles: tot?.vehicles ?? 0, totals };
 }
 
 export type UnitTotalGroup = { key: string | null; trips: number; totals: UnitTotal[] };
@@ -543,30 +546,27 @@ export async function dashboard(dateParam?: string | PeriodFilter, options: { le
   const period = await resolveReceiptFilter(typeof dateParam === "object" ? dateParam : { dateFrom: single, dateTo: single }, {}, { leadershipMaterials: options.leadership === true });
   const date = period.dateFrom;
   const dayWhere = period.where;
-  const units = await unitTotals(dayWhere);
-  const [tot] = await db.select({ unloads: TRIPS, vehicles: VEHICLES }).from(R).where(dayWhere);
+  const [units, [tot]] = await Promise.all([
+    unitTotals(dayWhere),
+    db.select({ unloads: TRIPS, vehicles: VEHICLES }).from(R).where(dayWhere),
+  ]);
   // An operation without a point id is grouped by the point name it carries: different spellings stay different rows.
   const looseName = sql`case when ${R.pointExtId} is null then ${R.pointName} end`;
-  const perPoint = (await db
-    .select({ pointExtId: R.pointExtId, pointName: sql<string | null>`max(${R.pointName})`, unloads: TRIPS, vehicles: VEHICLES, ...unitAggregates(units) } as never)
-    .from(R)
-    .where(dayWhere)
-    .groupBy(R.pointExtId, looseName)
-    .orderBy(MOST_TRIPS, sql`${R.pointExtId} asc nulls last`, sql`${looseName} asc nulls last`)) as Array<Record<string, unknown>>;
-
   const P = haulingPointsTable;
   const S = haulingShiftsTable;
   // Points the source lists and does not call inactive; an unrecognised status is not taken for «inactive».
-  const points = await db
-    .select()
-    .from(P)
-    .where(and(isNull(P.missingSince), sql`${P.isActive} is distinct from false`))
-    .orderBy(sql`${P.name} asc nulls last`, asc(P.id));
-  const openShifts = await db
-    .select()
-    .from(S)
-    .where(and(eq(S.status, "open"), isNull(S.missingSince), isNotNull(S.pointExtId)))
-    .orderBy(desc(S.startedAt), desc(S.id));
+  const [pointRows, points, openShifts] = await Promise.all([
+    db.select({ pointExtId: R.pointExtId, pointName: sql<string | null>`max(${R.pointName})`, unloads: TRIPS, vehicles: VEHICLES, ...unitAggregates(units) } as never)
+      .from(R).where(dayWhere).groupBy(R.pointExtId, looseName)
+      .orderBy(MOST_TRIPS, sql`${R.pointExtId} asc nulls last`, sql`${looseName} asc nulls last`),
+    db.select().from(P)
+      .where(and(isNull(P.missingSince), sql`${P.isActive} is distinct from false`))
+      .orderBy(sql`${P.name} asc nulls last`, asc(P.id)),
+    db.select().from(S)
+      .where(and(eq(S.status, "open"), isNull(S.missingSince), isNotNull(S.pointExtId)))
+      .orderBy(desc(S.startedAt), desc(S.id)),
+  ]);
+  const perPoint = pointRows as Array<Record<string, unknown>>;
   const openByPoint = new Map<string, HaulingShiftRow>();
   for (const s of openShifts) if (s.pointExtId && !openByPoint.has(s.pointExtId)) openByPoint.set(s.pointExtId, s);
   const dayByPoint = new Map<string, Record<string, unknown>>();
