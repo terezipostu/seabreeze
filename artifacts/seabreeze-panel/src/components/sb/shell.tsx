@@ -46,7 +46,7 @@ export function Shell({ children }: { children: ReactNode }) {
   });
   const canBotReq = canAny("bot.requests.view", "bot.requests.decide");
   const botRequests = useCountBotRequests({
-    query: { enabled: canBotReq, queryKey: getCountBotRequestsQueryKey(), refetchInterval: 5_000, retry: false },
+    query: { enabled: can("bot.requests.view"), queryKey: getCountBotRequestsQueryKey(), refetchInterval: 5_000, retry: false },
   });
   // Mərkəzi Anbar: the requests that wait for Tərəzi's decision.
   const canCargo = can("cargo.view");

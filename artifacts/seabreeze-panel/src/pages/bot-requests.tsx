@@ -1,3 +1,4 @@
+import { sharedShellQueryOptions } from "@/lib/shared-shell-query";
 import { useState, type ReactNode } from "react";
 import { useSearch } from "wouter";
 import { useQueryClient } from "@tanstack/react-query";
@@ -53,7 +54,7 @@ export default function BotRequests() {
   const [page, setPage] = useState(1);
   const params = { status, ...typeParams(type), ...filterParams(filter, filter.search, page) };
   const q = useListBotRequests(params, { query: { queryKey: getListBotRequestsQueryKey(params), refetchInterval: LIVE_MS, enabled: type !== "cargo" && canRequests } });
-  const count = useCountBotRequests({ query: { queryKey: getCountBotRequestsQueryKey(), refetchInterval: LIVE_MS } });
+  const count = useCountBotRequests({ query: { ...sharedShellQueryOptions, enabled: can("bot.requests.view") && type !== "cargo", queryKey: getCountBotRequestsQueryKey() } });
   const decide = useDecideBotRequest();
   const [openId, setOpenId] = useState<number | null>(null);
   const [ask, setAsk] = useState<{ req: BotRequest; decision: Decision } | null>(null);

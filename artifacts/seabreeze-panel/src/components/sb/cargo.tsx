@@ -1,3 +1,4 @@
+import { sharedShellQueryOptions } from "@/lib/shared-shell-query";
 import { useState, type ReactNode } from "react";
 import { Link, useLocation, useSearch } from "wouter";
 import { useQuery, useQueryClient, type QueryClient, type UseQueryResult } from "@tanstack/react-query";
@@ -256,7 +257,7 @@ export function CargoBoard({ variant, title, sub, canDecide = false, canExport =
   const params: ListCargoParams = { list, ...narrowed, page };
   // Both lists and the open card are read again every half a minute, so a status decided or a weight read in Tərəzi shows without anyone asking for it.
   const q = useListCargo(params, { query: { enabled: !warehouse, queryKey: getListCargoQueryKey(params), refetchInterval: 30_000 } });
-  const count = useCountCargo({ query: { enabled: !warehouse, queryKey: getCountCargoQueryKey(), refetchInterval: 30_000 } });
+  const count = useCountCargo({ query: { ...sharedShellQueryOptions, enabled: !warehouse, queryKey: getCountCargoQueryKey() } });
   const today = bakuYmd();
   const range = leadershipReportRange(period.key, period.key === "custom" ? period.custom : periodRange(period.key, today), today);
   const warehouseParams = new URLSearchParams({ dateFrom: range.from, dateTo: range.to });

@@ -1,3 +1,4 @@
+import { sharedShellQueryOptions } from "@/lib/shared-shell-query";
 import { useState } from "react";
 import { useLocation } from "wouter";
 import { CloudOff, LogOut as ExitIcon, Truck } from "lucide-react";
@@ -26,7 +27,7 @@ export default function OnSite() {
   const { online } = useOffline();
   const trips = useLocalTrips();
   const [exitFor, setExitFor] = useState<TripRecord | null>(null);
-  const q = useListOnSiteVehicles({ query: { queryKey: getListOnSiteVehiclesQueryKey(), refetchInterval: 30_000 } });
+  const q = useListOnSiteVehicles({ query: { ...sharedShellQueryOptions, queryKey: getListOnSiteVehiclesQueryKey() } });
   const at = (r: TripRecord) => new Date(r.entryAt ?? r.createdAt).getTime();
   const items = mergeOnSite(q.data, q.dataUpdatedAt, trips).sort((a, b) => at(a.record) - at(b.record));
   const now = new Date();

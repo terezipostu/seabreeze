@@ -1,3 +1,4 @@
+import { sharedShellQueryOptions } from "@/lib/shared-shell-query";
 import { useState, type ReactNode } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { ExternalLink, MonitorSmartphone, ShieldCheck, ShieldX } from "lucide-react";
@@ -44,7 +45,7 @@ export default function DeviceRequests() {
   const [tab, setTab] = useState<Tab>("pending");
   const params = { status: tab };
   const q = useListDevices(params, { query: { queryKey: getListDevicesQueryKey(params), refetchInterval: tab === "pending" ? 30_000 : false } });
-  const count = useCountDeviceRequests({ query: { queryKey: getCountDeviceRequestsQueryKey(), refetchInterval: 30_000, retry: false } });
+  const count = useCountDeviceRequests({ query: { ...sharedShellQueryOptions, queryKey: getCountDeviceRequestsQueryKey() } });
   const [ask, setAsk] = useState<{ decision: Decision; device: DeviceEntry } | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const approve = useApproveDevice();
