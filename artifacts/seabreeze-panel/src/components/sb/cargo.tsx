@@ -1,3 +1,4 @@
+import { useDebouncedFilter } from "@/lib/debounced-filter";
 import { useState, type ReactNode } from "react";
 import { Link, useLocation, useSearch } from "wouter";
 import { useQuery, useQueryClient, type QueryClient, type UseQueryResult } from "@tanstack/react-query";
@@ -239,8 +240,8 @@ export function CargoBoard({ variant, title, sub, canDecide = false, canExport =
   const search = useSearch();
   const [location, go] = useLocation();
   const [list, setList] = useState<CargoList>("pending");
-  const [filter, setFilter] = useState<Filter>(NO_FILTER);
   const [page, setPage] = useState(1);
+  const { draft: filter, applied: appliedFilter, change: changeFilter } = useDebouncedFilter<Filter>(NO_FILTER, setPage);
   const warehouse = variant === "warehouse";
   const [warehouseDirection, setWarehouseDirection] = useState<WarehouseDirection>("all");
   const period = usePeriod("today");
@@ -252,7 +253,7 @@ export function CargoBoard({ variant, title, sub, canDecide = false, canExport =
   const [ask, setAsk] = useState<Ask | null>(null);
   const [err, setErr] = useState<string | null>(null);
 
-  const narrowed = filterQuery(filter);
+  const narrowed = filterQuery(appliedFilter);
   const params: ListCargoParams = { list, ...narrowed, page };
   // Both lists and the open card are read again every half a minute, so a status decided or a weight read in Tərəzi shows without anyone asking for it.
   const q = useListCargo(params, { query: { enabled: !warehouse, queryKey: getListCargoQueryKey(params), refetchInterval: 30_000 } });
@@ -334,7 +335,7 @@ export function CargoBoard({ variant, title, sub, canDecide = false, canExport =
       ) : (
         <>
       <Tabs value={list} onChange={(v) => { setList(v); setPage(1); }} items={tabs} />
-      <FilterBar value={filter} onChange={(f) => { setFilter(f); setPage(1); }} />
+      <FilterBar value={filter} onChange={changeFilter} />
       <section className="sb-card overflow-hidden" data-testid={`list-cargo-${list}`}>
         {q.isLoading ? <SkeletonRows rows={6} /> : !q.data ? (
           <ErrorState onRetry={() => q.refetch()} text={apiStatus(q.error) === 400 ? apiErrorMessage(q.error) : undefined} />

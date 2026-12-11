@@ -1,3 +1,4 @@
+import { useDebouncedFilter } from "@/lib/debounced-filter";
 import { useState, type ReactNode } from "react";
 import { useSearch } from "wouter";
 import { useQueryClient } from "@tanstack/react-query";
@@ -49,9 +50,9 @@ export default function BotRequests() {
   // A record card of Tərəzi links here with `?cargo=ID`: the cargo list opens with that card.
   const [type, setType] = useState<TypeKey>(() => ((new URLSearchParams(search).get("cargo") && canCargo) || !canRequests ? "cargo" : "entry"));
   const [status, setStatus] = useState<Status>("pending");
-  const [filter, setFilter] = useState<DateFilter>({ search: "", dateFrom: "", dateTo: "" });
   const [page, setPage] = useState(1);
-  const params = { status, ...typeParams(type), ...filterParams(filter, filter.search, page) };
+  const { draft: filter, applied: appliedFilter, change: changeFilter } = useDebouncedFilter<DateFilter>({ search: "", dateFrom: "", dateTo: "" }, setPage);
+  const params = { status, ...typeParams(type), ...filterParams(appliedFilter, appliedFilter.search, page) };
   const q = useListBotRequests(params, { query: { queryKey: getListBotRequestsQueryKey(params), refetchInterval: LIVE_MS, enabled: type !== "cargo" && canRequests } });
   const count = useCountBotRequests({ query: { queryKey: getCountBotRequestsQueryKey(), refetchInterval: LIVE_MS } });
   const decide = useDecideBotRequest();
@@ -141,7 +142,7 @@ export default function BotRequests() {
     <Page title={t("nav.botRequests")} sub={t("bot.req.sub")}>
       {typeBar}
       <Tabs value={status} onChange={(s) => { setStatus(s); setPage(1); setOpenId(null); }} items={tabs} />
-      <FilterBar value={filter} onChange={(f) => { setFilter(f); setPage(1); }} placeholder={t("bot.req.searchPh")} />
+      <FilterBar value={filter} onChange={changeFilter} placeholder={t("bot.req.searchPh")} />
       <section className="sb-card overflow-hidden">
         {q.isLoading ? <SkeletonRows rows={6} /> : !q.data ? <ErrorState onRetry={() => q.refetch()} /> : !items.length ? (
           <EmptyState title={t("bot.req.empty")} text={t("bot.req.emptyText")} icon={<MessageSquareText size={20} />} />

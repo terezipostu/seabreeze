@@ -1,3 +1,4 @@
+import { useDebouncedFilter } from "@/lib/debounced-filter";
 import { useState, type ReactNode } from "react";
 import { ChevronRight, MessageSquareText } from "lucide-react";
 import {
@@ -33,11 +34,11 @@ export default function WarehouseRequestsPage() {
   const merged = session.user.role === "manager" || session.user.role === "top_manager";
   const [type, setType] = useState<TypeKey>("all");
   const [status, setStatus] = useState<Status>("pending");
-  const [filter, setFilter] = useState<DateFilter>({ search: "", dateFrom: "", dateTo: "" });
   const [page, setPage] = useState(1);
+  const { draft: filter, applied: appliedFilter, change: changeFilter } = useDebouncedFilter<DateFilter>({ search: "", dateFrom: "", dateTo: "" }, setPage);
   const [openId, setOpenId] = useState<number | null>(null);
   const activeType = merged && type === "leadership_act" ? "release_act" : type;
-  const params = { status, ...typeParams(activeType), ...filterParams(filter, filter.search, page) };
+  const params = { status, ...typeParams(activeType), ...filterParams(appliedFilter, appliedFilter.search, page) };
   const q = useListWarehouseRequests(params, { query: { queryKey: getListWarehouseRequestsQueryKey(params), refetchInterval: LIVE_MS } });
   const count = useCountWarehouseRequests({ query: { queryKey: getCountWarehouseRequestsQueryKey(), refetchInterval: LIVE_MS } });
   const items = q.data?.items ?? [];
@@ -70,7 +71,7 @@ export default function WarehouseRequestsPage() {
         </div>
       </div>
       <Tabs value={status} onChange={(s) => { setStatus(s); setPage(1); setOpenId(null); }} items={tabs} />
-      <FilterBar value={filter} onChange={(f) => { setFilter(f); setPage(1); }} placeholder={t("bot.req.searchPh")} />
+      <FilterBar value={filter} onChange={changeFilter} placeholder={t("bot.req.searchPh")} />
       <section className="sb-card overflow-hidden" data-testid={`list-wh-requests-${status}`}>
         {q.isLoading ? <SkeletonRows rows={6} /> : !q.data ? <ErrorState onRetry={() => q.refetch()} /> : !items.length ? (
           <EmptyState title={t("bot.req.empty")} text={t("bot.req.emptyText")} icon={<MessageSquareText size={20} />} />
