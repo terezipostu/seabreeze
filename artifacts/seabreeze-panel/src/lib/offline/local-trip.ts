@@ -36,16 +36,19 @@ export function cleanName(raw: string | null | undefined): string | null {
   return s.length ? s : null;
 }
 
-function resolve(id: number | null | undefined, name: string | null | undefined, list: readonly Named[] | undefined): { id: number | null; name: string | null } {
+type CatalogName = Named | { id: number; fullName: string };
+const nameOf = (row: CatalogName): string => "name" in row ? row.name : row.fullName;
+
+function resolve(id: number | null | undefined, name: string | null | undefined, list: readonly CatalogName[] | undefined): { id: number | null; name: string | null } {
   if (id) {
     const row = list?.find((x) => x.id === id);
-    if (row) return { id: row.id, name: row.name };
+    if (row) return { id: row.id, name: nameOf(row) };
   }
   const n = cleanName(name);
   if (!n) return { id: null, name: null };
   const key = n.toLowerCase();
-  const existing = list?.find((x) => x.name.toLowerCase() === key);
-  return existing ? { id: existing.id, name: existing.name } : { id: null, name: n };
+  const existing = list?.find((x) => nameOf(x).toLowerCase() === key);
+  return existing ? { id: existing.id, name: nameOf(existing) } : { id: null, name: n };
 }
 
 const numOrNull = (v: number | null | undefined) => (v === undefined || v === null || Number.isNaN(v) ? null : v);
@@ -54,8 +57,8 @@ const numOrNull = (v: number | null | undefined) => (v === undefined || v === nu
 export function localRecord(op: OfflineOp, catalogs: Catalogs): TripRecord {
   const input = op.record;
   if (op.kind !== "record" || !input) throw new Error("not a record operation");
-  const drivers = catalogs.drivers?.map((d) => ({ id: d.id, name: d.fullName }));
-  const driver = resolve(input.driverId, input.driverName, drivers);
+  // Search the existing driver catalog instead of copying every driver for every local record.
+  const driver = resolve(input.driverId, input.driverName, catalogs.drivers);
   const sender = resolve(input.senderCompanyId, input.senderCompanyName, catalogs.companies);
   const receiver = resolve(input.receiverCompanyId, input.receiverCompanyName, catalogs.companies);
   const project = resolve(input.projectId, input.projectName, catalogs.projects);
@@ -163,7 +166,11 @@ export function buildTrips(ops: readonly OfflineOp[], catalogs: Catalogs): Local
   const groups = new Map<string, OfflineOp[]>();
   for (const op of sorted) {
     const key = op.kind === "record" ? `key:${op.clientKey}` : op.recordClientKey ? `key:${op.recordClientKey}` : `id:${op.recordId}`;
-    groups.set(key, [...(groups.get(key) ?? []), op]);
+    // These arrays belong to this invocation. Appending avoids copying the
+    // entire group on every operation; input arrays/operations are never mutated.
+    const group = groups.get(key);
+    if (group) group.push(op);
+    else groups.set(key, [op]);
   }
   const trips: LocalTrip[] = [];
   for (const group of groups.values()) {

@@ -276,3 +276,31 @@ describe("the «on site» list", () => {
     assert.deepEqual(ids(mergeOnSite(undefined, 0, buildTrips([recordOp()], catalogs))), [-3]);
   });
 });
+
+describe("Phase 2.7 — allocation regression", () => {
+  test("driver lookup preserves first match, chosen id and unknown-name fallback", () => {
+    const c: Catalogs = { drivers: [
+      { id: 55, fullName: "Elçin Məmmədov" },
+      { id: 56, fullName: "ELÇİN MƏMMƏDOV" },
+    ] };
+    assert.equal(localRecord(recordOp(), c).driverId, 55);
+    const chosen = localRecord(recordOp({ record: { ...input, driverId: 56 } }), c);
+    assert.equal(chosen.driverId, 56);
+    assert.equal(chosen.driverName, "ELÇİN MƏMMƏDOV");
+    const unknown = localRecord(recordOp({ record: { ...input, driverName: " Yeni   sürücü " } }), c);
+    assert.equal(unknown.driverId, null);
+    assert.equal(unknown.driverName, "Yeni sürücü");
+  });
+
+  test("large trip group retains original sequence and input order without mutation", () => {
+    const prints = Array.from({ length: 500 }, (_, i) => printOp({ seq: 5 + i, clientKey: "print-" + i }));
+    const ops = [...prints, exitOp(), recordOp()].reverse();
+    const original = ops.map(o => o.seq);
+    const [trip] = buildTrips(Object.freeze(ops), catalogs);
+    assert.deepEqual(ops.map(o => o.seq), original);
+    assert.equal(trip!.ops.length, 502);
+    assert.deepEqual(trip!.ops.map(o => o.seq), Array.from({ length: 502 }, (_, i) => i + 3));
+    assert.equal(trip!.prints.length, 500);
+    assert.equal(trip!.record.netKg, 26150);
+  });
+});

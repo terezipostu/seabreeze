@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { useLocation } from "wouter";
 import { CloudOff, LogOut as ExitIcon, Truck } from "lucide-react";
 import { getListOnSiteVehiclesQueryKey, useListOnSiteVehicles, type TripRecord } from "@workspace/api-client-react";
@@ -27,8 +27,11 @@ export default function OnSite() {
   const trips = useLocalTrips();
   const [exitFor, setExitFor] = useState<TripRecord | null>(null);
   const q = useListOnSiteVehicles({ query: { queryKey: getListOnSiteVehiclesQueryKey(), refetchInterval: 30_000 } });
+  const items = useMemo(() => {
+    const at = (r: TripRecord) => new Date(r.entryAt ?? r.createdAt).getTime();
+    return mergeOnSite(q.data, q.dataUpdatedAt, trips).sort((a, b) => at(a.record) - at(b.record));
+  }, [q.data, q.dataUpdatedAt, trips]);
   const at = (r: TripRecord) => new Date(r.entryAt ?? r.createdAt).getTime();
-  const items = mergeOnSite(q.data, q.dataUpdatedAt, trips).sort((a, b) => at(a.record) - at(b.record));
   const now = new Date();
   const hours = (r: TripRecord) => (now.getTime() - at(r)) / 3_600_000;
   /** A saved record opens its own page (which needs the server); one that lives on this computer opens its receipt here. */
