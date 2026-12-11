@@ -108,6 +108,7 @@ export default function RecordNew() {
     plates: templateIndex([], templates.data?.plates ?? [], "plates"),
     makes: templateIndex(makes.data ?? [], templates.data?.makes ?? [], "makes"),
     senders: templateIndex((companies.data ?? []).filter(c => c.isActive).map(c => c.name), templates.data?.senders ?? [], "senders"),
+    receivers: templateIndex((companies.data ?? []).filter(c => c.isActive).map(c => c.name), templates.data?.receivers ?? [], "receivers"),
     projects: templateIndex((projects.data ?? []).filter(c => c.isActive).map(c => c.name), templates.data?.projects ?? [], "projects"),
     products: templateIndex((products.data ?? []).filter(c => c.isActive).map(c => c.name), templates.data?.products ?? [], "products"),
   }), [templates.data, makes.data, companies.data, projects.data, products.data]);
@@ -613,7 +614,7 @@ export default function RecordNew() {
                     )}
                     {show("receiverCompany") && (
                       <Field label={label("receiverCompany")} required={req("receiverCompany")} error={err.receiverCompany?.message}>
-                        <input list="dl-companies" {...form.register("receiverCompany")} className={inputCls(err.receiverCompany)} autoComplete="off" data-testid="input-receiverCompany" />
+                        {operatorTemplates ? <RegistrationTemplateField kind="receivers" index={indexes.receivers} value={watch.receiverCompany ?? ""} inputProps={form.register("receiverCompany")} onPick={value => form.setValue("receiverCompany", value, { shouldDirty: true, shouldValidate: true })} className={inputCls(err.receiverCompany)} data-testid="input-receiverCompany" /> : <input list="dl-companies" {...form.register("receiverCompany")} className={inputCls(err.receiverCompany)} autoComplete="off" data-testid="input-receiverCompany" />}
                       </Field>
                     )}
                     {show("project") && (

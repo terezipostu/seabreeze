@@ -1,8 +1,8 @@
-export const TEMPLATE_KINDS = ["products", "projects", "senders", "makes", "plates"] as const;
+export const TEMPLATE_KINDS = ["products", "projects", "senders", "receivers", "makes", "plates"] as const;
 export type TemplateKind = (typeof TEMPLATE_KINDS)[number];
 export type TemplateLists = Record<TemplateKind, string[]>;
 export type TemplateRow = { kind: TemplateKind; matchKey: string; value: string };
-export const emptyTemplateLists = (): TemplateLists => ({ products: [], projects: [], senders: [], makes: [], plates: [] });
+export const emptyTemplateLists = (): TemplateLists => ({ products: [], projects: [], senders: [], receivers: [], makes: [], plates: [] });
 
 export function registrationTemplateRows(input: unknown): TemplateRow[] {
   if (!input || typeof input !== "object" || Array.isArray(input)) throw new Error("Şablon faylının formatı düzgün deyil");

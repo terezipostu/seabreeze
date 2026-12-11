@@ -12,3 +12,11 @@ test("existing catalog wins, Azerbaijani and plate search preserve the original 
   assert.deepEqual(matchTemplates(templateIndex(["Çınqıl"], ["çınqıl", "Qum"], "products"), "cinqil", "products"), ["Çınqıl"]);
   assert.deepEqual(matchTemplates(templateIndex([], ["01AB123", "34ABC123"], "plates"), "01-ab", "plates"), ["01AB123"]);
 });
+
+test("receiving company suggestions merge active catalog names and search the separate receiver list", () => {
+  const receivers = templateIndex(["Existing MMC"], ["existing mmc", "Qəbul MMC", "Other MMC"], "receivers");
+  assert.equal(receivers.length, 3);
+  assert.deepEqual(matchTemplates(receivers, "qebul", "receivers"), ["Qəbul MMC"]);
+  assert.deepEqual(matchTemplates(receivers, "existing", "receivers"), ["Existing MMC"]);
+  assert.deepEqual(matchTemplates(receivers, "Sender only", "receivers"), []);
+});

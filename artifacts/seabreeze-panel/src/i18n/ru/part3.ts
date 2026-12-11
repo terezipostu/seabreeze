@@ -77,6 +77,7 @@ export const part3 = {
   "regTemplates.products": "Названия товаров",
   "regTemplates.projects": "Проекты",
   "regTemplates.senders": "Контрагенты-отправители",
+  "regTemplates.receivers": "Компании-получатели",
   "regTemplates.makes": "Марки машин",
   "regTemplates.plates": "Номера машин",
   "regTemplates.file": "Файл шаблонов (.json)",

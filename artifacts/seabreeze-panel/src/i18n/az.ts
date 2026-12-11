@@ -706,6 +706,7 @@ export const az = {
   "regTemplates.products": "Mal adları",
   "regTemplates.projects": "Layihələr",
   "regTemplates.senders": "Göndərən kontragentlər",
+  "regTemplates.receivers": "Qəbul edən şirkətlər",
   "regTemplates.makes": "Maşın markaları",
   "regTemplates.plates": "Maşın nömrələri",
   "regTemplates.file": "Şablon faylı (.json)",

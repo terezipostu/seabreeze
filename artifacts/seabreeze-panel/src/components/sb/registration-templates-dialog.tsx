@@ -9,7 +9,7 @@ import { t, type TKey } from "@/i18n";
 
 const labels: Record<TemplateKind, TKey> = {
   products: "regTemplates.products", projects: "regTemplates.projects", senders: "regTemplates.senders",
-  makes: "regTemplates.makes", plates: "regTemplates.plates",
+  receivers: "regTemplates.receivers", makes: "regTemplates.makes", plates: "regTemplates.plates",
 };
 export function RegistrationTemplatesDialog({ onClose }: { onClose: () => void }) {
   const qc = useQueryClient();
@@ -35,7 +35,7 @@ export function RegistrationTemplatesDialog({ onClose }: { onClose: () => void }
   return (
     <Modal open onClose={() => { if (!pending) onClose(); }} title={t("regTemplates.title")} description={t("regTemplates.description")} wide>
       <div className="grid gap-1 rounded-md border border-[#dce5ef] p-3 text-[13px]">
-        {TEMPLATE_KINDS.map(kind => <div key={kind} className="flex justify-between gap-2"><span>{t(labels[kind])}</span><b>{lists.data ? fmtNum(lists.data[kind].length) : "—"}</b></div>)}
+        {TEMPLATE_KINDS.map(kind => <div key={kind} className="flex justify-between gap-2"><span>{t(labels[kind])}</span><b>{lists.data ? fmtNum(lists.data[kind]?.length ?? 0) : "—"}</b></div>)}
       </div>
       {lists.isError && <FormError message={t("common.errorText")} />}
       <label className="block text-[13px] font-medium">{t("regTemplates.file")}

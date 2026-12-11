@@ -1,6 +1,6 @@
-export type TemplateKind = "products" | "projects" | "senders" | "makes" | "plates";
+export type TemplateKind = "products" | "projects" | "senders" | "receivers" | "makes" | "plates";
 export type TemplateLists = Record<TemplateKind, string[]>;
-export const TEMPLATE_KINDS: readonly TemplateKind[] = ["products", "projects", "senders", "makes", "plates"];
+export const TEMPLATE_KINDS: readonly TemplateKind[] = ["products", "projects", "senders", "receivers", "makes", "plates"];
 const clean = (s: string) => s.trim().replace(/\s+/g, " ");
 const nameKey = (s: string) => clean(s).toLocaleLowerCase("az");
 const plateKey = (s: string) => s.toUpperCase().replace(/[\s\-_.]/g, "").replace(/İ/g, "I");
