@@ -64,7 +64,7 @@ import {
   sourceHeaders,
 } from "./mapping";
 import { refreshLiveChanges } from "./operations/resolve";
-import { receiptChangeFilter } from "./receipt-change-filter";
+import { receiptBatchSize, receiptChangeFilter } from "./receipt-change-filter";
 
 export const SOURCE_KEY_ENV = "DASINMA_API_KEY";
 export const SOURCE_ADDRESS_ENV = "DASINMA_API_BASE_URL";
@@ -293,8 +293,10 @@ async function upsert<T extends Mapped>(table: unknown, rows: T[], now: Date, ex
   const setWhere = table === haulingReceiptsTable
     ? receiptChangeFilter(process.env.SEABREEZE_HAULING_SKIP_UNCHANGED_RECEIPTS)
     : undefined;
-  for (let i = 0; i < rows.length; i += UPSERT_CHUNK) {
-    const chunk = rows.slice(i, i + UPSERT_CHUNK).map((r) => ({ ...r, syncedAt: now }));
+  // Keep catalogs and default mode unchanged. Larger receipt batches are opt-in.
+  const chunkSize = setWhere ? receiptBatchSize(process.env.SEABREEZE_HAULING_RECEIPT_BATCH_SIZE) : UPSERT_CHUNK;
+  for (let i = 0; i < rows.length; i += chunkSize) {
+    const chunk = rows.slice(i, i + chunkSize).map((r) => ({ ...r, syncedAt: now }));
     await ex
       .insert(t)
       .values(chunk as never)

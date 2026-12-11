@@ -485,6 +485,42 @@ describe("Uğursuz, natamam və boş cavab saxlanmış məlumatı əvəz etmir",
     }
   });
 
+  test("optional larger receipt batch crosses a chunk boundary without losing changes", async () => {
+    await fresh();
+    const flag = process.env.SEABREEZE_HAULING_SKIP_UNCHANGED_RECEIPTS;
+    const size = process.env.SEABREEZE_HAULING_RECEIPT_BATCH_SIZE;
+    process.env.SEABREEZE_HAULING_SKIP_UNCHANGED_RECEIPTS = "1";
+    process.env.SEABREEZE_HAULING_RECEIPT_BATCH_SIZE = "1000";
+    try {
+      const example = source.data.receipts[0]!;
+      source.data.receipts = Array.from({ length: 1001 }, (_, i) => ({
+        ...example, id: 30000 + i, receiptNumber: String(30000 + i), tripNumber: i + 1,
+      }));
+      const first = await read();
+      assert.equal(first?.status, "ok", first?.error ?? undefined);
+      assert.equal(first?.resources.receipts?.rows, 1001);
+      assert.equal(await count("hauling_receipts"), 1001);
+      const sentinel = new Date("2000-01-01T00:00:00.000Z");
+      await db.update(haulingReceiptsTable).set({ syncedAt: sentinel });
+      const lastId = (await receipt("31000")).id;
+      source.data.receipts[1000]!["quantity"] = 21;
+      const next = await read();
+      assert.equal(next?.status, "ok", next?.error ?? undefined);
+      assert.equal(next?.resources.receipts?.rows, 1001);
+      assert.equal(await count("hauling_receipts"), 1001);
+      assert.equal((await receipt("30000")).syncedAt.getTime(), sentinel.getTime());
+      const last = await receipt("31000");
+      assert.equal(last.id, lastId);
+      assert.equal(last.quantity, 21);
+      assert.notEqual(last.syncedAt.getTime(), sentinel.getTime());
+    } finally {
+      if (flag === undefined) delete process.env.SEABREEZE_HAULING_SKIP_UNCHANGED_RECEIPTS;
+      else process.env.SEABREEZE_HAULING_SKIP_UNCHANGED_RECEIPTS = flag;
+      if (size === undefined) delete process.env.SEABREEZE_HAULING_RECEIPT_BATCH_SIZE;
+      else process.env.SEABREEZE_HAULING_RECEIPT_BATCH_SIZE = size;
+    }
+  });
+
   test("boş cavab saxlanmış sətirlərin «silindi» deməsi kimi qəbul edilmir", async () => {
     await fresh();
     assert.equal((await read())?.status, "ok");

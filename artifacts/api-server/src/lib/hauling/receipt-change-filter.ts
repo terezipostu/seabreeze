@@ -14,3 +14,10 @@ export function receiptChangeFilter(flag: string | undefined): SQL | undefined {
     .map(([, col]) => sql`${col} IS DISTINCT FROM excluded.${sql.identifier(col.name)}`);
   return comparisons.length ? sql`(${sql.join(comparisons, sql` OR `)})` : undefined;
 }
+
+/** Bounded opt-in sizes. Count every table column conservatively against the PostgreSQL bind-parameter limit. */
+export function receiptBatchSize(flag: string | undefined): number {
+  const requested = flag === "1000" ? 1000 : flag === "500" ? 500 : 200;
+  const columns = Object.keys(getTableColumns(haulingReceiptsTable)).length;
+  return Math.max(1, Math.min(requested, Math.floor(60000 / columns)));
+}

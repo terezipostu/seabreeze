@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { getTableColumns } from "drizzle-orm";
 import { PgDialect } from "drizzle-orm/pg-core";
 import { haulingReceiptsTable } from "@workspace/db/schema";
-import { receiptChangeFilter } from "./receipt-change-filter";
+import { receiptBatchSize, receiptChangeFilter } from "./receipt-change-filter";
 
 test("unchanged receipt optimization is disabled unless explicitly enabled", () => {
   for (const flag of [undefined, "", "0", "true"]) assert.equal(receiptChangeFilter(flag), undefined);
@@ -19,4 +19,12 @@ test("typed null-safe SQL compares all payload columns, including missing marker
   }
   assert.ok(q.sql.includes('"missing_since" IS DISTINCT FROM excluded."missing_since"'));
   assert.equal(q.params.length, 0);
+});
+
+test("receipt batch sizes are bounded and default to 200", () => {
+  for (const value of [undefined, "", "0", "999999", "1000.0", "NaN"]) assert.equal(receiptBatchSize(value), 200);
+  assert.equal(receiptBatchSize("500"), 500);
+  assert.equal(receiptBatchSize("1000"), 1000);
+  assert.ok(receiptBatchSize("1000") * Object.keys(getTableColumns(haulingReceiptsTable)).length <= 60000);
+  assert.equal(Math.ceil(20404 / receiptBatchSize("1000")), 21);
 });
