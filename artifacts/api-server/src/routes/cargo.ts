@@ -33,6 +33,7 @@ import {
   getCargo,
   linkRecord,
   listCargo,
+  listWarehouseCargoOverview,
   listCargoOptions,
   unlinkRecord,
 } from "../lib/cargo";
@@ -69,6 +70,21 @@ router.get("/cargo", requirePermission(...READ), async (req, res): Promise<void>
 });
 
 // Static paths before `:id`.
+router.get("/cargo/overview", requirePermission("warehouse.view"), async (req, res): Promise<void> => {
+  const query = ListCargoQueryParams.safeParse(req.query);
+  if (!query.success) {
+    res.status(400).json({ error: "Süzgəc düzgün deyil" });
+    return;
+  }
+  try {
+    const { direction, dateFrom, dateTo, search, page } = query.data;
+    res.setHeader("Cache-Control", "private, no-store");
+    res.json(await listWarehouseCargoOverview({ direction, dateFrom, dateTo, search, page }, req.user!));
+  } catch (err) {
+    sendError(res, err);
+  }
+});
+
 router.get("/cargo/count", requirePermission(...READ), async (_req, res): Promise<void> => {
   res.json(CountCargoResponse.parse(await countCargo()));
 });

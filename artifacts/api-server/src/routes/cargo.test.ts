@@ -139,7 +139,7 @@ test("the new role is denied by default across every registered route", async ()
     ["post /auth/device-location", 400], ["get /auth/me", 200], ["post /auth/password", 400],
     ["get /meta", 200], ["get /notices/current", 200], ["put /auth/language", 400],
     ["get /bot/media/:id", 404], ["get /bot/media/:id/download", 404], ["get /bot/form/:token", 404], ["get /bot/form/:token/people", 404], ["get /bot/form/:token/suggest/:field", 404], ["post /bot/form/:token", 404], ["get /bot/pdf/:token", 404],
-    ["get /cargo", 200], ["get /cargo/count", 200], ["get /cargo/:id", 404],
+    ["get /cargo", 200], ["get /cargo/count", 200], ["get /cargo/overview", 200], ["get /cargo/:id", 404],
     ["get /warehouse/requests", 200], ["get /warehouse/requests/count", 200], ["get /cargo/export", 200], ["get /bot/requests/:id/pdf", 404],
   ]);
   let checked = 0;

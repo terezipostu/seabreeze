@@ -1,16 +1,18 @@
 import { useState, type ReactNode } from "react";
 import { Link, useLocation, useSearch } from "wouter";
-import { useQueryClient, type QueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient, type QueryClient, type UseQueryResult } from "@tanstack/react-query";
 import { ArrowDownToLine, ArrowUpFromLine, ChevronRight, FileSpreadsheet, Package, X } from "lucide-react";
 import {
-  getCountCargoQueryKey, getGetCargoQueryKey, getListCargoQueryKey,
+  customFetch, getCountCargoQueryKey, getGetCargoQueryKey, getListCargoQueryKey,
   useCountCargo, useDecideCargo, useGetCargo, useListCargo,
   type Cargo, type CargoDecisionInputAction, type CargoDetail, type CargoDirection, type CargoList, type CargoRecord, type ListCargoParams,
 } from "@workspace/api-client-react";
 import { useToast } from "@/hooks/use-toast";
 import { useLabels } from "@/lib/meta";
-import { apiBase, apiErrorMessage, apiStatus, fmtDT, fmtKg } from "@/lib/format";
-import { t, tk } from "@/i18n";
+import { apiBase, apiErrorMessage, apiStatus, fmtDT, fmtKg, fmtNum } from "@/lib/format";
+import { bakuYmd, periodRange, PeriodPicker, usePeriod, type PeriodControl } from "@/dasinma/shared";
+import { leadershipReportRange } from "@/dasinma/dashboard-period";
+import { t, tk, type TKey } from "@/i18n";
 import { cn } from "@/lib/utils";
 import { Btn, EmptyState, ErrorState, Field, FormError, Input, Modal, ModalFooter, Page, Pager, Pill, SkeletonRows, Tabs, btnClass } from "@/components/sb/ui";
 import { Info, MediaTile, dash, senderName } from "@/components/sb/bot";
@@ -139,6 +141,98 @@ function BoardFrame({ embedded, title, sub, actions, children }: { embedded: boo
   return embedded ? <div>{actions && <div className="mb-3 flex justify-end">{actions}</div>}{children}</div> : <Page title={title} sub={sub} actions={actions}>{children}</Page>;
 }
 
+type WarehouseDirection = "all" | CargoDirection;
+type OverviewRecord = {
+  recordId: number; plateNumber: string; products: string[];
+  weightKg: number | null; weightKind: "net" | "document" | null;
+};
+type OverviewRow = {
+  id: number; number: number; direction: CargoDirection | null;
+  createdAt: string; list: CargoList; records: OverviewRecord[];
+};
+type WarehouseOverview = {
+  summary: { total: number; incoming: number; outgoing: number };
+  total: number; page: number; pageSize: number; items: OverviewRow[];
+};
+
+/** The warehouse has one overview with directional tabs. The old request
+ * workflow is still available in Tərəzi and in each legacy cargo's card. */
+function WarehouseOverviewContent({ direction, onDirection, period, query, onPage, onOpen }: {
+  direction: WarehouseDirection; onDirection: (direction: WarehouseDirection) => void;
+  period: PeriodControl; query: UseQueryResult<WarehouseOverview>;
+  onPage: (page: number) => void; onOpen: (id: number) => void;
+}) {
+  const data = query.data;
+  const metrics = [
+    { key: "total", label: "wh.overview.total", Icon: Package, color: "#1763c5" },
+    { key: "incoming", label: "wh.overview.incoming", Icon: ArrowDownToLine, color: "#26775e" },
+    { key: "outgoing", label: "wh.overview.outgoing", Icon: ArrowUpFromLine, color: "#b87924" },
+  ] as const;
+  const tabs: { key: WarehouseDirection; label: string }[] = [
+    { key: "all", label: t("wh.overview.all") },
+    { key: "incoming", label: t("wh.overview.incomingTab") },
+    { key: "outgoing", label: t("wh.overview.outgoingTab") },
+  ];
+  const unique = (values: string[]) => [...new Set(values.filter(Boolean))].join(", ") || "—";
+  const weight = (r: OverviewRecord) => r.weightKg == null ? "—" : fmtKg(r.weightKg) + " " + t("common.kg");
+  return (
+    <>
+      <Tabs value={direction} onChange={onDirection} items={tabs} />
+      <div className="mb-3 grid grid-cols-1 gap-3 sm:grid-cols-3" data-testid="warehouse-cargo-summary">
+        {metrics.map(({ key, label, Icon, color }) => (
+          <section key={key} className="flex min-h-[120px] flex-col justify-between gap-2 rounded-lg border border-[#e2e9f2] bg-[#edf2f8] px-4 py-3" data-testid={`warehouse-cargo-metric-${key}`}>
+            <Icon size={23} strokeWidth={1.8} style={{ color }} />
+            <span className="text-[13.5px] font-medium text-[#60758e]">{t(label)}</span>
+            <b className="text-[28px] leading-none tracking-tight tabular-nums" style={{ color }}>{data ? fmtNum(data.summary[key]) : "—"}</b>
+          </section>
+        ))}
+      </div>
+      <div className="mb-3"><PeriodPicker period={period} testId="warehouse-cargo-period" /></div>
+      <section className="sb-card overflow-hidden" data-testid={`list-cargo-overview-${direction}`}>
+        <div className="overflow-x-auto">
+          <table className="sb-table w-full min-w-[640px]">
+            <thead><tr>
+              {(["wh.col.number", "wh.overview.date", "wh.overview.vehicle", "wh.overview.product", "wh.col.direction", "wh.overview.weight"] as TKey[]).map((h, i) =>
+                <th key={h} className={cn("px-4 py-2.5", i === 5 && "text-right")}>{t(h)}</th>
+              )}
+            </tr></thead>
+            <tbody>
+              {data?.items.map(c => (
+                <tr key={c.id} className="sb-click" onClick={() => onOpen(c.id)} data-testid={`row-cargo-${c.id}`}>
+                  <td className="px-4 py-2.5">
+                    <button type="button" className="font-bold text-[#1763c5] hover:underline" onClick={e => { e.stopPropagation(); onOpen(c.id); }} data-testid={`text-cargo-number-${c.id}`}>{c.number}</button>
+                    {c.list !== "panel" && <div className="mt-1"><CargoStatusPill list={c.list} /></div>}
+                  </td>
+                  <td className="whitespace-nowrap px-4 py-2.5">{fmtDT(c.createdAt)}</td>
+                  <td className="px-4 py-2.5 font-semibold">{unique(c.records.map(r => r.plateNumber))}</td>
+                  <td className="max-w-[340px] px-4 py-2.5 break-words">{unique(c.records.flatMap(r => r.products))}</td>
+                  <td className="px-4 py-2.5"><CargoDirectionTag direction={c.direction} /></td>
+                  <td className="whitespace-nowrap px-4 py-2.5 text-right font-semibold tabular-nums">
+                    {c.records.length ? c.records.map(r => (
+                      <div key={r.recordId}>
+                        {weight(r)}
+                        {r.weightKind && <span className="ml-1 text-[11px] font-normal text-[#788da7]">{t(r.weightKind === "net" ? "wh.overview.net" : "wh.overview.document")}</span>}
+                      </div>
+                    )) : "—"}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        {query.isLoading ? <SkeletonRows rows={5} /> : !data ? (
+          <ErrorState onRetry={() => query.refetch()} text={apiStatus(query.error) === 400 ? apiErrorMessage(query.error) : undefined} />
+        ) : !data.items.length ? (
+          <EmptyState title={t("wh.empty")} text={t("wh.emptyText")} icon={<Package size={20} strokeWidth={1.6} />} />
+        ) : (
+          <Pager page={data.page} pageSize={data.pageSize} total={data.total} shown={data.items.length} onPage={onPage} summary={t("wh.paging", { shown: data.items.length, total: data.total })} />
+        )}
+      </section>
+      <p className="mt-2 text-[11.5px] text-[#788da7]">{t("wh.overview.note")}</p>
+    </>
+  );
+}
+
 export function CargoBoard({ variant, title, sub, canDecide = false, canExport = false, embedded = false }: { variant: Variant; title: string; sub: string; canDecide?: boolean; canExport?: boolean; embedded?: boolean }) {
   const qc = useQueryClient();
   const { toast } = useToast();
@@ -147,6 +241,9 @@ export function CargoBoard({ variant, title, sub, canDecide = false, canExport =
   const [list, setList] = useState<CargoList>("pending");
   const [filter, setFilter] = useState<Filter>(NO_FILTER);
   const [page, setPage] = useState(1);
+  const warehouse = variant === "warehouse";
+  const [warehouseDirection, setWarehouseDirection] = useState<WarehouseDirection>("all");
+  const period = usePeriod("today");
   // A record card of Tərəzi sends here with `?cargo=ID`: that cargo's card opens over the list.
   const [openId, setOpenId] = useState<number | null>(() => {
     const id = Number(new URLSearchParams(search).get("cargo"));
@@ -158,8 +255,25 @@ export function CargoBoard({ variant, title, sub, canDecide = false, canExport =
   const narrowed = filterQuery(filter);
   const params: ListCargoParams = { list, ...narrowed, page };
   // Both lists and the open card are read again every half a minute, so a status decided or a weight read in Tərəzi shows without anyone asking for it.
-  const q = useListCargo(params, { query: { queryKey: getListCargoQueryKey(params), refetchInterval: 30_000 } });
-  const count = useCountCargo({ query: { queryKey: getCountCargoQueryKey(), refetchInterval: 30_000 } });
+  const q = useListCargo(params, { query: { enabled: !warehouse, queryKey: getListCargoQueryKey(params), refetchInterval: 30_000 } });
+  const count = useCountCargo({ query: { enabled: !warehouse, queryKey: getCountCargoQueryKey(), refetchInterval: 30_000 } });
+  const today = bakuYmd();
+  const range = leadershipReportRange(period.key, period.key === "custom" ? period.custom : periodRange(period.key, today), today);
+  const warehouseParams = new URLSearchParams({ dateFrom: range.from, dateTo: range.to });
+  if (warehouseDirection !== "all") warehouseParams.set("direction", warehouseDirection);
+  const warehouseExportQuery = warehouseParams.toString();
+  warehouseParams.set("page", String(page));
+  const overviewQuery = warehouseParams.toString();
+  const overview = useQuery({
+    queryKey: ["/api/cargo/overview", overviewQuery],
+    queryFn: ({ signal }) => customFetch<WarehouseOverview>(`/api/cargo/overview?${overviewQuery}`, { signal, responseType: "json" }),
+    enabled: warehouse, refetchInterval: 30_000,
+  });
+  const warehousePeriod: PeriodControl = {
+    ...period, range,
+    setKey: key => { period.setKey(key); setPage(1); },
+    setCustom: dates => { period.setCustom(dates); setPage(1); },
+  };
   const detail = useGetCargo(openId ?? 0, { query: { enabled: openId !== null, queryKey: getGetCargoQueryKey(openId ?? 0), refetchInterval: 30_000 } });
   const decide = useDecideCargo();
 
@@ -188,7 +302,7 @@ export function CargoBoard({ variant, title, sub, canDecide = false, canExport =
   };
 
   const items = q.data?.items ?? [];
-  const row = items.find((c) => c.id === openId) ?? null;
+  const row = (warehouse ? overview.data?.items : items)?.find((c) => c.id === openId) ?? null;
   const current = detail.data ?? null;
   const pending = count.data?.pending ?? 0;
   const tabs: { key: CargoList; label: ReactNode }[] = CARGO_LISTS.map((key) => ({
@@ -200,7 +314,7 @@ export function CargoBoard({ variant, title, sub, canDecide = false, canExport =
   const panel = list === "panel";
   const decided = list === "in_review" || list === "cancelled";
   const recordsLabel = t(variant === "scale" ? "wh.col.records" : "wh.col.documents");
-  const exportHref = `${apiBase}/cargo/export?${new URLSearchParams({ list, ...narrowed }).toString()}`;
+  const exportHref = `${apiBase}/cargo/export?${warehouse ? warehouseExportQuery : new URLSearchParams({ list, ...narrowed }).toString()}`;
   const steps: CargoDecisionInputAction[] = !canDecide || !current || current.origin !== "bot" ? [] : current.status === "pending" ? ["cancel", "review"] : current.status === "in_review" ? ["cancel"] : [];
 
   return (
@@ -214,6 +328,11 @@ export function CargoBoard({ variant, title, sub, canDecide = false, canExport =
         </a>
       )}
     >
+      {warehouse ? (
+        <WarehouseOverviewContent direction={warehouseDirection} onDirection={v => { setWarehouseDirection(v); setPage(1); }}
+          period={warehousePeriod} query={overview} onPage={setPage} onOpen={setOpenId} />
+      ) : (
+        <>
       <Tabs value={list} onChange={(v) => { setList(v); setPage(1); }} items={tabs} />
       <FilterBar value={filter} onChange={(f) => { setFilter(f); setPage(1); }} />
       <section className="sb-card overflow-hidden" data-testid={`list-cargo-${list}`}>
@@ -271,6 +390,8 @@ export function CargoBoard({ variant, title, sub, canDecide = false, canExport =
           </>
         )}
       </section>
+        </>
+      )}
 
       <Modal open={openId !== null} onClose={close} title={current ? cargoTitle(current) : row ? cargoTitle(row) : t("wh.cargo.one")} wide>
         {openId !== null && (

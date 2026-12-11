@@ -10,5 +10,5 @@ import { CargoBoard } from "@/components/sb/cargo";
  */
 export default function WarehouseCargo() {
   const { can } = useAuth();
-  return <CargoBoard variant="warehouse" title={t("wh.nav.cargo")} sub={t("wh.cargo.sub")} canDecide={can("cargo.decide")} canExport={can("warehouse.export")} />;
+  return <CargoBoard variant="warehouse" title={t("wh.nav.cargo")} sub="" canDecide={can("cargo.decide")} canExport={can("warehouse.export")} />;
 }

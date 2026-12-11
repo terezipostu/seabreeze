@@ -11,7 +11,7 @@ process.env["LOG_LEVEL"] ??= "silent";
 const { db, pool, usersTable, companiesTable, warehouseCargoTable, warehouseCargoRecordsTable } = await import("@workspace/db");
 const { eq, count } = await import("drizzle-orm");
 const { createRecordWithCargo, registerExit } = await import("./records");
-const { getCargo, listCargo, recordCargo } = await import("./cargo");
+const { getCargo, listCargo, recordCargo, listWarehouseCargoOverview } = await import("./cargo");
 const { confirmConnection } = await import("./scale-connection");
 const { issueReceiptRange, submitOperation } = await import("./offline");
 const { bakuDateString } = await import("./time");
@@ -115,4 +115,48 @@ test("offline creation automatically links once, even if the operation is delive
   const links = await db.select().from(warehouseCargoRecordsTable).where(eq(warehouseCargoRecordsTable.recordId, first.recordId));
   assert.equal(links.length, 1);
   assert.equal(await totalCargo(), beforeCount + 1);
+});
+
+test("warehouse overview counts the selected period, filters directions and preserves each linked document's data", async () => {
+  const now = new Date();
+  const today = bakuDateString(now);
+  const doc = await createRecordWithCargo({
+    ...invoice("OVERVIEW-RECEIPT", "10-AA-108"), operationType: "scale_receipt",
+    documentWeightKg: 18000, lines: [{ productName: "Qum" }, { productName: "Torpaq" }],
+  }, users.doc, undefined, { operatorForm: true });
+  const link = await recordCargo(doc.created.id);
+  assert.ok(link);
+  const filters = { dateFrom: today, dateTo: today };
+  const all = await listWarehouseCargoOverview(filters, users.warehouse);
+  const incoming = await listWarehouseCargoOverview({ ...filters, direction: "incoming" }, users.warehouse);
+  const outgoing = await listWarehouseCargoOverview({ ...filters, direction: "outgoing" }, users.warehouse);
+  assert.deepEqual(incoming.summary, all.summary);
+  assert.deepEqual(outgoing.summary, all.summary);
+  assert.equal(all.total, all.summary.total);
+  assert.equal(incoming.total, all.summary.incoming);
+  assert.equal(outgoing.total, all.summary.outgoing);
+  assert.equal(all.summary.total, all.summary.incoming + all.summary.outgoing);
+  const found = incoming.items.find(row => row.id === link.id);
+  assert.ok(found);
+  assert.equal(found.records.length, 1);
+  assert.equal(found.records[0]?.plateNumber, doc.created.plateNumber);
+  assert.deepEqual(found.records[0]?.products, ["Qum", "Torpaq"]);
+  assert.equal(found.records[0]?.weightKg, 18000);
+  assert.equal(found.records[0]?.weightKind, "document");
+  assert.ok(outgoing.items.every(row => row.direction === "outgoing"));
+  const empty = await listWarehouseCargoOverview({ dateFrom: "2001-01-01", dateTo: "2001-01-01", page: 99 }, users.warehouse);
+  assert.deepEqual(empty, { summary: { total: 0, incoming: 0, outgoing: 0 }, total: 0, page: 1, pageSize: 20, items: [] });
+  await assert.rejects(listWarehouseCargoOverview(filters, users.doc), /icazəniz yoxdur/);
+});
+
+test("old cargo remains visible with its status, even when no weighbridge document was linked", async () => {
+  const [old] = await db.insert(warehouseCargoTable).values({
+    number: 90001, origin: "bot", status: "cancelled", direction: "outgoing",
+    createdAt: new Date("2002-02-02T08:00:00Z"),
+  }).returning();
+  const result = await listWarehouseCargoOverview({ dateFrom: "2002-02-02", dateTo: "2002-02-02" }, users.warehouse);
+  assert.deepEqual(result.summary, { total: 1, incoming: 0, outgoing: 1 });
+  assert.equal(result.items[0]?.id, old!.id);
+  assert.equal(result.items[0]?.list, "cancelled");
+  assert.deepEqual(result.items[0]?.records, []);
 });
