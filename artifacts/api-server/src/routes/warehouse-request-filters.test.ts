@@ -168,3 +168,41 @@ test("PDF download name follows the profile without changing the stored request"
     assert.equal(denied.status, 403);
   }
 });
+
+
+test("Tərəzi Anbar filter includes both central act types and legacy warehouse requests, without widening approval visibility", async () => {
+  // A new central act still in preliminary approval must not bypass the
+  // existing final-stage condition merely because it belongs to the warehouse.
+  const [preliminary] = await db.insert(botRequestsTable).values({
+    ...shared, number: 10013, kind: "exit", requestType: "release_act",
+    document, documentNumber: 10013, approvalStage: "preliminary",
+  }).returning();
+  try {
+    const range = "&dateFrom=2026-01-15&dateTo=2026-01-15";
+    for (const role of ["admin", "super_admin", "manager", "top_manager"] as const) {
+      for (const [status, expected] of [
+        ["pending", [10001, 10004, 10005, 10008]],
+        ["approved", [10007, 10010, 10011]],
+        ["cancelled", [10009]],
+      ] as const) {
+        const result = await call(role, `/bot/requests?requestType=warehouse&status=${status}${range}`);
+        assert.deepEqual(numbers(result), expected, role + ": " + status);
+        assert.equal(result.total, expected.length);
+        assert.equal(new Set(result.items.map((r: any) => r.id)).size, expected.length);
+      }
+      const search = await call(role, "/bot/requests?requestType=warehouse&status=pending&search=10004" + range);
+      assert.deepEqual(numbers(search), [10004]);
+      assert.equal((await call(role, "/bot/requests?requestType=warehouse&status=pending&dateFrom=2001-01-01&dateTo=2001-01-01")).total, 0);
+    }
+    // The individual act filters still contain their original rows.
+    const ordinary = await call("admin", "/bot/requests?requestType=release_act&status=pending" + range);
+    const leadership = await call("admin", "/bot/requests?requestType=leadership_act&status=pending" + range);
+    assert.deepEqual(numbers(ordinary), [10004, 10006, 10008]);
+    assert.deepEqual(numbers(leadership), [10005]);
+    assert.equal(ordinary.items.some((r: any) => r.id === preliminary!.id), false);
+    // The warehouse department remains staff-created acts only.
+    assert.deepEqual(numbers(await list("admin")), [10004, 10005]);
+  } finally {
+    await db.delete(botRequestsTable).where(eq(botRequestsTable.id, preliminary!.id));
+  }
+});

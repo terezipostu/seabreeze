@@ -11,7 +11,7 @@ import type { ListBotRequestsStatus } from './listBotRequestsStatus';
 
 export type ListBotRequestsParams = {
   status?: ListBotRequestsStatus;
-  /** Kind of request; empty means all. warehouse — sent from an Anbar müdiri number */
+  /** Kind of request; empty means all. warehouse — central-related release acts and legacy warehouse-source requests */
   requestType?: ListBotRequestsRequestType;
   /** Direction; empty means both */
   kind?: ListBotRequestsKind;

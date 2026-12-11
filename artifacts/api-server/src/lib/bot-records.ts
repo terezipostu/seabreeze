@@ -124,7 +124,7 @@ function pattern(search: string) { return `%${search.replace(/[\\%_]/g, "\\$&")}
 
 export async function listBotRequests(input: Filters & {
   status?: "pending" | "approved" | "cancelled"; sourceKind?: "warehouse";
-  /** One kind of request: an ordinary one, one of the two document types, or any sent from an Anbar müdiri number. */
+  /** One request type, or the combined warehouse filter (legacy warehouse source and central-related release acts). */
   requestType?: "regular" | "declaration" | "release_act" | "leadership_act" | "warehouse";
   /** The direction: entry or exit. */
   kind?: "entry" | "exit";
@@ -136,7 +136,17 @@ export async function listBotRequests(input: Filters & {
   const numbering = warehouseNumbering();
   // Document types are independent of their entry/exit direction and source.
   // The merged view cannot be separated by calling the API with the hidden type.
-  const typed = input.requestType === "warehouse" ? eq(botRequestsTable.sourceKind, "warehouse")
+  // The Tərəzi «Anbar» filter includes both central-related release act types,
+  // even when their creator has a standard/request bot number. Keep legacy
+  // warehouse-source requests too. The surrounding status and final-stage
+  // conditions still apply, and the separate warehouse staff scope is unchanged.
+  const typed = input.requestType === "warehouse" ? or(
+      eq(botRequestsTable.sourceKind, "warehouse"),
+      and(
+        eq(botRequestsTable.centralRelated, true),
+        inArray(botRequestsTable.requestType, ["release_act", "leadership_act"]),
+      ),
+    )
     : mergeActs && (input.requestType === "release_act" || input.requestType === "leadership_act")
       ? inArray(botRequestsTable.requestType, ["release_act", "leadership_act"])
       : input.requestType ? eq(botRequestsTable.requestType, input.requestType)

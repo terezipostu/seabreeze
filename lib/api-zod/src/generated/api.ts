@@ -5524,7 +5524,7 @@ export const listBotRequestsQueryPageDefault = 1;
 
 export const ListBotRequestsQueryParams = zod.object({
   "status": zod.enum(['pending', 'approved', 'cancelled']).optional(),
-  "requestType": zod.enum(['regular', 'declaration', 'release_act', 'leadership_act', 'warehouse']).optional().describe('Kind of request; empty means all. warehouse — sent from an Anbar müdiri number'),
+  "requestType": zod.enum(['regular', 'declaration', 'release_act', 'leadership_act', 'warehouse']).optional().describe('Kind of request; empty means all. warehouse — central-related release acts and legacy warehouse-source requests'),
   "kind": zod.enum(['entry', 'exit']).optional().describe('Direction; empty means both'),
   "search": zod.coerce.string().max(listBotRequestsQuerySearchMax).optional(),
   "dateFrom": zod.coerce.string().optional(),

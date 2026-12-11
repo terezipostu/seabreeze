@@ -3017,7 +3017,7 @@ paths:
       tags: [bot]
       parameters:
         - { name: status, in: query, schema: { type: string, enum: [pending, approved, cancelled] } }
-        - { name: requestType, in: query, description: "Kind of request; empty means all. warehouse — sent from an Anbar müdiri number", schema: { type: string, enum: [regular, declaration, release_act, leadership_act, warehouse] } }
+        - { name: requestType, in: query, description: "Kind of request; empty means all. warehouse — central-related release acts and legacy warehouse-source requests", schema: { type: string, enum: [regular, declaration, release_act, leadership_act, warehouse] } }
         - { name: kind, in: query, description: "Direction; empty means both", schema: { type: string, enum: [entry, exit] } }
         - { name: search, in: query, schema: { type: string, maxLength: 200 } }
         - { name: dateFrom, in: query, schema: { type: string } }

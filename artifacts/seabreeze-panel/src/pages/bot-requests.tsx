@@ -28,7 +28,7 @@ type Decision = "approved" | "cancelled";
 
 /**
  * The one «Müraciətlər» list of Tərəzi is narrowed by type: the direction (giriş / çıxış), a document type
- * (Giriş Deklarasiyası, Buraxılış aktı), requests sent from an Anbar müdiri number, and the invoice cargo of
+ * (Giriş Deklarasiyası, Buraxılış aktı), central-related release acts and legacy warehouse-source requests, and the invoice cargo of
  * Mərkəzi Anbar (a list of its own, shown in this section).
  */
 type TypeKey = "all" | "entry" | "exit" | "declaration" | "release_act" | "leadership_act" | "warehouse" | "cargo";
