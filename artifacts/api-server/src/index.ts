@@ -1,5 +1,6 @@
 import app from "./app";
 import { logger } from "./lib/logger";
+import { pool } from "@workspace/db";
 import { seedIfEmpty } from "./lib/seed";
 import { ensureFormLists } from "./lib/form-lists";
 import { applyAccountRoster, ensureAccounts } from "./lib/account-roster";
@@ -52,6 +53,14 @@ app.listen(port, (err) => {
   }
 
   logger.info({ port }, "Server listening");
+  // Observe the existing pool without extra SQL or any public diagnostics route.
+  // No timer keeps the process alive. Normal traffic is logged only on opt-in.
+  const poolMetrics = setInterval(() => {
+    const counts = { total: pool.totalCount, idle: pool.idleCount, waiting: pool.waitingCount };
+    if (counts.waiting > 0) logger.warn({ event: "db.pool.waiting", ...counts }, "Database pool has queued requests");
+    else if (process.env.SEABREEZE_DB_POOL_METRICS === "1") logger.info({ event: "db.pool.metrics", ...counts }, "Database pool metrics");
+  }, 30_000);
+  poolMetrics.unref();
   // In the background: nothing waits for it, and it reports its own failures.
   void startImports();
   void startHaulingOperations();
