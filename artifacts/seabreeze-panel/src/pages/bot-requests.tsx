@@ -33,12 +33,7 @@ const TYPE_LABEL: Record<TypeKey, TKey> = {
   entry: "bot.req.kind.entry", exit: "bot.req.kind.exit", cargo: "bot.req.type.cargo",
 };
 function typeParams(type: TypeKey) {
-<<<<<<< HEAD
-  if (type === "entry" || type === "exit") return { kind: type, requestType: "regular" as const };
-  if (type === "declaration" || type === "release_act" || type === "leadership_act" || type === "warehouse") return { requestType: type };
-=======
   if (type === "entry" || type === "exit") return { kind: type };
->>>>>>> 97111e8014d142723decc4fade3ef2552324d659
   return {};
 }
 
