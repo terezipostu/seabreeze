@@ -26,20 +26,19 @@ const LIVE_MS = 5_000;
 type Status = "pending" | "approved" | "cancelled";
 type Decision = "approved" | "cancelled";
 
-/**
- * The one «Müraciətlər» list of Tərəzi is narrowed by type: the direction (giriş / çıxış), a document type
- * (Giriş Deklarasiyası, Buraxılış aktı), central-related release acts and legacy warehouse-source requests, and the invoice cargo of
- * Mərkəzi Anbar (a list of its own, shown in this section).
- */
-type TypeKey = "all" | "entry" | "exit" | "declaration" | "release_act" | "leadership_act" | "warehouse" | "cargo";
-const TYPE_KEYS: TypeKey[] = ["all", "entry", "exit", "declaration", "release_act", "leadership_act", "warehouse", "cargo"];
+/** Direction filters include every document type for that direction. Cargo remains accessible by direct link. */
+type TypeKey = "entry" | "exit" | "cargo";
+const TYPE_KEYS: TypeKey[] = ["entry", "exit"];
 const TYPE_LABEL: Record<TypeKey, TKey> = {
-  all: "common.all", entry: "bot.req.kind.entry", exit: "bot.req.kind.exit", declaration: "bot.req.type.declaration",
-  release_act: "bot.req.type.release_act", leadership_act: "bot.req.type.leadership_act", warehouse: "bot.req.type.warehouse", cargo: "bot.req.type.cargo",
+  entry: "bot.req.kind.entry", exit: "bot.req.kind.exit", cargo: "bot.req.type.cargo",
 };
 function typeParams(type: TypeKey) {
+<<<<<<< HEAD
   if (type === "entry" || type === "exit") return { kind: type, requestType: "regular" as const };
   if (type === "declaration" || type === "release_act" || type === "leadership_act" || type === "warehouse") return { requestType: type };
+=======
+  if (type === "entry" || type === "exit") return { kind: type };
+>>>>>>> 97111e8014d142723decc4fade3ef2552324d659
   return {};
 }
 
@@ -53,7 +52,7 @@ export default function BotRequests() {
   const canCargo = can("cargo.view");
   const search = useSearch();
   // A record card of Tərəzi links here with `?cargo=ID`: the cargo list opens with that card.
-  const [type, setType] = useState<TypeKey>(() => ((new URLSearchParams(search).get("cargo") && canCargo) || !canRequests ? "cargo" : "all"));
+  const [type, setType] = useState<TypeKey>(() => ((new URLSearchParams(search).get("cargo") && canCargo) || !canRequests ? "cargo" : "entry"));
   const [status, setStatus] = useState<Status>("pending");
   const [filter, setFilter] = useState<DateFilter>({ search: "", dateFrom: "", dateTo: "" });
   const [page, setPage] = useState(1);
@@ -110,8 +109,13 @@ export default function BotRequests() {
     { key: "cancelled", label: t("bot.req.tab.cancelled") },
   ];
 
+<<<<<<< HEAD
   const typeKeys = TYPE_KEYS.filter((k) => (k === "cargo" ? canCargo : canRequests) && (!mergeActs || k !== "leadership_act"));
   const typeBar = (
+=======
+  const typeKeys = TYPE_KEYS.filter(() => canRequests);
+  const typeBar = canRequests ? (
+>>>>>>> 97111e8014d142723decc4fade3ef2552324d659
     <div className="sb-card mb-3 flex flex-col gap-1.5 p-3" data-testid="filter-request-type">
       <span className="sb-label">{t("bot.req.type")}</span>
       <div className="flex flex-wrap gap-1.5" role="group" aria-label={t("bot.req.type")}>
@@ -132,7 +136,7 @@ export default function BotRequests() {
         ))}
       </div>
     </div>
-  );
+  ) : null;
 
   if (type === "cargo") {
     return (
