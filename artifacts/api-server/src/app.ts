@@ -3,6 +3,7 @@ import cors from "cors";
 import cookieParser from "cookie-parser";
 import pinoHttp from "pino-http";
 import router from "./routes";
+import healthRouter from "./routes/health";
 import { logger } from "./lib/logger";
 import { attachUser } from "./lib/auth";
 import { corsOptions } from "./lib/cors";
@@ -48,6 +49,8 @@ app.use(botWebhookRouter);
 app.use(express.json({ limit: "2mb" }));
 app.use(express.urlencoded({ extended: true }));
 app.use(cookieParser(sessionSecret));
+// Public health endpoint checks database availability, not a user session.
+app.use("/api", healthRouter);
 app.use(attachUser);
 // From here on an answer is worded in the language of the request (lib/i18n); the bot's webhook above stays as it is.
 app.use(requestLanguage);
