@@ -521,6 +521,33 @@ describe("Uğursuz, natamam və boş cavab saxlanmış məlumatı əvəz etmir",
     }
   });
 
+  test("optional sync timings report fixed stages without changing receipt results", async () => {
+    await fresh();
+    const previous = process.env.SEABREEZE_HAULING_SYNC_TIMING;
+    process.env.SEABREEZE_HAULING_SYNC_TIMING = "1";
+    try {
+      const run = await read();
+      assert.equal(run?.status, "ok", run?.error ?? undefined);
+      assert.equal(run?.resources.receipts?.rows, 24);
+      const timings = sink.lines.filter((line) => line.fields.event === "hauling.sync.timing");
+      assert.deepEqual(timings.map((line) => line.fields.stage).sort(), [
+        "resource.points", "resource.units", "resource.transportTypes", "resource.peredoks",
+        "resource.projects", "resource.shifts", "resource.receipts", "receipts.fetch",
+        "receipts.map", "receipts.transaction", "receipts.upsert", "receipts.markMissing",
+        "operations.refreshLiveChanges",
+      ].sort());
+      for (const line of timings) {
+        assert.equal(line.fields.runId, run?.id);
+        assert.equal(line.fields.ok, true);
+        assert.ok(typeof line.fields.durationMs === "number" && line.fields.durationMs >= 0);
+        assert.deepEqual(Object.keys(line.fields).sort(), ["event", "runId", "stage", "ok", "durationMs"].sort());
+      }
+    } finally {
+      if (previous === undefined) delete process.env.SEABREEZE_HAULING_SYNC_TIMING;
+      else process.env.SEABREEZE_HAULING_SYNC_TIMING = previous;
+    }
+  });
+
   test("boş cavab saxlanmış sətirlərin «silindi» deməsi kimi qəbul edilmir", async () => {
     await fresh();
     assert.equal((await read())?.status, "ok");

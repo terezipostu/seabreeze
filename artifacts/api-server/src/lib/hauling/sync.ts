@@ -202,7 +202,26 @@ const httpsTransport: Transport = async (url, headers, signal) => {
 
 const pinoLog: SyncLog = (level, fields, message) => logger[level](fields, message);
 
+// Optional per-run wall-clock timings; fixed labels and numeric data only.
+type SyncTiming = { runId: number; log: SyncLog };
+async function timed<T>(timing: SyncTiming | undefined, stage: string, work: () => Promise<T>): Promise<T> {
+  if (!timing) return work();
+  const start = performance.now();
+  let ok = false;
+  try {
+    const value = await work();
+    ok = true;
+    return value;
+  } finally {
+    try {
+      timing.log("info", { event: "hauling.sync.timing", runId: timing.runId, stage, ok,
+        durationMs: Math.round(performance.now() - start) }, "hauling sync stage timing");
+    } catch { /* Diagnostics must not change sync results. */ }
+  }
+}
+
 type RunContext = {
+  timing?: SyncTiming;
   cfg: SourceConfig;
   transport: Transport;
   /** One time stamp for everything this run stores or marks. */
@@ -346,15 +365,15 @@ async function readCatalog<T extends Mapped>(ctx: RunContext, resource: HaulingR
 /** Receipts: one request without parameters, a JSON array; stored by source id. */
 async function readReceipts(ctx: RunContext): Promise<void> {
   const result = ctx.results.receipts;
-  const list = asList(await getJson(ctx, "receipts"));
-  const { rows, rejected, reasons } = mapRows(list, mapReceipt);
+  const list = await timed(ctx.timing, "receipts.fetch", async () => asList(await getJson(ctx, "receipts")));
+  const { rows, rejected, reasons } = await timed(ctx.timing, "receipts.map", async () => mapRows(list, mapReceipt));
   result.rejected = rejected;
   // Storing and marking go together: a failure in between leaves the table as it was.
-  await db.transaction(async (tx) => {
+  await timed(ctx.timing, "receipts.transaction", () => db.transaction(async (tx) => {
     if (list.length === 0 && (await heldCount(haulingReceiptsTable, tx)) > 0) throw new SourceError("empty_answer");
-    result.rows = await upsert(haulingReceiptsTable, rows, ctx.now, tx);
-    if (rejected === 0) result.missing = await markMissing(haulingReceiptsTable, rows.map((r) => r.extId), ctx.now, tx);
-  });
+    result.rows = await timed(ctx.timing, "receipts.upsert", () => upsert(haulingReceiptsTable, rows, ctx.now, tx));
+    if (rejected === 0) result.missing = await timed(ctx.timing, "receipts.markMissing", () => markMissing(haulingReceiptsTable, rows.map((r) => r.extId), ctx.now, tx));
+  }));
   if (rejected > 0) throw rejectedError(rejected, reasons);
 }
 
@@ -536,14 +555,15 @@ async function execute({ before, startedAt }: Claim, trigger: HaulingSyncTrigger
       .set({ status: "error", error: "abandoned", finishedAt: startedAt })
       .where(and(eq(haulingSyncRunsTable.status, "running"), ne(haulingSyncRunsTable.id, run!.id)));
 
+    const timing = process.env.SEABREEZE_HAULING_SYNC_TIMING === "1" ? { runId: run!.id, log } : undefined;
     let fatal: string | null = null;
     try {
       const cfg = readConfig();
       scrub = cfg.scrub;
-      const ctx: RunContext = { cfg, transport: deps.transport ?? httpsTransport, now: new Date(), deadline: deadline.signal, results, before };
+      const ctx: RunContext = { cfg, transport: deps.transport ?? httpsTransport, now: new Date(), deadline: deadline.signal, results, before, timing };
       for (const resource of HAULING_RESOURCES) {
         try {
-          await READERS[resource](ctx);
+          await timed(timing, "resource." + resource, () => READERS[resource](ctx));
           results[resource].ok = true;
         } catch (err) {
           results[resource].error = scrub(describe(err));
@@ -558,7 +578,7 @@ async function execute({ before, startedAt }: Claim, trigger: HaulingSyncTrigger
     // The operations the screens count are brought level with what was just read: only the days this
     // read changed. A failure here leaves the receipts stored; the next read or start-up resolves them.
     try {
-      await refreshLiveChanges();
+      await timed(timing, "operations.refreshLiveChanges", () => refreshLiveChanges());
     } catch (err) {
       log("error", { trigger, error: scrub(describe(err)) }, "hauling operations could not be resolved after the read");
     }
