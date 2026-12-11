@@ -68,7 +68,7 @@ const SESSION_CHANGED = "session";
 const WRONG_ACCOUNT = "wrong_account";
 
 /** What these requests answer changes whenever an operation reaches the server (each also stands for the requests under it). */
-const TOUCHED = ["/api/records", "/api/dashboard", "/api/companies", "/api/projects", "/api/products", "/api/drivers", "/api/vehicles"];
+const TOUCHED = ["/api/records", "/api/dashboard", "/api/companies", "/api/projects", "/api/products", "/api/drivers", "/api/vehicles", "/api/cargo"];
 
 function makeKey(): string {
   if (typeof crypto.randomUUID === "function") return crypto.randomUUID();

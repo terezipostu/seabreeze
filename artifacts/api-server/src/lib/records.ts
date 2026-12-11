@@ -47,6 +47,7 @@ import { hasPermission, visibleOperationTypes } from "./permissions";
 import { HttpError } from "./http-error";
 import { FIELD_MAX, phoneProblem, timeProblem, tooLong } from "./field-limits";
 import { linkRecordInTx, readCargoChoice, type CargoChoice, type CargoLinkOutcome } from "./cargo-links";
+import { automaticCargoDirection } from "./cargo-registration";
 import {
   type ReadingInput,
   type VerifiedReading,
@@ -829,9 +830,10 @@ export async function createRecord(
 }
 
 /**
- * Creates a record and, when the form names a cargo, links the two in the
- * same transaction: a record that is not stored links nothing, opens no cargo
- * and uses no cargo number. `cargo` is null when no cargo was named.
+ * Creates a record and automatically opens/links a central warehouse cargo
+ * in the same transaction. Legacy explicit choices remain supported for
+ * previously queued requests. A failed record opens no cargo. A warehouse
+ * company name alone is never used to guess another cargo's identity.
  */
 export async function createRecordWithCargo(
   input: RecordInput,
@@ -849,7 +851,7 @@ export async function createRecordWithCargo(
   const dateProblem = options.operatorForm ? registrationDateProblem(input, actor) : null;
   if (dateProblem) throw new HttpError(400, dateProblem);
 
-  // Mərkəzi Anbar: whoever may create the record may link it at that moment, as long as the role sees cargo at all.
+  // Preserve the permission check for legacy explicit choices (including old offline queues).
   let cargoChoice: CargoChoice | null = null;
   let cargoUnread: string | null = null;
   try {
@@ -883,6 +885,13 @@ export async function createRecordWithCargo(
   }
 
   const { record, lines, vehicleId } = await buildRecordValues(input, actor, rules);
+  // Use the resolved company names, including when the input only carries
+  // a catalog ID. All roles allowed to create a record get automatic linking,
+  // without granting them permission to relink arbitrary existing cargo.
+  if (!cargoChoice) {
+    const direction = automaticCargoDirection(record);
+    if (direction) cargoChoice = { direction };
+  }
   const { created, stored, cargo } = await storingReadings(readings, () =>
     db.transaction(async (tx) => {
       if (input.operationType === "invoice" && input.documentNo) await assertInvoiceNoFree(tx, input.documentNo);

@@ -30,7 +30,6 @@ import { useLocalTrips, useOffline } from "@/lib/offline/hooks";
 import { mergeOnSite, normalizePlate } from "@/lib/offline/local-trip";
 import { offline } from "@/lib/offline/runtime";
 import { invalidateCargo } from "@/components/sb/cargo";
-import { CargoChoiceField, NO_CARGO_CHOICE, cargoChoiceInput, cargoChoiceProblem, type CargoChoice } from "@/components/sb/cargo-link";
 
 const lineSchema = z.object({
   productName: z.string(),
@@ -93,10 +92,6 @@ export default function RecordNew() {
   const watch = useWatch({ control: form.control });
   const [formError, setFormError] = useState<string | null>(null);
   const [printAfter, setPrintAfter] = useState(false);
-  // Mərkəzi Anbar: the cargo this record belongs to, if any. Whoever writes the record may link it at that moment.
-  const canCargo = can("cargo.view");
-  const [cargoChoice, setCargoChoice] = useState<CargoChoice>(NO_CARGO_CHOICE);
-  const [cargoError, setCargoError] = useState<string | null>(null);
 
   const companies = useListCompanies(undefined, { query: { queryKey: getListCompaniesQueryKey(), staleTime: 60_000 } });
   const projects = useListProjects(undefined, { query: { queryKey: getListProjectsQueryKey(), staleTime: 60_000 } });
@@ -250,8 +245,6 @@ export default function RecordNew() {
     setDupDoc("");
     setServerDupId(null);
     setFormError(null);
-    setCargoChoice(NO_CARGO_CHOICE);
-    setCargoError(null);
     if (op === "machinery") form.setValue("lines", [{ ...emptyLine, quantity: "1", unit: "pcs" }]);
     setTimeout(() => document.getElementById("f-plateNumber")?.focus(), 0);
   };
@@ -292,9 +285,6 @@ export default function RecordNew() {
       if (req("productName") && !v.lines.some((l) => l.productName.trim())) { setFormError(t("new.lineRequired")); bad = true; }
     }
     if (dupId) { setFormError(t("new.dupDoc")); bad = true; }
-    // Without connection the cargo cannot be chosen: a choice left half-made then links nothing, one made before goes with the record.
-    const cargoProblem = canCargo && online ? cargoChoiceProblem(cargoChoice) : null;
-    if (cargoProblem) { setCargoError(t(cargoProblem)); bad = true; }
     if (bad) return;
 
     const dir = (op === "entry_decl" ? "in" : op === "release_act" ? "out" : v.direction) as Direction;
@@ -332,12 +322,10 @@ export default function RecordNew() {
     if (show("documentWeightKg")) data.documentWeightKg = num(v.documentWeightKg);
     if (show("receivedBy")) data.receivedBy = str(v.receivedBy);
     if (show("note")) data.note = str(v.note);
-    const cargo = canCargo ? cargoChoiceInput(cargoChoice) : null;
-    if (cargo) data.cargo = cargo;
 
     sending.current = true;
     const saved = (id: number) => {
-      if (cargo) void invalidateCargo(qc);
+      void invalidateCargo(qc);
       for (const k of [getListRecordsQueryKey(), getListOnSiteVehiclesQueryKey(), getGetShiftSummaryQueryKey(), getGetDashboardSummaryQueryKey(), getListCompaniesQueryKey(), getListProjectsQueryKey(), getListProductsQueryKey(), getListDriversQueryKey()]) {
         qc.invalidateQueries({ queryKey: [k[0]] });
       }
@@ -349,8 +337,6 @@ export default function RecordNew() {
       sending.current = false;
       const ed = body as { error?: string; existingRecordId?: number; field?: string } | null | undefined;
       if (ed?.existingRecordId) setServerDupId(ed.existingRecordId);
-      // A cargo cancelled in the meantime is one of the reasons: the list of cargo is read again.
-      if (cargo) void invalidateCargo(qc);
       if (ed?.field) {
         const f = ed.field as FieldName;
         if (f in v) form.setError(f, { message: ed.error });
@@ -783,12 +769,6 @@ export default function RecordNew() {
                   </div>
                 </section>
               ) : null}
-              {canCargo && (
-                <section className="sb-card p-3" data-testid="panel-cargo-link">
-                  <p className="sb-label mb-2">{t("wh.link.title")}</p>
-                  <CargoChoiceField value={cargoChoice} onChange={(c) => { setCargoChoice(c); setCargoError(null); }} allowNone online={online} error={cargoError} />
-                </section>
-              )}
               <div className="sb-card p-3">
                 <p className="sb-label">{t("new.registrar")}</p>
                 <p className="mt-1.5 text-[13.5px] font-semibold" data-testid="text-registrar">{session.user.fullName}</p>
