@@ -262,6 +262,10 @@ export const part2 = {
   "new.noTypes": "У вас нет права создавать записи",
   "new.makePh": "Введите или выберите из списка",
   "new.makeList": "Список марок",
+  "new.entryDate": "Дата въезда",
+  "new.entryTime": "Время въезда",
+  "new.exitDate": "Дата выезда",
+  "new.exitTime": "Время выезда",
   "new.lineRequired": "Нужна хотя бы одна строка товара",
 
   "detail.title": "Запись #{id}",

@@ -174,6 +174,7 @@ async function expectHttpError(p: Promise<unknown>, status: number, re: RegExp):
 const REQUIRED: Record<LiveType, RecordFieldKey[]> = {
   scale: ["direction", "entryAt", "plateNumber", "driverName", "senderCompany", "project", "productName"],
   invoice: ["direction", "entryAt", "plateNumber", "driverName", "senderCompany", "receiverCompany", "project", "documentNo", "productName"],
+  scale_receipt: ["direction", "entryAt", "plateNumber", "driverName", "senderCompany", "receiverCompany", "project", "documentNo", "productName"],
   act: ["direction", "entryAt", "plateNumber", "senderCompany", "documentNo", "productName"],
   machinery: ["direction", "entryAt", "plateNumber", "driverName", "senderCompany", "productName"],
   customs: ["direction", "entryAt", "plateNumber", "driverName", "senderCompany", "receiverCompany", "project", "documentNo", "productName"],
@@ -186,6 +187,7 @@ const DOCUMENT_ABSENT: RecordFieldKey[] = ["driverPhone", "tareKg", "grossKg", "
 const ABSENT: Record<LiveType, RecordFieldKey[]> = {
   scale: ["driverPhone", "documentNo", "documentWeightKg", "receivedBy"],
   invoice: DOCUMENT_ABSENT,
+  scale_receipt: DOCUMENT_ABSENT,
   act: DOCUMENT_ABSENT,
   machinery: ["driverPhone", "documentNo", "tareKg", "grossKg", "netKg", "documentWeightKg", "receivedBy"],
   customs: DOCUMENT_ABSENT,
@@ -198,6 +200,7 @@ const LIVE_TYPES = Object.keys(REQUIRED) as LiveType[];
 const BASE: Record<LiveType, RecordInput> = {
   scale: live("R1"),
   invoice: live("R10"),
+  scale_receipt: { ...live("R10"), operationType: "scale_receipt", documentWeightKg: 1000 },
   act: { ...live("R11"), direction: "in", entryAt: baku("17.03.2026 10:00"), exitAt: null },
   machinery: live("R12"),
   customs: live("R13"),
@@ -256,6 +259,27 @@ describe("Məcburi sahə matrisi (meta.ts)", () => {
     }
     // Optional fields may be blank (act: driver and project are O).
     assert.deepEqual(records.validateRecordInput(without(without(BASE.act, "driverName"), "project")), []);
+  });
+
+  test("operator registration rules: optional parties, optional invoice number, document receipt only, direction-specific dates", () => {
+    const rules = (type: OperationType, role: User["role"], direction: "in" | "out") => meta.operatorRegistrationRules(type, role, direction);
+    const invoice = without(without(without(without(BASE.invoice, "senderCompany"), "receiverCompany"), "project"), "documentNo");
+    assert.deepEqual(records.validateRecordInput({ ...invoice, documentWeightKg: null }, undefined, rules("invoice", "op_excel", "in")), []);
+    assert.ok(records.validateRecordInput({ ...invoice, documentWeightKg: 5 }, undefined, rules("invoice", "op_excel", "in")).some(e => e.includes("Sənəd üzrə çəki")));
+    const out = { ...invoice, direction: "out" as const, entryAt: null, exitAt: baku("17.03.2026 15:00"), documentWeightKg: null };
+    assert.deepEqual(records.validateRecordInput(out, undefined, rules("invoice", "op_excel", "out")), []);
+    assert.ok(records.validateRecordInput({ ...out, entryAt: BASE.invoice.entryAt }, undefined, rules("invoice", "op_excel", "out")).some(e => e.includes("Giriş vaxtı")));
+    const scale = without(without(without(BASE.scale, "senderCompany"), "receiverCompany"), "project");
+    assert.deepEqual(records.validateRecordInput(scale, undefined, rules("scale", "op_1c", "in")), []);
+    assert.ok(records.validateRecordInput({ ...scale, documentWeightKg: 500 }, undefined, rules("scale", "op_1c", "in")).length);
+    const receipt = without(without(without(BASE.scale_receipt, "senderCompany"), "receiverCompany"), "project");
+    assert.deepEqual(records.validateRecordInput(receipt, undefined, rules("scale_receipt", "op_excel", "in")), []);
+    assert.ok(records.validateRecordInput({ ...receipt, readings: [reading("M", "gross", 100, "16.03.2026 15:20")] }, undefined, rules("scale_receipt", "op_excel", "in")).length);
+    assert.equal(records.registrationDateProblem(out, { role: "op_excel" }, new Date("2026-03-16T20:00:00Z")), null);
+    assert.ok(records.registrationDateProblem(out, { role: "op_excel" }, new Date("2026-03-17T20:00:00Z")));
+    assert.equal(records.registrationDateProblem(scale, { role: "op_1c" }, new Date("2026-12-11T00:00:00Z")), null);
+    assert.equal(rules("invoice", "admin", "in").documentNo, "required");
+    assert.equal(rules("scale", "admin", "in").senderCompany, "required");
   });
 
   test("absent fields, weights and lines are checked too", () => {

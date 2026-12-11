@@ -49,7 +49,7 @@ export const LoginResponse = zod.object({
   "lastLoginAt": zod.coerce.date().nullable()
 }),
   "permissions": zod.array(zod.string()).describe('Capability keys: records.view, records.history, records.create.scale, records.create.other, records.edit,\nrecords.cancel, records.delete, records.exit, records.export.full, records.export.own7d, records.print,\ncorrections.create, corrections.review, catalogs.lookup, catalogs.view, catalogs.add, catalogs.delete, catalogs.manage,\nvehicles.view, vehicles.manage, users.manage, dashboard.full, dashboard.shift, journal.view, journal.manage,\nimports.run, settings.manage, settings.receipt, scale.view, scale.configure, hauling.view, hauling.export,\nhauling.manage, transport.view, profiles.view, offline.review, devices.review, notices.manage\n'),
-  "visibleOperationTypes": zod.array(zod.enum(['scale', 'invoice', 'act', 'machinery', 'customs', 'entry_decl', 'release_act', 'unassigned']).describe('scale=Tərəzi çəkisi, invoice=Qaimə, act=Akt, machinery=Texnika, customs=Gömrük bəyannaməsi, entry_decl=Giriş deklarasiyası, release_act=Buraxılış aktı, unassigned=Təyin edilməyib (imports only)')).nullable().describe('Operation types this user may see records of; null means all. Operators only see their own kind of work.'),
+  "visibleOperationTypes": zod.array(zod.enum(['scale', 'invoice', 'act', 'machinery', 'customs', 'entry_decl', 'release_act', 'unassigned', 'scale_receipt']).describe('scale=Tərəzi çəkisi, invoice=Qaimə, act=Akt, machinery=Texnika, customs=Gömrük bəyannaməsi, entry_decl=Giriş deklarasiyası, release_act=Buraxılış aktı, unassigned=Təyin edilməyib (imports only), scale_receipt=Tərəzi qəbzi')).nullable().describe('Operation types this user may see records of; null means all. Operators only see their own kind of work.'),
   "journalVisible": zod.boolean().describe('False when Super Admin has hidden the journal screen for Admin')
 })
 
@@ -130,7 +130,7 @@ export const GetMeResponse = zod.object({
   "lastLoginAt": zod.coerce.date().nullable()
 }),
   "permissions": zod.array(zod.string()).describe('Capability keys: records.view, records.history, records.create.scale, records.create.other, records.edit,\nrecords.cancel, records.delete, records.exit, records.export.full, records.export.own7d, records.print,\ncorrections.create, corrections.review, catalogs.lookup, catalogs.view, catalogs.add, catalogs.delete, catalogs.manage,\nvehicles.view, vehicles.manage, users.manage, dashboard.full, dashboard.shift, journal.view, journal.manage,\nimports.run, settings.manage, settings.receipt, scale.view, scale.configure, hauling.view, hauling.export,\nhauling.manage, transport.view, profiles.view, offline.review, devices.review, notices.manage\n'),
-  "visibleOperationTypes": zod.array(zod.enum(['scale', 'invoice', 'act', 'machinery', 'customs', 'entry_decl', 'release_act', 'unassigned']).describe('scale=Tərəzi çəkisi, invoice=Qaimə, act=Akt, machinery=Texnika, customs=Gömrük bəyannaməsi, entry_decl=Giriş deklarasiyası, release_act=Buraxılış aktı, unassigned=Təyin edilməyib (imports only)')).nullable().describe('Operation types this user may see records of; null means all. Operators only see their own kind of work.'),
+  "visibleOperationTypes": zod.array(zod.enum(['scale', 'invoice', 'act', 'machinery', 'customs', 'entry_decl', 'release_act', 'unassigned', 'scale_receipt']).describe('scale=Tərəzi çəkisi, invoice=Qaimə, act=Akt, machinery=Texnika, customs=Gömrük bəyannaməsi, entry_decl=Giriş deklarasiyası, release_act=Buraxılış aktı, unassigned=Təyin edilməyib (imports only), scale_receipt=Tərəzi qəbzi')).nullable().describe('Operation types this user may see records of; null means all. Operators only see their own kind of work.'),
   "journalVisible": zod.boolean().describe('False when Super Admin has hidden the journal screen for Admin')
 })
 
@@ -731,7 +731,7 @@ export const GetDriverResponse = zod.object({
 }).and(zod.object({
   "recentRecords": zod.array(zod.object({
   "id": zod.int(),
-  "operationType": zod.enum(['scale', 'invoice', 'act', 'machinery', 'customs', 'entry_decl', 'release_act', 'unassigned']).describe('scale=Tərəzi çəkisi, invoice=Qaimə, act=Akt, machinery=Texnika, customs=Gömrük bəyannaməsi, entry_decl=Giriş deklarasiyası, release_act=Buraxılış aktı, unassigned=Təyin edilməyib (imports only)'),
+  "operationType": zod.enum(['scale', 'invoice', 'act', 'machinery', 'customs', 'entry_decl', 'release_act', 'unassigned', 'scale_receipt']).describe('scale=Tərəzi çəkisi, invoice=Qaimə, act=Akt, machinery=Texnika, customs=Gömrük bəyannaməsi, entry_decl=Giriş deklarasiyası, release_act=Buraxılış aktı, unassigned=Təyin edilməyib (imports only), scale_receipt=Tərəzi qəbzi'),
   "direction": zod.union([zod.enum(['in', 'out', 'internal']).describe('in=Giriş, out=Çıxış, internal=Daxili'),zod.null()]).describe('Empty only on a historical record whose source names no direction'),
   "status": zod.enum(['active', 'cancelled', 'archive_import', 'pending_check']).describe('active=aktiv, cancelled=ləğv edildi, archive_import=arxiv (idxal), pending_check=yoxlama gözləyir'),
   "origin": zod.enum(['panel', 'historical_excel']).describe('panel=made in the panel, historical_excel=a row of the Excel bookkeeping kept before the system (Tarixi Excel idxalı)'),
@@ -913,7 +913,7 @@ export const LookupVehicleResponse = zod.object({
 }),zod.null()]),
   "openRecord": zod.union([zod.object({
   "id": zod.int(),
-  "operationType": zod.enum(['scale', 'invoice', 'act', 'machinery', 'customs', 'entry_decl', 'release_act', 'unassigned']).describe('scale=Tərəzi çəkisi, invoice=Qaimə, act=Akt, machinery=Texnika, customs=Gömrük bəyannaməsi, entry_decl=Giriş deklarasiyası, release_act=Buraxılış aktı, unassigned=Təyin edilməyib (imports only)'),
+  "operationType": zod.enum(['scale', 'invoice', 'act', 'machinery', 'customs', 'entry_decl', 'release_act', 'unassigned', 'scale_receipt']).describe('scale=Tərəzi çəkisi, invoice=Qaimə, act=Akt, machinery=Texnika, customs=Gömrük bəyannaməsi, entry_decl=Giriş deklarasiyası, release_act=Buraxılış aktı, unassigned=Təyin edilməyib (imports only), scale_receipt=Tərəzi qəbzi'),
   "direction": zod.union([zod.enum(['in', 'out', 'internal']).describe('in=Giriş, out=Çıxış, internal=Daxili'),zod.null()]).describe('Empty only on a historical record whose source names no direction'),
   "status": zod.enum(['active', 'cancelled', 'archive_import', 'pending_check']).describe('active=aktiv, cancelled=ləğv edildi, archive_import=arxiv (idxal), pending_check=yoxlama gözləyir'),
   "origin": zod.enum(['panel', 'historical_excel']).describe('panel=made in the panel, historical_excel=a row of the Excel bookkeeping kept before the system (Tarixi Excel idxalı)'),
@@ -1002,7 +1002,7 @@ export const GetVehicleResponse = zod.object({
 }).and(zod.object({
   "recentRecords": zod.array(zod.object({
   "id": zod.int(),
-  "operationType": zod.enum(['scale', 'invoice', 'act', 'machinery', 'customs', 'entry_decl', 'release_act', 'unassigned']).describe('scale=Tərəzi çəkisi, invoice=Qaimə, act=Akt, machinery=Texnika, customs=Gömrük bəyannaməsi, entry_decl=Giriş deklarasiyası, release_act=Buraxılış aktı, unassigned=Təyin edilməyib (imports only)'),
+  "operationType": zod.enum(['scale', 'invoice', 'act', 'machinery', 'customs', 'entry_decl', 'release_act', 'unassigned', 'scale_receipt']).describe('scale=Tərəzi çəkisi, invoice=Qaimə, act=Akt, machinery=Texnika, customs=Gömrük bəyannaməsi, entry_decl=Giriş deklarasiyası, release_act=Buraxılış aktı, unassigned=Təyin edilməyib (imports only), scale_receipt=Tərəzi qəbzi'),
   "direction": zod.union([zod.enum(['in', 'out', 'internal']).describe('in=Giriş, out=Çıxış, internal=Daxili'),zod.null()]).describe('Empty only on a historical record whose source names no direction'),
   "status": zod.enum(['active', 'cancelled', 'archive_import', 'pending_check']).describe('active=aktiv, cancelled=ləğv edildi, archive_import=arxiv (idxal), pending_check=yoxlama gözləyir'),
   "origin": zod.enum(['panel', 'historical_excel']).describe('panel=made in the panel, historical_excel=a row of the Excel bookkeeping kept before the system (Tarixi Excel idxalı)'),
@@ -1114,7 +1114,7 @@ export const listRecordsQueryPageSizeMax = 200;
 
 export const ListRecordsQueryParams = zod.object({
   "q": zod.coerce.string().optional(),
-  "operationType": zod.enum(['scale', 'invoice', 'act', 'machinery', 'customs', 'entry_decl', 'release_act', 'unassigned']).optional(),
+  "operationType": zod.enum(['scale', 'invoice', 'act', 'machinery', 'customs', 'entry_decl', 'release_act', 'unassigned', 'scale_receipt']).optional(),
   "direction": zod.enum(['in', 'out', 'internal']).optional(),
   "origin": zod.enum(['panel', 'historical_excel']).optional().describe('Where the record comes from — made in the panel or taken from the historical Excel bookkeeping'),
   "status": zod.enum(['active', 'cancelled', 'archive_import', 'pending_check']).optional(),
@@ -1142,7 +1142,7 @@ export const ListRecordsQueryParams = zod.object({
 export const ListRecordsResponse = zod.object({
   "items": zod.array(zod.object({
   "id": zod.int(),
-  "operationType": zod.enum(['scale', 'invoice', 'act', 'machinery', 'customs', 'entry_decl', 'release_act', 'unassigned']).describe('scale=Tərəzi çəkisi, invoice=Qaimə, act=Akt, machinery=Texnika, customs=Gömrük bəyannaməsi, entry_decl=Giriş deklarasiyası, release_act=Buraxılış aktı, unassigned=Təyin edilməyib (imports only)'),
+  "operationType": zod.enum(['scale', 'invoice', 'act', 'machinery', 'customs', 'entry_decl', 'release_act', 'unassigned', 'scale_receipt']).describe('scale=Tərəzi çəkisi, invoice=Qaimə, act=Akt, machinery=Texnika, customs=Gömrük bəyannaməsi, entry_decl=Giriş deklarasiyası, release_act=Buraxılış aktı, unassigned=Təyin edilməyib (imports only), scale_receipt=Tərəzi qəbzi'),
   "direction": zod.union([zod.enum(['in', 'out', 'internal']).describe('in=Giriş, out=Çıxış, internal=Daxili'),zod.null()]).describe('Empty only on a historical record whose source names no direction'),
   "status": zod.enum(['active', 'cancelled', 'archive_import', 'pending_check']).describe('active=aktiv, cancelled=ləğv edildi, archive_import=arxiv (idxal), pending_check=yoxlama gözləyir'),
   "origin": zod.enum(['panel', 'historical_excel']).describe('panel=made in the panel, historical_excel=a row of the Excel bookkeeping kept before the system (Tarixi Excel idxalı)'),
@@ -1219,7 +1219,7 @@ export const createRecordBodyReadingsItemClientKeyMax = 64;
 
 
 export const CreateRecordBody = zod.object({
-  "operationType": zod.enum(['scale', 'invoice', 'act', 'machinery', 'customs', 'entry_decl', 'release_act', 'unassigned']).describe('scale=Tərəzi çəkisi, invoice=Qaimə, act=Akt, machinery=Texnika, customs=Gömrük bəyannaməsi, entry_decl=Giriş deklarasiyası, release_act=Buraxılış aktı, unassigned=Təyin edilməyib (imports only)'),
+  "operationType": zod.enum(['scale', 'invoice', 'act', 'machinery', 'customs', 'entry_decl', 'release_act', 'unassigned', 'scale_receipt']).describe('scale=Tərəzi çəkisi, invoice=Qaimə, act=Akt, machinery=Texnika, customs=Gömrük bəyannaməsi, entry_decl=Giriş deklarasiyası, release_act=Buraxılış aktı, unassigned=Təyin edilməyib (imports only), scale_receipt=Tərəzi qəbzi'),
   "direction": zod.enum(['in', 'out', 'internal']).optional().describe('in=Giriş, out=Çıxış, internal=Daxili'),
   "entryAt": zod.coerce.date().nullish(),
   "exitAt": zod.coerce.date().nullish(),
@@ -1261,7 +1261,7 @@ export const CreateRecordBody = zod.object({
 
 export const CreateRecordResponse = zod.object({
   "id": zod.int(),
-  "operationType": zod.enum(['scale', 'invoice', 'act', 'machinery', 'customs', 'entry_decl', 'release_act', 'unassigned']).describe('scale=Tərəzi çəkisi, invoice=Qaimə, act=Akt, machinery=Texnika, customs=Gömrük bəyannaməsi, entry_decl=Giriş deklarasiyası, release_act=Buraxılış aktı, unassigned=Təyin edilməyib (imports only)'),
+  "operationType": zod.enum(['scale', 'invoice', 'act', 'machinery', 'customs', 'entry_decl', 'release_act', 'unassigned', 'scale_receipt']).describe('scale=Tərəzi çəkisi, invoice=Qaimə, act=Akt, machinery=Texnika, customs=Gömrük bəyannaməsi, entry_decl=Giriş deklarasiyası, release_act=Buraxılış aktı, unassigned=Təyin edilməyib (imports only), scale_receipt=Tərəzi qəbzi'),
   "direction": zod.union([zod.enum(['in', 'out', 'internal']).describe('in=Giriş, out=Çıxış, internal=Daxili'),zod.null()]).describe('Empty only on a historical record whose source names no direction'),
   "status": zod.enum(['active', 'cancelled', 'archive_import', 'pending_check']).describe('active=aktiv, cancelled=ləğv edildi, archive_import=arxiv (idxal), pending_check=yoxlama gözləyir'),
   "origin": zod.enum(['panel', 'historical_excel']).describe('panel=made in the panel, historical_excel=a row of the Excel bookkeeping kept before the system (Tarixi Excel idxalı)'),
@@ -1324,7 +1324,7 @@ export const CreateRecordResponse = zod.object({
  */
 export const ListOnSiteVehiclesResponseItem = zod.object({
   "id": zod.int(),
-  "operationType": zod.enum(['scale', 'invoice', 'act', 'machinery', 'customs', 'entry_decl', 'release_act', 'unassigned']).describe('scale=Tərəzi çəkisi, invoice=Qaimə, act=Akt, machinery=Texnika, customs=Gömrük bəyannaməsi, entry_decl=Giriş deklarasiyası, release_act=Buraxılış aktı, unassigned=Təyin edilməyib (imports only)'),
+  "operationType": zod.enum(['scale', 'invoice', 'act', 'machinery', 'customs', 'entry_decl', 'release_act', 'unassigned', 'scale_receipt']).describe('scale=Tərəzi çəkisi, invoice=Qaimə, act=Akt, machinery=Texnika, customs=Gömrük bəyannaməsi, entry_decl=Giriş deklarasiyası, release_act=Buraxılış aktı, unassigned=Təyin edilməyib (imports only), scale_receipt=Tərəzi qəbzi'),
   "direction": zod.union([zod.enum(['in', 'out', 'internal']).describe('in=Giriş, out=Çıxış, internal=Daxili'),zod.null()]).describe('Empty only on a historical record whose source names no direction'),
   "status": zod.enum(['active', 'cancelled', 'archive_import', 'pending_check']).describe('active=aktiv, cancelled=ləğv edildi, archive_import=arxiv (idxal), pending_check=yoxlama gözləyir'),
   "origin": zod.enum(['panel', 'historical_excel']).describe('panel=made in the panel, historical_excel=a row of the Excel bookkeeping kept before the system (Tarixi Excel idxalı)'),
@@ -1395,7 +1395,7 @@ export const CheckDuplicateDocumentResponse = zod.object({
   "exists": zod.boolean(),
   "record": zod.union([zod.object({
   "id": zod.int(),
-  "operationType": zod.enum(['scale', 'invoice', 'act', 'machinery', 'customs', 'entry_decl', 'release_act', 'unassigned']).describe('scale=Tərəzi çəkisi, invoice=Qaimə, act=Akt, machinery=Texnika, customs=Gömrük bəyannaməsi, entry_decl=Giriş deklarasiyası, release_act=Buraxılış aktı, unassigned=Təyin edilməyib (imports only)'),
+  "operationType": zod.enum(['scale', 'invoice', 'act', 'machinery', 'customs', 'entry_decl', 'release_act', 'unassigned', 'scale_receipt']).describe('scale=Tərəzi çəkisi, invoice=Qaimə, act=Akt, machinery=Texnika, customs=Gömrük bəyannaməsi, entry_decl=Giriş deklarasiyası, release_act=Buraxılış aktı, unassigned=Təyin edilməyib (imports only), scale_receipt=Tərəzi qəbzi'),
   "direction": zod.union([zod.enum(['in', 'out', 'internal']).describe('in=Giriş, out=Çıxış, internal=Daxili'),zod.null()]).describe('Empty only on a historical record whose source names no direction'),
   "status": zod.enum(['active', 'cancelled', 'archive_import', 'pending_check']).describe('active=aktiv, cancelled=ləğv edildi, archive_import=arxiv (idxal), pending_check=yoxlama gözləyir'),
   "origin": zod.enum(['panel', 'historical_excel']).describe('panel=made in the panel, historical_excel=a row of the Excel bookkeeping kept before the system (Tarixi Excel idxalı)'),
@@ -1459,7 +1459,7 @@ export const CheckDuplicateDocumentResponse = zod.object({
  */
 export const ExportRecordsQueryParams = zod.object({
   "q": zod.coerce.string().optional(),
-  "operationType": zod.enum(['scale', 'invoice', 'act', 'machinery', 'customs', 'entry_decl', 'release_act', 'unassigned']).optional(),
+  "operationType": zod.enum(['scale', 'invoice', 'act', 'machinery', 'customs', 'entry_decl', 'release_act', 'unassigned', 'scale_receipt']).optional(),
   "direction": zod.enum(['in', 'out', 'internal']).optional(),
   "origin": zod.enum(['panel', 'historical_excel']).optional().describe('Where the record comes from — made in the panel or taken from the historical Excel bookkeeping'),
   "status": zod.enum(['active', 'cancelled', 'archive_import', 'pending_check']).optional(),
@@ -1491,7 +1491,7 @@ export const GetRecordParams = zod.object({
 
 export const GetRecordResponse = zod.object({
   "id": zod.int(),
-  "operationType": zod.enum(['scale', 'invoice', 'act', 'machinery', 'customs', 'entry_decl', 'release_act', 'unassigned']).describe('scale=Tərəzi çəkisi, invoice=Qaimə, act=Akt, machinery=Texnika, customs=Gömrük bəyannaməsi, entry_decl=Giriş deklarasiyası, release_act=Buraxılış aktı, unassigned=Təyin edilməyib (imports only)'),
+  "operationType": zod.enum(['scale', 'invoice', 'act', 'machinery', 'customs', 'entry_decl', 'release_act', 'unassigned', 'scale_receipt']).describe('scale=Tərəzi çəkisi, invoice=Qaimə, act=Akt, machinery=Texnika, customs=Gömrük bəyannaməsi, entry_decl=Giriş deklarasiyası, release_act=Buraxılış aktı, unassigned=Təyin edilməyib (imports only), scale_receipt=Tərəzi qəbzi'),
   "direction": zod.union([zod.enum(['in', 'out', 'internal']).describe('in=Giriş, out=Çıxış, internal=Daxili'),zod.null()]).describe('Empty only on a historical record whose source names no direction'),
   "status": zod.enum(['active', 'cancelled', 'archive_import', 'pending_check']).describe('active=aktiv, cancelled=ləğv edildi, archive_import=arxiv (idxal), pending_check=yoxlama gözləyir'),
   "origin": zod.enum(['panel', 'historical_excel']).describe('panel=made in the panel, historical_excel=a row of the Excel bookkeeping kept before the system (Tarixi Excel idxalı)'),
@@ -1601,7 +1601,7 @@ export const GetRecordResponse = zod.object({
   "id": zod.int(),
   "recordId": zod.int(),
   "recordPlateNumber": zod.string(),
-  "recordOperationType": zod.enum(['scale', 'invoice', 'act', 'machinery', 'customs', 'entry_decl', 'release_act', 'unassigned']).describe('scale=Tərəzi çəkisi, invoice=Qaimə, act=Akt, machinery=Texnika, customs=Gömrük bəyannaməsi, entry_decl=Giriş deklarasiyası, release_act=Buraxılış aktı, unassigned=Təyin edilməyib (imports only)'),
+  "recordOperationType": zod.enum(['scale', 'invoice', 'act', 'machinery', 'customs', 'entry_decl', 'release_act', 'unassigned', 'scale_receipt']).describe('scale=Tərəzi çəkisi, invoice=Qaimə, act=Akt, machinery=Texnika, customs=Gömrük bəyannaməsi, entry_decl=Giriş deklarasiyası, release_act=Buraxılış aktı, unassigned=Təyin edilməyib (imports only), scale_receipt=Tərəzi qəbzi'),
   "field": zod.string(),
   "fieldLabel": zod.string(),
   "beforeValue": zod.string().nullable(),
@@ -1633,7 +1633,7 @@ export const updateRecordBodyPlateNumberMin = 2;
 
 export const UpdateRecordBody = zod.object({
   "version": zod.int().describe('Current version of the record (optimistic lock)'),
-  "operationType": zod.enum(['scale', 'invoice', 'act', 'machinery', 'customs', 'entry_decl', 'release_act', 'unassigned']).optional().describe('scale=Tərəzi çəkisi, invoice=Qaimə, act=Akt, machinery=Texnika, customs=Gömrük bəyannaməsi, entry_decl=Giriş deklarasiyası, release_act=Buraxılış aktı, unassigned=Təyin edilməyib (imports only)'),
+  "operationType": zod.enum(['scale', 'invoice', 'act', 'machinery', 'customs', 'entry_decl', 'release_act', 'unassigned', 'scale_receipt']).optional().describe('scale=Tərəzi çəkisi, invoice=Qaimə, act=Akt, machinery=Texnika, customs=Gömrük bəyannaməsi, entry_decl=Giriş deklarasiyası, release_act=Buraxılış aktı, unassigned=Təyin edilməyib (imports only), scale_receipt=Tərəzi qəbzi'),
   "direction": zod.union([zod.enum(['in', 'out', 'internal']).describe('in=Giriş, out=Çıxış, internal=Daxili'),zod.null()]).optional().describe('Empty is kept only on a historical record; a record made in the panel always has a direction'),
   "entryAt": zod.coerce.date().nullish(),
   "exitAt": zod.coerce.date().nullish(),
@@ -1663,7 +1663,7 @@ export const UpdateRecordBody = zod.object({
 
 export const UpdateRecordResponse = zod.object({
   "id": zod.int(),
-  "operationType": zod.enum(['scale', 'invoice', 'act', 'machinery', 'customs', 'entry_decl', 'release_act', 'unassigned']).describe('scale=Tərəzi çəkisi, invoice=Qaimə, act=Akt, machinery=Texnika, customs=Gömrük bəyannaməsi, entry_decl=Giriş deklarasiyası, release_act=Buraxılış aktı, unassigned=Təyin edilməyib (imports only)'),
+  "operationType": zod.enum(['scale', 'invoice', 'act', 'machinery', 'customs', 'entry_decl', 'release_act', 'unassigned', 'scale_receipt']).describe('scale=Tərəzi çəkisi, invoice=Qaimə, act=Akt, machinery=Texnika, customs=Gömrük bəyannaməsi, entry_decl=Giriş deklarasiyası, release_act=Buraxılış aktı, unassigned=Təyin edilməyib (imports only), scale_receipt=Tərəzi qəbzi'),
   "direction": zod.union([zod.enum(['in', 'out', 'internal']).describe('in=Giriş, out=Çıxış, internal=Daxili'),zod.null()]).describe('Empty only on a historical record whose source names no direction'),
   "status": zod.enum(['active', 'cancelled', 'archive_import', 'pending_check']).describe('active=aktiv, cancelled=ləğv edildi, archive_import=arxiv (idxal), pending_check=yoxlama gözləyir'),
   "origin": zod.enum(['panel', 'historical_excel']).describe('panel=made in the panel, historical_excel=a row of the Excel bookkeeping kept before the system (Tarixi Excel idxalı)'),
@@ -1760,7 +1760,7 @@ export const RegisterExitBody = zod.object({
 
 export const RegisterExitResponse = zod.object({
   "id": zod.int(),
-  "operationType": zod.enum(['scale', 'invoice', 'act', 'machinery', 'customs', 'entry_decl', 'release_act', 'unassigned']).describe('scale=Tərəzi çəkisi, invoice=Qaimə, act=Akt, machinery=Texnika, customs=Gömrük bəyannaməsi, entry_decl=Giriş deklarasiyası, release_act=Buraxılış aktı, unassigned=Təyin edilməyib (imports only)'),
+  "operationType": zod.enum(['scale', 'invoice', 'act', 'machinery', 'customs', 'entry_decl', 'release_act', 'unassigned', 'scale_receipt']).describe('scale=Tərəzi çəkisi, invoice=Qaimə, act=Akt, machinery=Texnika, customs=Gömrük bəyannaməsi, entry_decl=Giriş deklarasiyası, release_act=Buraxılış aktı, unassigned=Təyin edilməyib (imports only), scale_receipt=Tərəzi qəbzi'),
   "direction": zod.union([zod.enum(['in', 'out', 'internal']).describe('in=Giriş, out=Çıxış, internal=Daxili'),zod.null()]).describe('Empty only on a historical record whose source names no direction'),
   "status": zod.enum(['active', 'cancelled', 'archive_import', 'pending_check']).describe('active=aktiv, cancelled=ləğv edildi, archive_import=arxiv (idxal), pending_check=yoxlama gözləyir'),
   "origin": zod.enum(['panel', 'historical_excel']).describe('panel=made in the panel, historical_excel=a row of the Excel bookkeeping kept before the system (Tarixi Excel idxalı)'),
@@ -1833,7 +1833,7 @@ export const SelectFinalWeightsBody = zod.object({
 
 export const SelectFinalWeightsResponse = zod.object({
   "id": zod.int(),
-  "operationType": zod.enum(['scale', 'invoice', 'act', 'machinery', 'customs', 'entry_decl', 'release_act', 'unassigned']).describe('scale=Tərəzi çəkisi, invoice=Qaimə, act=Akt, machinery=Texnika, customs=Gömrük bəyannaməsi, entry_decl=Giriş deklarasiyası, release_act=Buraxılış aktı, unassigned=Təyin edilməyib (imports only)'),
+  "operationType": zod.enum(['scale', 'invoice', 'act', 'machinery', 'customs', 'entry_decl', 'release_act', 'unassigned', 'scale_receipt']).describe('scale=Tərəzi çəkisi, invoice=Qaimə, act=Akt, machinery=Texnika, customs=Gömrük bəyannaməsi, entry_decl=Giriş deklarasiyası, release_act=Buraxılış aktı, unassigned=Təyin edilməyib (imports only), scale_receipt=Tərəzi qəbzi'),
   "direction": zod.union([zod.enum(['in', 'out', 'internal']).describe('in=Giriş, out=Çıxış, internal=Daxili'),zod.null()]).describe('Empty only on a historical record whose source names no direction'),
   "status": zod.enum(['active', 'cancelled', 'archive_import', 'pending_check']).describe('active=aktiv, cancelled=ləğv edildi, archive_import=arxiv (idxal), pending_check=yoxlama gözləyir'),
   "origin": zod.enum(['panel', 'historical_excel']).describe('panel=made in the panel, historical_excel=a row of the Excel bookkeeping kept before the system (Tarixi Excel idxalı)'),
@@ -1923,7 +1923,7 @@ export const CancelRecordBody = zod.object({
 
 export const CancelRecordResponse = zod.object({
   "id": zod.int(),
-  "operationType": zod.enum(['scale', 'invoice', 'act', 'machinery', 'customs', 'entry_decl', 'release_act', 'unassigned']).describe('scale=Tərəzi çəkisi, invoice=Qaimə, act=Akt, machinery=Texnika, customs=Gömrük bəyannaməsi, entry_decl=Giriş deklarasiyası, release_act=Buraxılış aktı, unassigned=Təyin edilməyib (imports only)'),
+  "operationType": zod.enum(['scale', 'invoice', 'act', 'machinery', 'customs', 'entry_decl', 'release_act', 'unassigned', 'scale_receipt']).describe('scale=Tərəzi çəkisi, invoice=Qaimə, act=Akt, machinery=Texnika, customs=Gömrük bəyannaməsi, entry_decl=Giriş deklarasiyası, release_act=Buraxılış aktı, unassigned=Təyin edilməyib (imports only), scale_receipt=Tərəzi qəbzi'),
   "direction": zod.union([zod.enum(['in', 'out', 'internal']).describe('in=Giriş, out=Çıxış, internal=Daxili'),zod.null()]).describe('Empty only on a historical record whose source names no direction'),
   "status": zod.enum(['active', 'cancelled', 'archive_import', 'pending_check']).describe('active=aktiv, cancelled=ləğv edildi, archive_import=arxiv (idxal), pending_check=yoxlama gözləyir'),
   "origin": zod.enum(['panel', 'historical_excel']).describe('panel=made in the panel, historical_excel=a row of the Excel bookkeeping kept before the system (Tarixi Excel idxalı)'),
@@ -1990,7 +1990,7 @@ export const RestoreRecordParams = zod.object({
 
 export const RestoreRecordResponse = zod.object({
   "id": zod.int(),
-  "operationType": zod.enum(['scale', 'invoice', 'act', 'machinery', 'customs', 'entry_decl', 'release_act', 'unassigned']).describe('scale=Tərəzi çəkisi, invoice=Qaimə, act=Akt, machinery=Texnika, customs=Gömrük bəyannaməsi, entry_decl=Giriş deklarasiyası, release_act=Buraxılış aktı, unassigned=Təyin edilməyib (imports only)'),
+  "operationType": zod.enum(['scale', 'invoice', 'act', 'machinery', 'customs', 'entry_decl', 'release_act', 'unassigned', 'scale_receipt']).describe('scale=Tərəzi çəkisi, invoice=Qaimə, act=Akt, machinery=Texnika, customs=Gömrük bəyannaməsi, entry_decl=Giriş deklarasiyası, release_act=Buraxılış aktı, unassigned=Təyin edilməyib (imports only), scale_receipt=Tərəzi qəbzi'),
   "direction": zod.union([zod.enum(['in', 'out', 'internal']).describe('in=Giriş, out=Çıxış, internal=Daxili'),zod.null()]).describe('Empty only on a historical record whose source names no direction'),
   "status": zod.enum(['active', 'cancelled', 'archive_import', 'pending_check']).describe('active=aktiv, cancelled=ləğv edildi, archive_import=arxiv (idxal), pending_check=yoxlama gözləyir'),
   "origin": zod.enum(['panel', 'historical_excel']).describe('panel=made in the panel, historical_excel=a row of the Excel bookkeeping kept before the system (Tarixi Excel idxalı)'),
@@ -2095,7 +2095,7 @@ export const ListCorrectionRequestsResponse = zod.object({
   "id": zod.int(),
   "recordId": zod.int(),
   "recordPlateNumber": zod.string(),
-  "recordOperationType": zod.enum(['scale', 'invoice', 'act', 'machinery', 'customs', 'entry_decl', 'release_act', 'unassigned']).describe('scale=Tərəzi çəkisi, invoice=Qaimə, act=Akt, machinery=Texnika, customs=Gömrük bəyannaməsi, entry_decl=Giriş deklarasiyası, release_act=Buraxılış aktı, unassigned=Təyin edilməyib (imports only)'),
+  "recordOperationType": zod.enum(['scale', 'invoice', 'act', 'machinery', 'customs', 'entry_decl', 'release_act', 'unassigned', 'scale_receipt']).describe('scale=Tərəzi çəkisi, invoice=Qaimə, act=Akt, machinery=Texnika, customs=Gömrük bəyannaməsi, entry_decl=Giriş deklarasiyası, release_act=Buraxılış aktı, unassigned=Təyin edilməyib (imports only), scale_receipt=Tərəzi qəbzi'),
   "field": zod.string(),
   "fieldLabel": zod.string(),
   "beforeValue": zod.string().nullable(),
@@ -2135,7 +2135,7 @@ export const CreateCorrectionRequestResponse = zod.object({
   "id": zod.int(),
   "recordId": zod.int(),
   "recordPlateNumber": zod.string(),
-  "recordOperationType": zod.enum(['scale', 'invoice', 'act', 'machinery', 'customs', 'entry_decl', 'release_act', 'unassigned']).describe('scale=Tərəzi çəkisi, invoice=Qaimə, act=Akt, machinery=Texnika, customs=Gömrük bəyannaməsi, entry_decl=Giriş deklarasiyası, release_act=Buraxılış aktı, unassigned=Təyin edilməyib (imports only)'),
+  "recordOperationType": zod.enum(['scale', 'invoice', 'act', 'machinery', 'customs', 'entry_decl', 'release_act', 'unassigned', 'scale_receipt']).describe('scale=Tərəzi çəkisi, invoice=Qaimə, act=Akt, machinery=Texnika, customs=Gömrük bəyannaməsi, entry_decl=Giriş deklarasiyası, release_act=Buraxılış aktı, unassigned=Təyin edilməyib (imports only), scale_receipt=Tərəzi qəbzi'),
   "field": zod.string(),
   "fieldLabel": zod.string(),
   "beforeValue": zod.string().nullable(),
@@ -2167,7 +2167,7 @@ export const ApproveCorrectionRequestResponse = zod.object({
   "id": zod.int(),
   "recordId": zod.int(),
   "recordPlateNumber": zod.string(),
-  "recordOperationType": zod.enum(['scale', 'invoice', 'act', 'machinery', 'customs', 'entry_decl', 'release_act', 'unassigned']).describe('scale=Tərəzi çəkisi, invoice=Qaimə, act=Akt, machinery=Texnika, customs=Gömrük bəyannaməsi, entry_decl=Giriş deklarasiyası, release_act=Buraxılış aktı, unassigned=Təyin edilməyib (imports only)'),
+  "recordOperationType": zod.enum(['scale', 'invoice', 'act', 'machinery', 'customs', 'entry_decl', 'release_act', 'unassigned', 'scale_receipt']).describe('scale=Tərəzi çəkisi, invoice=Qaimə, act=Akt, machinery=Texnika, customs=Gömrük bəyannaməsi, entry_decl=Giriş deklarasiyası, release_act=Buraxılış aktı, unassigned=Təyin edilməyib (imports only), scale_receipt=Tərəzi qəbzi'),
   "field": zod.string(),
   "fieldLabel": zod.string(),
   "beforeValue": zod.string().nullable(),
@@ -2199,7 +2199,7 @@ export const RejectCorrectionRequestResponse = zod.object({
   "id": zod.int(),
   "recordId": zod.int(),
   "recordPlateNumber": zod.string(),
-  "recordOperationType": zod.enum(['scale', 'invoice', 'act', 'machinery', 'customs', 'entry_decl', 'release_act', 'unassigned']).describe('scale=Tərəzi çəkisi, invoice=Qaimə, act=Akt, machinery=Texnika, customs=Gömrük bəyannaməsi, entry_decl=Giriş deklarasiyası, release_act=Buraxılış aktı, unassigned=Təyin edilməyib (imports only)'),
+  "recordOperationType": zod.enum(['scale', 'invoice', 'act', 'machinery', 'customs', 'entry_decl', 'release_act', 'unassigned', 'scale_receipt']).describe('scale=Tərəzi çəkisi, invoice=Qaimə, act=Akt, machinery=Texnika, customs=Gömrük bəyannaməsi, entry_decl=Giriş deklarasiyası, release_act=Buraxılış aktı, unassigned=Təyin edilməyib (imports only), scale_receipt=Tərəzi qəbzi'),
   "field": zod.string(),
   "fieldLabel": zod.string(),
   "beforeValue": zod.string().nullable(),
@@ -2436,7 +2436,7 @@ export const GetDashboardSummaryResponse = zod.object({
   "pendingCorrectionRequests": zod.int(),
   "onSiteVehicles": zod.array(zod.object({
   "id": zod.int(),
-  "operationType": zod.enum(['scale', 'invoice', 'act', 'machinery', 'customs', 'entry_decl', 'release_act', 'unassigned']).describe('scale=Tərəzi çəkisi, invoice=Qaimə, act=Akt, machinery=Texnika, customs=Gömrük bəyannaməsi, entry_decl=Giriş deklarasiyası, release_act=Buraxılış aktı, unassigned=Təyin edilməyib (imports only)'),
+  "operationType": zod.enum(['scale', 'invoice', 'act', 'machinery', 'customs', 'entry_decl', 'release_act', 'unassigned', 'scale_receipt']).describe('scale=Tərəzi çəkisi, invoice=Qaimə, act=Akt, machinery=Texnika, customs=Gömrük bəyannaməsi, entry_decl=Giriş deklarasiyası, release_act=Buraxılış aktı, unassigned=Təyin edilməyib (imports only), scale_receipt=Tərəzi qəbzi'),
   "direction": zod.union([zod.enum(['in', 'out', 'internal']).describe('in=Giriş, out=Çıxış, internal=Daxili'),zod.null()]).describe('Empty only on a historical record whose source names no direction'),
   "status": zod.enum(['active', 'cancelled', 'archive_import', 'pending_check']).describe('active=aktiv, cancelled=ləğv edildi, archive_import=arxiv (idxal), pending_check=yoxlama gözləyir'),
   "origin": zod.enum(['panel', 'historical_excel']).describe('panel=made in the panel, historical_excel=a row of the Excel bookkeeping kept before the system (Tarixi Excel idxalı)'),
@@ -2494,7 +2494,7 @@ export const GetDashboardSummaryResponse = zod.object({
 })),
   "recentRecords": zod.array(zod.object({
   "id": zod.int(),
-  "operationType": zod.enum(['scale', 'invoice', 'act', 'machinery', 'customs', 'entry_decl', 'release_act', 'unassigned']).describe('scale=Tərəzi çəkisi, invoice=Qaimə, act=Akt, machinery=Texnika, customs=Gömrük bəyannaməsi, entry_decl=Giriş deklarasiyası, release_act=Buraxılış aktı, unassigned=Təyin edilməyib (imports only)'),
+  "operationType": zod.enum(['scale', 'invoice', 'act', 'machinery', 'customs', 'entry_decl', 'release_act', 'unassigned', 'scale_receipt']).describe('scale=Tərəzi çəkisi, invoice=Qaimə, act=Akt, machinery=Texnika, customs=Gömrük bəyannaməsi, entry_decl=Giriş deklarasiyası, release_act=Buraxılış aktı, unassigned=Təyin edilməyib (imports only), scale_receipt=Tərəzi qəbzi'),
   "direction": zod.union([zod.enum(['in', 'out', 'internal']).describe('in=Giriş, out=Çıxış, internal=Daxili'),zod.null()]).describe('Empty only on a historical record whose source names no direction'),
   "status": zod.enum(['active', 'cancelled', 'archive_import', 'pending_check']).describe('active=aktiv, cancelled=ləğv edildi, archive_import=arxiv (idxal), pending_check=yoxlama gözləyir'),
   "origin": zod.enum(['panel', 'historical_excel']).describe('panel=made in the panel, historical_excel=a row of the Excel bookkeeping kept before the system (Tarixi Excel idxalı)'),
@@ -2629,7 +2629,7 @@ export const GetShiftSummaryResponse = zod.object({
   "openTrips": zod.int(),
   "recentRecords": zod.array(zod.object({
   "id": zod.int(),
-  "operationType": zod.enum(['scale', 'invoice', 'act', 'machinery', 'customs', 'entry_decl', 'release_act', 'unassigned']).describe('scale=Tərəzi çəkisi, invoice=Qaimə, act=Akt, machinery=Texnika, customs=Gömrük bəyannaməsi, entry_decl=Giriş deklarasiyası, release_act=Buraxılış aktı, unassigned=Təyin edilməyib (imports only)'),
+  "operationType": zod.enum(['scale', 'invoice', 'act', 'machinery', 'customs', 'entry_decl', 'release_act', 'unassigned', 'scale_receipt']).describe('scale=Tərəzi çəkisi, invoice=Qaimə, act=Akt, machinery=Texnika, customs=Gömrük bəyannaməsi, entry_decl=Giriş deklarasiyası, release_act=Buraxılış aktı, unassigned=Təyin edilməyib (imports only), scale_receipt=Tərəzi qəbzi'),
   "direction": zod.union([zod.enum(['in', 'out', 'internal']).describe('in=Giriş, out=Çıxış, internal=Daxili'),zod.null()]).describe('Empty only on a historical record whose source names no direction'),
   "status": zod.enum(['active', 'cancelled', 'archive_import', 'pending_check']).describe('active=aktiv, cancelled=ləğv edildi, archive_import=arxiv (idxal), pending_check=yoxlama gözləyir'),
   "origin": zod.enum(['panel', 'historical_excel']).describe('panel=made in the panel, historical_excel=a row of the Excel bookkeeping kept before the system (Tarixi Excel idxalı)'),
@@ -2704,7 +2704,7 @@ export const GetScaleReportQueryParams = zod.object({
   "dateTo": zod.coerce.string().optional().describe('Last day of the period, YYYY-MM-DD (default dateFrom)'),
   "groupBy": zod.enum(['day', 'week', 'month']).optional().describe('Rows of the period report — a day, a week (Monday to Sunday) or a month; default day'),
   "issue": zod.enum(['open_entry', 'net_mismatch', 'missing_field']).optional().describe('Discrepancy report — only rows of this kind'),
-  "operationType": zod.enum(['scale', 'invoice', 'act', 'machinery', 'customs', 'entry_decl', 'release_act', 'unassigned']).optional(),
+  "operationType": zod.enum(['scale', 'invoice', 'act', 'machinery', 'customs', 'entry_decl', 'release_act', 'unassigned', 'scale_receipt']).optional(),
   "direction": zod.enum(['in', 'out', 'internal']).optional(),
   "companyId": zod.coerce.number().int().optional().describe('Matches sender or receiver company'),
   "projectId": zod.coerce.number().int().optional(),
@@ -2757,7 +2757,7 @@ export const ExportScaleReportQueryParams = zod.object({
   "dateTo": zod.coerce.string().optional().describe('Last day of the period, YYYY-MM-DD (default dateFrom)'),
   "groupBy": zod.enum(['day', 'week', 'month']).optional().describe('Rows of the period report — a day, a week (Monday to Sunday) or a month; default day'),
   "issue": zod.enum(['open_entry', 'net_mismatch', 'missing_field']).optional().describe('Discrepancy report — only rows of this kind'),
-  "operationType": zod.enum(['scale', 'invoice', 'act', 'machinery', 'customs', 'entry_decl', 'release_act', 'unassigned']).optional(),
+  "operationType": zod.enum(['scale', 'invoice', 'act', 'machinery', 'customs', 'entry_decl', 'release_act', 'unassigned', 'scale_receipt']).optional(),
   "direction": zod.enum(['in', 'out', 'internal']).optional(),
   "companyId": zod.coerce.number().int().optional().describe('Matches sender or receiver company'),
   "projectId": zod.coerce.number().int().optional(),
@@ -2801,7 +2801,7 @@ export const GetDailyDigestResponse = zod.object({
   "cancelled": zod.int()
 }),
   "byType": zod.array(zod.object({
-  "key": zod.enum(['scale', 'invoice', 'act', 'machinery', 'customs', 'entry_decl', 'release_act', 'unassigned']).describe('scale=Tərəzi çəkisi, invoice=Qaimə, act=Akt, machinery=Texnika, customs=Gömrük bəyannaməsi, entry_decl=Giriş deklarasiyası, release_act=Buraxılış aktı, unassigned=Təyin edilməyib (imports only)'),
+  "key": zod.enum(['scale', 'invoice', 'act', 'machinery', 'customs', 'entry_decl', 'release_act', 'unassigned', 'scale_receipt']).describe('scale=Tərəzi çəkisi, invoice=Qaimə, act=Akt, machinery=Texnika, customs=Gömrük bəyannaməsi, entry_decl=Giriş deklarasiyası, release_act=Buraxılış aktı, unassigned=Təyin edilməyib (imports only), scale_receipt=Tərəzi qəbzi'),
   "label": zod.string(),
   "day": zod.int(),
   "night": zod.int(),
@@ -2944,7 +2944,7 @@ export const ListImportsResponseItem = zod.object({
   "selected": zod.boolean(),
   "mapping": zod.record(zod.string(), zod.string()).describe('column header → target key (Meta.importTargets / Meta.importTotalTargets), "" — not used'),
   "typeMapping": zod.record(zod.string(), zod.string()).describe('type cell as written → operation type key, "" — not decided (such rows are set aside)'),
-  "defaultType": zod.union([zod.enum(['scale', 'invoice', 'act', 'machinery', 'customs', 'entry_decl', 'release_act', 'unassigned']).describe('scale=Tərəzi çəkisi, invoice=Qaimə, act=Akt, machinery=Texnika, customs=Gömrük bəyannaməsi, entry_decl=Giriş deklarasiyası, release_act=Buraxılış aktı, unassigned=Təyin edilməyib (imports only)'),zod.null()]).describe('The type of rows whose type cell is empty, or of every row when no type column is mapped'),
+  "defaultType": zod.union([zod.enum(['scale', 'invoice', 'act', 'machinery', 'customs', 'entry_decl', 'release_act', 'unassigned', 'scale_receipt']).describe('scale=Tərəzi çəkisi, invoice=Qaimə, act=Akt, machinery=Texnika, customs=Gömrük bəyannaməsi, entry_decl=Giriş deklarasiyası, release_act=Buraxılış aktı, unassigned=Təyin edilməyib (imports only), scale_receipt=Tərəzi qəbzi'),zod.null()]).describe('The type of rows whose type cell is empty, or of every row when no type column is mapped'),
   "weightUnit": zod.enum(['kg', 'ton']),
   "totalUnit": zod.string().nullable().describe('Period-totals sheet — the unit of the totals when the sheet has no unit column, as typed'),
   "locked": zod.boolean().describe('The sheet has made records — kind, header row and column mapping can no longer change'),
@@ -3046,7 +3046,7 @@ export const UploadImportResponse = zod.object({
   "selected": zod.boolean(),
   "mapping": zod.record(zod.string(), zod.string()).describe('column header → target key (Meta.importTargets / Meta.importTotalTargets), "" — not used'),
   "typeMapping": zod.record(zod.string(), zod.string()).describe('type cell as written → operation type key, "" — not decided (such rows are set aside)'),
-  "defaultType": zod.union([zod.enum(['scale', 'invoice', 'act', 'machinery', 'customs', 'entry_decl', 'release_act', 'unassigned']).describe('scale=Tərəzi çəkisi, invoice=Qaimə, act=Akt, machinery=Texnika, customs=Gömrük bəyannaməsi, entry_decl=Giriş deklarasiyası, release_act=Buraxılış aktı, unassigned=Təyin edilməyib (imports only)'),zod.null()]).describe('The type of rows whose type cell is empty, or of every row when no type column is mapped'),
+  "defaultType": zod.union([zod.enum(['scale', 'invoice', 'act', 'machinery', 'customs', 'entry_decl', 'release_act', 'unassigned', 'scale_receipt']).describe('scale=Tərəzi çəkisi, invoice=Qaimə, act=Akt, machinery=Texnika, customs=Gömrük bəyannaməsi, entry_decl=Giriş deklarasiyası, release_act=Buraxılış aktı, unassigned=Təyin edilməyib (imports only), scale_receipt=Tərəzi qəbzi'),zod.null()]).describe('The type of rows whose type cell is empty, or of every row when no type column is mapped'),
   "weightUnit": zod.enum(['kg', 'ton']),
   "totalUnit": zod.string().nullable().describe('Period-totals sheet — the unit of the totals when the sheet has no unit column, as typed'),
   "locked": zod.boolean().describe('The sheet has made records — kind, header row and column mapping can no longer change'),
@@ -3143,7 +3143,7 @@ export const GetImportResponse = zod.object({
   "selected": zod.boolean(),
   "mapping": zod.record(zod.string(), zod.string()).describe('column header → target key (Meta.importTargets / Meta.importTotalTargets), "" — not used'),
   "typeMapping": zod.record(zod.string(), zod.string()).describe('type cell as written → operation type key, "" — not decided (such rows are set aside)'),
-  "defaultType": zod.union([zod.enum(['scale', 'invoice', 'act', 'machinery', 'customs', 'entry_decl', 'release_act', 'unassigned']).describe('scale=Tərəzi çəkisi, invoice=Qaimə, act=Akt, machinery=Texnika, customs=Gömrük bəyannaməsi, entry_decl=Giriş deklarasiyası, release_act=Buraxılış aktı, unassigned=Təyin edilməyib (imports only)'),zod.null()]).describe('The type of rows whose type cell is empty, or of every row when no type column is mapped'),
+  "defaultType": zod.union([zod.enum(['scale', 'invoice', 'act', 'machinery', 'customs', 'entry_decl', 'release_act', 'unassigned', 'scale_receipt']).describe('scale=Tərəzi çəkisi, invoice=Qaimə, act=Akt, machinery=Texnika, customs=Gömrük bəyannaməsi, entry_decl=Giriş deklarasiyası, release_act=Buraxılış aktı, unassigned=Təyin edilməyib (imports only), scale_receipt=Tərəzi qəbzi'),zod.null()]).describe('The type of rows whose type cell is empty, or of every row when no type column is mapped'),
   "weightUnit": zod.enum(['kg', 'ton']),
   "totalUnit": zod.string().nullable().describe('Period-totals sheet — the unit of the totals when the sheet has no unit column, as typed'),
   "locked": zod.boolean().describe('The sheet has made records — kind, header row and column mapping can no longer change'),
@@ -3264,7 +3264,7 @@ export const AttachImportFileResponse = zod.object({
   "selected": zod.boolean(),
   "mapping": zod.record(zod.string(), zod.string()).describe('column header → target key (Meta.importTargets / Meta.importTotalTargets), "" — not used'),
   "typeMapping": zod.record(zod.string(), zod.string()).describe('type cell as written → operation type key, "" — not decided (such rows are set aside)'),
-  "defaultType": zod.union([zod.enum(['scale', 'invoice', 'act', 'machinery', 'customs', 'entry_decl', 'release_act', 'unassigned']).describe('scale=Tərəzi çəkisi, invoice=Qaimə, act=Akt, machinery=Texnika, customs=Gömrük bəyannaməsi, entry_decl=Giriş deklarasiyası, release_act=Buraxılış aktı, unassigned=Təyin edilməyib (imports only)'),zod.null()]).describe('The type of rows whose type cell is empty, or of every row when no type column is mapped'),
+  "defaultType": zod.union([zod.enum(['scale', 'invoice', 'act', 'machinery', 'customs', 'entry_decl', 'release_act', 'unassigned', 'scale_receipt']).describe('scale=Tərəzi çəkisi, invoice=Qaimə, act=Akt, machinery=Texnika, customs=Gömrük bəyannaməsi, entry_decl=Giriş deklarasiyası, release_act=Buraxılış aktı, unassigned=Təyin edilməyib (imports only), scale_receipt=Tərəzi qəbzi'),zod.null()]).describe('The type of rows whose type cell is empty, or of every row when no type column is mapped'),
   "weightUnit": zod.enum(['kg', 'ton']),
   "totalUnit": zod.string().nullable().describe('Period-totals sheet — the unit of the totals when the sheet has no unit column, as typed'),
   "locked": zod.boolean().describe('The sheet has made records — kind, header row and column mapping can no longer change'),
@@ -3344,7 +3344,7 @@ export const UpdateImportSheetBody = zod.object({
   "headerRowNo": zod.int().min(1),
   "mapping": zod.record(zod.string(), zod.string()),
   "typeMapping": zod.record(zod.string(), zod.string()),
-  "defaultType": zod.union([zod.enum(['scale', 'invoice', 'act', 'machinery', 'customs', 'entry_decl', 'release_act', 'unassigned']).describe('scale=Tərəzi çəkisi, invoice=Qaimə, act=Akt, machinery=Texnika, customs=Gömrük bəyannaməsi, entry_decl=Giriş deklarasiyası, release_act=Buraxılış aktı, unassigned=Təyin edilməyib (imports only)'),zod.null()]),
+  "defaultType": zod.union([zod.enum(['scale', 'invoice', 'act', 'machinery', 'customs', 'entry_decl', 'release_act', 'unassigned', 'scale_receipt']).describe('scale=Tərəzi çəkisi, invoice=Qaimə, act=Akt, machinery=Texnika, customs=Gömrük bəyannaməsi, entry_decl=Giriş deklarasiyası, release_act=Buraxılış aktı, unassigned=Təyin edilməyib (imports only), scale_receipt=Tərəzi qəbzi'),zod.null()]),
   "weightUnit": zod.enum(['kg', 'ton']),
   "totalUnit": zod.string().nullable(),
   "saveAsDefault": zod.boolean().optional().describe('Remember the column mapping as the suggestion for later uploads')
@@ -3377,7 +3377,7 @@ export const UpdateImportSheetResponse = zod.object({
   "selected": zod.boolean(),
   "mapping": zod.record(zod.string(), zod.string()).describe('column header → target key (Meta.importTargets / Meta.importTotalTargets), "" — not used'),
   "typeMapping": zod.record(zod.string(), zod.string()).describe('type cell as written → operation type key, "" — not decided (such rows are set aside)'),
-  "defaultType": zod.union([zod.enum(['scale', 'invoice', 'act', 'machinery', 'customs', 'entry_decl', 'release_act', 'unassigned']).describe('scale=Tərəzi çəkisi, invoice=Qaimə, act=Akt, machinery=Texnika, customs=Gömrük bəyannaməsi, entry_decl=Giriş deklarasiyası, release_act=Buraxılış aktı, unassigned=Təyin edilməyib (imports only)'),zod.null()]).describe('The type of rows whose type cell is empty, or of every row when no type column is mapped'),
+  "defaultType": zod.union([zod.enum(['scale', 'invoice', 'act', 'machinery', 'customs', 'entry_decl', 'release_act', 'unassigned', 'scale_receipt']).describe('scale=Tərəzi çəkisi, invoice=Qaimə, act=Akt, machinery=Texnika, customs=Gömrük bəyannaməsi, entry_decl=Giriş deklarasiyası, release_act=Buraxılış aktı, unassigned=Təyin edilməyib (imports only), scale_receipt=Tərəzi qəbzi'),zod.null()]).describe('The type of rows whose type cell is empty, or of every row when no type column is mapped'),
   "weightUnit": zod.enum(['kg', 'ton']),
   "totalUnit": zod.string().nullable().describe('Period-totals sheet — the unit of the totals when the sheet has no unit column, as typed'),
   "locked": zod.boolean().describe('The sheet has made records — kind, header row and column mapping can no longer change'),
@@ -3451,7 +3451,7 @@ export const ListImportTypeLabelsParams = zod.object({
 export const ListImportTypeLabelsResponseItem = zod.object({
   "label": zod.string().describe('The type cell as written in the source; "" — the cell is empty'),
   "rows": zod.int(),
-  "suggestion": zod.union([zod.enum(['scale', 'invoice', 'act', 'machinery', 'customs', 'entry_decl', 'release_act', 'unassigned']).describe('scale=Tərəzi çəkisi, invoice=Qaimə, act=Akt, machinery=Texnika, customs=Gömrük bəyannaməsi, entry_decl=Giriş deklarasiyası, release_act=Buraxılış aktı, unassigned=Təyin edilməyib (imports only)'),zod.null()])
+  "suggestion": zod.union([zod.enum(['scale', 'invoice', 'act', 'machinery', 'customs', 'entry_decl', 'release_act', 'unassigned', 'scale_receipt']).describe('scale=Tərəzi çəkisi, invoice=Qaimə, act=Akt, machinery=Texnika, customs=Gömrük bəyannaməsi, entry_decl=Giriş deklarasiyası, release_act=Buraxılış aktı, unassigned=Təyin edilməyib (imports only), scale_receipt=Tərəzi qəbzi'),zod.null()])
 })
 export const ListImportTypeLabelsResponse = zod.array(ListImportTypeLabelsResponseItem)
 
@@ -3490,7 +3490,7 @@ export const ValidateImportResponse = zod.object({
   "selected": zod.boolean(),
   "mapping": zod.record(zod.string(), zod.string()).describe('column header → target key (Meta.importTargets / Meta.importTotalTargets), "" — not used'),
   "typeMapping": zod.record(zod.string(), zod.string()).describe('type cell as written → operation type key, "" — not decided (such rows are set aside)'),
-  "defaultType": zod.union([zod.enum(['scale', 'invoice', 'act', 'machinery', 'customs', 'entry_decl', 'release_act', 'unassigned']).describe('scale=Tərəzi çəkisi, invoice=Qaimə, act=Akt, machinery=Texnika, customs=Gömrük bəyannaməsi, entry_decl=Giriş deklarasiyası, release_act=Buraxılış aktı, unassigned=Təyin edilməyib (imports only)'),zod.null()]).describe('The type of rows whose type cell is empty, or of every row when no type column is mapped'),
+  "defaultType": zod.union([zod.enum(['scale', 'invoice', 'act', 'machinery', 'customs', 'entry_decl', 'release_act', 'unassigned', 'scale_receipt']).describe('scale=Tərəzi çəkisi, invoice=Qaimə, act=Akt, machinery=Texnika, customs=Gömrük bəyannaməsi, entry_decl=Giriş deklarasiyası, release_act=Buraxılış aktı, unassigned=Təyin edilməyib (imports only), scale_receipt=Tərəzi qəbzi'),zod.null()]).describe('The type of rows whose type cell is empty, or of every row when no type column is mapped'),
   "weightUnit": zod.enum(['kg', 'ton']),
   "totalUnit": zod.string().nullable().describe('Period-totals sheet — the unit of the totals when the sheet has no unit column, as typed'),
   "locked": zod.boolean().describe('The sheet has made records — kind, header row and column mapping can no longer change'),
@@ -3591,7 +3591,7 @@ export const RunImportResponse = zod.object({
   "selected": zod.boolean(),
   "mapping": zod.record(zod.string(), zod.string()).describe('column header → target key (Meta.importTargets / Meta.importTotalTargets), "" — not used'),
   "typeMapping": zod.record(zod.string(), zod.string()).describe('type cell as written → operation type key, "" — not decided (such rows are set aside)'),
-  "defaultType": zod.union([zod.enum(['scale', 'invoice', 'act', 'machinery', 'customs', 'entry_decl', 'release_act', 'unassigned']).describe('scale=Tərəzi çəkisi, invoice=Qaimə, act=Akt, machinery=Texnika, customs=Gömrük bəyannaməsi, entry_decl=Giriş deklarasiyası, release_act=Buraxılış aktı, unassigned=Təyin edilməyib (imports only)'),zod.null()]).describe('The type of rows whose type cell is empty, or of every row when no type column is mapped'),
+  "defaultType": zod.union([zod.enum(['scale', 'invoice', 'act', 'machinery', 'customs', 'entry_decl', 'release_act', 'unassigned', 'scale_receipt']).describe('scale=Tərəzi çəkisi, invoice=Qaimə, act=Akt, machinery=Texnika, customs=Gömrük bəyannaməsi, entry_decl=Giriş deklarasiyası, release_act=Buraxılış aktı, unassigned=Təyin edilməyib (imports only), scale_receipt=Tərəzi qəbzi'),zod.null()]).describe('The type of rows whose type cell is empty, or of every row when no type column is mapped'),
   "weightUnit": zod.enum(['kg', 'ton']),
   "totalUnit": zod.string().nullable().describe('Period-totals sheet — the unit of the totals when the sheet has no unit column, as typed'),
   "locked": zod.boolean().describe('The sheet has made records — kind, header row and column mapping can no longer change'),
@@ -3690,7 +3690,7 @@ export const FixImportRowsResponse = zod.object({
   "match": zod.union([zod.object({
   "id": zod.int(),
   "origin": zod.enum(['panel', 'historical_excel']).describe('panel=made in the panel, historical_excel=a row of the Excel bookkeeping kept before the system (Tarixi Excel idxalı)'),
-  "operationType": zod.enum(['scale', 'invoice', 'act', 'machinery', 'customs', 'entry_decl', 'release_act', 'unassigned']).describe('scale=Tərəzi çəkisi, invoice=Qaimə, act=Akt, machinery=Texnika, customs=Gömrük bəyannaməsi, entry_decl=Giriş deklarasiyası, release_act=Buraxılış aktı, unassigned=Təyin edilməyib (imports only)'),
+  "operationType": zod.enum(['scale', 'invoice', 'act', 'machinery', 'customs', 'entry_decl', 'release_act', 'unassigned', 'scale_receipt']).describe('scale=Tərəzi çəkisi, invoice=Qaimə, act=Akt, machinery=Texnika, customs=Gömrük bəyannaməsi, entry_decl=Giriş deklarasiyası, release_act=Buraxılış aktı, unassigned=Təyin edilməyib (imports only), scale_receipt=Tərəzi qəbzi'),
   "status": zod.enum(['active', 'cancelled', 'archive_import', 'pending_check']).describe('active=aktiv, cancelled=ləğv edildi, archive_import=arxiv (idxal), pending_check=yoxlama gözləyir'),
   "date": zod.coerce.date().nullable(),
   "plateNumber": zod.string(),
@@ -3752,7 +3752,7 @@ export const DecideImportRowsResponse = zod.object({
   "match": zod.union([zod.object({
   "id": zod.int(),
   "origin": zod.enum(['panel', 'historical_excel']).describe('panel=made in the panel, historical_excel=a row of the Excel bookkeeping kept before the system (Tarixi Excel idxalı)'),
-  "operationType": zod.enum(['scale', 'invoice', 'act', 'machinery', 'customs', 'entry_decl', 'release_act', 'unassigned']).describe('scale=Tərəzi çəkisi, invoice=Qaimə, act=Akt, machinery=Texnika, customs=Gömrük bəyannaməsi, entry_decl=Giriş deklarasiyası, release_act=Buraxılış aktı, unassigned=Təyin edilməyib (imports only)'),
+  "operationType": zod.enum(['scale', 'invoice', 'act', 'machinery', 'customs', 'entry_decl', 'release_act', 'unassigned', 'scale_receipt']).describe('scale=Tərəzi çəkisi, invoice=Qaimə, act=Akt, machinery=Texnika, customs=Gömrük bəyannaməsi, entry_decl=Giriş deklarasiyası, release_act=Buraxılış aktı, unassigned=Təyin edilməyib (imports only), scale_receipt=Tərəzi qəbzi'),
   "status": zod.enum(['active', 'cancelled', 'archive_import', 'pending_check']).describe('active=aktiv, cancelled=ləğv edildi, archive_import=arxiv (idxal), pending_check=yoxlama gözləyir'),
   "date": zod.coerce.date().nullable(),
   "plateNumber": zod.string(),
@@ -3850,7 +3850,7 @@ export const ListImportRowsResponse = zod.object({
   "match": zod.union([zod.object({
   "id": zod.int(),
   "origin": zod.enum(['panel', 'historical_excel']).describe('panel=made in the panel, historical_excel=a row of the Excel bookkeeping kept before the system (Tarixi Excel idxalı)'),
-  "operationType": zod.enum(['scale', 'invoice', 'act', 'machinery', 'customs', 'entry_decl', 'release_act', 'unassigned']).describe('scale=Tərəzi çəkisi, invoice=Qaimə, act=Akt, machinery=Texnika, customs=Gömrük bəyannaməsi, entry_decl=Giriş deklarasiyası, release_act=Buraxılış aktı, unassigned=Təyin edilməyib (imports only)'),
+  "operationType": zod.enum(['scale', 'invoice', 'act', 'machinery', 'customs', 'entry_decl', 'release_act', 'unassigned', 'scale_receipt']).describe('scale=Tərəzi çəkisi, invoice=Qaimə, act=Akt, machinery=Texnika, customs=Gömrük bəyannaməsi, entry_decl=Giriş deklarasiyası, release_act=Buraxılış aktı, unassigned=Təyin edilməyib (imports only), scale_receipt=Tərəzi qəbzi'),
   "status": zod.enum(['active', 'cancelled', 'archive_import', 'pending_check']).describe('active=aktiv, cancelled=ləğv edildi, archive_import=arxiv (idxal), pending_check=yoxlama gözləyir'),
   "date": zod.coerce.date().nullable(),
   "plateNumber": zod.string(),
@@ -5051,7 +5051,7 @@ export const SubmitOfflineOperationBody = zod.object({
   "onConflict": zod.enum(['reject', 'store']).describe('reject = the operator is still at the form; store = the operation is delivered after the fact (a weighing is then not held back by its cargo link). In both a broken rule is answered with the error and nothing is stored; the operation stays on the post computer and is sent again by itself.'),
   "receiptNo": zod.string().max(submitOfflineOperationBodyReceiptNoMax).optional().describe('kind=record — the receipt number the browser took from its block'),
   "record": zod.object({
-  "operationType": zod.enum(['scale', 'invoice', 'act', 'machinery', 'customs', 'entry_decl', 'release_act', 'unassigned']).describe('scale=Tərəzi çəkisi, invoice=Qaimə, act=Akt, machinery=Texnika, customs=Gömrük bəyannaməsi, entry_decl=Giriş deklarasiyası, release_act=Buraxılış aktı, unassigned=Təyin edilməyib (imports only)'),
+  "operationType": zod.enum(['scale', 'invoice', 'act', 'machinery', 'customs', 'entry_decl', 'release_act', 'unassigned', 'scale_receipt']).describe('scale=Tərəzi çəkisi, invoice=Qaimə, act=Akt, machinery=Texnika, customs=Gömrük bəyannaməsi, entry_decl=Giriş deklarasiyası, release_act=Buraxılış aktı, unassigned=Təyin edilməyib (imports only), scale_receipt=Tərəzi qəbzi'),
   "direction": zod.enum(['in', 'out', 'internal']).optional().describe('in=Giriş, out=Çıxış, internal=Daxili'),
   "entryAt": zod.coerce.date().nullish(),
   "exitAt": zod.coerce.date().nullish(),
@@ -6228,7 +6228,7 @@ export const GetCargoResponse = zod.object({
 })).describe('The invoice pages, in the order received'),
   "records": zod.array(zod.object({
   "recordId": zod.int(),
-  "operationType": zod.enum(['scale', 'invoice', 'act', 'machinery', 'customs', 'entry_decl', 'release_act', 'unassigned']).describe('scale=Tərəzi çəkisi, invoice=Qaimə, act=Akt, machinery=Texnika, customs=Gömrük bəyannaməsi, entry_decl=Giriş deklarasiyası, release_act=Buraxılış aktı, unassigned=Təyin edilməyib (imports only)'),
+  "operationType": zod.enum(['scale', 'invoice', 'act', 'machinery', 'customs', 'entry_decl', 'release_act', 'unassigned', 'scale_receipt']).describe('scale=Tərəzi çəkisi, invoice=Qaimə, act=Akt, machinery=Texnika, customs=Gömrük bəyannaməsi, entry_decl=Giriş deklarasiyası, release_act=Buraxılış aktı, unassigned=Təyin edilməyib (imports only), scale_receipt=Tərəzi qəbzi'),
   "status": zod.enum(['active', 'cancelled', 'archive_import', 'pending_check']).describe('active=aktiv, cancelled=ləğv edildi, archive_import=arxiv (idxal), pending_check=yoxlama gözləyir'),
   "plateNumber": zod.string(),
   "documentNo": zod.string().nullable(),
@@ -6293,7 +6293,7 @@ export const DecideCargoResponse = zod.object({
 })).describe('The invoice pages, in the order received'),
   "records": zod.array(zod.object({
   "recordId": zod.int(),
-  "operationType": zod.enum(['scale', 'invoice', 'act', 'machinery', 'customs', 'entry_decl', 'release_act', 'unassigned']).describe('scale=Tərəzi çəkisi, invoice=Qaimə, act=Akt, machinery=Texnika, customs=Gömrük bəyannaməsi, entry_decl=Giriş deklarasiyası, release_act=Buraxılış aktı, unassigned=Təyin edilməyib (imports only)'),
+  "operationType": zod.enum(['scale', 'invoice', 'act', 'machinery', 'customs', 'entry_decl', 'release_act', 'unassigned', 'scale_receipt']).describe('scale=Tərəzi çəkisi, invoice=Qaimə, act=Akt, machinery=Texnika, customs=Gömrük bəyannaməsi, entry_decl=Giriş deklarasiyası, release_act=Buraxılış aktı, unassigned=Təyin edilməyib (imports only), scale_receipt=Tərəzi qəbzi'),
   "status": zod.enum(['active', 'cancelled', 'archive_import', 'pending_check']).describe('active=aktiv, cancelled=ləğv edildi, archive_import=arxiv (idxal), pending_check=yoxlama gözləyir'),
   "plateNumber": zod.string(),
   "documentNo": zod.string().nullable(),

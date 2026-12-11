@@ -251,6 +251,7 @@ export const part3 = {
   "role.storekeeper_assistant": "Помощник кладовщика",
 
   "op.scale": "Взвешивание",
+  "op.scale_receipt": "Весовая квитанция",
   "op.invoice": "Накладная",
   "op.act": "Акт",
   "op.machinery": "Техника",

@@ -47,6 +47,7 @@ export function makeLabels(source: Meta | undefined) {
 export const OP_TYPES_SELECTABLE = [
   "scale",
   "invoice",
+  "scale_receipt",
   "act",
   "machinery",
   "customs",

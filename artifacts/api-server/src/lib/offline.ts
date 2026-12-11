@@ -299,7 +299,7 @@ async function apply(
         op.record,
         actor,
         { ...origin, receiptNo: op.receiptNo, receivedAt: now },
-        { lenientCargo },
+        { lenientCargo, operatorForm: true },
       );
       return { record: created, cargo };
     } catch (err) {

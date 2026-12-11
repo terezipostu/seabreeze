@@ -7,7 +7,7 @@
  */
 
 /**
- * scale=Tərəzi çəkisi, invoice=Qaimə, act=Akt, machinery=Texnika, customs=Gömrük bəyannaməsi, entry_decl=Giriş deklarasiyası, release_act=Buraxılış aktı, unassigned=Təyin edilməyib (imports only)
+ * scale=Tərəzi çəkisi, invoice=Qaimə, act=Akt, machinery=Texnika, customs=Gömrük bəyannaməsi, entry_decl=Giriş deklarasiyası, release_act=Buraxılış aktı, unassigned=Təyin edilməyib (imports only), scale_receipt=Tərəzi qəbzi
  */
 export type OperationType = typeof OperationType[keyof typeof OperationType];
 
@@ -21,4 +21,5 @@ export const OperationType = {
   entry_decl: 'entry_decl',
   release_act: 'release_act',
   unassigned: 'unassigned',
+  scale_receipt: 'scale_receipt',
 } as const;

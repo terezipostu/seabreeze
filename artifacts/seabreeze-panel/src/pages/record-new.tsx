@@ -73,6 +73,7 @@ const str = (s: string) => (s.trim() === "" ? null : s.trim());
 export default function RecordNew() {
   const { can, session } = useAuth();
   const operatorTemplates = session.user.role === "op_1c" || session.user.role === "op_excel";
+  const registrationOperator = session.user.role === "op_excel";
   const meta = useMeta();
   const L = useLabels();
   const search = useSearch();
@@ -81,8 +82,8 @@ export default function RecordNew() {
   const { toast } = useToast();
 
   const allowed = useMemo(
-    () => OP_TYPES_SELECTABLE.filter((o) => (o === "scale" ? can("records.create.scale") : can("records.create.other"))),
-    [can],
+    () => OP_TYPES_SELECTABLE.filter(o => o === "scale" ? can("records.create.scale") : o === "scale_receipt" ? registrationOperator && can("records.create.other") : can("records.create.other")),
+    [can, registrationOperator],
   );
   const preset = new URLSearchParams(search).get("type");
   const [op, setOp] = useState<OperationType>(() => (allowed.includes(preset as never) ? (preset as OperationType) : allowed[0] ?? "scale"));
@@ -112,8 +113,19 @@ export default function RecordNew() {
   }), [templates.data, makes.data, companies.data, projects.data, products.data]);
 
   // ---------- rules ----------
-  const rules = meta.data?.fieldRules?.[op] ?? {};
-  const rule = (k: string) => rules[k] ?? "optional";
+  const direction = op === "entry_decl" ? "in" : op === "release_act" ? "out" : watch.direction ?? "in";
+  const lockRegistrationDate = registrationOperator && op !== "scale";
+  const rules = meta.data?.fieldRules?.[op] ?? (op === "scale_receipt" ? meta.data?.fieldRules?.invoice : undefined) ?? {};
+  const rule = (k: string) => {
+    if (operatorTemplates && ["senderCompany", "receiverCompany", "project"].includes(k)) return "optional";
+    if (lockRegistrationDate) {
+      if (k === "documentNo" && op === "invoice") return "optional";
+      if (k === "documentWeightKg") return op === "scale_receipt" ? "optional" : "absent";
+      if (k === "entryAt") return direction === "out" ? "absent" : "required";
+      if (k === "exitAt") return direction === "out" ? "required" : "absent";
+    }
+    return rules[k] ?? "optional";
+  };
   const show = (k: string) => rule(k) !== "absent";
   const req = (k: string) => rule(k) === "required";
   const auto = (k: string) => rule(k) === "auto";
@@ -129,12 +141,28 @@ export default function RecordNew() {
     }
   }, [op, form]);
 
-  const direction = watch.direction ?? "in";
+  const [registrationDate, setRegistrationDate] = useState(() => toLocalInput(new Date()).slice(0, 10));
   useEffect(() => {
+    if (!registrationOperator) return;
+    const update = () => setRegistrationDate(toLocalInput(new Date()).slice(0, 10));
+    update();
+    const timer = setInterval(update, 1000);
+    return () => clearInterval(timer);
+  }, [registrationOperator]);
+  useEffect(() => {
+    if (lockRegistrationDate) {
+      const active = direction === "out" ? "exitAt" : "entryAt";
+      const inactive = active === "entryAt" ? "exitAt" : "entryAt";
+      const previous = form.getValues(active);
+      const time = previous ? previous.slice(11, 16) : toLocalInput(new Date()).slice(11, 16);
+      form.setValue(active, registrationDate + "T" + time);
+      form.setValue(inactive, "");
+      return;
+    }
     if (direction === "out" && op !== "scale") {
       if (!form.getValues("exitAt")) form.setValue("exitAt", toLocalInput(new Date()));
     } else if (!form.getValues("entryAt")) form.setValue("entryAt", toLocalInput(new Date()));
-  }, [direction, op, form]);
+  }, [direction, op, form, lockRegistrationDate, registrationDate]);
 
   // ---------- plate lookup ----------
   const [lookupPlate, setLookupPlate] = useState("");
@@ -173,7 +201,10 @@ export default function RecordNew() {
   const [dupDoc, setDupDoc] = useState("");
   const dup = useCheckDuplicateDocument({ documentNo: dupDoc }, { query: { enabled: op === "invoice" && dupDoc.length > 0, queryKey: getCheckDuplicateDocumentQueryKey({ documentNo: dupDoc }) } });
   const [serverDupId, setServerDupId] = useState<number | null>(null);
-  const dupId = op === "invoice" && dupDoc && dup.data?.exists ? dup.data.record?.id ?? null : serverDupId;
+  const currentDoc = (watch.documentNo ?? "").trim();
+  const dupId = op === "invoice" && currentDoc
+    ? (dupDoc === currentDoc && dup.data?.exists ? dup.data.record?.id ?? null : serverDupId)
+    : null;
 
   const create = useCreateRecord();
   // A second click or Ctrl+Enter before the screen has redrawn must not send the same record twice.
@@ -202,7 +233,13 @@ export default function RecordNew() {
   useEffect(() => { driverBefore.current = driverNow; }, [driverNow]);
 
   const reset = () => {
-    form.reset(blank());
+    const initial = blank();
+    if (lockRegistrationDate && op === "release_act") {
+      initial.direction = "out";
+      initial.entryAt = "";
+      initial.exitAt = toLocalInput(new Date());
+    }
+    form.reset(initial);
     setReadings([]);
     setWeightError(null);
     setLookupPlate("");
@@ -221,6 +258,14 @@ export default function RecordNew() {
 
   const submit = (v: Values) => {
     if (saving || sending.current || docOffline) return;
+    if (lockRegistrationDate) {
+      // Use today's Baku date again at submission, including across midnight.
+      // Do not create a second timestamp for the hidden direction.
+      const today = toLocalInput(new Date()).slice(0, 10);
+      const active = direction === "out" ? "exitAt" : "entryAt";
+      const inactive = active === "entryAt" ? "exitAt" : "entryAt";
+      v = { ...v, [active]: v[active] ? today + "T" + v[active].slice(11, 16) : "", [inactive]: "" };
+    }
     setFormError(null);
     let bad = false;
     const need = (k: FieldName, ok: boolean) => {
@@ -410,7 +455,14 @@ export default function RecordNew() {
               <button
                 type="button"
                 key={o}
-                onClick={() => { setOp(o); form.clearErrors(); setFormError(null); }}
+                onClick={() => {
+                  if (o !== op && registrationOperator) {
+                    form.setValue("documentWeightKg", "");
+                    setDupDoc("");
+                    setServerDupId(null);
+                  }
+                  setOp(o); form.clearErrors(); setFormError(null);
+                }}
                 data-testid={`button-type-${o}`}
                 className={cn("rounded-md px-2.5 py-2 text-[12px] transition-colors", op === o ? "bg-[#1e6fd9] font-semibold text-[#f6faff]" : "bg-[#f0f3f7] text-[#4f6680] hover:bg-[#e3ecf7]")}
               >
@@ -432,6 +484,21 @@ export default function RecordNew() {
                       </select>
                     </Field>
                   )}
+                  {lockRegistrationDate ? (
+                    <>
+                      <Field label={t(direction === "out" ? "new.exitDate" : "new.entryDate")} required>
+                        <input type="text" value={registrationDate.split("-").reverse().join(".")} readOnly tabIndex={-1} className={cn(inputCls(), "bg-[#f1f5f9] text-[#526982]")} data-testid={direction === "out" ? "input-exit-date" : "input-entry-date"} />
+                      </Field>
+                      <Field label={t(direction === "out" ? "new.exitTime" : "new.entryTime")} required error={(direction === "out" ? err.exitAt : err.entryAt)?.message}>
+                        <input type="time" step={60}
+                          value={(direction === "out" ? watch.exitAt : watch.entryAt)?.slice(11, 16) ?? ""}
+                          onChange={e => form.setValue(direction === "out" ? "exitAt" : "entryAt", e.target.value ? registrationDate + "T" + e.target.value : "", { shouldDirty: true, shouldValidate: true })}
+                          className={inputCls(direction === "out" ? err.exitAt : err.entryAt)}
+                          data-testid={direction === "out" ? "input-exit-time" : "input-entry-time"} />
+                      </Field>
+                    </>
+                  ) : (
+                    <>
                   {show("entryAt") && (
                     <Field label={label("entryAt")} required={req("entryAt")} error={err.entryAt?.message}>
                       <input type="datetime-local" {...form.register("entryAt")} readOnly={auto("entryAt")} className={inputCls(err.entryAt)} data-testid="input-entryAt" />
@@ -441,6 +508,8 @@ export default function RecordNew() {
                     <Field label={label("exitAt")} required={req("exitAt")} error={err.exitAt?.message} hint={op === "scale" && !watch.exitAt ? t("new.openTrip") : undefined}>
                       <input type="datetime-local" {...form.register("exitAt")} readOnly={auto("exitAt")} className={inputCls(err.exitAt)} data-testid="input-exitAt" />
                     </Field>
+                  )}
+                    </>
                   )}
                   <Field label={label("plateNumber")} required error={err.plateNumber?.message}>
                     {operatorTemplates ? (
@@ -626,7 +695,7 @@ export default function RecordNew() {
                   {show("documentNo") && (
                     <Field label={label("documentNo")} required={req("documentNo")} error={err.documentNo?.message}>
                       <input
-                        {...form.register("documentNo", { onBlur: (e) => { setServerDupId(null); setDupDoc(String(e.target.value).trim()); } })}
+                        {...form.register("documentNo", { onChange: () => setServerDupId(null), onBlur: (e) => { setServerDupId(null); setDupDoc(String(e.target.value).trim()); } })}
                         className={inputCls(err.documentNo || dupId)}
                         data-testid="input-documentNo"
                       />
@@ -694,7 +763,7 @@ export default function RecordNew() {
                     <p className="text-[11.5px] text-[#6e86a3]">{label("weightSource")}: <b className="text-[#345879]">{L.ws("scale")}</b></p>
                   </div>
                 </section>
-              ) : (
+              ) : (!registrationOperator || op === "scale_receipt") ? (
                 <section className="overflow-hidden rounded-lg border border-[#d4e1f0] bg-[#f9fcff]" data-testid="panel-doc-weight">
                   <div className="border-b border-[#e0e9f4] bg-[#eef4fb] px-4 py-3">
                     <h2 className="flex items-center gap-2 text-[13.5px] font-bold"><FileText size={15} />{t("new.docConsole")}</h2>
@@ -710,7 +779,7 @@ export default function RecordNew() {
                     <p className="text-[11.5px] text-[#6e86a3]">{label("weightSource")}: <b className="text-[#345879]">{L.ws(show("documentWeightKg") ? "document" : "none")}</b></p>
                   </div>
                 </section>
-              )}
+              ) : null}
               {canCargo && (
                 <section className="sb-card p-3" data-testid="panel-cargo-link">
                   <p className="sb-label mb-2">{t("wh.link.title")}</p>

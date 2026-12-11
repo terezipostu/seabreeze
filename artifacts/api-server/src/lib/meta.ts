@@ -30,6 +30,7 @@ export const ROLE_LABELS: Record<Role, string> = {
 
 export const OPERATION_TYPE_LABELS: Record<OperationType, string> = {
   scale: "Tərəzi çəkisi",
+  scale_receipt: "Tərəzi qəbzi",
   invoice: "Qaimə",
   act: "Akt",
   machinery: "Texnika",
@@ -224,11 +225,31 @@ export const FIELD_RULES: Record<
   unassigned.netKg = A;
   unassigned.weightSource = A;
   out.unassigned = unassigned;
+  // A paper receipt is a document record, not a weighbridge trip.
+  out.scale_receipt = { ...out.invoice };
   return out;
 })();
 
+/** New registration form rules only. The base matrix is retained for historical
+ * data, admin forms, and existing corrections. The scale's weighing rules are
+ * not relaxed. */
+export function operatorRegistrationRules(type: OperationType, role: Role, direction: Direction): Record<RecordFieldKey, FieldRule> {
+  const base = FIELD_RULES[type];
+  if (role !== "op_1c" && role !== "op_excel") return base;
+  const rules = { ...base, senderCompany: O, receiverCompany: O, project: O };
+  if (role === "op_excel" && type !== "scale") {
+    if (type === "invoice") rules.documentNo = O;
+    rules.documentWeightKg = type === "scale_receipt" ? O : X;
+    // Document registration captures only the timestamp for its direction.
+    rules.entryAt = direction === "out" ? X : M;
+    rules.exitAt = direction === "out" ? M : X;
+  }
+  return rules;
+}
+
 export const AUTO_WEIGHT_SOURCE: Record<OperationType, WeightSource> = {
   scale: "scale",
+  scale_receipt: "document",
   invoice: "document",
   act: "document",
   machinery: "none",

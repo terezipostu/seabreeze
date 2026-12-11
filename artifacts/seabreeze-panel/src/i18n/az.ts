@@ -591,6 +591,10 @@ export const az = {
   "new.noTypes": "Qeyd yaratmaq üçün icazəniz yoxdur",
   "new.makePh": "Yazın və ya siyahıdan seçin",
   "new.makeList": "Markaların siyahısı",
+  "new.entryDate": "Giriş tarixi",
+  "new.entryTime": "Giriş saatı",
+  "new.exitDate": "Çıxış tarixi",
+  "new.exitTime": "Çıxış saatı",
   "new.lineRequired": "Ən azı bir mal sətri lazımdır",
 
   "detail.title": "Qeyd #{id}",
@@ -876,6 +880,7 @@ export const az = {
   "role.storekeeper_assistant": "Anbardar köməkçisi",
 
   "op.scale": "Tərəzi çəkisi",
+  "op.scale_receipt": "Tərəzi qəbzi",
   "op.invoice": "Qaimə",
   "op.act": "Akt",
   "op.machinery": "Texnika",

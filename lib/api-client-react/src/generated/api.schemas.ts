@@ -62,7 +62,7 @@ export const Role = {
 } as const;
 
 /**
- * scale=Tərəzi çəkisi, invoice=Qaimə, act=Akt, machinery=Texnika, customs=Gömrük bəyannaməsi, entry_decl=Giriş deklarasiyası, release_act=Buraxılış aktı, unassigned=Təyin edilməyib (imports only)
+ * scale=Tərəzi çəkisi, invoice=Qaimə, act=Akt, machinery=Texnika, customs=Gömrük bəyannaməsi, entry_decl=Giriş deklarasiyası, release_act=Buraxılış aktı, unassigned=Təyin edilməyib (imports only), scale_receipt=Tərəzi qəbzi
  */
 export type OperationType = typeof OperationType[keyof typeof OperationType];
 
@@ -76,6 +76,7 @@ export const OperationType = {
   entry_decl: 'entry_decl',
   release_act: 'release_act',
   unassigned: 'unassigned',
+  scale_receipt: 'scale_receipt',
 } as const;
 
 /**
@@ -3984,7 +3985,7 @@ export type GetScaleReportParams = {
   groupBy?: ReportGroupByParameter;
   /** open_entry=a weighbridge entry whose exit is not registered, net_mismatch=Brutto minus Tara differs from Netto, missing_field=a historical row with an empty required field */
   issue?: ReportIssueParameter;
-  /** scale=Tərəzi çəkisi, invoice=Qaimə, act=Akt, machinery=Texnika, customs=Gömrük bəyannaməsi, entry_decl=Giriş deklarasiyası, release_act=Buraxılış aktı, unassigned=Təyin edilməyib (imports only) */
+  /** scale=Tərəzi çəkisi, invoice=Qaimə, act=Akt, machinery=Texnika, customs=Gömrük bəyannaməsi, entry_decl=Giriş deklarasiyası, release_act=Buraxılış aktı, unassigned=Təyin edilməyib (imports only), scale_receipt=Tərəzi qəbzi */
   operationType?: ReportOperationTypeParameter;
   /** in=Giriş, out=Çıxış, internal=Daxili */
   direction?: ReportDirectionParameter;
@@ -4014,7 +4015,7 @@ export type ExportScaleReportParams = {
   groupBy?: ReportGroupByParameter;
   /** open_entry=a weighbridge entry whose exit is not registered, net_mismatch=Brutto minus Tara differs from Netto, missing_field=a historical row with an empty required field */
   issue?: ReportIssueParameter;
-  /** scale=Tərəzi çəkisi, invoice=Qaimə, act=Akt, machinery=Texnika, customs=Gömrük bəyannaməsi, entry_decl=Giriş deklarasiyası, release_act=Buraxılış aktı, unassigned=Təyin edilməyib (imports only) */
+  /** scale=Tərəzi çəkisi, invoice=Qaimə, act=Akt, machinery=Texnika, customs=Gömrük bəyannaməsi, entry_decl=Giriş deklarasiyası, release_act=Buraxılış aktı, unassigned=Təyin edilməyib (imports only), scale_receipt=Tərəzi qəbzi */
   operationType?: ReportOperationTypeParameter;
   /** in=Giriş, out=Çıxış, internal=Daxili */
   direction?: ReportDirectionParameter;

@@ -24,6 +24,7 @@ import {
 } from "@workspace/db";
 import {
   FIELD_RULES,
+  operatorRegistrationRules,
   AUTO_WEIGHT_SOURCE,
   RECORD_FIELD_LABELS,
   DIRECTION_LABELS,
@@ -41,7 +42,7 @@ import {
   cleanName,
   normalizePlate,
 } from "./catalogs";
-import { formatBakuDateTime } from "./time";
+import { bakuDateString, formatBakuDateTime } from "./time";
 import { hasPermission, visibleOperationTypes } from "./permissions";
 import { HttpError } from "./http-error";
 import { FIELD_MAX, phoneProblem, timeProblem, tooLong } from "./field-limits";
@@ -223,13 +224,21 @@ function numOrNull(v: number | null | undefined): number | null {
  * `kept` is the stored record of an edit: a text or a time that the edit leaves exactly as stored is not asked again,
  * so an old record with an odd value stays editable in its other fields.
  */
-export function validateRecordInput(input: RecordInput, kept?: Partial<Pick<RecordRow, "driverName" | "driverPhone" | "senderCompanyName" | "receiverCompanyName" | "projectName" | "documentNo" | "receivedBy" | "note" | "vehicleMake" | "entryAt" | "exitAt" | "documentWeightKg">>): string[] {
+export function validateRecordInput(input: RecordInput, kept?: Partial<Pick<RecordRow, "driverName" | "driverPhone" | "senderCompanyName" | "receiverCompanyName" | "projectName" | "documentNo" | "receivedBy" | "note" | "vehicleMake" | "entryAt" | "exitAt" | "documentWeightKg">>, rules = FIELD_RULES[input.operationType]): string[] {
   const type = input.operationType;
-  const rules = FIELD_RULES[type];
   const direction = autoDirection(type, input.direction);
   const errors: string[] = [];
+  // A newly permitted blank field must not prevent later unrelated edits.
+  // A previously populated required field is still checked on admin edits.
+  const keptOptional: Partial<Record<RecordFieldKey, keyof NonNullable<typeof kept>>> = {
+    senderCompany: "senderCompanyName", receiverCompany: "receiverCompanyName", project: "projectName",
+    ...(type === "invoice" ? { documentNo: "documentNo" as const } : {}),
+  };
   const req = (key: RecordFieldKey, present: boolean) => {
-    if (rules[key] === "required" && !present)
+    const previousKey = keptOptional[key];
+    const previous = previousKey ? kept?.[previousKey] : undefined;
+    const previouslyBlank = !!kept && !!previousKey && (previous == null || (typeof previous === "string" && !previous.trim()));
+    if (rules[key] === "required" && !present && !previouslyBlank)
       errors.push(`${RECORD_FIELD_LABELS[key]} məcburidir`);
     if (rules[key] === "absent" && present && key !== "direction")
       errors.push(`${RECORD_FIELD_LABELS[key]} bu əməliyyat növündə doldurulmur`);
@@ -280,6 +289,8 @@ export function validateRecordInput(input: RecordInput, kept?: Partial<Pick<Reco
     if (problem) errors.push(problem);
   }
 
+  if (rules.entryAt === "absent") req("entryAt", !!input.entryAt);
+  if (rules.exitAt === "absent") req("exitAt", !!input.exitAt);
   // Direction-dependent times. A weighbridge trip always starts with an entry,
   // whatever the direction; document records in the "out" direction are
   // registered at the moment the truck leaves.
@@ -317,6 +328,15 @@ export function validateRecordInput(input: RecordInput, kept?: Partial<Pick<Reco
     });
   }
   return errors;
+}
+
+/** The current Baku day is enforced at the server for new document
+ * registrations; this is not applied to scale trips or historical imports. */
+export function registrationDateProblem(input: RecordInput, actor: Pick<User, "role">, now = new Date()): string | null {
+  if (actor.role !== "op_excel" || input.operationType === "scale") return null;
+  const date = autoDirection(input.operationType, input.direction) === "out" ? input.exitAt : input.entryAt;
+  return date && Number.isFinite(date.getTime()) && bakuDateString(date) !== bakuDateString(now)
+    ? "Qeydiyyat tarixi cari Bakı tarixi olmalıdır" : null;
 }
 
 // ---------------------------------------------------------------- duplicate Qaimə
@@ -388,9 +408,9 @@ export type RecordFormValues = Omit<
 export async function buildRecordValues(
   input: RecordInput,
   actor: User,
+  rules = FIELD_RULES[input.operationType],
 ): Promise<{ record: RecordFormValues; lines: Omit<InsertRecordLine, "recordId">[]; vehicleId: number }> {
   const type = input.operationType;
-  const rules = FIELD_RULES[type];
   const direction = autoDirection(type, input.direction);
 
   // The operator may type the make when the vehicle card has none (or override it for this record).
@@ -463,7 +483,7 @@ export async function buildRecordValues(
     projectName: project?.name ?? null,
     documentNo: rules.documentNo === "absent" ? null : cleanName(input.documentNo),
     documentWeightKg,
-    weightSource: AUTO_WEIGHT_SOURCE[type],
+    weightSource: type !== "scale" && rules.documentWeightKg === "absent" ? "none" : AUTO_WEIGHT_SOURCE[type],
     receivedBy: cleanName(input.receivedBy),
     note: cleanName(input.note),
     createdById: actor.id,
@@ -793,6 +813,8 @@ export type CreateRecordOptions = {
    * delivered after the fact is stored without the link, and the outcome says why.
    */
   lenientCargo?: boolean;
+  /** New entries from the operator screens (including scale offline sync). */
+  operatorForm?: boolean;
 };
 
 export async function createRecord(
@@ -819,8 +841,11 @@ export async function createRecordWithCargo(
   // Asked first: without the confirmation nothing can be weighed, whatever the form says.
   if (isScale && !origin?.skipConnectionCheck) await requireConfirmedConnection();
 
-  const errors = validateRecordInput(input);
+  const rules = options.operatorForm ? operatorRegistrationRules(input.operationType, actor.role, autoDirection(input.operationType, input.direction)) : FIELD_RULES[input.operationType];
+  const errors = validateRecordInput(input, undefined, rules);
   if (errors.length) throw new HttpError(400, errors.join(". "));
+  const dateProblem = options.operatorForm ? registrationDateProblem(input, actor) : null;
+  if (dateProblem) throw new HttpError(400, dateProblem);
 
   // Mərkəzi Anbar: whoever may create the record may link it at that moment, as long as the role sees cargo at all.
   let cargoChoice: CargoChoice | null = null;
@@ -855,7 +880,7 @@ export async function createRecordWithCargo(
       });
   }
 
-  const { record, lines, vehicleId } = await buildRecordValues(input, actor);
+  const { record, lines, vehicleId } = await buildRecordValues(input, actor, rules);
   const { created, stored, cargo } = await storingReadings(readings, () =>
     db.transaction(async (tx) => {
       if (input.operationType === "invoice" && input.documentNo) await assertInvoiceNoFree(tx, input.documentNo);

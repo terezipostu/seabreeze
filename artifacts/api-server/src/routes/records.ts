@@ -78,6 +78,7 @@ function sendError(res: Response, err: unknown): boolean {
 function canCreateType(user: User, type: string): boolean {
   if (type === "scale") return can(user, "records.create.scale");
   if (type === "unassigned") return false;
+  if (type === "scale_receipt") return user.role === "op_excel" && can(user, "records.create.other");
   return can(user, "records.create.other");
 }
 
@@ -142,7 +143,7 @@ router.post("/records", requirePermission("records.create.scale", "records.creat
     return;
   }
   try {
-    const { created, cargo } = await createRecordWithCargo(parsed.data, req.user!);
+    const { created, cargo } = await createRecordWithCargo(parsed.data, req.user!, undefined, { operatorForm: true });
     await logFromRequest(req, {
       action: "record.create",
       entityType: "record",

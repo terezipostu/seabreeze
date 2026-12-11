@@ -37,6 +37,7 @@ export const OPERATION_TYPES = [
   "entry_decl",
   "release_act",
   "unassigned",
+  "scale_receipt", // document only, never a physical indicator reading
 ] as const;
 export type OperationType = (typeof OPERATION_TYPES)[number];
 export const operationTypeEnum = pgEnum("operation_type", OPERATION_TYPES);
