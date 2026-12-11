@@ -63,3 +63,15 @@ Thumbs.db
 # local run secrets (never commit)
 .env
 .env.local
+
+# Private runtime data and database backups (never commit)
+.env.*
+!.env.example
+!.env.local.example
+!/artifacts/api-server/.env.example
+local-data/
+backups/
+*.dump
+*.pgdump
+*.backup
+*.sql.gz
