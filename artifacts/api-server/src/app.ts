@@ -16,6 +16,13 @@ if (!sessionSecret) {
 
 const app: Express = express();
 
+// Do not advertise the server framework; prevent MIME type sniffing on API responses.
+app.disable("x-powered-by");
+app.use((_req, res, next) => {
+  res.setHeader("X-Content-Type-Options", "nosniff");
+  next();
+});
+
 app.set("trust proxy", 1);
 app.use(
   pinoHttp({
