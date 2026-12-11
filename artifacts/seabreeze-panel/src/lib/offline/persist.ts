@@ -22,6 +22,7 @@ export const KEPT_QUERIES = [
   "/api/products",
   "/api/drivers",
   "/api/vehicles/makes",
+  "/api/registration-templates",
   "/api/records/on-site",
 ] as const;
 

@@ -8,7 +8,7 @@ import { ArrowLeft, Check, CheckCircle2, AlertTriangle, CloudOff, LayoutGrid, Pr
 import {
   getCheckDuplicateDocumentQueryKey, getGetDashboardSummaryQueryKey, getGetShiftSummaryQueryKey, getListCompaniesQueryKey,
   getListDriversQueryKey, getListOnSiteVehiclesQueryKey, getListProductsQueryKey, getListProjectsQueryKey, getListRecordsQueryKey,
-  getLookupVehicleQueryKey, useCheckDuplicateDocument, useCreateRecord, useListCompanies, useListDrivers, useListOnSiteVehicles, useListProducts,
+  getLookupVehicleQueryKey, getListVehicleMakesQueryKey, useListVehicleMakes, useCheckDuplicateDocument, useCreateRecord, useListCompanies, useListDrivers, useListOnSiteVehicles, useListProducts,
   useListProjects, useLookupVehicle, type Direction, type OperationType, type RecordInput, type Unit,
 } from "@workspace/api-client-react";
 import { Form } from "@/components/ui/form";
@@ -21,6 +21,9 @@ import { cn } from "@/lib/utils";
 import { Btn, EmptyState, ErrorState, Field, FormError, FormGroup, Page, SkeletonBlock } from "@/components/sb/ui";
 import { LiveIndicator, ScaleReadField, UnconfirmedNotice, lastReading, useScaleReady } from "@/components/sb/scale-read";
 import { MakeField } from "@/components/sb/make-field";
+import { RegistrationTemplateField } from "@/components/sb/registration-template-field";
+import { useRegistrationTemplates } from "@/lib/registration-templates";
+import { templateIndex } from "@/lib/registration-template-search";
 import { type TakenReading } from "@/lib/scale";
 import { applyNameCapitals } from "@/lib/person-name";
 import { useLocalTrips, useOffline } from "@/lib/offline/hooks";
@@ -69,6 +72,7 @@ const str = (s: string) => (s.trim() === "" ? null : s.trim());
 
 export default function RecordNew() {
   const { can, session } = useAuth();
+  const operatorTemplates = session.user.role === "op_1c" || session.user.role === "op_excel";
   const meta = useMeta();
   const L = useLabels();
   const search = useSearch();
@@ -97,6 +101,15 @@ export default function RecordNew() {
   const projects = useListProjects(undefined, { query: { queryKey: getListProjectsQueryKey(), staleTime: 60_000 } });
   const products = useListProducts(undefined, { query: { queryKey: getListProductsQueryKey(), staleTime: 60_000 } });
   const drivers = useListDrivers(undefined, { query: { queryKey: getListDriversQueryKey(), staleTime: 60_000 } });
+  const templates = useRegistrationTemplates(operatorTemplates);
+  const makes = useListVehicleMakes({ query: { queryKey: getListVehicleMakesQueryKey(), staleTime: 60_000, enabled: operatorTemplates } });
+  const indexes = useMemo(() => ({
+    plates: templateIndex([], templates.data?.plates ?? [], "plates"),
+    makes: templateIndex(makes.data ?? [], templates.data?.makes ?? [], "makes"),
+    senders: templateIndex((companies.data ?? []).filter(c => c.isActive).map(c => c.name), templates.data?.senders ?? [], "senders"),
+    projects: templateIndex((projects.data ?? []).filter(c => c.isActive).map(c => c.name), templates.data?.projects ?? [], "projects"),
+    products: templateIndex((products.data ?? []).filter(c => c.isActive).map(c => c.name), templates.data?.products ?? [], "products"),
+  }), [templates.data, makes.data, companies.data, projects.data, products.data]);
 
   // ---------- rules ----------
   const rules = meta.data?.fieldRules?.[op] ?? {};
@@ -430,6 +443,22 @@ export default function RecordNew() {
                     </Field>
                   )}
                   <Field label={label("plateNumber")} required error={err.plateNumber?.message}>
+                    {operatorTemplates ? (
+                      <RegistrationTemplateField
+                        kind="plates" index={indexes.plates} value={watch.plateNumber ?? ""}
+                        id="f-plateNumber" autoFocus
+                        inputProps={form.register("plateNumber", {
+                          onChange: e => form.setValue("plateNumber", String(e.target.value).toUpperCase()),
+                          onBlur: e => { const p = String(e.target.value).trim().toUpperCase(); if (p !== lookupPlate) { appliedFor.current = ""; setLookupPlate(p); } },
+                        })}
+                        onPick={p => {
+                          form.setValue("plateNumber", p, { shouldDirty: true, shouldValidate: true });
+                          if (p !== lookupPlate) { appliedFor.current = ""; setLookupPlate(p); }
+                        }}
+                        className={cn(inputCls(err.plateNumber), "font-semibold tracking-[.4px]")}
+                        placeholder="10-AB-123" data-testid="input-plateNumber"
+                      />
+                    ) : (
                     <input
                       id="f-plateNumber"
                       autoFocus
@@ -441,15 +470,18 @@ export default function RecordNew() {
                       placeholder="10-AB-123"
                       data-testid="input-plateNumber"
                     />
+                    )}
                   </Field>
                   {show("vehicleMake") && (
                     <Field label={label("vehicleMake")} required={req("vehicleMake")} error={err.vehicleMake?.message}>
+                      {operatorTemplates ? <RegistrationTemplateField kind="makes" index={indexes.makes} value={watch.vehicleMake ?? ""} inputProps={form.register("vehicleMake")} onPick={make => form.setValue("vehicleMake", make, { shouldDirty: true, shouldValidate: true })} className={inputCls(err.vehicleMake)} placeholder={t("new.makePh")} data-testid="input-vehicleMake" /> : (
                       <MakeField
                         inputProps={form.register("vehicleMake")}
                         onPick={(make) => form.setValue("vehicleMake", make, { shouldDirty: true })}
                         invalid={!!err.vehicleMake}
                         testId="input-vehicleMake"
                       />
+                      )}
                     </Field>
                   )}
                   {show("driverName") && (
@@ -505,7 +537,7 @@ export default function RecordNew() {
                   <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
                     {show("senderCompany") && (
                       <Field label={label("senderCompany")} required={req("senderCompany")} error={err.senderCompany?.message}>
-                        <input list="dl-companies" {...form.register("senderCompany")} className={inputCls(err.senderCompany)} autoComplete="off" data-testid="input-senderCompany" />
+                        {operatorTemplates ? <RegistrationTemplateField kind="senders" index={indexes.senders} value={watch.senderCompany ?? ""} inputProps={form.register("senderCompany")} onPick={value => form.setValue("senderCompany", value, { shouldDirty: true, shouldValidate: true })} className={inputCls(err.senderCompany)} data-testid="input-senderCompany" /> : <input list="dl-companies" {...form.register("senderCompany")} className={inputCls(err.senderCompany)} autoComplete="off" data-testid="input-senderCompany" />}
                       </Field>
                     )}
                     {show("receiverCompany") && (
@@ -515,7 +547,7 @@ export default function RecordNew() {
                     )}
                     {show("project") && (
                       <Field label={label("project")} required={req("project")} error={err.project?.message}>
-                        <input list="dl-projects" {...form.register("project")} className={inputCls(err.project)} autoComplete="off" data-testid="input-project" />
+                        {operatorTemplates ? <RegistrationTemplateField kind="projects" index={indexes.projects} value={watch.project ?? ""} inputProps={form.register("project")} onPick={value => form.setValue("project", value, { shouldDirty: true, shouldValidate: true })} className={inputCls(err.project)} data-testid="input-project" /> : <input list="dl-projects" {...form.register("project")} className={inputCls(err.project)} autoComplete="off" data-testid="input-project" />}
                       </Field>
                     )}
                   </div>
@@ -529,6 +561,23 @@ export default function RecordNew() {
                       {lines.fields.map((f, i) => (
                         <div key={f.id} className="grid grid-cols-[1fr_72px_86px_24px] items-start gap-2 md:grid-cols-[1fr_84px_96px_24px]">
                           <Field label={label("productName")} required={req("productName")} error={err.lines?.[i]?.productName?.message}>
+                            {operatorTemplates ? (
+                              <RegistrationTemplateField
+                                kind="products" index={indexes.products} value={watch.lines?.[i]?.productName ?? ""}
+                                inputProps={form.register(`lines.${i}.productName`, {
+                                  onBlur: e => {
+                                    const p = productList.find(x => x.name.toLocaleLowerCase("az") === String(e.target.value).trim().toLocaleLowerCase("az"));
+                                    if (p?.defaultUnit && !form.getValues(`lines.${i}.unit`) && op !== "machinery") form.setValue(`lines.${i}.unit`, p.defaultUnit);
+                                  },
+                                })}
+                                onPick={value => {
+                                  form.setValue(`lines.${i}.productName`, value, { shouldDirty: true, shouldValidate: true });
+                                  const p = productList.find(x => x.name.toLocaleLowerCase("az") === value.toLocaleLowerCase("az"));
+                                  if (p?.defaultUnit && !form.getValues(`lines.${i}.unit`) && op !== "machinery") form.setValue(`lines.${i}.unit`, p.defaultUnit);
+                                }}
+                                className={inputCls(err.lines?.[i]?.productName)} data-testid={`input-line-product-${i}`}
+                              />
+                            ) : (
                             <input
                               list="dl-products"
                               {...form.register(`lines.${i}.productName`, {
@@ -541,6 +590,7 @@ export default function RecordNew() {
                               autoComplete="off"
                               data-testid={`input-line-product-${i}`}
                             />
+                            )}
                           </Field>
                           {show("quantity") ? (
                             <Field label={label("quantity")} required={req("quantity")} error={err.lines?.[i]?.quantity?.message}>

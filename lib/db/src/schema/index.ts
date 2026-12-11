@@ -15,3 +15,5 @@ export * from "./devices";
 export * from "./notices";
 export * from "./bot";
 export * from "./warehouse";
+
+export * from "./registration-templates";

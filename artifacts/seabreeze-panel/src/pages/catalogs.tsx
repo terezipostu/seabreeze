@@ -8,6 +8,7 @@ import {
 } from "@workspace/api-client-react";
 import { useToast } from "@/hooks/use-toast";
 import { useAuth } from "@/lib/auth";
+import { RegistrationTemplatesDialog } from "@/components/sb/registration-templates-dialog";
 import { UNITS, useLabels } from "@/lib/meta";
 import { apiErrorMessage, fmtD, fmtNum } from "@/lib/format";
 import { t } from "@/i18n";
@@ -28,6 +29,7 @@ export default function Catalogs() {
   const L = useLabels();
   const qc = useQueryClient();
   const { toast } = useToast();
+  const [templatesOpen, setTemplatesOpen] = useState(false);
   const [kind, setKind] = useState<Kind>("companies");
   const [q, setQ] = useState("");
   const [inactive, setInactive] = useState(false);
@@ -75,7 +77,8 @@ export default function Catalogs() {
   };
 
   return (
-    <Page title={t("cat.title")} sub={t("cat.sub")} actions={can("catalogs.add") && <Btn variant="primary" onClick={() => setEdit("new")} testId="button-add-catalog"><Plus size={13} />{t("common.add")}</Btn>}>
+    <Page title={t("cat.title")} sub={t("cat.sub")} actions={<>{can("catalogs.manage") && <Btn onClick={() => setTemplatesOpen(true)} testId="button-registration-templates">{t("regTemplates.title")}</Btn>}{can("catalogs.add") && <Btn variant="primary" onClick={() => setEdit("new")} testId="button-add-catalog"><Plus size={13} />{t("common.add")}</Btn>}</>}>
+      {templatesOpen && <RegistrationTemplatesDialog onClose={() => setTemplatesOpen(false)} />}
       <Tabs value={kind} onChange={(k) => { setKind(k); setQ(""); }} items={[{ key: "companies", label: t("cat.companies") }, { key: "projects", label: t("cat.projects") }, { key: "products", label: t("cat.products") }]} />
       <section className="sb-card overflow-hidden">
         <div className="flex flex-wrap items-center gap-3 border-b border-[#e1e9f3] p-3">
