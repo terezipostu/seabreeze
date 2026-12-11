@@ -320,3 +320,27 @@ describe("BUG-010: the login lock belongs to a username as tried from one addres
     assert.equal(loginLocked("another-name", "5.5.5.5", t0 + 100), false);
   });
 });
+
+describe("Phase 1.4 authentication hardening", () => {
+  test("authentication responses are not cached, including malformed bodies", async () => {
+    const good = await fetch(base + "/api/auth/me", { headers: { cookie: cookie.doc } });
+    assert.equal(good.status, 200);
+    assert.equal(good.headers.get("cache-control"), "no-store");
+    const bad = await fetch(base + "/api/auth/login", {
+      method: "POST", headers: { "content-type": "application/json" }, body: "{",
+    });
+    assert.equal(bad.status, 400);
+    assert.equal(bad.headers.get("cache-control"), "no-store");
+  });
+
+  test("current-password guesses are limited without disabling the existing session", async () => {
+    for (let i = 0; i < 8; i++) {
+      const bad = await call("POST", "/api/auth/password", { as: "doc", body: { currentPassword: "wrong-password", newPassword: PASSWORD } });
+      assert.equal(bad.status, 400);
+    }
+    const locked = await call("POST", "/api/auth/password", { as: "doc", body: { currentPassword: PASSWORD, newPassword: PASSWORD } });
+    assert.equal(locked.status, 429);
+    assert.equal((await call("GET", "/api/auth/me", { as: "doc" })).status, 200);
+    assert.equal((await call("GET", "/api/auth/me", { as: "scale" })).status, 200);
+  });
+});

@@ -3,6 +3,7 @@ import type { Request, Response, NextFunction, RequestHandler } from "express";
 import { and, eq, gt, lt } from "drizzle-orm";
 import { db, sessionsTable, userDevicesTable, usersTable, type User } from "@workspace/db";
 import { hasPermission, type Permission } from "./permissions";
+import { logger } from "./logger";
 import { gateApplies, readDeviceId } from "./devices";
 
 export const SESSION_COOKIE = "sb_session";
@@ -28,7 +29,9 @@ export async function createSession(res: Response, userId: number, deviceId: str
   await db.insert(sessionsTable).values({ id, userId, deviceId, expiresAt });
   res.cookie(SESSION_COOKIE, id, cookieOptions());
   // opportunistic cleanup of expired sessions
-  void db.delete(sessionsTable).where(lt(sessionsTable.expiresAt, new Date()));
+  void db.delete(sessionsTable).where(lt(sessionsTable.expiresAt, new Date())).catch(() => {
+    logger.warn("Expired session cleanup failed");
+  });
   return id;
 }
 
@@ -36,7 +39,7 @@ export async function destroySession(req: Request, res: Response): Promise<void>
   if (req.sessionId) {
     await db.delete(sessionsTable).where(eq(sessionsTable.id, req.sessionId));
   }
-  res.clearCookie(SESSION_COOKIE, { path: "/" });
+  res.clearCookie(SESSION_COOKIE, { path: "/", httpOnly: true, sameSite: "lax", secure: isProduction });
 }
 
 /**

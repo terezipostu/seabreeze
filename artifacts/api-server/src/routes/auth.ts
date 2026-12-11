@@ -1,5 +1,7 @@
 import { Router, type IRouter } from "express";
 import bcrypt from "bcryptjs";
+import { randomBytes } from "node:crypto";
+import { createPasswordChangeThrottle, PASSWORD_LOCK_MS } from "../lib/password-change-throttle";
 import { eq } from "drizzle-orm";
 import { db, usersTable } from "@workspace/db";
 import {
@@ -35,6 +37,9 @@ import {
 } from "../lib/devices";
 
 const router: IRouter = Router();
+// An unknown username still pays a bcrypt comparison. This random, unassigned hash is not an account credential.
+const dummyPasswordHash = bcrypt.hashSync(randomBytes(32).toString("hex"), 10);
+const passwordChangeThrottle = createPasswordChangeThrottle();
 
 async function sessionPayload(user: NonNullable<Express.Request["user"]>, deviceVerified: boolean) {
   const settings = await getSettings();
@@ -62,7 +67,7 @@ router.post("/auth/login", async (req, res): Promise<void> => {
     .select()
     .from(usersTable)
     .where(eq(usersTable.username, username));
-  const ok = user ? await bcrypt.compare(parsed.data.password, user.passwordHash) : false;
+  const ok = await bcrypt.compare(parsed.data.password, user?.passwordHash ?? dummyPasswordHash);
   if (!user || !ok || !user.isActive) {
     noteLoginFailure(username, ip);
     res.status(401).json({ error: "İstifadəçi adı və ya şifrə yanlışdır" });
@@ -166,11 +171,19 @@ router.post("/auth/password", requireAuth, async (req, res): Promise<void> => {
     res.status(400).json({ error: "Yeni şifrə ən azı 6 simvol olmalıdır" });
     return;
   }
+  const userId = req.user!.id;
+  if (passwordChangeThrottle.locked(userId)) {
+    res.setHeader("Retry-After", String(PASSWORD_LOCK_MS / 1000));
+    res.status(429).json({ error: "Çox sayda uğursuz cəhd. 5 dəqiqə sonra yenidən yoxlayın." });
+    return;
+  }
   const ok = await bcrypt.compare(parsed.data.currentPassword, req.user!.passwordHash);
   if (!ok) {
+    passwordChangeThrottle.fail(userId);
     res.status(400).json({ error: "Cari şifrə yanlışdır" });
     return;
   }
+  passwordChangeThrottle.clear(userId);
   const passwordHash = await bcrypt.hash(parsed.data.newPassword, 10);
   await db
     .update(usersTable)

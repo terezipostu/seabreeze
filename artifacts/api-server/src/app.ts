@@ -45,6 +45,11 @@ app.use(
 );
 app.use(cors(corsOptions()));
 app.use(botWebhookRouter);
+// Authentication responses, including rejected or malformed requests, must not be cached.
+app.use("/api/auth", (_req, res, next) => {
+  res.setHeader("Cache-Control", "no-store");
+  next();
+});
 app.use(express.json({ limit: "2mb" }));
 app.use(express.urlencoded({ extended: true }));
 app.use(cookieParser(sessionSecret));
@@ -69,7 +74,13 @@ function unreadableBody(err: unknown): string | null {
 }
 
 const errorHandler: ErrorRequestHandler = (err, req, res, _next) => {
-  req.log?.error({ err }, "Unhandled error");
+  // Parser errors can contain the original request body, including passwords.
+  const requestPath = req.originalUrl.split("?")[0] ?? "";
+  if (/^\/api\/auth(?:\/|$)/i.test(requestPath) || (err && typeof err === "object" && "body" in err)) {
+    req.log?.error({ status: typeof err?.status === "number" ? err.status : 500 }, "Sensitive request failed");
+  } else {
+    req.log?.error({ err }, "Unhandled error");
+  }
   if (res.headersSent) {
     res.end();
     return;
