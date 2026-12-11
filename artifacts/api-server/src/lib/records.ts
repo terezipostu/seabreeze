@@ -315,6 +315,7 @@ export function validateRecordInput(input: RecordInput, kept?: Partial<Pick<Reco
       if (!has(line.productName)) errors.push(`${n}-ci sətir: Malın adı məcburidir`);
       if (rules.quantity === "required" && !hasN(line.quantity))
         errors.push(`${n}-ci sətir: Miqdar məcburidir`);
+      if (rules.quantity === "absent" && hasN(line.quantity)) req("quantity", true);
       if (hasN(line.quantity) && line.quantity! < 0)
         errors.push(`${n}-ci sətir: Miqdar mənfi ola bilməz`);
       if (hasN(line.documentWeightKg) && line.documentWeightKg! < 0)
@@ -323,6 +324,7 @@ export function validateRecordInput(input: RecordInput, kept?: Partial<Pick<Reco
       if (lineName && lineName.length > FIELD_MAX.name) errors.push(`${n}-ci sətir: ${RECORD_FIELD_LABELS.productName} ən çoxu ${FIELD_MAX.name} simvol ola bilər`);
       if (rules.unit === "required" && !line.unit)
         errors.push(`${n}-ci sətir: Vahid məcburidir`);
+      if (rules.unit === "absent" && line.unit) req("unit", true);
       if (rules.documentWeightKg === "absent" && hasN(line.documentWeightKg))
         errors.push(`${n}-ci sətir: Sənəd üzrə çəki bu növdə doldurulmur`);
     });
@@ -435,8 +437,8 @@ export async function buildRecordValues(
   let anyLineDocWeight = false;
   for (let i = 0; i < input.lines.length; i++) {
     const l = input.lines[i]!;
-    let unit: Unit | null = l.unit ?? null;
-    let quantity = numOrNull(l.quantity);
+    let unit: Unit | null = rules.unit === "absent" ? null : l.unit ?? null;
+    let quantity = rules.quantity === "absent" ? null : numOrNull(l.quantity);
     if (type === "scale" && !unit) unit = "kg";
     if (type === "machinery") {
       unit = "pcs";

@@ -272,9 +272,24 @@ describe("Məcburi sahə matrisi (meta.ts)", () => {
     const scale = without(without(without(BASE.scale, "senderCompany"), "receiverCompany"), "project");
     assert.deepEqual(records.validateRecordInput(scale, undefined, rules("scale", "op_1c", "in")), []);
     assert.ok(records.validateRecordInput({ ...scale, documentWeightKg: 500 }, undefined, rules("scale", "op_1c", "in")).length);
-    const receipt = without(without(without(BASE.scale_receipt, "senderCompany"), "receiverCompany"), "project");
-    assert.deepEqual(records.validateRecordInput(receipt, undefined, rules("scale_receipt", "op_excel", "in")), []);
-    assert.ok(records.validateRecordInput({ ...receipt, readings: [reading("M", "gross", 100, "16.03.2026 15:20")] }, undefined, rules("scale_receipt", "op_excel", "in")).length);
+    const receiptBase = without(without(without(BASE.scale_receipt, "senderCompany"), "receiverCompany"), "project");
+    const receipt = { ...receiptBase, lines: receiptBase.lines.map(l => ({ ...l, quantity: null, unit: null })) };
+    const receiptRules = rules("scale_receipt", "op_excel", "in");
+    assert.deepEqual(records.validateRecordInput(receipt, undefined, receiptRules), []);
+    assert.equal(receiptRules.quantity, "absent");
+    assert.equal(receiptRules.unit, "absent");
+    assert.equal(receiptRules.documentWeightKg, "optional");
+    assert.equal(receiptRules.productName, "required");
+    assert.deepEqual(records.validateRecordInput({ ...receipt, lines: [{ productName: "Qum", quantity: 0, unit: "kg" }] }, undefined, receiptRules), [
+      "Miqdar bu əməliyyat növündə doldurulmur",
+      "Vahid bu əməliyyat növündə doldurulmur",
+    ]);
+    assert.deepEqual(records.validateRecordInput({ ...receipt, documentWeightKg: 18000, lines: [{ productName: "Qum" }] }, undefined, receiptRules), []);
+    assert.ok(records.validateRecordInput({ ...receipt, readings: [reading("M", "gross", 100, "16.03.2026 15:20")] }, undefined, receiptRules).length);
+    assert.equal(rules("invoice", "op_excel", "in").quantity, "optional");
+    assert.equal(rules("invoice", "op_excel", "in").unit, "optional");
+    assert.equal(rules("scale", "op_1c", "in").unit, "auto");
+    assert.equal(rules("scale_receipt", "admin", "in").quantity, "optional");
     assert.equal(records.registrationDateProblem(out, { role: "op_excel" }, new Date("2026-03-16T20:00:00Z")), null);
     assert.ok(records.registrationDateProblem(out, { role: "op_excel" }, new Date("2026-03-17T20:00:00Z")));
     assert.equal(records.registrationDateProblem(scale, { role: "op_1c" }, new Date("2026-12-11T00:00:00Z")), null);

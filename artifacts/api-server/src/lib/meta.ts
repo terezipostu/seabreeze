@@ -240,6 +240,10 @@ export function operatorRegistrationRules(type: OperationType, role: Role, direc
   if (role === "op_excel" && type !== "scale") {
     if (type === "invoice") rules.documentNo = O;
     rules.documentWeightKg = type === "scale_receipt" ? O : X;
+    if (type === "scale_receipt") {
+      rules.quantity = X;
+      rules.unit = X;
+    }
     // Document registration captures only the timestamp for its direction.
     rules.entryAt = direction === "out" ? X : M;
     rules.exitAt = direction === "out" ? M : X;

@@ -115,11 +115,13 @@ export default function RecordNew() {
   // ---------- rules ----------
   const direction = op === "entry_decl" ? "in" : op === "release_act" ? "out" : watch.direction ?? "in";
   const lockRegistrationDate = registrationOperator && op !== "scale";
+  const receiptWithoutQuantity = registrationOperator && op === "scale_receipt";
   const rules = meta.data?.fieldRules?.[op] ?? (op === "scale_receipt" ? meta.data?.fieldRules?.invoice : undefined) ?? {};
   const rule = (k: string) => {
     if (operatorTemplates && ["senderCompany", "receiverCompany", "project"].includes(k)) return "optional";
     if (lockRegistrationDate) {
       if (k === "documentNo" && op === "invoice") return "optional";
+      if (receiptWithoutQuantity && (k === "quantity" || k === "unit")) return "absent";
       if (k === "documentWeightKg") return op === "scale_receipt" ? "optional" : "absent";
       if (k === "entryAt") return direction === "out" ? "absent" : "required";
       if (k === "exitAt") return direction === "out" ? "required" : "absent";
@@ -307,8 +309,8 @@ export default function RecordNew() {
         ? v.lines.filter((l) => l.productName.trim()).map((l) => ({
             productName: l.productName.trim(),
             productId: findId(products.data, l.productName),
-            quantity: num(l.quantity),
-            unit: (op === "machinery" ? "pcs" : l.unit || null) as Unit | null,
+            quantity: show("quantity") ? num(l.quantity) : null,
+            unit: (show("unit") ? (op === "machinery" ? "pcs" : l.unit || null) : null) as Unit | null,
             // The document weight is entered once for the whole record (right-hand panel), not per line.
             documentWeightKg: null,
           }))
@@ -628,7 +630,7 @@ export default function RecordNew() {
                   <>
                     <div className="space-y-2">
                       {lines.fields.map((f, i) => (
-                        <div key={f.id} className="grid grid-cols-[1fr_72px_86px_24px] items-start gap-2 md:grid-cols-[1fr_84px_96px_24px]">
+                        <div key={f.id} className={cn("grid items-start gap-2", receiptWithoutQuantity ? "grid-cols-[minmax(0,1fr)_24px]" : "grid-cols-[1fr_72px_86px_24px] md:grid-cols-[1fr_84px_96px_24px]")}>
                           <Field label={label("productName")} required={req("productName")} error={err.lines?.[i]?.productName?.message}>
                             {operatorTemplates ? (
                               <RegistrationTemplateField
@@ -636,13 +638,13 @@ export default function RecordNew() {
                                 inputProps={form.register(`lines.${i}.productName`, {
                                   onBlur: e => {
                                     const p = productList.find(x => x.name.toLocaleLowerCase("az") === String(e.target.value).trim().toLocaleLowerCase("az"));
-                                    if (p?.defaultUnit && !form.getValues(`lines.${i}.unit`) && op !== "machinery") form.setValue(`lines.${i}.unit`, p.defaultUnit);
+                                    if (show("unit") && p?.defaultUnit && !form.getValues(`lines.${i}.unit`) && op !== "machinery") form.setValue(`lines.${i}.unit`, p.defaultUnit);
                                   },
                                 })}
                                 onPick={value => {
                                   form.setValue(`lines.${i}.productName`, value, { shouldDirty: true, shouldValidate: true });
                                   const p = productList.find(x => x.name.toLocaleLowerCase("az") === value.toLocaleLowerCase("az"));
-                                  if (p?.defaultUnit && !form.getValues(`lines.${i}.unit`) && op !== "machinery") form.setValue(`lines.${i}.unit`, p.defaultUnit);
+                                  if (show("unit") && p?.defaultUnit && !form.getValues(`lines.${i}.unit`) && op !== "machinery") form.setValue(`lines.${i}.unit`, p.defaultUnit);
                                 }}
                                 className={inputCls(err.lines?.[i]?.productName)} data-testid={`input-line-product-${i}`}
                               />
@@ -652,7 +654,7 @@ export default function RecordNew() {
                               {...form.register(`lines.${i}.productName`, {
                                 onBlur: (e) => {
                                   const p = productList.find((x) => x.name.toLocaleLowerCase("az") === String(e.target.value).trim().toLocaleLowerCase("az"));
-                                  if (p?.defaultUnit && !form.getValues(`lines.${i}.unit`) && op !== "machinery") form.setValue(`lines.${i}.unit`, p.defaultUnit);
+                                  if (show("unit") && p?.defaultUnit && !form.getValues(`lines.${i}.unit`) && op !== "machinery") form.setValue(`lines.${i}.unit`, p.defaultUnit);
                                 },
                               })}
                               className={inputCls(err.lines?.[i]?.productName)}
@@ -665,7 +667,7 @@ export default function RecordNew() {
                             <Field label={label("quantity")} required={req("quantity")} error={err.lines?.[i]?.quantity?.message}>
                               <input inputMode="decimal" {...form.register(`lines.${i}.quantity`)} readOnly={auto("quantity")} className={cn(inputCls(err.lines?.[i]?.quantity), "text-right")} placeholder="—" data-testid={`input-line-qty-${i}`} />
                             </Field>
-                          ) : <span />}
+                          ) : receiptWithoutQuantity ? null : <span />}
                           {show("unit") ? (
                             <Field label={label("unit")} required={req("unit")}>
                               <select {...form.register(`lines.${i}.unit`)} disabled={op === "machinery" || auto("unit")} className="sb-input" data-testid={`select-line-unit-${i}`}>
@@ -673,7 +675,7 @@ export default function RecordNew() {
                                 {unitOpts.map((u) => <option key={u.key} value={u.key}>{u.label}</option>)}
                               </select>
                             </Field>
-                          ) : <span />}
+                          ) : receiptWithoutQuantity ? null : <span />}
                           <div className="pt-[22px]">
                             {i > 0 && (
                               <button type="button" aria-label={t("new.removeLine")} onClick={() => lines.remove(i)} className="flex h-8 w-6 items-center justify-center text-[#b45b58] hover:text-[#8e3b36]" data-testid={`button-remove-line-${i}`}>
