@@ -622,7 +622,7 @@ type PointActivityRow = {
   name: string | null;
   pointNo: number;
   active: boolean;
-  open: { startedAt: string; unloadCount: number; totals: { unit: string | null; quantity: number }[] } | null;
+  open: { startedAt: string; unloadCount: number | null; totals: { unit: string | null; quantity: number }[] } | null;
   day: PointPeriodTotals;
   night: PointPeriodTotals;
   untimed: PointPeriodTotals;

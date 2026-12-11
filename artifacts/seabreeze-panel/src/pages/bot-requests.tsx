@@ -51,7 +51,7 @@ export default function BotRequests() {
   const [status, setStatus] = useState<Status>("pending");
   const [filter, setFilter] = useState<DateFilter>({ search: "", dateFrom: "", dateTo: "" });
   const [page, setPage] = useState(1);
-  const params = { status, ...typeParams(mergeActs && type === "leadership_act" ? "release_act" : type), ...filterParams(filter, filter.search, page) };
+  const params = { status, ...typeParams(type), ...filterParams(filter, filter.search, page) };
   const q = useListBotRequests(params, { query: { queryKey: getListBotRequestsQueryKey(params), refetchInterval: LIVE_MS, enabled: type !== "cargo" && canRequests } });
   const count = useCountBotRequests({ query: { queryKey: getCountBotRequestsQueryKey(), refetchInterval: LIVE_MS } });
   const decide = useDecideBotRequest();

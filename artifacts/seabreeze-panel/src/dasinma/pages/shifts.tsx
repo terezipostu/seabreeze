@@ -86,7 +86,7 @@ function OriginalShifts() {
 type ShiftTotals = { trips: number; totals: UnitLine[] };
 type PointActivity = PointAnalyticsRow & {
   pointNo: number;
-  open: { startedAt: string; unloadCount: number; totals: UnitLine[] } | null;
+  open: { startedAt: string; unloadCount: number | null; totals: UnitLine[] } | null;
   day: ShiftTotals;
   night: ShiftTotals;
   total: ShiftTotals;

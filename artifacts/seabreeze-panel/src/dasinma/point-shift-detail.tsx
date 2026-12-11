@@ -15,7 +15,7 @@ export type PointShiftDetailSelection = {
   dateFrom: string;
   dateTo: string;
   startedAt?: string;
-  sourceTrips?: number;
+  sourceTrips?: number | null;
   sourceTotals?: UnitLine[];
 };
 
@@ -75,7 +75,7 @@ export function PointShiftDetail({ selection, onClose }: { selection: PointShift
   const description = part === "open"
     ? t("hl.sh.detailOpenPeriod", { from: fmtDT(startedAt) })
     : `${periodText} · ${t(part === "day" ? "hl.sh.detailDay" : part === "night" ? "hl.sh.detailNight" : "hl.sh.detailTotal")}`;
-  const mismatch = part === "open" && !hasFilters(applied) && data && (selection.sourceTrips !== data.trips || !sameTotals(selection.sourceTotals ?? [], data.totals));
+  const mismatch = part === "open" && !hasFilters(applied) && data && ((selection.sourceTrips != null && selection.sourceTrips !== data.trips) || !sameTotals(selection.sourceTotals ?? [], data.totals));
   const input = (key: ColumnKey, label: string, type: "text" | "number" | "date" | "time" = "text") => (
     <input
       type={type}
