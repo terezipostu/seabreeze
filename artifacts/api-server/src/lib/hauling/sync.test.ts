@@ -447,6 +447,44 @@ describe("Uğursuz, natamam və boş cavab saxlanmış məlumatı əvəz etmir",
     assertNoSecrets(await everythingWritten());
   });
 
+  test("optional unchanged-receipt mode preserves inserts, changes, missing and returning rows", async () => {
+    await fresh();
+    const previous = process.env.SEABREEZE_HAULING_SKIP_UNCHANGED_RECEIPTS;
+    process.env.SEABREEZE_HAULING_SKIP_UNCHANGED_RECEIPTS = "1";
+    try {
+      assert.equal((await read())?.status, "ok");
+      assert.equal(await count("hauling_receipts"), 24);
+      const original = await receipt("10005");
+      const sentinel = new Date("2000-01-01T00:00:00.000Z");
+      await db.update(haulingReceiptsTable).set({ syncedAt: sentinel });
+      const repeated = await read();
+      assert.equal(repeated?.status, "ok");
+      assert.equal(repeated?.resources.receipts?.rows, 24);
+      assert.equal((await receipt("10005")).syncedAt.getTime(), sentinel.getTime());
+      src(source.data.receipts, 10_005)["quantity"] = 21;
+      const all = source.data.receipts;
+      source.data.receipts = without(all, 10_024);
+      assert.equal((await read())?.status, "ok");
+      const changed = await receipt("10005");
+      assert.equal(changed.quantity, 21);
+      assert.equal(changed.id, original.id);
+      assert.notEqual(changed.syncedAt.getTime(), sentinel.getTime());
+      const gone = await receipt("10024");
+      assert.ok(gone.missingSince);
+      source.data.receipts = all;
+      assert.equal((await read())?.status, "ok");
+      assert.equal((await receipt("10024")).missingSince, null);
+      assert.equal((await receipt("10024")).id, gone.id);
+      assert.equal(await count("hauling_receipts"), 24);
+      delete process.env.SEABREEZE_HAULING_SKIP_UNCHANGED_RECEIPTS;
+      assert.equal((await read())?.status, "ok");
+      assert.notEqual((await receipt("10003")).syncedAt.getTime(), sentinel.getTime());
+    } finally {
+      if (previous === undefined) delete process.env.SEABREEZE_HAULING_SKIP_UNCHANGED_RECEIPTS;
+      else process.env.SEABREEZE_HAULING_SKIP_UNCHANGED_RECEIPTS = previous;
+    }
+  });
+
   test("boş cavab saxlanmış sətirlərin «silindi» deməsi kimi qəbul edilmir", async () => {
     await fresh();
     assert.equal((await read())?.status, "ok");
