@@ -65,6 +65,7 @@ import {
 } from "./mapping";
 import { refreshLiveChanges } from "./operations/resolve";
 import { receiptBatchSize, receiptChangeFilter } from "./receipt-change-filter";
+import { prefilterReceiptRows } from "./receipt-prefilter";
 
 export const SOURCE_KEY_ENV = "DASINMA_API_KEY";
 export const SOURCE_ADDRESS_ENV = "DASINMA_API_BASE_URL";
@@ -429,9 +430,26 @@ async function readReceipts(ctx: RunContext): Promise<void> {
     const jsonbFilter = process.env.SEABREEZE_HAULING_RECEIPT_JSONB === "1"
       ? receiptChangeFilter(process.env.SEABREEZE_HAULING_SKIP_UNCHANGED_RECEIPTS)
       : undefined;
-    result.rows = await timed(ctx.timing, "receipts.upsert", () => jsonbFilter
-      ? upsertReceiptsJsonb(rows, ctx.now, tx, jsonbFilter)
-      : upsert(haulingReceiptsTable, rows, ctx.now, tx));
+    result.rows = await timed(ctx.timing, "receipts.upsert", async () => {
+      if (!jsonbFilter) return upsert(haulingReceiptsTable, rows, ctx.now, tx);
+      if (process.env.SEABREEZE_HAULING_RECEIPT_PREFILTER !== "1") {
+        return upsertReceiptsJsonb(rows, ctx.now, tx, jsonbFilter);
+      }
+      // Keep the inclusive upsert duration comparable with the previous runs.
+      const candidates = await timed(ctx.timing, "receipts.prefilter", () => prefilterReceiptRows(tx, rows));
+      if (ctx.timing) {
+        try {
+          ctx.timing.log("info", {
+            event: "hauling.sync.receipt_prefilter", runId: ctx.timing.runId,
+            sourceRows: rows.length, upsertRows: candidates.length,
+            skippedRows: rows.length - candidates.length,
+          }, "hauling receipt prefilter counts");
+        } catch { /* Diagnostics must not change sync results. */ }
+      }
+      await timed(ctx.timing, "receipts.upsertCandidates", () => upsertReceiptsJsonb(candidates, ctx.now, tx, jsonbFilter));
+      // rows means valid source rows read, not actual writes (as before).
+      return rows.length;
+    });
     if (rejected === 0) result.missing = await timed(ctx.timing, "receipts.markMissing", () => markMissing(haulingReceiptsTable, rows.map((r) => r.extId), ctx.now, tx));
   }));
   if (rejected > 0) throw rejectedError(rejected, reasons);

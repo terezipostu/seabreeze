@@ -639,6 +639,128 @@ describe("Uğursuz, natamam və boş cavab saxlanmış məlumatı əvəz etmir",
     }
   });
 
+  test("optional receipt prefilter skips identical rows and checks the current database", async () => {
+    const flags = ["SEABREEZE_HAULING_SKIP_UNCHANGED_RECEIPTS", "SEABREEZE_HAULING_RECEIPT_JSONB", "SEABREEZE_HAULING_RECEIPT_PREFILTER", "SEABREEZE_HAULING_SYNC_TIMING"] as const;
+    const previous = flags.map((key) => process.env[key]);
+    flags.forEach((key) => { process.env[key] = "1"; });
+    const counts = (runId: number, sourceRows: number, upsertRows: number) => {
+      const records = sink.lines.filter((line) => line.fields.event === "hauling.sync.receipt_prefilter" && line.fields.runId === runId);
+      assert.equal(records.length, 1);
+      assert.deepEqual(records[0]!.fields, { event: "hauling.sync.receipt_prefilter", runId, sourceRows, upsertRows, skippedRows: sourceRows - upsertRows });
+    };
+    try {
+      await fresh();
+      const all = source.data.receipts;
+      const row = src(all, 10_005);
+      row["quantity"] = "21.125";
+      row["unloadedAt"] = "2026-05-13T09:12:15.123+04:00";
+      row["driverName"] = "Əli:; -; ğüşə 🚚";
+      row["note"] = "Sətir 1\nSətir 2 \\ test";
+      row["driverPhone"] = null;
+      row["isCardless"] = false;
+      row["printCount"] = 0;
+      const first = await read();
+      assert.equal(first?.status, "ok", first?.error ?? undefined);
+      counts(first!.id, 24, 24);
+      const baseline = await db.select().from(haulingReceiptsTable).orderBy(asc(haulingReceiptsTable.extId));
+      const second = await read();
+      assert.equal(second?.status, "ok", second?.error ?? undefined);
+      assert.equal(second?.resources.receipts?.rows, 24);
+      counts(second!.id, 24, 0);
+      assert.deepEqual(await db.select().from(haulingReceiptsTable).orderBy(asc(haulingReceiptsTable.extId)), baseline);
+      // Direct DB changes/deletion must not be hidden by a previous source read.
+      await db.update(haulingReceiptsTable).set({ driverName: "different" }).where(eq(haulingReceiptsTable.extId, "10005"));
+      const expectedTime = (await receipt("10006")).unloadedAt;
+      await db.execute(sql`update hauling_receipts set issued_at = issued_at + interval '1 microsecond' where ext_id = '10006'`);
+      await db.delete(haulingReceiptsTable).where(eq(haulingReceiptsTable.extId, "10007"));
+      // Extra precision is deliberately sent rather than guessed.
+      src(all, 10_008)["quantity"] = "12.3456";
+      source.data.receipts = without(all, 10_024);
+      const changed = await read();
+      assert.equal(changed?.status, "ok", changed?.error ?? undefined);
+      counts(changed!.id, 23, 4);
+      assert.equal((await receipt("10005")).driverName, row["driverName"]);
+      const precise = await db.execute(sql`select issued_at = ${expectedTime.toISOString()}::timestamptz as exact from hauling_receipts where ext_id = '10006'`);
+      assert.equal(precise.rows[0]?.exact, true);
+      assert.ok(await receipt("10007"));
+      assert.equal((await receipt("10008")).quantity, 12.346);
+      const gone = await receipt("10024");
+      assert.ok(gone.missingSince);
+      source.data.receipts = all;
+      const returned = await read();
+      assert.equal(returned?.status, "ok", returned?.error ?? undefined);
+      counts(returned!.id, 24, 2);
+      assert.equal((await receipt("10024")).id, gone.id);
+      assert.equal((await receipt("10024")).missingSince, null);
+      const protectedRow = await receipt("10003");
+      src(all, 10_003)["unloadedAt"] = "invalid";
+      row["note"] = null;
+      source.data.receipts = without(all, 10_024);
+      const partial = await read();
+      assert.equal(partial?.status, "error");
+      assert.equal(partial?.resources.receipts?.rejected, 1);
+      assert.equal(partial?.resources.receipts?.missing, 0);
+      counts(partial!.id, 22, 2);
+      assert.deepEqual(await receipt("10003"), protectedRow);
+      assert.equal((await receipt("10005")).note, null);
+      assert.equal((await receipt("10024")).missingSince, null);
+      source.data.receipts = [];
+      assert.equal((await read())?.status, "error");
+      assert.equal(await count("hauling_receipts"), 24);
+      assert.equal((await receipt("10024")).missingSince, null);
+      assertNoSecrets(await everythingWritten());
+    } finally {
+      flags.forEach((key, i) => {
+        const value = previous[i];
+        if (value === undefined) delete process.env[key];
+        else process.env[key] = value;
+      });
+    }
+  });
+
+  test("optional receipt prefilter rolls back across batches and requires both existing flags", async () => {
+    const flags = ["SEABREEZE_HAULING_SKIP_UNCHANGED_RECEIPTS", "SEABREEZE_HAULING_RECEIPT_JSONB", "SEABREEZE_HAULING_RECEIPT_PREFILTER", "SEABREEZE_HAULING_SYNC_TIMING", "SEABREEZE_HAULING_RECEIPT_BATCH_SIZE"] as const;
+    const previous = flags.map((key) => process.env[key]);
+    flags.forEach((key) => { process.env[key] = "1"; });
+    process.env[flags[4]] = "500";
+    try {
+      await fresh();
+      const example = source.data.receipts[0]!;
+      source.data.receipts = Array.from({ length: 501 }, (_, i) => ({
+        ...example, id: 30000 + i, receiptNumber: String(30000 + i), tripNumber: i + 1, quantity: 20,
+      }));
+      assert.equal((await read())?.status, "ok");
+      const before = await db.select().from(haulingReceiptsTable).orderBy(asc(haulingReceiptsTable.extId));
+      for (const row of source.data.receipts) row["quantity"] = 23;
+      source.data.receipts[500]!["quantity"] = 1_000_000_000_000;
+      const failed = await read();
+      assert.equal(failed?.status, "error");
+      assert.equal(failed?.resources.receipts?.ok, false);
+      assert.deepEqual(await db.select().from(haulingReceiptsTable).orderBy(asc(haulingReceiptsTable.extId)), before);
+      const countLine = sink.lines.find((line) => line.fields.event === "hauling.sync.receipt_prefilter" && line.fields.runId === failed?.id);
+      assert.equal(countLine?.fields.upsertRows, 501);
+      source.data.receipts[500]!["quantity"] = 24;
+      const recovered = await read();
+      assert.equal(recovered?.status, "ok");
+      assert.equal((await receipt("30000")).quantity, 23);
+      assert.equal((await receipt("30500")).quantity, 24);
+      assert.equal(await count("hauling_receipts"), 501);
+      for (const key of [flags[0], flags[1]]) {
+        delete process.env[key];
+        const legacy = await read();
+        assert.equal(legacy?.status, "ok");
+        assert.equal(sink.lines.some((line) => line.fields.event === "hauling.sync.receipt_prefilter" && line.fields.runId === legacy?.id), false);
+        process.env[key] = "1";
+      }
+    } finally {
+      flags.forEach((key, i) => {
+        const value = previous[i];
+        if (value === undefined) delete process.env[key];
+        else process.env[key] = value;
+      });
+    }
+  });
+
   test("optional sync timings report fixed stages without changing receipt results", async () => {
     await fresh();
     const previous = process.env.SEABREEZE_HAULING_SYNC_TIMING;
