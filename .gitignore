@@ -75,3 +75,6 @@ backups/
 *.pgdump
 *.backup
 *.sql.gz
+
+# Private security audit output (never commit)
+security-*.jsonl

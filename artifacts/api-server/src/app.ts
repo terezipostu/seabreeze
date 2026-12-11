@@ -4,6 +4,7 @@ import cookieParser from "cookie-parser";
 import pinoHttp from "pino-http";
 import router from "./routes";
 import { logger } from "./lib/logger";
+import { observeSecurity, createSecurityFileSink } from "./lib/security-audit";
 import { attachUser } from "./lib/auth";
 import { corsOptions } from "./lib/cors";
 import { answerInLanguage, requestLanguage } from "./lib/i18n/response";
@@ -24,6 +25,14 @@ app.use((_req, res, next) => {
 });
 
 app.set("trust proxy", 1);
+// Separate security events; never write to the existing activity journal.
+const securityFile = createSecurityFileSink(process.env["SEABREEZE_SECURITY_LOG_DIR"], () => {
+  logger.warn("Security audit file unavailable or queue full; check protected log storage");
+});
+app.use(observeSecurity((event) => {
+  logger.info({ securityAudit: event }, "Security audit");
+  securityFile?.(event);
+}));
 app.use(
   pinoHttp({
     logger,
