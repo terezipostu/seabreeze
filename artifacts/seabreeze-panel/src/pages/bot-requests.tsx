@@ -104,13 +104,8 @@ export default function BotRequests() {
     { key: "cancelled", label: t("bot.req.tab.cancelled") },
   ];
 
-<<<<<<< HEAD
-  const typeKeys = TYPE_KEYS.filter((k) => (k === "cargo" ? canCargo : canRequests) && (!mergeActs || k !== "leadership_act"));
-  const typeBar = (
-=======
   const typeKeys = TYPE_KEYS.filter(() => canRequests);
   const typeBar = canRequests ? (
->>>>>>> 97111e8014d142723decc4fade3ef2552324d659
     <div className="sb-card mb-3 flex flex-col gap-1.5 p-3" data-testid="filter-request-type">
       <span className="sb-label">{t("bot.req.type")}</span>
       <div className="flex flex-wrap gap-1.5" role="group" aria-label={t("bot.req.type")}>
