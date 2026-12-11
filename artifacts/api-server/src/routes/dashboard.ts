@@ -52,28 +52,20 @@ router.get("/dashboard/summary", requirePermission("dashboard.full"), async (req
 
   // The period's figures come from the rules the reports, the daily digest and the wall screen share.
   const totals = await figuresBetween(start, end);
-  const [onSiteCount] = await db
-    .select({ n: sql<number>`count(*)::int` })
-    .from(recordsTable)
-    .where(onSiteCondition);
-  const [pending] = await db
-    .select({ n: sql<number>`count(*)::int` })
-    .from(correctionRequestsTable)
-    .where(eq(correctionRequestsTable.status, "pending"));
+  // Independent lightweight counts can share the same network round-trip window.
+  const [[onSiteCount], [pending]] = await Promise.all([
+    db.select({ n: sql<number>`count(*)::int` }).from(recordsTable).where(onSiteCondition),
+    db.select({ n: sql<number>`count(*)::int` }).from(correctionRequestsTable)
+      .where(eq(correctionRequestsTable.status, "pending")),
+  ]);
 
-  const onSiteRows = await db
-    .select()
-    .from(recordsTable)
-    .where(onSiteCondition)
-    .orderBy(asc(sql`coalesce(${recordsTable.entryAt}, ${recordsTable.createdAt})`))
-    .limit(12);
-  // The latest records as of the end of the period, by the time of the operation.
-  const recentRows = await db
-    .select()
-    .from(recordsTable)
-    .where(lt(effectiveAt, end))
-    .orderBy(desc(effectiveAt), desc(recordsTable.id))
-    .limit(10);
+  // These lists are independently ordered and limited; fetch in parallel, then enrich in one batch.
+  const [onSiteRows, recentRows] = await Promise.all([
+    db.select().from(recordsTable).where(onSiteCondition)
+      .orderBy(asc(sql`coalesce(${recordsTable.entryAt}, ${recordsTable.createdAt})`)).limit(12),
+    db.select().from(recordsTable).where(lt(effectiveAt, end))
+      .orderBy(desc(effectiveAt), desc(recordsTable.id)).limit(10),
+  ]);
 
   const byType = (
     await db
@@ -144,9 +136,16 @@ router.get("/dashboard/summary", requirePermission("dashboard.full"), async (req
     ? { projectName: pmRows[0].projectName ?? "—", productName: pmRows[0].productName, netKg: pmRows[0].netKg, count: pmRows[0].count }
     : null;
 
-  const byCompany = await groupStat(recordsTable.senderCompanyName, start, end);
-  const byProject = await groupStat(recordsTable.projectName, start, end);
+  const [byCompany, byProject] = await Promise.all([
+    groupStat(recordsTable.senderCompanyName, start, end),
+    groupStat(recordsTable.projectName, start, end),
+  ]);
   const periodTotals = await listPeriodTotalsOverlapping(dateFrom, dateTo);
+  // serializeRecords loads lines, user names and pending counts in batches.
+  // Preserve both lists' independent ordering and membership, including overlaps.
+  const enriched = await serializeRecords([...onSiteRows, ...recentRows]);
+  const onSiteVehicles = enriched.slice(0, onSiteRows.length);
+  const recentRecords = enriched.slice(onSiteRows.length);
 
   res.json(
     GetDashboardSummaryResponse.parse({
@@ -162,8 +161,8 @@ router.get("/dashboard/summary", requirePermission("dashboard.full"), async (req
       historicalRecordsToday: totals.historicalRecords,
       vehiclesOnSite: onSiteCount?.n ?? 0,
       pendingCorrectionRequests: pending?.n ?? 0,
-      onSiteVehicles: await serializeRecords(onSiteRows),
-      recentRecords: await serializeRecords(recentRows),
+      onSiteVehicles,
+      recentRecords,
       byCompany,
       byProject,
       byType,
