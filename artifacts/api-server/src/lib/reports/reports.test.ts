@@ -637,7 +637,14 @@ describe("weighbridge reports", () => {
       r.columns.map((c) => c.label),
       ["Qaimə №", "Dövrdə", "Bütün dövrlərdə", "Fərqli göndərən", "İlk tarix", "Son tarix"],
     );
-    assert.deepEqual(table(r, DUPLICATE_KEYS), [
+    // PostgreSQL orders the original spellings using the database collation.
+    // Windows and Linux test databases can order upper/lower case differently.
+    // Keep exact spelling membership, row order and all figures under test.
+    const actual = table(r, DUPLICATE_KEYS).map(([number, ...rest]) => [
+      typeof number === "string" ? number.split(" / ").sort().join(" / ") : number,
+      ...rest,
+    ]);
+    assert.deepEqual(actual, [
       ["QM-501", 2, 3, 2, "2026-01-15", "2026-03-10"], // D2, H9 and — before the period — H8; two senders
       ["QM-0001 / qm-0001", 2, 2, 1, "2026-03-02", "2026-03-02"], // H5, H6
       ["QM-500", 2, 2, 1, "2026-03-10", "2026-03-10"], // D1, H2; the cancelled H10 is not a third
