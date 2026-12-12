@@ -667,6 +667,17 @@ describe("Uğursuz, natamam və boş cavab saxlanmış məlumatı əvəz etmir",
       assert.equal(second?.status, "ok", second?.error ?? undefined);
       assert.equal(second?.resources.receipts?.rows, 24);
       counts(second!.id, 24, 0);
+      const phases = sink.lines.filter((line) => line.fields.event === "hauling.sync.timing" &&
+        line.fields.runId === second!.id && typeof line.fields.stage === "string" &&
+        line.fields.stage.startsWith("receipts.prefilter."));
+      assert.deepEqual(phases.map((line) => line.fields.stage), [
+        "receipts.prefilter.lock", "receipts.prefilter.read", "receipts.prefilter.compare",
+      ]);
+      for (const { fields } of phases) {
+        assert.equal(fields.ok, true);
+        assert.ok(typeof fields.durationMs === "number" && fields.durationMs >= 0);
+        assert.deepEqual(Object.keys(fields).sort(), ["event", "runId", "stage", "ok", "durationMs"].sort());
+      }
       assert.deepEqual(await db.select().from(haulingReceiptsTable).orderBy(asc(haulingReceiptsTable.extId)), baseline);
       // Direct DB changes/deletion must not be hidden by a previous source read.
       await db.update(haulingReceiptsTable).set({ driverName: "different" }).where(eq(haulingReceiptsTable.extId, "10005"));

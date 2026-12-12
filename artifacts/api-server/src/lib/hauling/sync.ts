@@ -437,7 +437,9 @@ async function readReceipts(ctx: RunContext): Promise<void> {
         return upsertReceiptsJsonb(rows, ctx.now, tx, jsonbFilter);
       }
       // Keep the inclusive upsert duration comparable with the previous runs.
-      const candidates = await timed(ctx.timing, "receipts.prefilter", () => prefilterReceiptRows(tx, rows));
+      const candidates = await timed(ctx.timing, "receipts.prefilter", () => prefilterReceiptRows(
+        tx, rows, ctx.timing ? (stage, work) => timed(ctx.timing, stage, work) : undefined,
+      ));
       if (ctx.timing) {
         try {
           ctx.timing.log("info", {

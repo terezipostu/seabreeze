@@ -100,24 +100,33 @@ function storedFingerprint(): SQL<string> {
   return sql<string>`encode(sha256(convert_to((${sql.join(tokens, sql` || `)}), 'UTF8')), 'base64')`;
 }
 
+type PrefilterStage = "receipts.prefilter.lock" | "receipts.prefilter.read" | "receipts.prefilter.compare";
+type PrefilterMeasure = <T>(stage: PrefilterStage, work: () => Promise<T>) => Promise<T>;
+const direct: PrefilterMeasure = (_stage, work) => work();
+
 /**
  * Read fresh signatures from the database on every sync, not a local cache.
  * Serialize writers (including DELETE/TRUNCATE) from the comparison through
  * the original upsert + markMissing transaction; ordinary SELECTs still work.
  * No table/extension/column is created. Hashes and payloads are never logged.
  */
-export async function prefilterReceiptRows(tx: Tx, rows: MappedReceipt[]): Promise<MappedReceipt[]> {
+export async function prefilterReceiptRows(tx: Tx, rows: MappedReceipt[], measure: PrefilterMeasure = direct): Promise<MappedReceipt[]> {
   if (!rows.length) return rows;
   // Two malformed ids could normalise to one database id. Do not alter the
   // original batch/duplicate behaviour for such a source response.
   if (rows.some((row) => canonical(row.extId, "text") === undefined)) return rows;
   const table = haulingReceiptsTable;
-  await tx.execute(sql`lock table ${table} in share row exclusive mode`);
-  const stored = await tx.select({ extId: table.extId, fingerprint: storedFingerprint() })
-    .from(table).where(isNull(table.missingSince));
-  const signatures = new Map(stored.map((row) => [row.extId, row.fingerprint]));
-  return rows.filter((row) => {
-    const fingerprint = receiptFingerprint(row);
-    return fingerprint === undefined || signatures.get(row.extId) !== fingerprint;
+  await measure("receipts.prefilter.lock", async () => {
+    await tx.execute(sql`lock table ${table} in share row exclusive mode`);
+  });
+  const stored = await measure("receipts.prefilter.read", async () =>
+    tx.select({ extId: table.extId, fingerprint: storedFingerprint() })
+      .from(table).where(isNull(table.missingSince)));
+  return measure("receipts.prefilter.compare", async () => {
+    const signatures = new Map(stored.map((row) => [row.extId, row.fingerprint]));
+    return rows.filter((row) => {
+      const fingerprint = receiptFingerprint(row);
+      return fingerprint === undefined || signatures.get(row.extId) !== fingerprint;
+    });
   });
 }
