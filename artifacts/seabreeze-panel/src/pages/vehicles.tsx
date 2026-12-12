@@ -1,5 +1,6 @@
+import { useSettledSearch } from "@/lib/debounced-filter";
 import { SearchField } from "@/components/sb/search-field";
-import { useEffect, useState, type ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { Link, useLocation, useParams } from "wouter";
 import { useQueryClient } from "@tanstack/react-query";
 import { ArrowLeft, Pencil, Plus, Trash2, Truck, UserRound } from "lucide-react";
@@ -15,12 +16,6 @@ import { t } from "@/i18n";
 import { cn } from "@/lib/utils";
 import { Btn, EmptyState, ErrorState, Field, FormError, Input, KV, LinkBtn, Modal, ModalFooter, Page, Section, SkeletonBlock, SkeletonRows, Tabs } from "@/components/sb/ui";
 import { RecordsTable } from "@/components/sb/records";
-
-function useDebounced<T>(v: T, ms = 300) {
-  const [d, setD] = useState(v);
-  useEffect(() => { const id = setTimeout(() => setD(v), ms); return () => clearTimeout(id); }, [v, ms]);
-  return d;
-}
 
 type DeleteTarget = { kind: "vehicle"; item: Vehicle } | { kind: "driver"; item: Driver };
 
@@ -84,7 +79,7 @@ export default function Vehicles() {
   const [, go] = useLocation();
   const [tab, setTab] = useState<"vehicles" | "drivers">("vehicles");
   const [q, setQ] = useState("");
-  const dq = useDebounced(q);
+  const dq = useSettledSearch(q);
   const [vEdit, setVEdit] = useState<Vehicle | "new" | null>(null);
   const [dEdit, setDEdit] = useState<Driver | "new" | null>(null);
   const vp = dq ? { q: dq } : undefined;

@@ -13,7 +13,7 @@ import { useToast } from "@/hooks/use-toast";
 import { apiStatus } from "@/lib/format";
 import { clearStoredDepartment } from "@/lib/department";
 import { offline } from "@/lib/offline/runtime";
-import { useOffline } from "@/lib/offline/hooks";
+import { useOnline } from "@/lib/offline/hooks";
 import { languageOfSession, languageSignedOut, sendUnsavedLanguage } from "@/lib/language";
 import { t } from "@/i18n";
 
@@ -111,7 +111,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [userId, answeredAt, signedOut]);
 
   /** A language chosen while the server could not be reached is sent once it can be. */
-  const { online } = useOffline();
+  const online = useOnline();
   useEffect(() => {
     if (online && userId !== null) sendUnsavedLanguage();
   }, [online, userId]);

@@ -7,7 +7,7 @@ import { Redirect, Route, Switch, useLocation, Router as WouterRouter } from 'wo
 import { AuthProvider, useAuth } from '@/lib/auth';
 import { isLeadershipHiddenSection } from '@/lib/leadership';
 import { DepartmentProvider, useDepartment } from '@/lib/department';
-import { useOffline } from '@/lib/offline/hooks';
+import { useOnline } from '@/lib/offline/hooks';
 import { newerVersionReady } from '@/lib/offline/sw-register';
 import { queryClient } from '@/lib/query-client';
 import { TV_PATH } from '@/lib/tv';
@@ -17,7 +17,7 @@ import { LeadershipDepartmentsFlyoutProvider } from '@/components/sb/department-
 import { OfflineDepartment, OfflinePlaceholder } from '@/components/sb/offline-placeholder';
 import { Shell } from '@/components/sb/shell';
 import { MyShell } from '@/components/sb/my-shell';
-import { SkeletonBlock } from '@/components/sb/ui';
+import { preloadRoute, routePage, useRouteIntent } from '@/lib/route-page';
 import NotFound from '@/pages/not-found';
 import Home from '@/pages/home';
 import Records from '@/pages/records';
@@ -25,12 +25,7 @@ import DepartmentPicker from '@/pages/departments';
 import { BrandReveal, LoginSuccessNotice } from '@/components/sb/panel-motion';
 import './panel-motion.css';
 
-/**
- * Only the two screens every role lands on (dashboard, records) ship with the
- * first paint; the rest are split per route and fetched in the background
- * right after the shell is up (`PrefetchPages`), so the first load stays light
- * and later navigation is still instant.
- */
+// The landing page and records are eager. Other routes load on intent or navigation.
 const pageModules = {
   recordNew: () => import('@/pages/record-new'),
   recordDetail: () => import('@/pages/record-detail'),
@@ -54,61 +49,60 @@ const pageModules = {
   botRequests: () => import('@/pages/bot-requests'),
   botArchive: () => import('@/pages/bot-archive'),
 };
-const RecordNew = lazy(pageModules.recordNew);
-const RecordDetailPage = lazy(pageModules.recordDetail);
-const Receipt = lazy(pageModules.receipt);
-const OnSite = lazy(pageModules.onSite);
-const Corrections = lazy(pageModules.corrections);
-const Vehicles = lazy(pageModules.vehicles);
-const VehicleCard = lazy(() => pageModules.vehicles().then((m) => ({ default: m.VehicleCard })));
-const DriverCard = lazy(() => pageModules.vehicles().then((m) => ({ default: m.DriverCard })));
-const Catalogs = lazy(pageModules.catalogs);
-const Journal = lazy(pageModules.journal);
-const Imports = lazy(pageModules.imports);
-const Users = lazy(pageModules.users);
-const SettingsPage = lazy(pageModules.settings);
-const ScaleConnectionPage = lazy(pageModules.scaleConnection);
-const Waiting = lazy(pageModules.waiting);
-const WaitingReceipt = lazy(() => pageModules.waiting().then((m) => ({ default: m.WaitingReceipt })));
-const Reports = lazy(pageModules.reports);
-const Daily = lazy(pageModules.daily);
-const DeviceRequests = lazy(pageModules.deviceRequests);
-const Notices = lazy(pageModules.notices);
-const BotNumbers = lazy(pageModules.botNumbers);
-const Signatories = lazy(pageModules.signatories);
-const BotRequests = lazy(pageModules.botRequests);
-const BotArchive = lazy(pageModules.botArchive);
+const RecordNew = routePage(pageModules.recordNew, '/records/new');
+const RecordDetailPage = routePage(pageModules.recordDetail);
+const Receipt = routePage(pageModules.receipt);
+const OnSite = routePage(pageModules.onSite, '/on-site');
+const Corrections = routePage(pageModules.corrections, '/corrections');
+const Vehicles = routePage(pageModules.vehicles, '/vehicles');
+const VehicleCard = routePage(() => pageModules.vehicles().then((m) => ({ default: m.VehicleCard })));
+const DriverCard = routePage(() => pageModules.vehicles().then((m) => ({ default: m.DriverCard })));
+const Catalogs = routePage(pageModules.catalogs, '/catalogs');
+const Journal = routePage(pageModules.journal, '/journal');
+const Imports = routePage(pageModules.imports, '/imports');
+const Users = routePage(pageModules.users, '/users');
+const SettingsPage = routePage(pageModules.settings, '/settings');
+const ScaleConnectionPage = routePage(pageModules.scaleConnection, '/scale-connection');
+const Waiting = routePage(pageModules.waiting, '/waiting');
+const WaitingReceipt = routePage(() => pageModules.waiting().then((m) => ({ default: m.WaitingReceipt })));
+const Reports = routePage(pageModules.reports, '/reports');
+const Daily = routePage(pageModules.daily, '/daily');
+const DeviceRequests = routePage(pageModules.deviceRequests, '/device-requests');
+const Notices = routePage(pageModules.notices, '/notices');
+const BotNumbers = routePage(pageModules.botNumbers, '/bot-numbers');
+const Signatories = routePage(pageModules.signatories, '/signatories');
+const BotRequests = routePage(pageModules.botRequests, '/requests');
+const BotArchive = routePage(pageModules.botArchive, '/archive-documents');
 // The only screen of the three field roles (Layihə Rəhbəri, Sahə Rəisi, Sahə Anbardarı).
-const MyRequests = lazy(() => import('@/pages/my-requests'));
+const MyRequests = routePage(() => import('@/pages/my-requests'));
 // The wall screen stands outside every department's shell and is loaded only when it is opened.
 const Tv = lazy(() => import('@/pages/tv'));
 // The form behind the link the WhatsApp bot sends: public, outside the session and the departments.
 const BotForm = lazy(() => import('@/pages/bot-form'));
-// Nəqliyyat and Daşınma are separate shells + pages; each is only loaded once that department is chosen.
-const TransportApp = lazy(() => import('@/neqliyyat/app'));
-const HaulingApp = lazy(() => import('@/dasinma/app'));
-const WarehouseApp = lazy(() => import('@/anbar/app'));
+// Each department has its own bundle, warmed by an enabled card or loaded on entry.
+const TransportApp = routePage(() => import('@/neqliyyat/app'), '/neqliyyat');
+const HaulingApp = routePage(() => import('@/dasinma/app'), '/dasinma');
+const WarehouseApp = routePage(() => import('@/anbar/app'), '/anbar');
 
-function PrefetchPages() {
+// Keep the three offline workflows available even in development without a service worker.
+function OfflinePages() {
+  const { tracksTrips, can } = useAuth();
+  const register = can('records.create.scale');
   useEffect(() => {
-    const run = () => { for (const load of Object.values(pageModules)) void load().catch(() => undefined); };
+    if (!tracksTrips) return;
+    const warm = () => {
+      if (register) preloadRoute('/records/new');
+      preloadRoute('/on-site');
+      preloadRoute('/waiting');
+    };
     if (typeof window.requestIdleCallback === 'function') {
-      const id = window.requestIdleCallback(run, { timeout: 4000 });
+      const id = window.requestIdleCallback(warm, { timeout: 4000 });
       return () => window.cancelIdleCallback(id);
     }
-    const id = window.setTimeout(run, 1500);
+    const id = window.setTimeout(warm, 1500);
     return () => window.clearTimeout(id);
-  }, []);
+  }, [tracksTrips, register]);
   return null;
-}
-
-function PageFallback() {
-  return (
-    <div className="space-y-3" data-testid="page-loading">
-      <SkeletonBlock className="h-10 w-[260px]" />
-      <SkeletonBlock className="h-[320px]" />
-    </div>
-  );
 }
 
 function Guard({ perms, children }: { perms: string[]; children: ReactNode }) {
@@ -148,14 +142,13 @@ function useNewerVersion() {
 function Router() {
   const { session } = useAuth();
   const role = session.user.role;
-  const { online } = useOffline();
+  const online = useOnline();
   const worksOffline = useWorksOffline();
   useNewerVersion();
   return (
     <Shell>
-      <PrefetchPages />
+      <OfflinePages />
       <RoutedErrorBoundary>
-        <Suspense fallback={<PageFallback />}>
         {!online && !worksOffline ? <OfflinePlaceholder /> : (
         <Switch>
           <Route path="/" component={Home} />
@@ -240,7 +233,6 @@ function Router() {
           <Route component={NotFound} />
         </Switch>
         )}
-        </Suspense>
       </RoutedErrorBoundary>
     </Shell>
   );
@@ -267,15 +259,16 @@ function FieldRoleApp() {
   return (
     <MyShell>
       <RoutedErrorBoundary>
-        <Suspense fallback={<PageFallback />}><MyRequests /></Suspense>
+        <MyRequests />
       </RoutedErrorBoundary>
     </MyShell>
   );
 }
 
 function DepartmentGate() {
+  useRouteIntent();
   const { department } = useDepartment();
-  const { online } = useOffline();
+  const online = useOnline();
   const { can } = useAuth();
   if (can('myrequests.view') && !can('records.view')) return <FieldRoleApp />;
   if (!department) return <DepartmentPicker />;
@@ -286,9 +279,9 @@ function DepartmentGate() {
   return (
     <LeadershipDepartmentsFlyoutProvider>
       {department === 'scale' ? <Router /> : (
-        <Suspense fallback={<div className="min-h-[100dvh] bg-[#F3F7FC]" />}>
+        <RoutedErrorBoundary>
           {department === 'transport' ? <TransportApp /> : department === 'hauling' ? <HaulingApp /> : <WarehouseApp />}
-        </Suspense>
+        </RoutedErrorBoundary>
       )}
     </LeadershipDepartmentsFlyoutProvider>
   );

@@ -2,6 +2,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { Check } from "lucide-react";
 import { useLocation } from "wouter";
 import { getLang, t } from "@/i18n";
+import { readStoredDepartment } from "@/lib/department";
 import { TV_PATH } from "@/lib/tv";
 
 const logo = `${import.meta.env.BASE_URL}images/seabreeze-logo-alpha.png`;
@@ -11,12 +12,12 @@ let revealed = false;
 /** Purely visual overlay; neither session hydration nor authentication waits for it. */
 export function BrandReveal() {
   const [location] = useLocation();
-  const [visible, setVisible] = useState(() => !revealed && location !== TV_PATH);
+  const [visible, setVisible] = useState(() => !revealed && location !== TV_PATH && !readStoredDepartment() && !window.matchMedia("(prefers-reduced-motion: reduce)").matches);
   useEffect(() => {
-    if (!visible) return;
     revealed = true;
+    if (!visible) return;
     const hide = () => setVisible(false);
-    const id = window.setTimeout(hide, 760);
+    const id = window.setTimeout(hide, 420);
     window.addEventListener("keydown", hide);
     window.addEventListener("pointerdown", hide);
     return () => {
@@ -73,17 +74,8 @@ export function AnimatedMetric({ value }: { value: ReactNode }) {
   if (typeof value !== "string" && typeof value !== "number") return <>{value}</>;
   const text = String(value);
   return (
-    <span className="sb-metric-digits" role="img" aria-label={text}>
-      {Array.from(text).map((digit, i) => (
-        <span
-          aria-hidden="true"
-          key={text.length - i + ":" + digit}
-          className={/\d/.test(digit) ? "sb-metric-digit" : undefined}
-          style={{ animationDelay: Math.min(i, 6) * 18 + "ms" }}
-        >
-          {digit}
-        </span>
-      ))}
+    <span className="sb-metric-digits">
+      <span key={text} className="sb-metric-digit">{text}</span>
     </span>
   );
 }

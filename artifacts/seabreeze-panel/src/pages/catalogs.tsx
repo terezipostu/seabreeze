@@ -1,5 +1,6 @@
+import { useSettledSearch } from "@/lib/debounced-filter";
 import { SearchField } from "@/components/sb/search-field";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { BookOpen, Pencil, Plus, Power, Trash2 } from "lucide-react";
 import {
@@ -19,12 +20,6 @@ import { Btn, EmptyState, ErrorState, Field, FormError, Input, Modal, ModalFoote
 type Kind = "companies" | "projects" | "products";
 type Item = { id: number; name: string; isActive: boolean; createdAt: string; usageCount: number; defaultUnit?: Unit | null };
 
-function useDebounced<T>(v: T, ms = 300) {
-  const [d, setD] = useState(v);
-  useEffect(() => { const id = setTimeout(() => setD(v), ms); return () => clearTimeout(id); }, [v, ms]);
-  return d;
-}
-
 export default function Catalogs() {
   const { can } = useAuth();
   const L = useLabels();
@@ -34,7 +29,7 @@ export default function Catalogs() {
   const [kind, setKind] = useState<Kind>("companies");
   const [q, setQ] = useState("");
   const [inactive, setInactive] = useState(false);
-  const dq = useDebounced(q);
+  const dq = useSettledSearch(q);
   const [edit, setEdit] = useState<Item | "new" | null>(null);
   const params = { ...(dq ? { q: dq } : {}), ...(inactive ? { includeInactive: true } : {}) };
 

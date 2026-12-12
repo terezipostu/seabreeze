@@ -1,27 +1,18 @@
-import { lazy, Suspense, useEffect, type ReactNode } from "react";
+import { useEffect, type ReactNode } from "react";
 import { Redirect, Route, Switch, useLocation } from "wouter";
 import { ErrorBoundary } from "@/components/error-boundary";
 import { DepartmentNoAccess } from "@/components/sb/department-no-access";
-import { SkeletonBlock } from "@/components/sb/ui";
+import { routePage } from "@/lib/route-page";
 import { useAuth } from "@/lib/auth";
 import NotFound from "@/pages/not-found";
 import { t } from "@/i18n";
 import { BASE, TransportShell } from "./shell";
 
-const Dashboard = lazy(() => import("./pages/dashboard"));
-const Machines = lazy(() => import("./pages/machines"));
-const Orders = lazy(() => import("./pages/orders"));
-const Hours = lazy(() => import("./pages/hours"));
-const Reports = lazy(() => import("./pages/reports"));
-
-function Fallback() {
-  return (
-    <div className="space-y-3" data-testid="page-loading">
-      <SkeletonBlock className="h-10 w-[260px]" />
-      <SkeletonBlock className="h-[320px]" />
-    </div>
-  );
-}
+import Dashboard from "./pages/dashboard";
+const Machines = routePage(() => import("./pages/machines"), "/neqliyyat/texnika");
+const Orders = routePage(() => import("./pages/orders"), "/neqliyyat/sifarisler");
+const Hours = routePage(() => import("./pages/hours"), "/neqliyyat/saatlar");
+const Reports = routePage(() => import("./pages/reports"), "/neqliyyat/hesabatlar");
 
 function Boundary({ children }: { children: ReactNode }) {
   const [location] = useLocation();
@@ -48,17 +39,15 @@ export default function TransportApp() {
   return (
     <TransportShell>
       <Boundary>
-        <Suspense fallback={<Fallback />}>
-          <Switch>
-            <Route path={BASE} component={Dashboard} />
-            <Route path={`${BASE}/`}><Redirect to={BASE} replace /></Route>
-            <Route path={`${BASE}/texnika`} component={Machines} />
-            <Route path={`${BASE}/sifarisler`} component={Orders} />
-            <Route path={`${BASE}/saatlar`} component={Hours} />
-            <Route path={`${BASE}/hesabatlar`} component={Reports} />
-            <Route component={NotFound} />
-          </Switch>
-        </Suspense>
+        <Switch>
+          <Route path={BASE} component={Dashboard} />
+          <Route path={`${BASE}/`}><Redirect to={BASE} replace /></Route>
+          <Route path={`${BASE}/texnika`} component={Machines} />
+          <Route path={`${BASE}/sifarisler`} component={Orders} />
+          <Route path={`${BASE}/saatlar`} component={Hours} />
+          <Route path={`${BASE}/hesabatlar`} component={Reports} />
+          <Route component={NotFound} />
+        </Switch>
       </Boundary>
     </TransportShell>
   );

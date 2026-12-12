@@ -7,6 +7,12 @@ import { buildTrips, type LocalTrip } from "./local-trip";
 import { offline, type OfflineState } from "./runtime";
 import type { OfflineOp } from "./types";
 
+// Queue and receipt-number changes should not redraw the entire signed-in panel.
+const readOnline = () => offline.getState().online;
+export function useOnline() {
+  return useSyncExternalStore(offline.subscribe, readOnline);
+}
+
 export function useOffline(): OfflineState {
   return useSyncExternalStore(offline.subscribe, offline.getState);
 }

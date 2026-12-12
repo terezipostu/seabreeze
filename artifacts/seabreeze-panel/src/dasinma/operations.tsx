@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useMemo, useState, type ReactNode } from "react";
+import { useSettledSearch } from "@/lib/debounced-filter";
 import { SearchField } from "@/components/sb/search-field";
 import { Link } from "wouter";
 import {
@@ -34,11 +35,7 @@ const NO_FILTERS: FilterState = { plate: "", point: "", transportType: "", proje
  */
 export function useNameFilters() {
   const [state, setState] = useState<FilterState>(NO_FILTERS);
-  const [plate, setPlate] = useState("");
-  useEffect(() => {
-    const id = setTimeout(() => setPlate(state.plate.trim()), 300);
-    return () => clearTimeout(id);
-  }, [state.plate]);
+  const plate = useSettledSearch(state.plate.trim());
   const params = useMemo(
     () => ({
       plate: plate || undefined,

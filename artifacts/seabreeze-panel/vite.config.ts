@@ -91,6 +91,7 @@ export default defineConfig({
       '@radix-ui/react-dialog',
       '@radix-ui/react-dropdown-menu',
       '@radix-ui/react-label',
+      '@radix-ui/react-popover',
       '@radix-ui/react-progress',
       '@radix-ui/react-switch',
       '@radix-ui/react-toast',
@@ -122,11 +123,16 @@ export default defineConfig({
     fs: {
       strict: true,
     },
-    // Transform the whole app graph as soon as the server starts instead of
-    // on the first browser request, so the first page load is not waiting on
-    // compilation.
+    // Prepare common entry points in all departments. Rarely used forms and
+    // admin pages can be transformed on intent when the link is focused.
     warmup: {
-      clientFiles: ['./src/main.tsx', './src/pages/*.tsx', './src/components/sb/*.tsx'],
+      clientFiles: [
+        './src/main.tsx', './src/App.tsx', './src/pages/{login,departments,home,records,record-new}.tsx',
+        './src/{anbar,dasinma,neqliyyat}/app.tsx',
+        './src/dasinma/pages/{dashboard,receipts,shifts}.tsx',
+        './src/neqliyyat/pages/{dashboard,machines,orders}.tsx',
+        './src/anbar/pages/{cargo,requests}.tsx',
+      ],
     },
   },
   preview: {

@@ -1,25 +1,16 @@
-import { lazy, Suspense, useEffect, type ReactNode } from "react";
+import { useEffect, type ReactNode } from "react";
 import { Redirect, Route, Switch, useLocation } from "wouter";
 import { ErrorBoundary } from "@/components/error-boundary";
 import { DepartmentNoAccess } from "@/components/sb/department-no-access";
-import { SkeletonBlock } from "@/components/sb/ui";
+import { routePage } from "@/lib/route-page";
 import { useAuth } from "@/lib/auth";
 import NotFound from "@/pages/not-found";
 import { t } from "@/i18n";
 import { BASE, WarehouseShell } from "./shell";
 
-const CargoPage = lazy(() => import("./pages/cargo"));
-const RequestsPage = lazy(() => import("./pages/requests"));
-const ImportPage = lazy(() => import("./pages/import"));
-
-function Fallback() {
-  return (
-    <div className="space-y-3" data-testid="page-loading">
-      <SkeletonBlock className="h-10 w-[260px]" />
-      <SkeletonBlock className="h-[320px]" />
-    </div>
-  );
-}
+import CargoPage from "./pages/cargo";
+const RequestsPage = routePage(() => import("./pages/requests"), "/anbar/muracietler");
+const ImportPage = routePage(() => import("./pages/import"), "/anbar/idxal");
 
 function Boundary({ children }: { children: ReactNode }) {
   const [location] = useLocation();
@@ -48,15 +39,13 @@ export default function WarehouseApp() {
   return (
     <WarehouseShell>
       <Boundary>
-        <Suspense fallback={<Fallback />}>
-          <Switch>
-            <Route path={BASE} component={CargoPage} />
-            <Route path={`${BASE}/muracietler`} component={RequestsPage} />
-            {can("warehouse.import") && <Route path={`${BASE}/idxal`} component={ImportPage} />}
-            <Route path={`${BASE}/`}><Redirect to={BASE} replace /></Route>
-            <Route component={NotFound} />
-          </Switch>
-        </Suspense>
+        <Switch>
+          <Route path={BASE} component={CargoPage} />
+          <Route path={`${BASE}/muracietler`} component={RequestsPage} />
+          {can("warehouse.import") && <Route path={`${BASE}/idxal`} component={ImportPage} />}
+          <Route path={`${BASE}/`}><Redirect to={BASE} replace /></Route>
+          <Route component={NotFound} />
+        </Switch>
       </Boundary>
     </WarehouseShell>
   );

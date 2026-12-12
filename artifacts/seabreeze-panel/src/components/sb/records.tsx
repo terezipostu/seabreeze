@@ -1,3 +1,4 @@
+import { memo } from "react";
 import { useLocation } from "wouter";
 import { ArrowDownLeft, ArrowUpRight, ArrowLeftRight } from "lucide-react";
 import type { TripRecord } from "@workspace/api-client-react";
@@ -21,14 +22,23 @@ export function tripStatus(r: Pick<TripRecord, "status" | "isOnSite" | "operatio
   return { tone: r.status, label: "" };
 }
 
-export function StatusBadge({ record, id }: { record: Pick<TripRecord, "status" | "isOnSite" | "operationType">; id?: number }) {
-  const L = useLabels();
+type StatusProps = { record: Pick<TripRecord, "status" | "isOnSite" | "operationType">; id?: number };
+type Labels = ReturnType<typeof useLabels>;
+
+export function StatusBadge(props: StatusProps) {
+  return <StatusValue {...props} labels={useLabels()} />;
+}
+
+function StatusValue({ record, id, labels: L }: StatusProps & { labels: Labels }) {
   const st = tripStatus(record);
   return <Pill tone={st.tone} testId={id ? `status-record-${id}` : "status-record"}>{st.label || L.status(record.status)}</Pill>;
 }
 
 export function DirectionTag({ dir }: { dir: string | null }) {
-  const L = useLabels();
+  return <DirectionValue dir={dir} labels={useLabels()} />;
+}
+
+function DirectionValue({ dir, labels: L }: { dir: string | null; labels: Labels }) {
   if (!dir) return <span className="text-[#8292a8]">—</span>;
   const Icon = dir === "in" ? ArrowDownLeft : dir === "out" ? ArrowUpRight : ArrowLeftRight;
   const color = dir === "in" ? "text-[#368a73]" : dir === "out" ? "text-[#9a7740]" : "text-[#5b74a0]";
@@ -52,7 +62,7 @@ export function lineSummary(r: TripRecord): string {
   return r.lines.length > 1 ? `${first} +${r.lines.length - 1}` : first;
 }
 
-export function RecordsTable({ items, extra = false }: { items: TripRecord[]; extra?: boolean }) {
+export const RecordsTable = memo(function RecordsTable({ items, extra = false }: { items: TripRecord[]; extra?: boolean }) {
   const L = useLabels();
   const { tracksTrips } = useAuth();
   const [, go] = useLocation();
@@ -89,9 +99,9 @@ export function RecordsTable({ items, extra = false }: { items: TripRecord[]; ex
               <td className="px-3 !text-[11.5px] text-[#637a94]">{L.op(r.operationType)}{r.origin === "historical_excel" && <span className="mt-1 block text-[10px]">{t("hist.origin.historical_excel")}</span>}</td>
               <td className="max-w-[170px] truncate px-3 !text-[11.5px]">{r.senderCompanyName ?? "—"}</td>
               <td className="max-w-[150px] truncate px-3 !text-[11.5px]">{lineSummary(r)}</td>
-              <td className="px-3"><DirectionTag dir={r.direction} /></td>
+              <td className="px-3"><DirectionValue labels={L} dir={r.direction} /></td>
               <td className="px-3 text-right font-semibold">{fmtNum(recordNet(r))}</td>
-              {tracksTrips && <td className="px-3"><StatusBadge record={r} id={r.id} /></td>}
+              {tracksTrips && <td className="px-3"><StatusValue labels={L} record={r} id={r.id} /></td>}
               {extra && (
                 <>
                   <td className="max-w-[160px] truncate px-3 !text-[11.5px]">{r.projectName ?? "—"}</td>
@@ -104,9 +114,10 @@ export function RecordsTable({ items, extra = false }: { items: TripRecord[]; ex
       </table>
     </div>
   );
-}
+});
 
 export function RecordsCards({ items }: { items: TripRecord[] }) {
+  const L = useLabels();
   const [, go] = useLocation();
   return (
     <div className="px-4 pb-2">
@@ -119,7 +130,7 @@ export function RecordsCards({ items }: { items: TripRecord[] }) {
           </div>
           <div className="text-right">
             <b>{fmtNum(recordNet(r))} {t("common.kg")}</b>
-            <p className="mt-1"><DirectionTag dir={r.direction} /></p>
+            <p className="mt-1"><DirectionValue labels={L} dir={r.direction} /></p>
           </div>
         </button>
       ))}

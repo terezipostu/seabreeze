@@ -95,10 +95,11 @@ export function DepartmentCards({ variant, onPicked }: { variant: Variant; onPic
             <button
               type="button"
               onClick={() => { pick(department); onPicked?.(); }}
+              data-panel-route={department === "scale" ? "/" : PREFIX[department]}
               aria-current={isCurrent ? "true" : undefined}
               data-testid={testId}
               className={cn(
-                "group flex h-full w-full items-center rounded-lg border bg-white transition-all",
+                "group flex h-full w-full items-center rounded-lg border bg-white transition-[translate,border-color] duration-150",
                 "hover:border-[#1e6fd9] hover:shadow-[0_12px_28px_-16px_rgba(30,111,217,.55)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#b4d2fa]",
                 list ? "" : "hover:-translate-y-0.5",
                 isCurrent ? "border-[#1e6fd9] bg-[#f2f7fe]" : "border-[#c6daf3]",

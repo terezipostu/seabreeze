@@ -33,7 +33,9 @@ export default function ContractorRows() {
     // eslint-disable-next-line react-hooks/exhaustive-deps -- only on first render / link change
   }, [initial]);
   useEffect(() => {
-    const id = setTimeout(() => setDebounced({ plate: plate.trim(), q: q.trim() }), 300);
+    const next = { plate: plate.trim(), q: q.trim() };
+    if (!next.plate && !next.q) { setDebounced(next); return; }
+    const id = setTimeout(() => setDebounced(next), 200);
     return () => clearTimeout(id);
   }, [plate, q]);
   useEffect(() => setPage(1), [debounced, period.range.from, period.range.to, contractor, project, category, fileId]);
@@ -55,6 +57,40 @@ export default function ContractorRows() {
   const hasCategories = !!filters.data?.categories.length || !!category;
   const showFromTo = !!data?.items.some((r) => r.fromPlace || r.toPlace);
   const showCompany = !!data?.items.some((r) => r.companyName && r.companyName !== r.contractorName);
+
+  // Keep the 50-row grid stable while only the draft search text changes.
+  const table = useMemo(() => (
+    <Table
+      head={[
+        t("hl.cr.col.date"), t("hl.cr.col.contractor"), ...(showCompany ? [t("hl.cr.col.company")] : []), t("hl.cr.col.project"),
+        ...(showFromTo ? [t("hl.cr.col.from"), t("hl.cr.col.to")] : []), t("hl.cr.col.plate"), t("hl.cr.col.trips"), t("hl.cr.col.volume"),
+        ...(hasCategories ? [t("hl.cr.col.category")] : []), t("hl.cr.col.source"),
+      ]}
+      right={(() => {
+        const plateIdx = 3 + (showCompany ? 1 : 0) + (showFromTo ? 2 : 0);
+        return [plateIdx + 1, plateIdx + 2];
+      })()}
+      testId="table-cr-rows"
+    >
+      {data?.items.map((r) => (
+        <tr key={r.id} data-testid={`row-cr-${r.id}`}>
+          <Td>{fmtD(r.tripDate)}</Td>
+          <Td><b>{r.contractorName}</b></Td>
+          {showCompany && <Td className="text-[#5a6d83]">{r.companyName && r.companyName !== r.contractorName ? r.companyName : "—"}</Td>}
+          <Td>{r.project ?? "—"}</Td>
+          {showFromTo && <Td>{r.fromPlace ?? "—"}</Td>}
+          {showFromTo && <Td>{r.toPlace ?? "—"}</Td>}
+          <Td><b>{r.plateNumber}</b></Td>
+          <Td right>{fmtNum(r.trips)}</Td>
+          <Td right><b>{qty(r.volume)}</b></Td>
+          {hasCategories && <Td>{r.category ? <span className="rounded bg-[#eef4fd] px-1.5 py-0.5 text-[10.5px] font-semibold text-[#1e4f8f]">{r.category}</span> : "—"}</Td>}
+          <Td className="text-[11.5px] text-[#7a8da4]">
+            <Link href={`${CR_BASE}/idxal`} className="hover:underline" title={`${t("hl.cr.col.sheet")}: ${r.sheetName} · ${t("hl.cr.col.rowNo")} ${r.rowNo}`}>#{r.fileId}</Link> · {r.sheetName}:{r.rowNo}
+          </Td>
+        </tr>
+      ))}
+    </Table>
+  ), [data?.items, showCompany, showFromTo, hasCategories]);
 
   return (
     <Page title={t("hl.cr.rw.title")} sub={t("hl.cr.rw.sub")} actions={<ExportButtons excelPath={exportPath} disabled={!data || data.total === 0} testId="cr-rows" />}>
@@ -97,36 +133,7 @@ export default function ContractorRows() {
           </div>
         )}
         <DataState isLoading={list.isLoading} isError={list.isError} refetch={() => void list.refetch()} empty={!!data && data.items.length === 0} emptyText={filters.data && filters.data.contractors.length === 0 ? t("hl.cr.noDataText") : t("hl.cr.noMatch")}>
-          <Table
-            head={[
-              t("hl.cr.col.date"), t("hl.cr.col.contractor"), ...(showCompany ? [t("hl.cr.col.company")] : []), t("hl.cr.col.project"),
-              ...(showFromTo ? [t("hl.cr.col.from"), t("hl.cr.col.to")] : []), t("hl.cr.col.plate"), t("hl.cr.col.trips"), t("hl.cr.col.volume"),
-              ...(hasCategories ? [t("hl.cr.col.category")] : []), t("hl.cr.col.source"),
-            ]}
-            right={(() => {
-              const plateIdx = 3 + (showCompany ? 1 : 0) + (showFromTo ? 2 : 0);
-              return [plateIdx + 1, plateIdx + 2];
-            })()}
-            testId="table-cr-rows"
-          >
-            {data?.items.map((r) => (
-              <tr key={r.id} data-testid={`row-cr-${r.id}`}>
-                <Td>{fmtD(r.tripDate)}</Td>
-                <Td><b>{r.contractorName}</b></Td>
-                {showCompany && <Td className="text-[#5a6d83]">{r.companyName && r.companyName !== r.contractorName ? r.companyName : "—"}</Td>}
-                <Td>{r.project ?? "—"}</Td>
-                {showFromTo && <Td>{r.fromPlace ?? "—"}</Td>}
-                {showFromTo && <Td>{r.toPlace ?? "—"}</Td>}
-                <Td><b>{r.plateNumber}</b></Td>
-                <Td right>{fmtNum(r.trips)}</Td>
-                <Td right><b>{qty(r.volume)}</b></Td>
-                {hasCategories && <Td>{r.category ? <span className="rounded bg-[#eef4fd] px-1.5 py-0.5 text-[10.5px] font-semibold text-[#1e4f8f]">{r.category}</span> : "—"}</Td>}
-                <Td className="text-[11.5px] text-[#7a8da4]">
-                  <Link href={`${CR_BASE}/idxal`} className="hover:underline" title={`${t("hl.cr.col.sheet")}: ${r.sheetName} · ${t("hl.cr.col.rowNo")} ${r.rowNo}`}>#{r.fileId}</Link> · {r.sheetName}:{r.rowNo}
-                </Td>
-              </tr>
-            ))}
-          </Table>
+          {table}
           {data && <Pager page={data.page} pageSize={data.pageSize} total={data.total} shown={data.items.length} onPage={setPage} />}
         </DataState>
       </section>

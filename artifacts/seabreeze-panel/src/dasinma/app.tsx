@@ -1,8 +1,8 @@
-import { lazy, Suspense, useEffect, type ReactNode } from "react";
+import { useEffect, type ReactNode } from "react";
 import { Redirect, Route, Switch, useLocation } from "wouter";
 import { ErrorBoundary } from "@/components/error-boundary";
 import { DepartmentNoAccess } from "@/components/sb/department-no-access";
-import { SkeletonBlock } from "@/components/sb/ui";
+import { routePage } from "@/lib/route-page";
 import { useAuth } from "@/lib/auth";
 import NotFound from "@/pages/not-found";
 import { t } from "@/i18n";
@@ -10,26 +10,17 @@ import { BASE, isHaulingLeadership } from "./shared";
 import { HaulingShell } from "./shell";
 import { isLeadershipHiddenSection } from "@/lib/leadership";
 
-const Dashboard = lazy(() => import("./pages/dashboard"));
-const Receipts = lazy(() => import("./pages/receipts"));
-const Shifts = lazy(() => import("./pages/shifts"));
-const Overview = lazy(() => import("./pages/overview"));
-const ReportDetail = lazy(() => import("./pages/report-detail"));
-const ContractorSummary = lazy(() => import("./pages/contractors/summary"));
-const ContractorRows = lazy(() => import("./pages/contractors/rows"));
-const ContractorImport = lazy(() => import("./pages/contractors/import"));
-const HistoryImport = lazy(() => import("@/pages/imports").then((m) => ({ default: m.HaulingImports })));
-const Reviews = lazy(() => import("./pages/reviews"));
-const Daily = lazy(() => import("@/pages/daily"));
-
-function Fallback() {
-  return (
-    <div className="space-y-3" data-testid="page-loading">
-      <SkeletonBlock className="h-10 w-[260px]" />
-      <SkeletonBlock className="h-[320px]" />
-    </div>
-  );
-}
+import Dashboard from "./pages/dashboard";
+const Receipts = routePage(() => import("./pages/receipts"), "/dasinma/cekler");
+const Shifts = routePage(() => import("./pages/shifts"), "/dasinma/novbeler");
+const Overview = routePage(() => import("./pages/overview"), "/dasinma/hesabatlar");
+const ReportDetail = routePage(() => import("./pages/report-detail"), "/dasinma/hesabatlar/detalli");
+const ContractorSummary = routePage(() => import("./pages/contractors/summary"), "/dasinma/podratci");
+const ContractorRows = routePage(() => import("./pages/contractors/rows"), "/dasinma/podratci/setirler");
+const ContractorImport = routePage(() => import("./pages/contractors/import"), "/dasinma/podratci/idxal");
+const HistoryImport = routePage(() => import("@/pages/imports").then((m) => ({ default: m.HaulingImports })), "/dasinma/tarixi-idxal");
+const Reviews = routePage(() => import("./pages/reviews"), "/dasinma/yoxlama");
+const Daily = routePage(() => import("@/pages/daily"), "/dasinma/gundelik-icmal");
 
 function Boundary({ children }: { children: ReactNode }) {
   const [location] = useLocation();
@@ -61,29 +52,27 @@ export default function HaulingApp() {
   return (
     <HaulingShell>
       <Boundary>
-        <Suspense fallback={<Fallback />}>
-          <Switch>
-            <Route path={BASE} component={Dashboard} />
-            <Route path={`${BASE}/`}><Redirect to={BASE} replace /></Route>
-            <Route path={`${BASE}/cekler`}>{leadership ? <Redirect to={BASE} replace /> : <Receipts />}</Route>
-            <Route path={`${BASE}/novbeler`} component={Shifts} />
-            <Route path={`${BASE}/hesabatlar`}>{leadership ? <Redirect to={BASE} replace /> : <Overview />}</Route>
-            <Route path={`${BASE}/hesabatlar/detalli`} component={ReportDetail} />
-            <Route path={`${BASE}/gundelik-icmal`} component={Daily} />
-            <Route path={`${BASE}/podratci`}>{isLeadershipHiddenSection(session.user.role, "hauling", `${BASE}/podratci`) ? <Redirect to={BASE} replace /> : <ContractorSummary />}</Route>
-            <Route path={`${BASE}/podratci/setirler`}>{isLeadershipHiddenSection(session.user.role, "hauling", `${BASE}/podratci/setirler`) ? <Redirect to={BASE} replace /> : <ContractorRows />}</Route>
-            <Route path={`${BASE}/podratci/idxal`}>
-              <Guard perm="hauling.manage"><ContractorImport /></Guard>
-            </Route>
-            <Route path={`${BASE}/tarixi-idxal`}>
-              <Guard perm="hauling.manage"><HistoryImport /></Guard>
-            </Route>
-            <Route path={`${BASE}/yoxlama`}>
-              <Guard perm="hauling.manage"><Reviews /></Guard>
-            </Route>
-            <Route component={NotFound} />
-          </Switch>
-        </Suspense>
+        <Switch>
+          <Route path={BASE} component={Dashboard} />
+          <Route path={`${BASE}/`}><Redirect to={BASE} replace /></Route>
+          <Route path={`${BASE}/cekler`}>{leadership ? <Redirect to={BASE} replace /> : <Receipts />}</Route>
+          <Route path={`${BASE}/novbeler`} component={Shifts} />
+          <Route path={`${BASE}/hesabatlar`}>{leadership ? <Redirect to={BASE} replace /> : <Overview />}</Route>
+          <Route path={`${BASE}/hesabatlar/detalli`} component={ReportDetail} />
+          <Route path={`${BASE}/gundelik-icmal`} component={Daily} />
+          <Route path={`${BASE}/podratci`}>{isLeadershipHiddenSection(session.user.role, "hauling", `${BASE}/podratci`) ? <Redirect to={BASE} replace /> : <ContractorSummary />}</Route>
+          <Route path={`${BASE}/podratci/setirler`}>{isLeadershipHiddenSection(session.user.role, "hauling", `${BASE}/podratci/setirler`) ? <Redirect to={BASE} replace /> : <ContractorRows />}</Route>
+          <Route path={`${BASE}/podratci/idxal`}>
+            <Guard perm="hauling.manage"><ContractorImport /></Guard>
+          </Route>
+          <Route path={`${BASE}/tarixi-idxal`}>
+            <Guard perm="hauling.manage"><HistoryImport /></Guard>
+          </Route>
+          <Route path={`${BASE}/yoxlama`}>
+            <Guard perm="hauling.manage"><Reviews /></Guard>
+          </Route>
+          <Route component={NotFound} />
+        </Switch>
       </Boundary>
     </HaulingShell>
   );

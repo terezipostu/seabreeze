@@ -13,6 +13,7 @@ import { useLabels } from "@/lib/meta";
 import { apiBase, apiErrorMessage, apiStatus, fmtDT, fmtKg, fmtNum } from "@/lib/format";
 import { bakuYmd, periodRange, PeriodPicker, usePeriod, type PeriodControl } from "@/dasinma/shared";
 import { leadershipReportRange } from "@/dasinma/dashboard-period";
+import { useDebouncedFilter } from "@/lib/debounced-filter";
 import { t, tk, type TKey } from "@/i18n";
 import { cn } from "@/lib/utils";
 import { Btn, EmptyState, ErrorState, Field, FormError, Input, Modal, ModalFooter, Page, Pager, Pill, SkeletonRows, Tabs, btnClass } from "@/components/sb/ui";
@@ -242,8 +243,8 @@ export function CargoBoard({ variant, title, sub, canDecide = false, canExport =
   const search = useSearch();
   const [location, go] = useLocation();
   const [list, setList] = useState<CargoList>("pending");
-  const [filter, setFilter] = useState<Filter>(NO_FILTER);
   const [page, setPage] = useState(1);
+  const { draft, applied: filter, change } = useDebouncedFilter<Filter>(NO_FILTER, setPage);
   const warehouse = variant === "warehouse";
   const [warehouseDirection, setWarehouseDirection] = useState<WarehouseDirection>("all");
   const period = usePeriod("today");
@@ -337,7 +338,7 @@ export function CargoBoard({ variant, title, sub, canDecide = false, canExport =
       ) : (
         <>
       <Tabs value={list} onChange={(v) => { setList(v); setPage(1); }} items={tabs} />
-      <FilterBar value={filter} onChange={(f) => { setFilter(f); setPage(1); }} />
+      <FilterBar value={draft} onChange={change} />
       <section className="sb-card overflow-hidden" data-testid={`list-cargo-${list}`}>
         {q.isLoading ? <SkeletonRows rows={6} /> : !q.data ? (
           <ErrorState onRetry={() => q.refetch()} text={apiStatus(q.error) === 400 ? apiErrorMessage(q.error) : undefined} />

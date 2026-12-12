@@ -3,6 +3,15 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1" />
+    <style>
+      /* Visible during development-server compilation and offline storage restore. */
+      html, body { margin: 0; background: #f3f7fc; }
+      #root:empty::before { content: ""; position: fixed; inset: 0 0 auto; height: 3px; background: #1e6fd9; transform-origin: left; }
+      @media (prefers-reduced-motion: no-preference) {
+        #root:empty::before { animation: boot-progress 1.2s ease-in-out infinite alternate; }
+        @keyframes boot-progress { from { transform: scaleX(.12); } to { transform: scaleX(.86); } }
+      }
+    </style>
     <title>SeaBreeze Construction · Dolğu, Daşınma və Tərəzi Nəzarəti Departamenti</title>
     <meta name="description" content="SeaBreeze Construction — Dolğu, Daşınma və Tərəzi Nəzarəti Departamentinin idarəetmə paneli: nəqliyyat vasitələrinin giriş-çıxışı, çəki və sənəd qeydiyyatı." />
     <meta name="robots" content="noindex, nofollow" />

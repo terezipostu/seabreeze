@@ -369,8 +369,14 @@ textarea.sb-input { height: auto; padding: 7px 9px; }
 .sb-table tbody tr { border-top: 1px solid #e7edf4; }
 .sb-table tbody tr.sb-click { cursor: pointer; }
 .sb-table tbody tr.sb-click:hover { background: #edf4fe; }
-.sb-enter { animation: sb-in .35s ease-out both; }
-@keyframes sb-in { from { opacity: 0; transform: translateY(5px); } to { opacity: 1; transform: translateY(0); } }
+.sb-enter { animation: sb-in 160ms cubic-bezier(.2,.75,.25,1); }
+@keyframes sb-in { from { opacity: .72; } to { opacity: 1; } }
+/* Keep buttons, input targets and sticky rows fixed during the page entrance. */
+.sb-enter h1[data-testid="text-page-title"] { animation: sb-heading-in 165ms cubic-bezier(.2,.75,.25,1); }
+@keyframes sb-heading-in { from { transform: translateX(-5px); } to { transform: none; } }
+.sb-shell-content > header { backdrop-filter: none; background: #fcfdff; }
+aside.sb-enter { animation-name: sb-drawer-in; }
+@keyframes sb-drawer-in { from { opacity: .8; transform: translateX(-14px); } to { opacity: 1; transform: none; } }
 .sb-kbd { border: 1px solid #d0dce9; background: #fcfdff; border-radius: 4px; padding: 1px 4px; font-size: 10px; }
 /* Sidebar links: on a wide screen only they scroll, so the logo, the profile block and «Şöbələr» stay in view. */
 @media (min-width: 1024px) {
@@ -402,8 +408,7 @@ textarea.sb-input { height: auto; padding: 7px 9px; }
 @keyframes sb-notice-sheen { 0% { transform: translateX(-110%); } 55%, 100% { transform: translateX(400%); } }
 .sb-notice-wrap { display: grid; grid-template-rows: 1fr; }
 .sb-notice-wrap > * { min-height: 0; }
-.sb-notice-wrap[data-entering="true"] { animation: sb-notice-open .4s ease-out both; }
-@keyframes sb-notice-open { from { grid-template-rows: 0fr; opacity: 0; } to { grid-template-rows: 1fr; opacity: 1; } }
+.sb-notice-wrap[data-entering="true"] { animation: sb-in .16s ease-out; }
 @media (prefers-reduced-motion: reduce) {
   .sb-notice[data-phase="active"]::before { display: none; animation: none; }
   .sb-notice-wrap[data-entering="true"] { animation: none; }

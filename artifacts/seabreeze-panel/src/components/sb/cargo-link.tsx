@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useDebouncedFilter } from "@/lib/debounced-filter";
 import { SearchField } from "@/components/sb/search-field";
 import { Link } from "wouter";
 import { useQueryClient } from "@tanstack/react-query";
@@ -68,8 +69,8 @@ export function CargoChoiceField({ value, onChange, allowNone = false, online = 
   error?: string | null;
   exclude?: number;
 }) {
-  const [search, setSearch] = useState("");
-  const params = search ? { search } : undefined;
+  const { draft, applied, change } = useDebouncedFilter({ search: "" });
+  const params = applied.search ? applied : undefined;
   const options = useListCargoOptions(params, {
     query: { enabled: online && value.mode === "existing", queryKey: getListCargoOptionsQueryKey(params), staleTime: 15_000 },
   });
@@ -101,12 +102,12 @@ export function CargoChoiceField({ value, onChange, allowNone = false, online = 
         <div className="mt-2 space-y-2">
           {/* A cargo is found by its number, so nothing but digits can be typed. */}
           <SearchField
-            value={search}
+            value={draft.search}
             inputMode="numeric"
             maxLength={20}
             placeholder={t("wh.link.search")}
             aria-label={t("wh.link.search")}
-            onChange={text => setSearch(text.replace(/\D/g, ""))}
+            onChange={text => change({ search: text.replace(/\D/g, "") })}
             testId="input-cargo-option-search"
           />
           <select

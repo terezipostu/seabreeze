@@ -6,6 +6,7 @@ import {
 } from "@workspace/api-client-react";
 import { fmtDT } from "@/lib/format";
 import { useAuth } from "@/lib/auth";
+import { useDebouncedFilter } from "@/lib/debounced-filter";
 import { t, tk, type TKey } from "@/i18n";
 import { cn } from "@/lib/utils";
 import { EmptyState, ErrorState, Modal, Page, Pager, Pill, SkeletonRows, Tabs } from "@/components/sb/ui";
@@ -33,8 +34,8 @@ export default function WarehouseRequestsPage() {
   const merged = session.user.role === "manager" || session.user.role === "top_manager";
   const [type, setType] = useState<TypeKey>("all");
   const [status, setStatus] = useState<Status>("pending");
-  const [filter, setFilter] = useState<DateFilter>({ search: "", dateFrom: "", dateTo: "" });
   const [page, setPage] = useState(1);
+  const { draft, applied: filter, change } = useDebouncedFilter<DateFilter>({ search: "", dateFrom: "", dateTo: "" }, setPage);
   const [openId, setOpenId] = useState<number | null>(null);
   const activeType = merged && type === "leadership_act" ? "release_act" : type;
   const params = { status, ...typeParams(activeType), ...filterParams(filter, filter.search, page) };
@@ -70,7 +71,7 @@ export default function WarehouseRequestsPage() {
         </div>
       </div>
       <Tabs value={status} onChange={(s) => { setStatus(s); setPage(1); setOpenId(null); }} items={tabs} />
-      <FilterBar value={filter} onChange={(f) => { setFilter(f); setPage(1); }} placeholder={t("bot.req.searchPh")} />
+      <FilterBar value={draft} onChange={change} placeholder={t("bot.req.searchPh")} />
       <section className="sb-card overflow-hidden" data-testid={`list-wh-requests-${status}`}>
         {q.isLoading ? <SkeletonRows rows={6} /> : !q.data ? <ErrorState onRetry={() => q.refetch()} /> : !items.length ? (
           <EmptyState title={t("bot.req.empty")} text={t("bot.req.emptyText")} icon={<MessageSquareText size={20} />} />
