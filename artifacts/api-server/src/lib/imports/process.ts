@@ -30,6 +30,7 @@ import { effectiveAt, historicalWeightSource } from "../records";
 import { HttpError } from "../http-error";
 import { logActivity } from "../activity";
 import { logger } from "../logger";
+import { shutdownWork } from "../shutdown-work";
 import { bakuDateString } from "../time";
 import type { Tx } from "../readings";
 import { dryRunHauling, fixHaulingRows, processHaulingSession } from "../hauling/history/process";
@@ -691,7 +692,7 @@ let drive: Promise<void> = Promise.resolve();
  */
 function startDriving(lock: ImportLock): Promise<void> {
   driving = true;
-  drive = (async () => {
+  drive = shutdownWork.track((async () => {
     try {
       for (;;) {
         const [session] = await db
@@ -731,7 +732,7 @@ function startDriving(lock: ImportLock): Promise<void> {
       driving = false;
       await lock.release();
     }
-  })();
+  })());
   return drive;
 }
 
@@ -773,7 +774,11 @@ export async function resumeStalledRuns(): Promise<void> {
  * Starts processing the rows of a session that have no result yet, in the
  * background. `retryErrors` also takes the rows set aside as errors again.
  */
-export async function startRun(sessionId: number, actor: User, retryErrors: boolean): Promise<ImportSessionRow> {
+export function startRun(sessionId: number, actor: User, retryErrors: boolean): Promise<ImportSessionRow> {
+  return shutdownWork.track(startRunInner(sessionId, actor, retryErrors));
+}
+
+async function startRunInner(sessionId: number, actor: User, retryErrors: boolean): Promise<ImportSessionRow> {
   const lock = await requestImportLock();
   if (!lock) throw new HttpError(409, BUSY_MESSAGE);
   let handedOver = false;

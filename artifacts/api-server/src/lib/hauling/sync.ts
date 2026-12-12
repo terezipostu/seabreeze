@@ -1,3 +1,4 @@
+import { shutdownWork } from "../shutdown-work";
 /**
  * Reading of the unloading data from the source into the `hauling_*` tables.
  *
@@ -748,10 +749,13 @@ async function execute({ before, startedAt }: Claim, trigger: HaulingSyncTrigger
  * (null is returned and nothing is recorded). Not rate-limited — the scheduler
  * and the «opened» request go through `requestSync`.
  */
-export async function runSync(trigger: HaulingSyncTrigger, deps: SyncDeps = {}): Promise<HaulingSyncRunRow | null> {
-  if (!isConfigured()) return null;
-  const claimed = await claim(0);
-  return claimed ? execute(claimed, trigger, deps) : null;
+export function runSync(trigger: HaulingSyncTrigger, deps: SyncDeps = {}): Promise<HaulingSyncRunRow | null> {
+  if (shutdownWork.draining) return Promise.resolve(null);
+  return shutdownWork.track((async () => {
+    if (!isConfigured()) return null;
+    const claimed = await claim(0);
+    return claimed ? execute(claimed, trigger, deps) : null;
+  })());
 }
 
 /**
@@ -759,32 +763,47 @@ export async function runSync(trigger: HaulingSyncTrigger, deps: SyncDeps = {}):
  * last attempt: `INTERVAL_MS` for the scheduler, `OPEN_GAP_MS` when somebody
  * opens the department. `finished` is there for the tests; callers do not wait.
  */
-export async function requestSync(
+export function requestSync(
   trigger: "interval" | "open",
   deps: SyncDeps = {},
 ): Promise<{ started: boolean; finished: Promise<HaulingSyncRunRow | null> | null }> {
-  if (!isConfigured()) return { started: false, finished: null };
-  const claimed = await claim(trigger === "open" ? OPEN_GAP_MS : INTERVAL_MS);
-  if (!claimed) return { started: false, finished: null };
-  return { started: true, finished: execute(claimed, trigger, deps).catch(() => null) };
+  if (shutdownWork.draining) return Promise.resolve({ started: false, finished: null });
+  return shutdownWork.track((async () => {
+    if (!isConfigured()) return { started: false, finished: null };
+    const claimed = await claim(trigger === "open" ? OPEN_GAP_MS : INTERVAL_MS);
+    if (!claimed) return { started: false, finished: null };
+    // Claim and detached execution are both tracked, including a claim in flight at stop.
+    return { started: true, finished: shutdownWork.track(execute(claimed, trigger, deps).catch(() => null)) };
+  })());
 }
 
 // ---------------------------------------------------------------- scheduler
 
 const TICK_MS = 60_000;
+let initialTick: NodeJS.Timeout | undefined;
+let intervalTick: NodeJS.Timeout | undefined;
+
+export function stopHaulingScheduler(): void {
+  if (initialTick) clearTimeout(initialTick);
+  if (intervalTick) clearInterval(intervalTick);
+  initialTick = intervalTick = undefined;
+}
 
 /**
  * Background reading while the server is awake. A sleeping server reads
  * nothing; the next person who opens Daşınma starts a reading (`requestSync("open")`).
  */
 export function startHaulingScheduler(): void {
+  if (shutdownWork.draining || initialTick || intervalTick) return;
   const tick = (): void => {
     requestSync("interval").catch((err: unknown) => {
       logger.error({ error: err instanceof Error ? err.name : "unknown" }, "hauling scheduler tick failed");
     });
   };
-  setTimeout(() => {
+  initialTick = setTimeout(() => {
+    initialTick = undefined;
+    if (shutdownWork.draining) return;
     tick();
-    setInterval(tick, TICK_MS).unref();
+    intervalTick = setInterval(tick, TICK_MS).unref();
   }, 15_000).unref();
 }
