@@ -222,7 +222,8 @@ const QTY = sql<number>`coalesce(sum(${R.quantity}),0)::float`;
 /** The source's own «cardless» flag; an operation without the flag is not counted as cardless. */
 const CARDLESS = sql<number>`coalesce(sum(${R.trips}) filter (where ${R.isCardless} is true),0)::int`;
 /** Baku local time of the unloading (fixed UTC+4, as everywhere else in the panel); empty when the source gives a day only. */
-const LOCAL = sql`(${R.unloadedAt} + interval '4 hours')`;
+// Convert timestamptz to a zone-independent UTC wall time before adding the fixed offset.
+const LOCAL = sql`((${R.unloadedAt} at time zone 'UTC') + interval '4 hours')`;
 const LOCAL_DAY = sql`to_char(${R.day}, 'YYYY-MM-DD')`;
 const MOST_TRIPS = desc(sql`sum(${R.trips})`);
 
@@ -793,7 +794,8 @@ function addPointLine(target: PointPeriodTotals, line: UnitTotal) {
   target.trips += line.trips;
   const same = target.totals.find(u => u.unit === line.unit);
   if (same) { same.quantity += line.quantity; same.trips += line.trips; }
-  else target.totals.push({ ...line });
+  // The grouped SQL row has point/hour metadata; a UnitTotal must not carry it.
+  else target.totals.push({ unit: line.unit, quantity: line.quantity, trips: line.trips });
 }
 
 /**
