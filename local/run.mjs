@@ -4,6 +4,8 @@
 // Settings come from the `.env` file in the project root (copy `.env.local.example` to `.env`).
 import { readFileSync, existsSync } from "node:fs";
 import { spawn, spawnSync } from "node:child_process";
+import { createInterface } from "node:readline";
+import { requestApiStop } from "./shutdown-utils.mjs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { parsePort, checkPort, resolvePnpm } from "./startup-utils.mjs";
@@ -65,36 +67,82 @@ const apiEnv = { PORT: String(apiPort), NODE_ENV: "development", PUBLIC_APP_URL:
 console.log("API serveri qurulur...");
 if ((run(["--filter", "@workspace/api-server", "run", "build"], apiEnv).status ?? 1) !== 0) process.exit(1);
 
-const children = [];
+// The API is a direct Node child, not a pnpm/cmd wrapper. IPC provides a
+// cooperative stop on Windows too; do not signal/kill it in the normal path.
+let apiChild, panelChild, input;
 let stopping = false;
-function stop(exitCode) {
+function forceOwned(child) {
+  if (!child?.pid || child.exitCode !== null || child.signalCode !== null) return;
+  if (process.platform === "win32") {
+    spawnSync("taskkill", ["/pid", String(child.pid), "/T", "/F"], { stdio: "ignore", shell: false });
+  } else {
+    child.kill("SIGKILL");
+  }
+}
+function stopPanel() {
+  if (!panelChild?.pid || panelChild.exitCode !== null || panelChild.signalCode !== null) return;
+  // Preserve the launcher's own panel-tree cleanup, after the API drain.
+  if (process.platform === "win32") forceOwned(panelChild);
+  else panelChild.kill("SIGTERM");
+}
+async function stop(exitCode) {
   if (stopping) return;
   stopping = true;
-  for (const child of children) {
-    if (!child.pid || child.exitCode !== null || child.signalCode !== null) continue;
-    if (process.platform === "win32") spawnSync("taskkill", ["/pid", String(child.pid), "/T", "/F"], { stdio: "ignore", shell: false });
-    else child.kill("SIGTERM");
+  input?.close();
+  console.log("\nAPI serveri təhlükəsiz dayandırılır...");
+  try {
+    const result = await requestApiStop(apiChild, {
+      timeoutMs: 135_000, // longer than API's 120s drain plus log flush
+      force: () => forceOwned(apiChild),
+    });
+    if (result.forced || result.code !== 0 || result.signal) {
+      exitCode = 1;
+      console.error("API serveri tam təhlükəsiz dayandırılmadı; yenidən başlananda bərpa yoxlanmalıdır.");
+    } else {
+      console.log("API serveri dayandı.");
+    }
+  } catch {
+    exitCode = 1;
+    console.error("API dayandırılması təsdiqlənmədi.");
+  } finally {
+    stopPanel();
+    setTimeout(() => process.exit(exitCode), 500);
   }
-  setTimeout(() => process.exit(exitCode), 500);
 }
-const start = (name, args, extra) => {
-  const child = spawn(launcher.command, [...launcher.prefix, ...args], {
-    cwd: root, stdio: "inherit", shell: false, env: { ...env, ...extra },
-  });
-  children.push(child);
+function watch(name, child) {
   child.once("error", (err) => {
     console.error(`${name} başladılmadı (${err.code ?? "unknown"}).`);
-    stop(1);
+    void stop(1);
   });
   child.once("exit", (code) => {
     if (stopping) return;
     console.error(`${name} gözlənilmədən dayandı (kod ${code ?? "signal"}).`);
-    stop(code && code > 0 ? code : 1);
+    void stop(code && code > 0 ? code : 1);
   });
-};
-process.on("SIGINT", () => stop(0));
-process.on("SIGTERM", () => stop(0));
+}
+process.on("SIGINT", () => { void stop(0); });
+process.on("SIGTERM", () => { void stop(0); });
 
-start("API serveri", ["--filter", "@workspace/api-server", "run", "start"], apiEnv);
-start("Panel", ["--filter", "@workspace/seabreeze-panel", "run", "dev"], { PORT: String(panelPort), BASE_PATH: "/", API_PROXY_TARGET: `http://127.0.0.1:${apiPort}` });
+apiChild = spawn(process.execPath, ["--enable-source-maps", "./dist/index.mjs"], {
+  cwd: path.join(root, "artifacts", "api-server"),
+  stdio: ["ignore", "inherit", "inherit", "ipc"],
+  shell: false, windowsHide: true, env: { ...env, ...apiEnv },
+});
+watch("API serveri", apiChild);
+panelChild = spawn(launcher.command, [...launcher.prefix, "--filter", "@workspace/seabreeze-panel", "run", "dev"], {
+  cwd: root, stdio: ["ignore", "inherit", "inherit"], shell: false,
+  env: { ...env, PORT: String(panelPort), BASE_PATH: "/", API_PROXY_TARGET: `http://127.0.0.1:${apiPort}` },
+});
+watch("Panel", panelChild);
+
+// Do not use Ctrl+C as the recommended Windows path: the enclosing pnpm
+// command/batch shell and other console children may also receive that signal.
+// A line of input reaches this launcher only, without a console-wide signal.
+if (process.stdin.isTTY) {
+  input = createInterface({ input: process.stdin, terminal: false });
+  input.on("line", (line) => {
+    if (line.trim().toLowerCase() === "stop") void stop(0);
+  });
+  console.log("Təhlükəsiz dayandırmaq üçün bu terminalda stop yazıb Enter basın.");
+}
 console.log(`\nPanel ünvanı (server hazır olduqda): http://localhost:${panelPort}\n`);

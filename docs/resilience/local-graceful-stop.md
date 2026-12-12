@@ -1,0 +1,7 @@
+# Local cooperative shutdown (Windows)
+
+Apply this change together with the API drain commit on resilience/graceful-api-shutdown. The launcher builds the same API, then starts its dist/index.mjs directly with Node and an IPC channel; the panel keeps its normal pnpm launch and port preflight. No .env or storage changes.
+
+When the new version is running, type `stop` and press Enter in its own server terminal. This is the supported normal stop: no Ctrl+C, no taskkill. The runner stops the API through IPC, waits for it to exit, then stops its own panel child/tree. API drain deadline is 120 seconds; launcher fallback is 135 seconds. If the deadline or API fails, the result is explicitly incomplete/nonzero, not a success. The fallback is restricted to its own child. SIGINT/SIGTERM also request a cooperative stop when the runner receives them, but Windows console/batch wrappers or abrupt termination can prevent delivery or kill children, so use the explicit stop command. Power failure is outside the guarantee.
+
+Run `node --test local/shutdown-utils.test.mjs` (mock children and a fake Node child only, no database or real server). Run `node --check local/run.mjs`. Test the API drain separately. Do not stop the currently running older server to test this implementation; first verify all tests, then apply at an agreed idle maintenance point. The new stop command will only exist in a newly started launcher.
