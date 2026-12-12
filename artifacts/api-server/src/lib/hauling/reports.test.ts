@@ -632,6 +632,27 @@ describe("Siyahılar və soraqçalar", () => {
     assert.equal(all[23], "10024");
   });
 
+  test("filtr adları: bütün dövr, tarix sərhədləri və boş nəticə", async () => {
+    const { listFilterNames } = await import("./operations/reviews");
+    const expected = {
+      points: ["Ada", "Aypara"],
+      projects: ["Layihə A", "Layihə B", "Zibil sahəsi"].sort((a, b) => a.localeCompare(b, "az")),
+      transportTypes: ["Torpaq", "Zibil"],
+      contractors: [],
+    };
+    assert.deepEqual(await listFilterNames(), expected);
+    assert.deepEqual(await listFilterNames(PERIOD), expected);
+    assert.deepEqual(await listFilterNames({ dateFrom: PERIOD.dateFrom }), expected);
+    assert.deepEqual(await listFilterNames({ dateTo: PERIOD.dateTo }), expected);
+    assert.deepEqual(await listFilterNames({ dateFrom: "2000-01-01", dateTo: "2000-01-02" }), {
+      points: [], projects: [], transportTypes: [], contractors: [],
+    });
+    const none = await queries.listReceipts({ ...PERIOD, pointId: 999_999 }, 1, 10);
+    assert.deepEqual(pick(none, ["items", "total", "trips", "totals"]), { items: [], total: 0, trips: 0, totals: [] });
+    const beyond = await queries.listReceipts(PERIOD, 100, 10);
+    assert.deepEqual(pick(beyond, ["items", "total", "trips", "totals"]), { items: [], total: 24, trips: 24, totals: M3(500, 24) });
+  });
+
   test("növbələr — öz rəqəmləri ilə", async () => {
     const shifts = await queries.listShifts(PERIOD, 1, 50);
     assert.equal(shifts.total, 5);

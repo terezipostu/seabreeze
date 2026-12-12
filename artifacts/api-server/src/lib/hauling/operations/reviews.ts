@@ -197,20 +197,29 @@ const byName = (a: string, b: string): number => a.localeCompare(b, "az");
 /** The names the operations of a period carry (all of them when no period is given), exactly as written. */
 export async function listFilterNames(period: { dateFrom?: string; dateTo?: string } = {}) {
   const within = and(period.dateFrom ? gte(O.day, period.dateFrom) : undefined, period.dateTo ? lte(O.day, period.dateTo) : undefined);
-  const names = async (col: AnyPgColumn): Promise<string[]> =>
-    (await db.selectDistinct({ name: sql<string>`${col}` }).from(O).where(and(isNotNull(col), within)))
-      .map((r) => r.name)
-      .filter((n) => n.trim() !== "")
-      .sort(byName);
-  const [points, projects, transportTypes, contractorRows] = await Promise.all([
-    names(O.pointName),
-    names(O.projectName),
-    names(O.transportTypeName),
-    // each contractor by its own name, also when an operation is counted for two of them
-    db.selectDistinct({ name: sql<string>`unnest(${O.contractorNames})` }).from(O).where(within),
-  ]);
-  const contractors = contractorRows.map((r) => r.name).filter((n) => n.trim() !== "").sort(byName);
-  return { points, projects, transportTypes, contractors };
+  // Keep the four existing DISTINCT sets, but return them in one SQL round
+  // trip. Sort exactly as before, in JavaScript with the Azerbaijani locale.
+  const names = (col: AnyPgColumn) => sql`array(
+    select distinct ${col} from ${O} where ${and(isNotNull(col), within)!}
+  )`;
+  const result = await db.execute<{
+    points: string[]; projects: string[]; transport_types: string[]; contractors: string[];
+  }>(sql`
+    select
+      ${names(O.pointName)} as points,
+      ${names(O.projectName)} as projects,
+      ${names(O.transportTypeName)} as transport_types,
+      array(select distinct unnest(${O.contractorNames})
+        from ${O} where ${within ?? sql`true`}) as contractors
+  `);
+  const row = result.rows[0]!;
+  const sorted = (values: string[]) => values.filter((n) => n.trim() !== "").sort(byName);
+  return {
+    points: sorted(row.points),
+    projects: sorted(row.projects),
+    transportTypes: sorted(row.transport_types),
+    contractors: sorted(row.contractors),
+  };
 }
 
 // ---------------------------------------------------------------- «Yoxlama»

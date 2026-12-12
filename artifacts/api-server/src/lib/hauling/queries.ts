@@ -318,13 +318,11 @@ export async function listReceipts(f: PeriodFilter, page: number, pageSize: numb
 
 /** The receipt list and point-shift drilldown share the same serializers and paging. */
 async function listReceiptsWhere(where: SQL, page: number, pageSize: number) {
-  const totals = await unitTotals(where);
-  const [count] = await db.select({ n: sql<number>`count(*)::int` }).from(R).where(where);
-  const rows = await views()
-    .where(where)
-    .orderBy(...LATEST_FIRST)
-    .limit(pageSize)
-    .offset((page - 1) * pageSize);
+  const [totals, [count], rows] = await Promise.all([
+    unitTotals(where),
+    db.select({ n: sql<number>`count(*)::int` }).from(R).where(where),
+    views().where(where).orderBy(...LATEST_FIRST).limit(pageSize).offset((page - 1) * pageSize),
+  ]);
   return {
     items: rows.map((v) => serializeReceipt(flat(v))),
     total: count?.n ?? 0,
@@ -555,7 +553,7 @@ export async function dashboard(dateParam?: string | PeriodFilter, options: { le
   const P = haulingPointsTable;
   const S = haulingShiftsTable;
   // Points the source lists and does not call inactive; an unrecognised status is not taken for «inactive».
-  const [pointRows, points, openShifts] = await Promise.all([
+  const [pointRows, points, openShifts, recent] = await Promise.all([
     db.select({ pointExtId: R.pointExtId, pointName: sql<string | null>`max(${R.pointName})`, unloads: TRIPS, vehicles: VEHICLES, ...unitAggregates(units) } as never)
       .from(R).where(dayWhere).groupBy(R.pointExtId, looseName)
       .orderBy(MOST_TRIPS, sql`${R.pointExtId} asc nulls last`, sql`${looseName} asc nulls last`),
@@ -565,6 +563,8 @@ export async function dashboard(dateParam?: string | PeriodFilter, options: { le
     db.select().from(S)
       .where(and(eq(S.status, "open"), isNull(S.missingSince), isNotNull(S.pointExtId)))
       .orderBy(desc(S.startedAt), desc(S.id)),
+    // The filtered leadership dashboard does not request recent operations.
+    filtered ? Promise.resolve([]) : views().orderBy(...LATEST_FIRST).limit(20),
   ]);
   const perPoint = pointRows as Array<Record<string, unknown>>;
   const openByPoint = new Map<string, HaulingShiftRow>();
@@ -594,8 +594,6 @@ export async function dashboard(dateParam?: string | PeriodFilter, options: { le
     rows.push(row(extId, typeof p["pointName"] === "string" ? p["pointName"] : null, p));
   }
 
-  // The leadership dashboard does not show the recent-operations list.
-  const recent = filtered ? [] : await views().orderBy(...LATEST_FIRST).limit(20);
   const currentOpenShifts = points.filter((p) => openByPoint.get(p.extId)?.shiftNo != null).length;
   return {
     date,
@@ -918,67 +916,76 @@ async function groupStat(where: SQL, units: UnitTotal[], group: SQL | AnyPgColum
  */
 async function periodTotalsWithDetail(dateFrom: string, dateTo: string) {
   const totals = await listPeriodTotalsOverlapping(dateFrom, dateTo, 200, "hauling");
-  const detail = new Map<string, Promise<Array<{ unit: string | null; trips: number; quantity: number; withQuantity: number }>>>();
-  const detailOf = (from: string, to: string) => {
-    const key = `${from}|${to}`;
-    let lines = detail.get(key);
-    if (!lines) {
-      lines = db
-        .select({ unit: R.unitName, trips: TRIPS, quantity: QTY, withQuantity: sql<number>`count(${R.quantity})::int` })
-        .from(R)
-        .where(and(gte(R.day, from), lte(R.day, to)))
-        .groupBy(R.unitName);
-      detail.set(key, lines);
+  // Historical totals can contain many distinct, overlapping ranges. Ask for
+  // their per-unit detail in one bounded set-based query, not up to 200
+  // separate pool requests. The ranges come from the existing period totals.
+  type Range = { period_key: string; from_day: string; to_day: string };
+  type Line = { unit: string | null; trips: number; quantity: number; withQuantity: number };
+  const ranges = new Map<string, Range>();
+  for (const t of totals) {
+    if (!t.periodFrom || !t.periodTo) continue;
+    const key = `${t.periodFrom}|${t.periodTo}`;
+    ranges.set(key, { period_key: key, from_day: t.periodFrom, to_day: t.periodTo });
+  }
+  const detail = new Map<string, Line[]>();
+  if (ranges.size) {
+    const result = await db.execute<{
+      period_key: string; unit: string | null; trips: number; quantity: number; with_quantity: number;
+    }>(sql`
+      select p.period_key, ${R.unitName} as unit, ${TRIPS} as trips,
+        ${QTY} as quantity, count(${R.quantity})::int as with_quantity
+      from jsonb_to_recordset(${JSON.stringify([...ranges.values()])}::jsonb)
+        as p(period_key text, from_day date, to_day date)
+      join ${R} on ${R.day} between p.from_day and p.to_day
+      group by p.period_key, ${R.unitName}
+    `);
+    for (const row of result.rows) {
+      let lines = detail.get(row.period_key);
+      if (!lines) detail.set(row.period_key, (lines = []));
+      lines.push({ unit: row.unit, trips: row.trips, quantity: row.quantity, withQuantity: row.with_quantity });
     }
-    return lines;
-  };
-  return Promise.all(
-    totals.map(async (t) => {
-      const lines = t.periodFrom && t.periodTo ? await detailOf(t.periodFrom, t.periodTo) : [];
-      const unit = t.unitText?.trim() || null;
-      const own = unit === null ? undefined : lines.find((l) => l.unit === unit && l.withQuantity > 0);
-      return { ...t, detailTrips: lines.reduce((n, l) => n + l.trips, 0), detailQuantity: own ? own.quantity : null };
-    }),
-  );
+  }
+  return totals.map((t) => {
+    const lines = t.periodFrom && t.periodTo ? detail.get(`${t.periodFrom}|${t.periodTo}`) ?? [] : [];
+    const unit = t.unitText?.trim() || null;
+    const own = unit === null ? undefined : lines.find((l) => l.unit === unit && l.withQuantity > 0);
+    return { ...t, detailTrips: lines.reduce((n, l) => n + l.trips, 0), detailQuantity: own ? own.quantity : null };
+  });
 }
 
 export async function overview(f: PeriodFilter) {
   const { dateFrom, dateTo, where } = await resolveReceiptFilter(f);
-  const units = await unitTotals(where);
-  const [tot] = await db
-    .select({
+  const S = haulingShiftsTable;
+  const V = haulingMatchReviewsTable;
+  // At most four simultaneous reads in a wave; no cache or new pool limit.
+  const [units, [tot], [longOpen], [pending]] = await Promise.all([
+    unitTotals(where),
+    db.select({
       trips: TRIPS,
       vehicles: VEHICLES,
       cardless: CARDLESS,
       unprinted: sql<number>`(count(*) filter (where ${R.printCount} = 0))::int`,
       missing: sql<number>`(count(*) filter (where ${R.missingSince} is not null))::int`,
-    })
-    .from(R)
-    .where(where);
-  const S = haulingShiftsTable;
-  const V = haulingMatchReviewsTable;
-  const [longOpen] = await db
-    .select({ n: sql<number>`count(*)::int` })
-    .from(S)
-    .where(and(eq(S.status, "open"), isNull(S.missingSince), lt(S.startedAt, new Date(Date.now() - 24 * 3600_000))));
-  const [pending] = await db
-    .select({ n: sql<number>`count(*)::int` })
-    .from(V)
-    .where(and(gte(V.day, dateFrom), lte(V.day, dateTo)));
-  const days = (await db
-    .select({ date: sql<string>`${LOCAL_DAY}`, trips: TRIPS, ...unitAggregates(units) } as never)
-    .from(R)
-    .where(where)
-    .groupBy(R.day)
-    .orderBy(R.day)) as Array<Record<string, unknown>>;
-  // Every grouping is by the name as written: one spelling, one row. A vehicle is its normalised number.
-  const [byType, byPoint, topVehicles, topDrivers, topProjects, periodTotals] = await Promise.all([
+    }).from(R).where(where),
+    db.select({ n: sql<number>`count(*)::int` }).from(S)
+      .where(and(eq(S.status, "open"), isNull(S.missingSince), lt(S.startedAt, new Date(Date.now() - 24 * 3600_000)))),
+    db.select({ n: sql<number>`count(*)::int` }).from(V)
+      .where(and(gte(V.day, dateFrom), lte(V.day, dateTo))),
+  ]);
+  // These queries need the unit order; historical period details do not
+  // inherit the selected material/point filters (same as the previous code).
+  const [dayRows, byType, byPoint, periodTotals] = await Promise.all([
+    db.select({ date: sql<string>`${LOCAL_DAY}`, trips: TRIPS, ...unitAggregates(units) } as never)
+      .from(R).where(where).groupBy(R.day).orderBy(R.day),
     groupStat(where, units, R.transportTypeName, R.transportTypeName, null),
     groupStat(where, units, R.pointName, R.pointName, null),
+    periodTotalsWithDetail(dateFrom, dateTo),
+  ]);
+  const days = dayRows as Array<Record<string, unknown>>;
+  const [topVehicles, topDrivers, topProjects] = await Promise.all([
     groupStat(where, units, VEHICLE_KEY, R.plateNumber, 10, sql`max(${R.driverName})`),
     groupStat(where, units, R.driverName, R.driverName, 10, sql`max(${R.plateNumber})`),
     groupStat(where, units, R.projectName, R.projectName, 10, sql`max(${R.transportTypeName})`),
-    periodTotalsWithDetail(dateFrom, dateTo),
   ]);
   const trips = tot?.trips ?? 0;
   return {
@@ -1148,7 +1155,10 @@ export async function report(kind: ReportKind, f: PeriodFilter, options: { leade
   if (!REPORT_KINDS.includes(kind)) throw new HaulingError(400, "Naməlum hesabat növü");
   const { dateFrom, dateTo, where } = await resolveReceiptFilter(f, {}, { leadershipMaterials: options.leadership === true });
   const spec = dims(kind);
-  const units = await unitTotals(where);
+  const [units, [tot]] = await Promise.all([
+    unitTotals(where),
+    db.select({ vehicles: VEHICLES }).from(R).where(where),
+  ]);
   const select: Record<string, SQL> = {};
   for (const d of spec.dims) select[d.key] = sql`${d.expr}`;
   select["trips"] = TRIPS;
@@ -1186,7 +1196,6 @@ export async function report(kind: ReportKind, f: PeriodFilter, options: { leade
     if (kind === "history") out["cardless"] = Number(r["cardless"] ?? 0);
     return out;
   });
-  const [tot] = await db.select({ vehicles: VEHICLES }).from(R).where(where);
   const totals: Record<string, unknown> = { trips: units.reduce((n, u) => n + u.trips, 0), vehicles: tot?.vehicles ?? 0 };
   // With no operation in the period there is no unit either: the plain columns stay, at zero.
   const shown: UnitTotal[] = units.length ? units : [{ unit: null, quantity: 0, trips: 0 }];
