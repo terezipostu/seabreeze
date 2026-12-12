@@ -180,6 +180,10 @@ test("«Mənim müraciətlərim»: each account sees only the requests made from
   // Type filter narrows the list, never the figures.
   const onlyDecl = (await call(fcCookie, "/my/requests?type=declaration")).json;
   assert.deepEqual([onlyDecl.items.length, onlyDecl.stats.total], [1, 2]);
+  const beyond = (await call(fcCookie, "/my/requests?type=declaration&page=2")).json;
+  assert.deepEqual(beyond.items, []);
+  assert.equal(beyond.total, 1);
+  assert.deepEqual(beyond.stats, onlyDecl.stats);
   assert.equal((await call(fcCookie, "/my/requests?type=entry")).json.items.length, 0);
   assert.equal(sa.items[0].approvalStage, "final");
   // Dates: today includes everything, a past range nothing.

@@ -168,20 +168,27 @@ export async function listBotRequests(input: Filters & {
       unifiedWarehouse ? undefined : ilike(sql`${botRequestsTable.documentNumber}::text`, query),
     ) : undefined,
   );
-  const [total] = unifiedWarehouse
-    ? await db.select({ n: count() }).from(botRequestsTable)
-        .innerJoin(numbering, eq(numbering.requestId, botRequestsTable.id)).where(where)
-    : await db.select({ n: count() }).from(botRequestsTable).where(where);
-  const rows: { row: BotRequestRow; viewNumber?: number }[] = unifiedWarehouse
+  // Two bounded read waves: page + total, then media + notices for that page.
+  // Do not change the visibility predicates, numbering or serialization.
+  const loadPage = async (): Promise<{ row: BotRequestRow; viewNumber?: number }[]> => unifiedWarehouse
     ? await db.select({ row: botRequestsTable, viewNumber: numbering.viewNumber }).from(botRequestsTable)
         .innerJoin(numbering, eq(numbering.requestId, botRequestsTable.id)).where(where)
         .orderBy(desc(numbering.viewNumber)).limit(pageSize).offset((page - 1) * pageSize)
     : (await db.select().from(botRequestsTable).where(where)
         .orderBy(desc(botRequestsTable.createdAt), desc(botRequestsTable.id)).limit(pageSize).offset((page - 1) * pageSize))
         .map(row => ({ row }));
+  const [[total], rows] = await Promise.all([
+    unifiedWarehouse
+      ? db.select({ n: count() }).from(botRequestsTable)
+          .innerJoin(numbering, eq(numbering.requestId, botRequestsTable.id)).where(where)
+      : db.select({ n: count() }).from(botRequestsTable).where(where),
+    loadPage(),
+  ]);
   const ids = rows.map(({ row }) => row.id);
-  const media = ids.length ? await db.select().from(botMediaTable).where(inArray(botMediaTable.requestId, ids)).orderBy(botMediaTable.id) : [];
-  const notices = await noticesOf(ids);
+  const [media, notices] = await Promise.all([
+    ids.length ? db.select().from(botMediaTable).where(inArray(botMediaTable.requestId, ids)).orderBy(botMediaTable.id) : [],
+    noticesOf(ids),
+  ]);
   return { items: rows.map(({ row, viewNumber }) => serializeRequest(row, media.filter(m => m.requestId === row.id), notices, actor, viewNumber)), total: total!.n, page, pageSize };
 }
 export type MyRequestType = "entry" | "exit" | "declaration" | "release_act";
@@ -204,8 +211,16 @@ export async function listMyRequests(actor: User, input: Filters & { type?: MyRe
     range.from ? gte(botRequestsTable.createdAt, range.from) : undefined,
     range.to ? lte(botRequestsTable.createdAt, range.to) : undefined,
   );
-  const grouped = await db.select({ requestType: botRequestsTable.requestType, kind: botRequestsTable.kind, status: botRequestsTable.status, n: count() })
-    .from(botRequestsTable).where(mine).groupBy(botRequestsTable.requestType, botRequestsTable.kind, botRequestsTable.status);
+  const typed = input.type === "entry" || input.type === "exit" ? and(eq(botRequestsTable.requestType, "regular"), eq(botRequestsTable.kind, input.type))
+    : input.type ? eq(botRequestsTable.requestType, input.type) : undefined;
+  const where = and(mine, typed);
+  // Only after the original account/number checks above have succeeded.
+  const [grouped, [total], rows] = await Promise.all([
+    db.select({ requestType: botRequestsTable.requestType, kind: botRequestsTable.kind, status: botRequestsTable.status, n: count() })
+      .from(botRequestsTable).where(mine).groupBy(botRequestsTable.requestType, botRequestsTable.kind, botRequestsTable.status),
+    db.select({ n: count() }).from(botRequestsTable).where(where),
+    db.select().from(botRequestsTable).where(where).orderBy(desc(botRequestsTable.createdAt), desc(botRequestsTable.id)).limit(pageSize).offset((page - 1) * pageSize),
+  ]);
   const stats = { total: 0, pending: 0, approved: 0, cancelled: 0, entry: 0, exit: 0, declaration: 0, releaseAct: 0 };
   for (const g of grouped) {
     stats.total += g.n; stats[g.status] += g.n;
@@ -213,11 +228,6 @@ export async function listMyRequests(actor: User, input: Filters & { type?: MyRe
     else if (g.requestType === "release_act") stats.releaseAct += g.n;
     else stats[g.kind] += g.n;
   }
-  const typed = input.type === "entry" || input.type === "exit" ? and(eq(botRequestsTable.requestType, "regular"), eq(botRequestsTable.kind, input.type))
-    : input.type ? eq(botRequestsTable.requestType, input.type) : undefined;
-  const where = and(mine, typed);
-  const [total] = await db.select({ n: count() }).from(botRequestsTable).where(where);
-  const rows = await db.select().from(botRequestsTable).where(where).orderBy(desc(botRequestsTable.createdAt), desc(botRequestsTable.id)).limit(pageSize).offset((page - 1) * pageSize);
   const media = rows.length ? await db.select().from(botMediaTable).where(inArray(botMediaTable.requestId, rows.map((r) => r.id))).orderBy(botMediaTable.id) : [];
   // The delivery details of the managers' notices are no business of the requester.
   return { stats, items: rows.map((r) => serializeRequest(r, media.filter((m) => m.requestId === r.id), [], actor)), total: total!.n, page, pageSize };
@@ -266,8 +276,10 @@ export async function listBotArchive(input: Filters) {
     range.to ? lte(botMediaTable.createdAt, range.to) : undefined,
     query ? or(ilike(botMediaTable.caption, query), ilike(sql`${botMediaTable.sender}::text`, query)) : undefined,
   );
-  const [total] = await db.select({ n: count() }).from(botMediaTable).where(where);
-  const rows = await db.select().from(botMediaTable).where(where).orderBy(desc(botMediaTable.createdAt), desc(botMediaTable.id)).limit(pageSize).offset((page - 1) * pageSize);
+  const [[total], rows] = await Promise.all([
+    db.select({ n: count() }).from(botMediaTable).where(where),
+    db.select().from(botMediaTable).where(where).orderBy(desc(botMediaTable.createdAt), desc(botMediaTable.id)).limit(pageSize).offset((page - 1) * pageSize),
+  ]);
   return { items: rows.map((r) => ({ sender: r.sender, media: serializeBotMedia(r) })), total: total!.n, page, pageSize };
 }
 export async function loadBotMedia(id: number, actor: User) {
