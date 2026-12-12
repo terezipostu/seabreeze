@@ -99,7 +99,9 @@ before(async () => {
   fake.files.set("photo1", png);
   await db.insert(botNumbersTable).values([
     person(P1, "Layihə", "Birinci", "project_lead"), person(P2, "Layihə", "İkinci", "project_lead"),
-    person(M, "Müdir", "Müdirov", "department_head"), person(T, "Texnik", "Adminov", "tech_admin"),
+    // Only the intended decision makers have the explicitly granted permission.
+    person(M, "Müdir", "Müdirov", "department_head", { generalApproval: true }),
+    person(T, "Texnik", "Adminov", "tech_admin", { generalApproval: true }),
   ]);
   const p1 = await idOf(P1), p2 = await idOf(P2);
   await db.insert(botNumbersTable).values([
@@ -224,8 +226,29 @@ test("everything else is closed to the three roles: panel screens, records, repo
     assert.deepEqual(me.permissions, ["myrequests.view"], who);
   }
   assert.equal((await db.select().from(usersTable).where(eq(usersTable.username, "xx_new"))).length, 0);
-  // The PDF of somebody else's act is closed as well (the PDF route is for the panel).
-  assert.equal((await call(plCookie, `/bot/requests/${(await requestsOf())[0]!.id}/pdf`)).status, 403);
+  // The own-request detail uses the protected PDF endpoints. Test ownership
+  // explicitly, rather than assuming the first request is someone else's.
+  const all = await requestsOf();
+  const ownNumberId = await idOf(P1), otherNumberId = await idOf(F1);
+  const own = all.find(r => r.createdByNumberId === ownNumberId && r.requestType === "release_act");
+  const other = all.find(r => r.createdByNumberId === otherNumberId && r.requestType === "declaration");
+  assert.ok(own && other, "the fixture contains documents of two different owners");
+  for (const suffix of ["pdf", "pdf-data"]) {
+    const ownPath = `/bot/requests/${own.id}/${suffix}`;
+    const otherPath = `/bot/requests/${other.id}/${suffix}`;
+    const response = await call(plCookie, ownPath);
+    assert.equal(response.status, 200, `own document: ${suffix}`);
+    if (suffix === "pdf-data") {
+      assert.equal(response.json.mimeType, "application/pdf");
+      assert.equal(Buffer.from(response.json.base64, "base64").subarray(0, 5).toString(), "%PDF-");
+    } else {
+      assert.match(response.res.headers.get("content-type") ?? "", /^application\/pdf/);
+    }
+    assert.equal((await call(fcCookie, ownPath)).status, 403, `other owner: ${suffix}`);
+    assert.equal((await call(plCookie, otherPath)).status, 403, `other document: ${suffix}`);
+    assert.equal((await call(saCookie, otherPath)).status, 403, `third owner: ${suffix}`);
+    assert.equal((await call("", ownPath)).status, 401, `no session: ${suffix}`);
+  }
 });
 
 test("accounts: a field role needs ONE active number of its own kind that nobody else uses, linked by id; other roles have none; «Audit» is not given any more", async () => {

@@ -79,7 +79,7 @@ before(async () => {
   }
   await db.insert(botNumbersTable).values([
     { phone: `+${W}`, firstName: "Anbar", lastName: "Müdiri", position: "Müdir", company: "SeaBreeze", kind: "warehouse" },
-    { phone: `+${M}`, firstName: "Müdir", lastName: "Müdirov", position: "Departament Müdiri", company: "SeaBreeze", kind: "department_head" },
+    { phone: `+${M}`, firstName: "Müdir", lastName: "Müdirov", position: "Departament Müdiri", company: "SeaBreeze", kind: "department_head", generalApproval: true },
   ]);
   server = app.listen(0, "127.0.0.1");
   await new Promise<void>((resolve) => server.once("listening", resolve));
