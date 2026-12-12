@@ -1,4 +1,3 @@
-import { MenuSearch } from "@/components/sb/menu-search";
 import { useEffect, useState, type ReactNode } from "react";
 import { Link, useLocation } from "wouter";
 import {
@@ -16,6 +15,7 @@ import { t, type TKey } from "@/i18n";
 import { cn } from "@/lib/utils";
 import { isLeadershipRole, isLeadershipHiddenSection } from "@/lib/leadership";
 import { DepartmentsMenu } from "./department-cards";
+import { MenuSearch } from "@/components/sb/menu-search";
 import { NoticeStrip } from "./notice-strip";
 import { OfflineStrip } from "./offline-strip";
 import { OwnProfileBlock } from "./profile";
