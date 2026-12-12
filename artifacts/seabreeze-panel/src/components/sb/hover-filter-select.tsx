@@ -118,7 +118,7 @@ export function HoverFilterSelect({ value, onChange, children, className, style,
         <button ref={trigger} type="button" role="combobox" aria-label={ariaLabel ?? current?.text}
           aria-haspopup="listbox" aria-expanded={open} aria-controls={open ? listId : undefined}
           aria-activedescendant={open && active >= 0 ? `${listId}-${active}` : undefined}
-          className={cn("sb-input inline-flex min-w-0 max-w-full items-center gap-1 text-left", className)}
+          className={cn("sb-input sb-choice-trigger inline-flex min-w-0 max-w-full items-center gap-1 text-left", className)}
           style={style} data-testid={testId}
           onPointerEnter={enter} onPointerLeave={leave}
           onClick={() => { if (!open) show("manual"); else if (mode.current === "manual") close(); }}
@@ -130,9 +130,9 @@ export function HoverFilterSelect({ value, onChange, children, className, style,
           <ChevronDown size={13} className="shrink-0 text-[#526982]" aria-hidden="true" />
         </button>
       </PopoverAnchor>
-      <PopoverContent id={listId} role="listbox" aria-label={ariaLabel} align="start" side="bottom" sideOffset={1} collisionPadding={8}
-        className="sb-hover-filter-list z-50 w-auto overflow-y-auto rounded-md border-[#cedae7] bg-[#fcfdff] p-1 text-[#0b1f3a] shadow-md"
-        style={{ minWidth: "var(--radix-popover-trigger-width)", maxWidth: "min(420px, calc(100vw - 16px))", maxHeight: "min(320px, var(--radix-popover-content-available-height))", animation: "none" }}
+      <PopoverContent id={listId} role="listbox" aria-label={ariaLabel} align="start" side="bottom" sideOffset={4} collisionPadding={8}
+        className="sb-choice-panel sb-hover-filter-list z-50 w-auto overflow-y-auto rounded-md border-[#cedae7] bg-[#fcfdff] p-1 text-[#0b1f3a] shadow-md"
+        style={{ minWidth: "var(--radix-popover-trigger-width)", maxWidth: "min(420px, calc(100vw - 16px))", maxHeight: "min(320px, var(--radix-popover-content-available-height))" }}
         data-testid={testId ? `${testId}-options` : undefined}
         onPointerEnter={enter} onPointerLeave={leave}
         onOpenAutoFocus={event => event.preventDefault()}

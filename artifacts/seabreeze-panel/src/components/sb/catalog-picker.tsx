@@ -146,7 +146,7 @@ export function CatalogPicker({
         onCloseAutoFocus={(e) => e.preventDefault()}
         onInteractOutside={(e) => { if (anchor.current?.contains(e.target as Node)) e.preventDefault(); }}
         style={{ width: "max(var(--radix-popover-trigger-width), 260px)" }}
-        className="max-w-[calc(100vw-24px)] rounded-md border-[#d7e1ed] bg-[#fcfdff] p-1 text-[#0b1f3a] shadow-[0_8px_24px_rgba(11,31,58,.12)]"
+        className="sb-choice-panel max-w-[calc(100vw-24px)] rounded-md border-[#d7e1ed] bg-[#fcfdff] p-1 text-[#0b1f3a] shadow-[0_8px_24px_rgba(11,31,58,.12)]"
       >
         {state ? (
           <p className="px-2.5 py-2 text-[12.5px] text-[#73849a]" data-testid={`${testId}-state`}>{state}</p>

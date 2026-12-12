@@ -1,0 +1,195 @@
+/* A shared focus line for fields that open a list or a calendar. */
+:is(select.sb-input, select.sb-choice-native, .sb-choice-trigger, input[data-sb-picker], input[role="combobox"].sb-input) {
+  background-image: linear-gradient(90deg, transparent, #269cfa 18%, #165dc1 50%, #269cfa 82%, transparent);
+  background-repeat: no-repeat;
+  background-position: center bottom;
+  background-size: 0 2px;
+  transition: border-color 130ms, background-color 130ms, box-shadow 130ms, background-size 175ms cubic-bezier(.2,.75,.25,1);
+}
+:is(select.sb-input, select.sb-choice-native, .sb-choice-trigger, input[data-sb-picker]):not(:disabled) { cursor: pointer; }
+:is(select.sb-input, select.sb-choice-native, .sb-choice-trigger, input[data-sb-picker], input[role="combobox"].sb-input):is(:focus, [aria-expanded="true"], :open) {
+  background-size: calc(100% - 12px) 2px;
+}
+:is(select.sb-input:open, .sb-choice-trigger[aria-expanded="true"], input[data-sb-picker][aria-expanded="true"]):not(.sb-err, [aria-invalid="true"]) {
+  border-color: #3480d7;
+  box-shadow: 0 0 0 3px #1e6fd918;
+  background-color: white;
+}
+.sb-choice-trigger > svg { transition: transform 155ms ease, color 125ms; }
+.sb-choice-trigger[aria-expanded="true"] > svg { transform: rotate(180deg); color: #1763c5; }
+/* The whole input opens the same panel, including the built-in icon. */
+input[data-sb-picker]::-webkit-calendar-picker-indicator {
+  pointer-events: none;
+  opacity: .65;
+  padding: 0;
+  margin-left: 2px;
+  transition: transform 150ms ease, opacity 120ms;
+}
+input[data-sb-picker][aria-expanded="true"]::-webkit-calendar-picker-indicator {
+  opacity: 1;
+  transform: translateY(-1px) scale(1.08);
+  filter: invert(35%) sepia(65%) saturate(1750%) hue-rotate(188deg);
+}
+
+.sb-choice-panel, .sb-choice-inline {
+  border: 1px solid #cfdeed;
+  border-radius: 10px;
+  background-color: #fff;
+  box-shadow: 0 10px 28px -9px #16365c38, 0 2px 6px #12305908;
+  transform-origin: var(--radix-popover-content-transform-origin, top center);
+  --sb-lift: -5px;
+}
+.sb-choice-panel[data-side="top"] { --sb-lift: 5px; }
+.sb-choice-panel[data-state="open"], .sb-choice-inline, .sb-filter-row {
+  animation: sb-choice-show 165ms cubic-bezier(.16,.78,.26,1);
+}
+.sb-choice-panel[data-state="closed"] {
+  animation: sb-choice-hide 100ms ease-in forwards;
+  pointer-events: none;
+}
+.sb-filter-row { transform-origin: top center; }
+.sb-choice-panel [role="option"], .sb-choice-inline [role="option"] {
+  border-radius: 6px;
+  transition: background-color 95ms ease, color 95ms ease;
+}
+.sb-choice-panel [role="option"][aria-selected="true"] { background-color: #eaf3ff; }
+.sb-choice-panel [role="option"]:not([aria-disabled="true"]):hover { background-color: #eff6ff; }
+.sb-picker-loading { padding: 12px; color: #526982; text-align: center; font-size: 13px; }
+.sb-choice-panel.sb-date-panel { width: min(300px, calc(100vw - 16px)); }
+@keyframes sb-choice-show {
+  from { opacity: 0; transform: translateY(var(--sb-lift, -4px)) scale(.987); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+@keyframes sb-choice-hide {
+  from { opacity: 1; transform: translateY(0) scale(1); }
+  to { opacity: 0; transform: translateY(var(--sb-lift)) scale(.99); }
+}
+
+/* Customizable selects keep native form values, typeahead and keyboard
+   navigation. Older engines keep their system picker and the focus line. */
+@supports (appearance: base-select) and selector(::picker(select)) {
+  :is(select.sb-input, select.sb-choice-native, .sb-date-panel .rdp-dropdown),
+  :is(select.sb-input, select.sb-choice-native, .sb-date-panel .rdp-dropdown)::picker(select) {
+    appearance: base-select;
+  }
+  :is(select.sb-input, select.sb-choice-native) {
+    display:inline-flex;
+    align-items: center;
+    gap: 6px;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    overflow: hidden;
+  }
+  :is(select.sb-input, select.sb-choice-native, .sb-date-panel .rdp-dropdown)::picker-icon {
+    content: "";
+    width: 7px;
+    height: 7px;
+    flex-shrink: 0;
+    margin: -3px 3px 0 auto;
+    border-right: 1.5px solid currentColor;
+    border-bottom: 1.5px solid currentColor;
+    color: #526982;
+    transform: rotate(45deg);
+    transition: color 130ms, transform 155ms ease;
+  }
+  :is(select.sb-input, select.sb-choice-native, .sb-date-panel .rdp-dropdown):open::picker-icon {
+    transform: translateY(3px) rotate(225deg);
+    color: #1763c5;
+  }
+  :is(select.sb-input, select.sb-choice-native, .sb-date-panel .rdp-dropdown)::picker(select) {
+    min-inline-size: anchor-size(width);
+    max-inline-size: min(440px, calc(100vw - 16px));
+    max-block-size: min(310px, 45dvh);
+    margin-block: 4px;
+    padding: 4px;
+    border: 1px solid #cfdeed;
+    border-radius: 10px;
+    background: #fff;
+    color: #163453;
+    font: inherit;
+    box-shadow: 0 10px 28px -9px #16365c38, 0 2px 6px #12305908;
+    overscroll-behavior: contain;
+    opacity: 0;
+    transform: translateY(-4px) scale(.987);
+    transform-origin: top center;
+    transition: opacity 100ms, transform 100ms, display 100ms allow-discrete, overlay 100ms allow-discrete;
+  }
+  :is(select.sb-input, select.sb-choice-native, .sb-date-panel .rdp-dropdown):open::picker(select) {
+    opacity: 1;
+    transform: none;
+    transition-duration: 155ms;
+    transition-timing-function: cubic-bezier(.16,.78,.26,1);
+    @starting-style {
+      opacity: 0;
+      transform: translateY(-5px) scale(.987);
+    }
+  }
+  :is(select.sb-input, select.sb-choice-native, .sb-date-panel .rdp-dropdown) option {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 7px 9px;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    font-size: 13px;
+    font-weight: 500;
+    line-height: 1.3;
+    border-radius: 6px;
+    cursor: pointer;
+    transition: background-color 95ms, color 95ms;
+  }
+  :is(select.sb-input, select.sb-choice-native, .sb-date-panel .rdp-dropdown) option::checkmark {
+    order: 1;
+    color: #1763c5;
+  }
+  :is(select.sb-input, select.sb-choice-native, .sb-date-panel .rdp-dropdown) option:checked {
+    background-color: #e7f1ff;
+    font-weight: 650;
+    color: #125eba;
+  }
+  :is(select.sb-input, select.sb-choice-native, .sb-date-panel .rdp-dropdown) option:enabled:is(:focus-visible,:hover) { background-color: #eef5ff; color: #145bae; }
+  :is(select.sb-input, select.sb-choice-native, .sb-date-panel .rdp-dropdown) option:disabled { opacity: .48; cursor: not-allowed; }
+  @media (pointer:coarse) {
+    :is(select.sb-input, select.sb-choice-native, .sb-date-panel .rdp-dropdown) option { min-height: 40px; }
+  }
+  @media (prefers-reduced-motion: reduce), print {
+    :is(select.sb-input, select.sb-choice-native, .sb-date-panel .rdp-dropdown)::picker(select),
+    :is(select.sb-input, select.sb-choice-native, .sb-date-panel .rdp-dropdown)::picker-icon { transition:none !important; }
+  }
+}
+@media (prefers-reduced-motion: reduce), print {
+  input[data-sb-picker]::-webkit-calendar-picker-indicator { transition:none; transform:none !important; }
+}
+
+/* Animate the active filter within its existing button, without moving the row. */
+:is([role="tablist"], [role="group"]:not([data-testid="language-picker"])) > button[aria-pressed],
+.sb-more-filters, .sb-filter-tabs > button { position:relative; }
+:is([role="tablist"], [role="group"]:not([data-testid="language-picker"])) > button[aria-pressed]::after,
+.sb-more-filters::after {
+  content:"";
+  position:absolute;
+  inset:auto 10% 0;
+  pointer-events:none;
+  height:2px;
+  border-radius:2px;
+  background:linear-gradient(90deg, transparent, #2983f4, transparent);
+  transform:scaleX(0);
+  transition:transform 170ms cubic-bezier(.2,.75,.25,1);
+}
+[role="tablist"] > button[aria-pressed]::after { background:linear-gradient(90deg, transparent, #ffffffc9, transparent); }
+:is([role="tablist"], [role="group"]:not([data-testid="language-picker"])) > button[aria-pressed="true"]::after,
+.sb-more-filters[aria-expanded="true"]::after { transform:scaleX(1); }
+.sb-more-filters > svg { transition:transform 155ms ease; }
+.sb-more-filters[aria-expanded="true"] > svg { transform:scale(.9) translateY(1px); }
+.sb-filter-tabs > button[aria-pressed] { border-bottom-color: transparent; }
+.sb-filter-tabs > button::after {
+  content:"";
+  position:absolute;
+  inset:auto 0 -2px;
+  height:2px;
+  background:#1e6fd9;
+  transform:scaleX(0);
+  transition:transform 165ms cubic-bezier(.2,.75,.25,1);
+}
+.sb-filter-tabs > button[aria-pressed="true"]::after { transform:scaleX(1); }

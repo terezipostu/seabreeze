@@ -1,3 +1,4 @@
+import { DateTimeField } from "@/components/sb/date-time-field";
 import type { ReactNode } from "react";
 import { Link, useLocation } from "wouter";
 import { ChevronLeft, ChevronRight, ClipboardCheck, MonitorPlay, Printer, Truck } from "lucide-react";
@@ -238,7 +239,8 @@ export default function Daily() {
       {!haulingOnly && <p className="mb-2 text-[11.5px] text-[#60758e]" data-testid="text-daily-day-note">{t("daily.dayNote")}</p>}
       <div className="no-print mb-3 flex flex-wrap items-center gap-2" data-testid="daily-controls">
         <Btn className="px-2" onClick={() => show(addDays(shown, -1))} disabled={!shown} title={t("daily.prev")} testId="button-daily-prev"><ChevronLeft size={14} /></Btn>
-        <input
+        <DateTimeField
+          clearable={false}
           type="date"
           value={shown}
           max={current}

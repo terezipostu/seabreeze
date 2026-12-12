@@ -121,7 +121,7 @@ function SuggestInput({ value, onChange, suggestUrl, field, disabled, className,
         onFocus={() => setOpen(true)} onBlur={() => setTimeout(() => setOpen(false), 150)}
         onChange={(e) => { onChange(e.target.value); setOpen(true); }} />
       {shown && createPortal(
-        <ul ref={listRef} className="fixed overflow-y-auto overscroll-contain rounded-md border border-[#cdd9e6] bg-white shadow-lg" role="listbox" data-testid={`list-${testId}`}
+        <ul ref={listRef} className="sb-choice-inline fixed overflow-y-auto overscroll-contain rounded-md border border-[#cdd9e6] bg-white shadow-lg" role="listbox" data-testid={`list-${testId}`}
           data-placement={placement?.up ? "up" : "down"} style={listStyle(placement)} onMouseDown={(e) => e.preventDefault()}>
           {options.map((option) => (
             <li key={option.value} role="option" aria-selected={option.value === value}>
@@ -274,7 +274,7 @@ export function BotDocumentForm({ type, central, document, busy, formError, serv
           </>
         )}
         {release && areaLine}
-        {release && central?.staff && <Line label="Malın göndərildiyi yer" required error={errors["destination"]} testId="error-destination"><select value={customDestination ? "__other" : destination} disabled={busy} className={inputClass(errors["destination"])} data-testid="select-destination" onChange={e => { const v = e.target.value; setCustomDestination(v === "__other"); setDestination(v === "__other" ? "" : v); clear("destination"); }}><option value="">Göndərilən yeri seçin</option>{destinations.map(p => <option key={p} value={p}>{p}</option>)}<option value="__other">Digər — əl ilə yaz</option></select>{customDestination && <input value={destination} maxLength={200} disabled={busy} onChange={e => { setDestination(e.target.value); clear("destination"); }} className={inputClass(errors["destination"])} data-testid="input-destination" placeholder="Göndərilən yeri yazın"/>}</Line>}
+        {release && central?.staff && <Line label="Malın göndərildiyi yer" required error={errors["destination"]} testId="error-destination"><select value={customDestination ? "__other" : destination} disabled={busy} className={`sb-choice-native ${inputClass(errors["destination"])}`} data-testid="select-destination" onChange={e => { const v = e.target.value; setCustomDestination(v === "__other"); setDestination(v === "__other" ? "" : v); clear("destination"); }}><option value="">Göndərilən yeri seçin</option>{destinations.map(p => <option key={p} value={p}>{p}</option>)}<option value="__other">Digər — əl ilə yaz</option></select>{customDestination && <input value={destination} maxLength={200} disabled={busy} onChange={e => { setDestination(e.target.value); clear("destination"); }} className={inputClass(errors["destination"])} data-testid="input-destination" placeholder="Göndərilən yeri yazın"/>}</Line>}
         <Line label={RELEASE_PLATE_LABEL} required error={errors["plate"]} testId="error-plate">
           <input type="text" value={plate} maxLength={30} disabled={busy} autoComplete="off" autoCapitalize="characters" placeholder="10 AA 123" className={inputClass(errors["plate"])} data-testid="input-plate" aria-invalid={!!errors["plate"]}
             onChange={(e) => { setPlate(e.target.value.toUpperCase()); clear("plate"); }} />

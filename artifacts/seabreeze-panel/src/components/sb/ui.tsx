@@ -1,4 +1,5 @@
-import type { ReactNode, InputHTMLAttributes } from "react";
+import { DateTimeField } from "./date-time-field";
+import type { ReactNode, ComponentPropsWithRef } from "react";
 import { Link } from "wouter";
 import { AlertTriangle, ChevronLeft, ChevronRight, Inbox, RotateCw } from "lucide-react";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
@@ -15,6 +16,7 @@ type BtnProps = {
   disabled?: boolean;
   testId?: string;
   title?: string;
+  expanded?: boolean;
 };
 
 export function btnClass(variant: BtnProps["variant"] = "default", className = "") {
@@ -33,9 +35,9 @@ export function btnClass(variant: BtnProps["variant"] = "default", className = "
   );
 }
 
-export function Btn({ children, onClick, variant = "default", type = "button", className, disabled, testId, title }: BtnProps) {
+export function Btn({ children, onClick, variant = "default", type = "button", className, disabled, testId, title, expanded }: BtnProps) {
   return (
-    <button type={type} title={title} disabled={disabled} onClick={onClick} data-testid={testId} className={btnClass(variant, className)}>
+    <button type={type} title={title} aria-expanded={expanded} disabled={disabled} onClick={onClick} data-testid={testId} className={btnClass(variant, className)}>
       {children}
     </button>
   );
@@ -94,8 +96,13 @@ export function Field({ label, required, span = "", children, error, hint }: { l
   );
 }
 
-export function Input(props: InputHTMLAttributes<HTMLInputElement>) {
-  return <input {...props} className={cn("sb-input", props.className)} />;
+export function Input(props: ComponentPropsWithRef<"input">) {
+  const className = cn("sb-input", props.className);
+  const kind = (["date", "time", "datetime-local"] as const).find(type => type === props.type);
+  if (kind) {
+    return <DateTimeField {...props} type={kind} className={className} />;
+  }
+  return <input {...props} className={className} />;
 }
 
 export function FormGroup({ number, title, children, extra }: { number: string; title: string; children: ReactNode; extra?: ReactNode }) {
@@ -231,11 +238,12 @@ export function Stat({ label, value, tone, testId }: { label: string; value: Rea
 
 export function Tabs<T extends string>({ value, onChange, items }: { value: T; onChange: (v: T) => void; items: { key: T; label: ReactNode }[] }) {
   return (
-    <div className="mb-3 flex gap-5 overflow-x-auto border-b border-[#d6e1ee]">
+    <div className="sb-filter-tabs mb-3 flex gap-5 overflow-x-auto border-b border-[#d6e1ee]">
       {items.map((it) => (
         <button
           key={it.key}
           type="button"
+          aria-pressed={value === it.key}
           data-testid={`tab-${it.key}`}
           onClick={() => onChange(it.key)}
           className={cn("flex shrink-0 items-center gap-2 border-b-2 pb-2 text-[13.5px] font-semibold transition-colors", value === it.key ? "border-[#1e6fd9] text-[#1e6fd9]" : "border-transparent text-[#75879d] hover:text-[#30465f]")}

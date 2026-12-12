@@ -118,7 +118,7 @@ export function MakeField({ inputProps, onPick, invalid, testId }: Props) {
           id={listId}
           role="listbox"
           aria-label={t("new.makeList")}
-          className="absolute left-0 right-0 top-full z-30 mt-1 max-h-[188px] min-w-[150px] overflow-y-auto rounded-md border border-[#cedae7] bg-white py-1 shadow-[0_10px_24px_-12px_rgba(11,31,58,.35)]"
+          className="sb-choice-inline absolute left-0 right-0 top-full z-30 mt-1 max-h-[188px] min-w-[150px] overflow-y-auto rounded-md border border-[#cedae7] bg-white py-1 shadow-[0_10px_24px_-12px_rgba(11,31,58,.35)]"
           data-testid={`${testId}-list`}
         >
           {/* A list received earlier is offered even when asking for it again got no answer. */}

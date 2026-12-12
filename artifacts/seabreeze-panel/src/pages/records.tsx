@@ -1,3 +1,4 @@
+import { DateTimeField } from "@/components/sb/date-time-field";
 import { useState } from "react";
 import { Download, Filter, Plus, Search, X } from "lucide-react";
 import {
@@ -152,8 +153,8 @@ export default function Records() {
       <section className="sb-card overflow-hidden">
         <div className="flex flex-wrap gap-2 border-b border-[#e1e9f3] p-3">
           <SearchField className="w-full sm:w-[335px]" value={qText} onChange={setQText} placeholder={t("list.searchPh")} testId="input-search" />
-          <input type="date" value={dateFrom} onChange={(e) => set({ dateFrom: e.target.value || null })} className="sb-input !h-8 !w-[140px]" aria-label={t("common.dateFrom")} title={t("common.dateFrom")} data-testid="input-date-from" />
-          <input type="date" value={dateTo} onChange={(e) => set({ dateTo: e.target.value || null })} className="sb-input !h-8 !w-[140px]" aria-label={t("common.dateTo")} title={t("common.dateTo")} data-testid="input-date-to" />
+          <DateTimeField type="date" value={dateFrom} onChange={(e) => set({ dateFrom: e.target.value || null })} className="sb-input !h-8 !w-[140px]" aria-label={t("common.dateFrom")} title={t("common.dateFrom")} data-testid="input-date-from" />
+          <DateTimeField type="date" value={dateTo} onChange={(e) => set({ dateTo: e.target.value || null })} className="sb-input !h-8 !w-[140px]" aria-label={t("common.dateTo")} title={t("common.dateTo")} data-testid="input-date-to" />
           <Select hoverOpen={leadership} value={operationType ?? ""} onChange={v => set({ operationType: v || null })} className="!h-8 !w-[160px]" testId="select-type" ariaLabel={t("rec.type")}>
             <option value="">{t("rec.type")}</option>
             {types.map((o) => <option key={o} value={o}>{L.op(o)}</option>)}
@@ -162,11 +163,11 @@ export default function Records() {
             <option value="">{t("rec.direction")}</option>
             {DIRECTIONS.map((o) => <option key={o} value={o}>{L.dir(o)}</option>)}
           </Select>
-          <Btn onClick={() => setExtraOpen(!extra)} className={cn(extra && "border-[#b9d3f3] bg-[#e8f1fd] text-[#1763c5]")} testId="button-more-filters"><Filter size={13} />{t("list.moreFilters")}</Btn>
+          <Btn expanded={extra} onClick={() => setExtraOpen(!extra)} className={cn("sb-more-filters", extra && "border-[#b9d3f3] bg-[#e8f1fd] text-[#1763c5]")} testId="button-more-filters"><Filter size={13} />{t("list.moreFilters")}</Btn>
           <Btn onClick={clear} variant="ghost" testId="button-clear-filters"><X size={13} />{t("common.clear")}</Btn>
         </div>
         {extra && (
-          <div className="flex flex-wrap items-center gap-2 border-b border-[#dce5ef] bg-[#edf4fd] px-3 py-2">
+          <div className="sb-filter-row flex flex-wrap items-center gap-2 border-b border-[#dce5ef] bg-[#edf4fd] px-3 py-2">
             <select value={origin ?? ""} onChange={(e) => set({ origin: e.target.value || null })} className="sb-input !h-8 !w-[190px]" data-testid="select-origin" aria-label={t("hist.origin")}>
               <option value="">{t("hist.origin")}</option>
               {ORIGINS.map((o) => <option key={o} value={o}>{t(`hist.origin.${o}` as TKey)}</option>)}

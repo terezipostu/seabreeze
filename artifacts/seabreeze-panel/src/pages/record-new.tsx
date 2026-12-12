@@ -1,3 +1,4 @@
+import { DateTimeField } from "@/components/sb/date-time-field";
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { Link, useLocation, useSearch } from "wouter";
 import { useForm, useFieldArray, useWatch } from "react-hook-form";
@@ -479,7 +480,7 @@ export default function RecordNew() {
                         <input type="text" value={registrationDate.split("-").reverse().join(".")} readOnly tabIndex={-1} className={cn(inputCls(), "bg-[#f1f5f9] text-[#526982]")} data-testid={direction === "out" ? "input-exit-date" : "input-entry-date"} />
                       </Field>
                       <Field label={t(direction === "out" ? "new.exitTime" : "new.entryTime")} required error={(direction === "out" ? err.exitAt : err.entryAt)?.message}>
-                        <input type="time" step={60}
+                        <DateTimeField type="time" step={60}
                           value={(direction === "out" ? watch.exitAt : watch.entryAt)?.slice(11, 16) ?? ""}
                           onChange={e => form.setValue(direction === "out" ? "exitAt" : "entryAt", e.target.value ? registrationDate + "T" + e.target.value : "", { shouldDirty: true, shouldValidate: true })}
                           className={inputCls(direction === "out" ? err.exitAt : err.entryAt)}
@@ -490,12 +491,12 @@ export default function RecordNew() {
                     <>
                   {show("entryAt") && (
                     <Field label={label("entryAt")} required={req("entryAt")} error={err.entryAt?.message}>
-                      <input type="datetime-local" {...form.register("entryAt")} readOnly={auto("entryAt")} className={inputCls(err.entryAt)} data-testid="input-entryAt" />
+                      <DateTimeField type="datetime-local" {...form.register("entryAt")} readOnly={auto("entryAt")} className={inputCls(err.entryAt)} data-testid="input-entryAt" />
                     </Field>
                   )}
                   {show("exitAt") && (
                     <Field label={label("exitAt")} required={req("exitAt")} error={err.exitAt?.message} hint={op === "scale" && !watch.exitAt ? t("new.openTrip") : undefined}>
-                      <input type="datetime-local" {...form.register("exitAt")} readOnly={auto("exitAt")} className={inputCls(err.exitAt)} data-testid="input-exitAt" />
+                      <DateTimeField type="datetime-local" {...form.register("exitAt")} readOnly={auto("exitAt")} className={inputCls(err.exitAt)} data-testid="input-exitAt" />
                     </Field>
                   )}
                     </>

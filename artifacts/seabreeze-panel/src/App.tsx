@@ -24,6 +24,7 @@ import Records from '@/pages/records';
 import DepartmentPicker from '@/pages/departments';
 import { BrandReveal, LoginSuccessNotice } from '@/components/sb/panel-motion';
 import './panel-motion.css';
+import './choice-motion.css';
 
 // The landing page and records are eager. Other routes load on intent or navigation.
 const pageModules = {

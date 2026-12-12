@@ -1,3 +1,4 @@
+import { DateTimeField } from "@/components/sb/date-time-field";
 import { Fragment, useState } from "react";
 import { SearchField } from "@/components/sb/search-field";
 import { Link } from "wouter";
@@ -102,8 +103,8 @@ export default function Journal() {
           </select>
           <SearchField compact className="w-[122px]" value={record} inputMode="numeric" placeholder={t("jr.record")}
             onChange={text => { setRecord(text.replace(/\D/g, "")); setPage(1); }} testId="input-record-filter" />
-          <input type="date" value={from} onChange={(e) => { setFrom(e.target.value); setPage(1); }} className="sb-input !h-8 !w-[140px]" data-testid="input-jr-from" />
-          <input type="date" value={to} onChange={(e) => { setTo(e.target.value); setPage(1); }} className="sb-input !h-8 !w-[140px]" data-testid="input-jr-to" />
+          <DateTimeField type="date" value={from} onChange={(e) => { setFrom(e.target.value); setPage(1); }} className="sb-input !h-8 !w-[140px]" data-testid="input-jr-from" />
+          <DateTimeField type="date" value={to} onChange={(e) => { setTo(e.target.value); setPage(1); }} className="sb-input !h-8 !w-[140px]" data-testid="input-jr-to" />
           <Btn variant="ghost" onClick={reset} testId="button-jr-clear"><X size={13} />{t("common.clear")}</Btn>
         </div>
         {q.isLoading ? <SkeletonRows rows={10} /> : q.isError || !d ? <ErrorState onRetry={() => q.refetch()} /> : !d.items.length ? <EmptyState title={t("jr.empty")} icon={<ScrollText size={20} />} /> : (

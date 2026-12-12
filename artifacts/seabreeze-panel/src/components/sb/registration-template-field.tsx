@@ -67,7 +67,7 @@ export function RegistrationTemplateField({ inputProps, value, index, kind, onPi
       <PopoverContent align="start" sideOffset={3} collisionPadding={8}
         onOpenAutoFocus={e => e.preventDefault()} onCloseAutoFocus={e => e.preventDefault()}
         onInteractOutside={e => { if (anchor.current?.contains(e.target as Node)) e.preventDefault(); }}
-        className="max-w-[calc(100vw-24px)] rounded-md border-[#d7e1ed] bg-[#fcfdff] p-1 text-[#0b1f3a] shadow-md"
+        className="sb-choice-panel max-w-[calc(100vw-24px)] rounded-md border-[#d7e1ed] bg-[#fcfdff] p-1 text-[#0b1f3a] shadow-md"
         style={{ width: "max(var(--radix-popover-trigger-width), 220px)", maxHeight: "min(300px, var(--radix-popover-content-available-height))", overflowY: "auto" }}>
         <div id={listId} role="listbox">
           {items.length ? items.map((item, i) => (

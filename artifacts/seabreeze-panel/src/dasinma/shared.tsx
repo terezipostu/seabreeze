@@ -1,3 +1,4 @@
+import { DateTimeField } from "@/components/sb/date-time-field";
 import { AnimatedMetric } from "@/components/sb/panel-motion";
 import { useMemo, useState, type ReactNode } from "react";
 import { AlertTriangle, FileSpreadsheet, Printer } from "lucide-react";
@@ -67,6 +68,7 @@ export function PeriodPicker({ period, testId = "period" }: { period: PeriodCont
           <button
             key={k}
             type="button"
+            aria-pressed={period.key === k}
             onClick={() => period.setKey(k)}
             data-testid={`button-${testId}-${k}`}
             className={cn("h-7 rounded px-2.5 text-[12px] font-semibold transition-colors", period.key === k ? "bg-[#1e6fd9] text-white" : "text-[#4a607a] hover:bg-[#eaf2fc]")}
@@ -76,10 +78,10 @@ export function PeriodPicker({ period, testId = "period" }: { period: PeriodCont
         ))}
       </div>
       {period.key === "custom" && (
-        <div className="flex items-center gap-1.5">
-          <input type="date" className="sb-input h-[31px] w-[140px]" value={period.custom.from} max={period.custom.to} onChange={(e) => period.setCustom({ ...period.custom, from: e.target.value || period.custom.from })} aria-label={t("hl.p.from")} data-testid="input-period-from" />
+        <div className="sb-filter-row flex min-w-0 flex-wrap items-center gap-1.5">
+          <DateTimeField clearable={false} type="date" className="sb-input !h-[31px] !w-[140px]" value={period.custom.from} max={period.custom.to} onChange={(e) => period.setCustom({ ...period.custom, from: e.target.value || period.custom.from })} aria-label={t("hl.p.from")} data-testid="input-period-from" />
           <span className="text-[12.5px] text-[#7a8da4]">—</span>
-          <input type="date" className="sb-input h-[31px] w-[140px]" value={period.custom.to} min={period.custom.from} onChange={(e) => period.setCustom({ ...period.custom, to: e.target.value || period.custom.to })} aria-label={t("hl.p.to")} data-testid="input-period-to" />
+          <DateTimeField clearable={false} type="date" className="sb-input !h-[31px] !w-[140px]" value={period.custom.to} min={period.custom.from} onChange={(e) => period.setCustom({ ...period.custom, to: e.target.value || period.custom.to })} aria-label={t("hl.p.to")} data-testid="input-period-to" />
         </div>
       )}
       <span className="text-[12px] text-[#7a8da4]" data-testid="text-period-range">{fmtD(period.range.from)} — {fmtD(period.range.to)}</span>
