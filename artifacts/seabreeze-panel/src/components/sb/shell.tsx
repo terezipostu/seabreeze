@@ -1,3 +1,4 @@
+import { MenuSearch } from "@/components/sb/menu-search";
 import { useEffect, useState, type ReactNode } from "react";
 import { Link, useLocation } from "wouter";
 import {
@@ -173,6 +174,7 @@ export function Shell({ children }: { children: ReactNode }) {
               <b data-testid="text-breadcrumb">{crumb}</b>
             </>}
           </div>
+          <MenuSearch items={[...main, ...admin].filter(n => n.show).map(n => ({ href: n.href, label: t(n.label) }))} />
         </header>
         <OfflineStrip />
         <NoticeStrip />

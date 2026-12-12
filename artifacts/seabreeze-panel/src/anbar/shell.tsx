@@ -1,3 +1,4 @@
+import { MenuSearch } from "@/components/sb/menu-search";
 import { useEffect, useState, type ReactNode } from "react";
 import { Link, useLocation } from "wouter";
 import { FileUp, Inbox, Menu, Package, X } from "lucide-react";
@@ -96,6 +97,7 @@ export function WarehouseShell({ children }: { children: ReactNode }) {
               <b data-testid="text-breadcrumb">{current ? t(current.label) : ""}</b>
             </>}
           </div>
+          <MenuSearch items={nav.map(n => ({ href: n.href, label: t(n.label) }))} />
         </header>
         <NoticeStrip />
         <main className="px-4 py-5 sm:px-6">{children}</main>

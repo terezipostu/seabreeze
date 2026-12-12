@@ -6,7 +6,7 @@ export function Splash({ error, onRetry }: { error?: boolean; onRetry?: () => vo
   return (
     <div className="flex min-h-[100dvh] flex-col items-center justify-center bg-[#F3F7FC] px-6" data-testid="screen-splash">
       <div className="sb-enter flex flex-col items-center px-6 py-8">
-        <img src={logo} alt="SeaBreeze Construction" width={720} height={226} className="h-[72px] w-auto" />
+        <img src={logo} alt="SeaBreeze Construction" width={720} height={226} className="sb-splash-logo h-[72px] w-auto" />
         <div className="mt-5 max-w-[320px] text-center text-[12.5px] font-semibold leading-snug text-[#687d97]">{t("app.name")}</div>
         {error ? (
           <div className="mt-4 text-center">
@@ -17,7 +17,7 @@ export function Splash({ error, onRetry }: { error?: boolean; onRetry?: () => vo
           </div>
         ) : (
           <div className="mt-5 h-[3px] w-40 overflow-hidden rounded bg-[#e3ecf7]">
-            <div className="h-full w-1/3 animate-[sb-slide_1.1s_ease-in-out_infinite] rounded bg-[#1e6fd9]" />
+            <div className="sb-splash-progress h-full w-1/3 animate-[sb-slide_1.1s_ease-in-out_infinite] rounded bg-[#1e6fd9]" />
           </div>
         )}
       </div>

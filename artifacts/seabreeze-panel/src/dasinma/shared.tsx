@@ -1,3 +1,4 @@
+import { AnimatedMetric } from "@/components/sb/panel-motion";
 import { useMemo, useState, type ReactNode } from "react";
 import { AlertTriangle, FileSpreadsheet, Printer } from "lucide-react";
 import { getGetHaulingStatusQueryKey, useGetHaulingStatus, type HaulingStatus } from "@workspace/api-client-react";
@@ -230,15 +231,15 @@ export function DataState({ isLoading, isError, refetch, empty, emptyText, child
 
 export function Metric({ label, value, unit, note, icon: Icon, accent, tone, testId, unitClassName, noteClassName, iconSize = 15, iconPlacement = "header" }: { label: string; value: ReactNode; unit?: string; note?: ReactNode; icon: React.ComponentType<{ size?: number; className?: string; strokeWidth?: number }>; accent?: boolean; tone?: "amber" | "red"; testId?: string; unitClassName?: string; noteClassName?: string; iconSize?: number; iconPlacement?: "header" | "bottom" }) {
   const metricValue = (
-    <div className="flex items-baseline gap-2">
-      <strong className={cn("truncate text-[29.5px] leading-none tracking-[-1px] sm:text-[34px]", accent && "text-[#1e6fd9]", tone === "amber" && "text-[#b08126]", tone === "red" && "text-[#b65a54]")}>{value}</strong>
+    <div className="sb-metric-row flex items-baseline gap-2">
+      <strong className={cn("truncate text-[29.5px] leading-none tracking-[-1px] sm:text-[34px]", accent && "text-[#1e6fd9]", tone === "amber" && "text-[#b08126]", tone === "red" && "text-[#b65a54]")}><AnimatedMetric value={value} /></strong>
       {unit && <span className={cn("shrink-0 text-[11.5px] text-[#6f8094]", unitClassName)}>{unit}</span>}
     </div>
   );
 
   if (iconPlacement === "bottom") {
     return (
-      <div className="flex h-full min-w-0 flex-col p-4" data-testid={testId}>
+      <div className="sb-dashboard-metric flex h-full min-w-0 flex-col p-4" data-testid={testId}>
         <span className="mb-3 text-[11.5px] font-medium text-[#60758e]">{label}</span>
         {metricValue}
         {/* Both the period badge and the illustration share the bottom edge.
@@ -254,7 +255,7 @@ export function Metric({ label, value, unit, note, icon: Icon, accent, tone, tes
   }
 
   return (
-    <div className="min-w-0 p-4" data-testid={testId}>
+    <div className="sb-dashboard-metric min-w-0 p-4" data-testid={testId}>
       <div className="mb-3 flex items-center justify-between">
         <span className="text-[11.5px] font-medium text-[#60758e]">{label}</span>
         <Icon size={iconSize} className={cn("text-[#7e9cc0]", iconSize !== 15 && "ml-2 shrink-0")} strokeWidth={1.7} />

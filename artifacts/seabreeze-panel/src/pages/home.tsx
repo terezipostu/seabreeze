@@ -1,3 +1,4 @@
+import { AnimatedMetric } from "@/components/sb/panel-motion";
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "wouter";
@@ -70,13 +71,13 @@ function Metrics({ d }: { d: DashboardSummary }) {
   return (
     <div className="grid grid-cols-2 overflow-hidden rounded-lg border border-[#d8e3ef] bg-[#fcfdff] xl:grid-cols-4">
       {items.map((m, i) => (
-        <div key={m.label} className={cn("border-[#e2e9f2] p-4", i % 2 === 0 && "border-r", i < 2 && "border-b xl:border-b-0", i === 1 && "xl:border-r")} data-testid={`metric-${i}`}>
+        <div key={m.label} className={cn("sb-dashboard-metric border-[#e2e9f2] p-4", i % 2 === 0 && "border-r", i < 2 && "border-b xl:border-b-0", i === 1 && "xl:border-r")} data-testid={`metric-${i}`}>
           <div className="mb-3 flex items-center justify-between">
             <span className="text-[11.5px] font-medium text-[#60758e]">{m.label}</span>
             <m.icon size={15} className="text-[#7e9cc0]" strokeWidth={1.7} />
           </div>
-          <div className="flex items-baseline gap-2">
-            <strong className={cn("text-[34px] leading-none tracking-[-1px] sm:text-[38.5px]", m.accent && "text-[#1e6fd9]")}>{m.value}</strong>
+          <div className="sb-metric-row flex items-baseline gap-2">
+            <strong className={cn("text-[34px] leading-none tracking-[-1px] sm:text-[38.5px]", m.accent && "text-[#1e6fd9]")}><AnimatedMetric value={m.value} /></strong>
             {m.unit && <span className="text-[11.5px] text-[#6f8094]">{m.unit}</span>}
           </div>
           <p className="mt-3 text-[10.5px] text-[#8493a5]">{m.note}</p>
@@ -105,9 +106,9 @@ function Trend({ d }: { d: DashboardSummary }) {
             </div>
             {cur && <span className="text-[11.5px] font-semibold" data-testid="text-trend-selected">{cur.entries} {t("dash.entriesLegend").toLowerCase()} · {fmtTon(cur.netKg)} {t("common.ton")}</span>}
           </div>
-          <div className="mx-4 mt-3 flex h-[124px] items-end justify-between gap-2 border-b border-[#dce6ef] bg-[repeating-linear-gradient(to_top,transparent_0px,transparent_30px,#e8eef6_31px)]">
+          <div className="sb-trend-bars mx-4 mt-3 flex h-[124px] items-end justify-between gap-2 border-b border-[#dce6ef] bg-[repeating-linear-gradient(to_top,transparent_0px,transparent_30px,#e8eef6_31px)]">
             {days.map((x, i) => (
-              <button key={x.date} onClick={() => setSel(i)} data-testid={`bar-day-${i}`} aria-label={`${fmtD(x.date)}: ${x.entries}`} className={cn("flex h-full flex-1 items-end justify-center gap-1 rounded-t transition-colors", sel === i && "bg-[#eef4fd]")}>
+              <button key={x.date} style={{ animationDelay: i * 24 + "ms" }} onClick={() => setSel(i)} data-testid={`bar-day-${i}`} aria-label={`${fmtD(x.date)}: ${x.entries}`} className={cn("flex h-full flex-1 items-end justify-center gap-1 rounded-t transition-colors", sel === i && "bg-[#eef4fd]")}>
                 <span className={cn("w-[27%] origin-bottom rounded-t-sm transition-transform", sel === i ? "bg-[#1e6fd9]" : "bg-[#4b8bdf]")} style={{ height: `${Math.max(2, (x.entries / maxE) * 92)}%` }} />
                 <span className="w-[27%] rounded-t-sm bg-[#bdd3ed]" style={{ height: `${Math.max(2, (x.netKg / maxT) * 92)}%` }} />
               </button>
@@ -219,7 +220,7 @@ function DashSkeleton() {
   return (
     <div className="space-y-3" data-testid="state-loading">
       <SkeletonBlock className="h-[112px] w-full rounded-lg" />
-      <div className="grid gap-3 lg:grid-cols-[1.7fr_1fr]">
+      <div className="grid gap-3 lg:grid-cols-[minmax(0,1.7fr)_minmax(0,1fr)]">
         <SkeletonBlock className="h-[220px] rounded-lg" />
         <SkeletonBlock className="h-[220px] rounded-lg" />
         <SkeletonBlock className="h-[200px] rounded-lg" />
@@ -268,7 +269,7 @@ function ManagementDashboard() {
               <ArrowRight size={16} className="text-[#b08126]" />
             </Link>
           </div>
-          <div className="grid grid-cols-1 gap-3 lg:grid-cols-[1.7fr_1fr]">
+          <div className="grid grid-cols-1 gap-3 lg:grid-cols-[minmax(0,1.7fr)_minmax(0,1fr)]">
             <Trend d={d} />
             <OnSiteWidget d={d} />
             <Section title={t("dash.recent")} extra={<Link href="/records" className="text-[11.5px] font-semibold text-[#1e6fd9]" data-testid="link-all-records">{t("dash.seeAll")} →</Link>}>
@@ -333,9 +334,9 @@ function ShiftHome() {
               [t("shift.net"), fmtNum(s.netKg)],
               ...(tracksTrips ? [[t("shift.open"), fmtNum(s.openTrips)]] : []),
             ].map(([label, value], i) => (
-              <div key={label} className="border-b border-r border-[#e2e9f2] p-4 md:border-b-0 md:last:border-r-0" data-testid={`shift-metric-${i}`}>
+              <div key={label} className="sb-dashboard-metric border-b border-r border-[#e2e9f2] p-4 md:border-b-0 md:last:border-r-0" data-testid={`shift-metric-${i}`}>
                 <div className="text-[11.5px] font-medium text-[#60758e]">{label}</div>
-                <strong className={cn("mt-2 block text-[29.5px] leading-none tracking-[-.8px]", i === 3 && "text-[#1e6fd9]", i === 4 && "text-[#278267]")}>{value}</strong>
+                <strong className={cn("mt-2 block text-[29.5px] leading-none tracking-[-.8px]", i === 3 && "text-[#1e6fd9]", i === 4 && "text-[#278267]")}><AnimatedMetric value={value} /></strong>
               </div>
             ))}
           </div>

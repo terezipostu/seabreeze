@@ -1,3 +1,4 @@
+import { ExpandingFilter } from "@/components/sb/menu-search";
 import { useState, type ReactNode } from "react";
 import { Download, Eye, FileText, Image as ImageIcon, Search, X } from "lucide-react";
 import type { BotMedia, BotRequest, BotSender } from "@workspace/api-client-react";
@@ -90,9 +91,10 @@ export function FilterBar({ value, onChange, placeholder }: { value: DateFilter;
   const empty = !value.search && !value.dateFrom && !value.dateTo;
   return (
     <div className="sb-card mb-3 grid grid-cols-1 gap-3 p-3 sm:grid-cols-[1fr_150px_150px_auto] sm:items-end">
-      <Field label={t("bot.req.search")}>
-        <Input value={value.search} placeholder={placeholder} onChange={(e) => onChange({ ...value, search: e.target.value })} data-testid="input-search" />
-      </Field>
+      <div className="min-w-0">
+        <span className="sb-label mb-1 block">{t("bot.req.search")}</span>
+        <ExpandingFilter value={value.search} placeholder={placeholder} onChange={search => onChange({ ...value, search })} testId="input-search" />
+      </div>
       <Field label={t("bot.req.dateFrom")}>
         <Input type="date" value={value.dateFrom} onChange={(e) => onChange({ ...value, dateFrom: e.target.value })} data-testid="input-date-from" />
       </Field>

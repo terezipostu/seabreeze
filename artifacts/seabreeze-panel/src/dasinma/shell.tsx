@@ -1,3 +1,4 @@
+import { MenuSearch } from "@/components/sb/menu-search";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Link, useLocation } from "wouter";
 import {
@@ -118,6 +119,7 @@ export function HaulingShell({ children }: { children: ReactNode }) {
       <div className="mt-4 flex items-center justify-between gap-2 border-t border-[#d5e0ed] pt-4">
         <span className="text-[11.5px] font-bold uppercase tracking-[1.2px] text-[#4a607a]">{t(leadership ? "hl.leaderName" : "hl.name")}</span>
       </div>
+      {leadership && <div className="hidden lg:flex justify-end mt-2"><MenuSearch compact items={all.map(n => ({ href: n.href, label: navLabel(n) }))} /></div>}
       {/* On a wide screen only the links scroll; the logo, the profile and «Şöbələr» stay in view. */}
       <div className="sb-nav-scroll">
         {groups.map((g) => (
@@ -176,6 +178,7 @@ export function HaulingShell({ children }: { children: ReactNode }) {
               <b className="truncate" data-testid="text-breadcrumb">{current ? navLabel(current) : ""}</b>
             </>}
           </div>
+          <MenuSearch items={all.map(n => ({ href: n.href, label: navLabel(n) }))} />
         </header>
         <NoticeStrip />
         <main className={cn("print-area px-4 py-5 sm:px-6", compactShifts && "sb-point-shifts-main")}>{children}</main>

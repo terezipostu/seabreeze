@@ -1,3 +1,4 @@
+import { AnimatedMetric } from "@/components/sb/panel-motion";
 import { type ReactNode } from "react";
 import { fmtNum } from "@/lib/format";
 import { t, tk } from "@/i18n";
@@ -53,13 +54,13 @@ export function Table({ head, children, right = [] }: { head: string[]; children
 
 export function Metric({ label, value, unit, note, icon: Icon, accent, testId }: { label: string; value: ReactNode; unit?: string; note?: ReactNode; icon: React.ComponentType<{ size?: number; className?: string; strokeWidth?: number }>; accent?: boolean; testId?: string }) {
   return (
-    <div className="p-4" data-testid={testId}>
+    <div className="sb-dashboard-metric p-4" data-testid={testId}>
       <div className="mb-3 flex items-center justify-between">
         <span className="text-[11.5px] font-medium text-[#60758e]">{label}</span>
         <Icon size={15} className="text-[#7e9cc0]" strokeWidth={1.7} />
       </div>
-      <div className="flex items-baseline gap-2">
-        <strong className={cn("text-[31.5px] leading-none tracking-[-1px] sm:text-[36px]", accent && "text-[#1e6fd9]")}>{value}</strong>
+      <div className="sb-metric-row flex items-baseline gap-2">
+        <strong className={cn("text-[31.5px] leading-none tracking-[-1px] sm:text-[36px]", accent && "text-[#1e6fd9]")}><AnimatedMetric value={value} /></strong>
         {unit && <span className="text-[11.5px] text-[#6f8094]">{unit}</span>}
       </div>
       {note && <p className="mt-3 text-[10.5px] text-[#8493a5]">{note}</p>}

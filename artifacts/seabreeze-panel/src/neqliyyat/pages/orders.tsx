@@ -1,6 +1,6 @@
+import { ExpandingFilter } from "@/components/sb/menu-search";
 import { useEffect, useMemo, useState } from "react";
 import { useSearch } from "wouter";
-import { Search } from "lucide-react";
 import { fmtD, fmtNum } from "@/lib/format";
 import { t, tk } from "@/i18n";
 import { cn } from "@/lib/utils";
@@ -76,10 +76,7 @@ export default function OrdersPage() {
               <option value="">{t("tr.o.status")}: {t("common.all")}</option>
               {ORDER_STATUSES.map((s) => <option key={s} value={s}>{tk("tr.os", s)}</option>)}
             </Select>
-            <label className="relative">
-              <Search size={13} className="absolute left-2.5 top-2.5 text-[#8396ac]" />
-              <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={t("tr.o.search")} className="sb-input !h-8 !w-[220px] !pl-8" data-testid="input-order-search" />
-            </label>
+            <ExpandingFilter value={q} onChange={setQ} placeholder={t("tr.o.search")} testId="input-order-search" />
           </div>
         }
       >
