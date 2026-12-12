@@ -1,10 +1,21 @@
-# SeaBreeze visual motion — isolated UI trial
-Reference videos supplied by the owner: Search Bar V1, Glassy Login V1, Money Dashboard (React/Tailwind), DailyFlutterUI logo reveal.
+# SeaBreeze panel motion trial
 
-- Search: permission-filtered menu items in four department shells, expanding circular trigger, keyboard Escape / Enter / ArrowDown, highlighted matches. No API query or hidden route inventory. The Tərəzi records filter uses its existing debounced URL state and existing result table; the other data filters are unchanged. Not a global database search.
-- Login: blue SeaBreeze glass card, static ambient spheres, focus effects, real pending spinner and a success-only notification. Existing username/password, device waiting/approval, language, session, error and offline flows are untouched except the visual notification emitted after the actual successful response. No added OAuth or sign-up.
-- Dashboard: animate the existing Tərəzi summary digits without inventing intermediate values; shorten existing page entrance and keep card layout. No new theme switch, no graph animation, no polling changes. Expand to other dashboards only after browser checks.
-- Intro: existing logo and translated department name in a brief 720ms visual reveal on ordinary panel startup, without delaying hydration/auth, with reduced-motion and print fallbacks. No overlay on TV or public WhatsApp form. Existing waiting/error splash remains.
-- Keep corporate colours, real data, access checks, super admin permissions, activity journal and offline storage unchanged. No API files or on-site.tsx changes, no package additions.
+The four references from the owner are Search Bar V1, Glassy Login V1, Money Dashboard and the DailyFlutterUI logo reveal. The trial uses the existing SeaBreeze logo and colours.
 
-The branch is a UI patch only, based on the compiled-panel trial commit, not a replacement for the workstation's integrated Phase 6 history. Do not merge the full branch to live; apply only the UI commit to a separate test checkout after Phase 6 DB checks. Build, existing panel tests, new menu-search unit tests, browser visual checks (mobile/desktop/reduced motion), real device approval, auth errors, offline recovery, and keyboard/accessibility checks are required before deployment. No performance improvement measured yet.
+## Scope
+
+- The circular menu search expands in Tərəzi, Daşınma, Nəqliyyat and Mərkəzi Anbar. It matches only the current menu's visible links, locally. Exact and prefix matches take priority. Typing `muracietler` finds `Müraciətlər`. The original label is highlighted. Arrow keys move between the field and results, Enter opens a match and Escape returns to the button.
+- The existing text filters in records, vehicles, catalogs, requests, the bot archive, receipts, machines and orders use the expanding field. Each page still owns its query, data source and any URL state. A nonempty query from a link stays visible. The numeric cargo filter retains its original input rules.
+- The centred sign-in card retains language selection, password visibility, device approval, error and offline states. Its spinner follows the pending login request. A successful response triggers the confirmation, and the department picker opens immediately with a short turn animation.
+- Scale, shift, hauling and transport metrics animate the digits of the actual formatted value. The seven-day chart animates on entry. The animations add no network requests or polling.
+- The logo mark and wordmark appear in sequence during ordinary startup. The 720 ms intro does not delay session loading and dismisses on interaction. TV and the public WhatsApp form bypass the intro. Reduced motion and print modes skip the effects.
+
+## Verification
+
+Both the local compiled and production builds passed, including generation of the production service worker. Panel TypeScript checks and 162 tests passed. The tests used Node's test runner with the workspace's installed tsx loader. The panel package does not declare its own tsx executable.
+
+A local Chromium run used simulated API responses and isolated browser storage. Its 23 scenarios covered sign-in, error and device states, offline and reconnect on the login page, keyboard search, permissions, the four menus, seven list filters, an order deep link, reduced motion, TV and the public form. The checks covered widths from 320 to 1366 pixels, with Azerbaijani and Russian examples. They do not measure production performance or verify a real device approval, on-site operation or offline synchronisation.
+
+## Integration
+
+This branch starts from the compiled-panel trial at `a12bcf4`. Apply the UI changes after that point together when testing against the integrated Phase 6 checkout. Keep the separate server and database history intact. The changes leave API handlers, roles, permission rules, journal, offline storage and the on-site page untouched. No dependency changes.

@@ -76,7 +76,7 @@ function Metrics({ d }: { d: DashboardSummary }) {
             <span className="text-[11.5px] font-medium text-[#60758e]">{m.label}</span>
             <m.icon size={15} className="text-[#7e9cc0]" strokeWidth={1.7} />
           </div>
-          <div className="flex items-baseline gap-2">
+          <div className="sb-metric-row flex items-baseline gap-2">
             <strong className={cn("text-[34px] leading-none tracking-[-1px] sm:text-[38.5px]", m.accent && "text-[#1e6fd9]")}><AnimatedMetric value={m.value} /></strong>
             {m.unit && <span className="text-[11.5px] text-[#6f8094]">{m.unit}</span>}
           </div>
@@ -106,9 +106,9 @@ function Trend({ d }: { d: DashboardSummary }) {
             </div>
             {cur && <span className="text-[11.5px] font-semibold" data-testid="text-trend-selected">{cur.entries} {t("dash.entriesLegend").toLowerCase()} · {fmtTon(cur.netKg)} {t("common.ton")}</span>}
           </div>
-          <div className="mx-4 mt-3 flex h-[124px] items-end justify-between gap-2 border-b border-[#dce6ef] bg-[repeating-linear-gradient(to_top,transparent_0px,transparent_30px,#e8eef6_31px)]">
+          <div className="sb-trend-bars mx-4 mt-3 flex h-[124px] items-end justify-between gap-2 border-b border-[#dce6ef] bg-[repeating-linear-gradient(to_top,transparent_0px,transparent_30px,#e8eef6_31px)]">
             {days.map((x, i) => (
-              <button key={x.date} onClick={() => setSel(i)} data-testid={`bar-day-${i}`} aria-label={`${fmtD(x.date)}: ${x.entries}`} className={cn("flex h-full flex-1 items-end justify-center gap-1 rounded-t transition-colors", sel === i && "bg-[#eef4fd]")}>
+              <button key={x.date} style={{ animationDelay: i * 24 + "ms" }} onClick={() => setSel(i)} data-testid={`bar-day-${i}`} aria-label={`${fmtD(x.date)}: ${x.entries}`} className={cn("flex h-full flex-1 items-end justify-center gap-1 rounded-t transition-colors", sel === i && "bg-[#eef4fd]")}>
                 <span className={cn("w-[27%] origin-bottom rounded-t-sm transition-transform", sel === i ? "bg-[#1e6fd9]" : "bg-[#4b8bdf]")} style={{ height: `${Math.max(2, (x.entries / maxE) * 92)}%` }} />
                 <span className="w-[27%] rounded-t-sm bg-[#bdd3ed]" style={{ height: `${Math.max(2, (x.netKg / maxT) * 92)}%` }} />
               </button>
@@ -334,9 +334,9 @@ function ShiftHome() {
               [t("shift.net"), fmtNum(s.netKg)],
               ...(tracksTrips ? [[t("shift.open"), fmtNum(s.openTrips)]] : []),
             ].map(([label, value], i) => (
-              <div key={label} className="border-b border-r border-[#e2e9f2] p-4 md:border-b-0 md:last:border-r-0" data-testid={`shift-metric-${i}`}>
+              <div key={label} className="sb-dashboard-metric border-b border-r border-[#e2e9f2] p-4 md:border-b-0 md:last:border-r-0" data-testid={`shift-metric-${i}`}>
                 <div className="text-[11.5px] font-medium text-[#60758e]">{label}</div>
-                <strong className={cn("mt-2 block text-[29.5px] leading-none tracking-[-.8px]", i === 3 && "text-[#1e6fd9]", i === 4 && "text-[#278267]")}>{value}</strong>
+                <strong className={cn("mt-2 block text-[29.5px] leading-none tracking-[-.8px]", i === 3 && "text-[#1e6fd9]", i === 4 && "text-[#278267]")}><AnimatedMetric value={value} /></strong>
               </div>
             ))}
           </div>

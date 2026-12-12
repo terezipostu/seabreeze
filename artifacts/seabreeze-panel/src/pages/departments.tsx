@@ -23,7 +23,7 @@ export default function DepartmentPicker() {
       <NoticeStrip />
       <div className="relative flex flex-1 items-center justify-center overflow-hidden px-4 py-10">
         <div className="pointer-events-none absolute inset-0 opacity-70" style={{ backgroundImage: "repeating-linear-gradient(to top, transparent 0 47px, #dde7f3 47px 48px), repeating-linear-gradient(to right, transparent 0 47px, #e2eaf5 47px 48px)" }} />
-        <div className="sb-enter relative w-full max-w-[640px] rounded-xl border border-[#d3dfee] bg-[#fcfdff] shadow-[0_24px_60px_-30px_rgba(11,31,58,.45)]">
+        <div className="sb-department-card relative w-full max-w-[640px] rounded-xl border border-[#d3dfee] bg-[#fcfdff] shadow-[0_24px_60px_-30px_rgba(11,31,58,.45)]">
           <div className="flex flex-col items-center px-6 pt-7">
             <img src={logo} alt={t("app.company")} width={720} height={226} className="h-[56px] w-auto" />
             <OwnProfileBlock withMenu={false} large className="mt-5 max-w-full" />

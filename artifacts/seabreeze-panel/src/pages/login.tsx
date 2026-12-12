@@ -11,7 +11,7 @@ import {
   useLogin,
   useShareDeviceLocation,
 } from "@workspace/api-client-react";
-import { Form, FormControl, FormField, FormItem, FormMessage } from "@/components/ui/form";
+import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
 import { NoticeStrip } from "@/components/sb/notice-strip";
 import { LanguagePicker } from "@/components/sb/language-picker";
 import { getLang, t, type TKey } from "@/i18n";
@@ -144,93 +144,81 @@ export default function LoginPage() {
   return (
     <div className="sb-glassy-login flex min-h-[100dvh] flex-col bg-[#F3F7FC] text-[#0B1F3A]">
       <NoticeStrip />
-      <div className="grid flex-1 lg:grid-cols-[1.05fr_1fr]">
-        <div className="sb-login-brand relative hidden overflow-hidden border-r border-[#dce5ef] bg-[#eaf0f8] lg:flex lg:flex-col lg:justify-between lg:p-12">
-          <div className="pointer-events-none absolute inset-0 opacity-70" style={{ backgroundImage: "repeating-linear-gradient(to top, transparent 0 47px, #dde7f3 47px 48px), repeating-linear-gradient(to right, transparent 0 47px, #e2eaf5 47px 48px)" }} />
-          <div className="relative self-start">
-            <img src={logo} alt="SeaBreeze Construction" width={720} height={226} className="h-[88px] w-auto" />
-          </div>
-          <div className="relative max-w-[480px]">
-            <h2 className="text-[38.5px] font-bold leading-[1.12] tracking-[-1.1px]">{t("app.name")}</h2>
-          </div>
-          <div />
-        </div>
-
-        <div className="sb-login-stage relative flex items-center justify-center px-5 py-14 lg:py-10">
-          <LanguagePicker className="absolute right-4 top-4 z-10" onBeforeChange={() => { carriedUsername = wait ? "" : form.getValues("username"); }} />
-          {wait ? (
-            <DeviceWait key={wait.username} wait={wait} onLeave={leaveWait} onSignIn={signInAfterApproval} />
-          ) : (
-            <div className="sb-glass-card sb-enter w-full max-w-[420px]">
-              <div className="mb-8 lg:hidden">
-                <img src={logo} alt="SeaBreeze Construction" width={720} height={226} className="mx-auto h-14 w-auto" />
-              </div>
-              <h1 className="text-[29.5px] font-bold tracking-[-.8px]">{t("login.title")}</h1>
-              <p className="mt-1.5 text-[13px] font-semibold text-[#4a607a] lg:hidden">{t("app.name")}</p>
-              <Form {...form}>
-                <form onSubmit={form.handleSubmit(onSubmit)} className="mt-7 space-y-4">
-                  <FormField
-                    control={form.control}
-                    name="username"
-                    render={({ field }) => (
-                      <FormItem>
-                        <span className="sb-label">{t("login.username")}</span>
-                        <div className="relative">
-                          <UserIcon size={15} className="absolute left-3 top-3 text-[#8396ac]" />
-                          <FormControl>
-                            <input {...field} autoFocus autoComplete="username" className="sb-input !h-10 !pl-9 !text-[14.5px]" data-testid="input-username" />
-                          </FormControl>
-                        </div>
-                        <FormMessage className="text-[11.5px]" />
-                      </FormItem>
-                    )}
-                  />
-                  <FormField
-                    control={form.control}
-                    name="password"
-                    render={({ field }) => (
-                      <FormItem>
-                        <span className="sb-label">{t("login.password")}</span>
-                        <div className="relative">
-                          <Lock size={15} className="absolute left-3 top-3 text-[#8396ac]" />
-                          <FormControl>
-                            <input {...field} type={show ? "text" : "password"} autoComplete="current-password" className="sb-input !h-10 !pl-9 !pr-9 !text-[14.5px]" data-testid="input-password" />
-                          </FormControl>
-                          <button type="button" onClick={() => setShow((s) => !s)} className="absolute right-2.5 top-2.5 text-[#526982]" aria-label={show ? (getLang() === "ru" ? "Скрыть пароль" : "Parolu gizlət") : (getLang() === "ru" ? "Показать пароль" : "Parolu göstər")} aria-pressed={show} data-testid="button-toggle-password">
-                            {show ? <EyeOff size={15} /> : <Eye size={15} />}
-                          </button>
-                        </div>
-                        <FormMessage className="text-[11.5px]" />
-                      </FormItem>
-                    )}
-                  />
-                  {!online ? (
-                    <div className="rounded-md border border-[#ecd9a8] bg-[#fff6dd] px-3 py-2 text-[12.5px] text-[#7a5410]" data-testid="text-login-offline">
-                      {t("off.login")}
-                    </div>
-                  ) : error && (
-                    <div className="rounded-md border border-[#f0d6d3] bg-[#fdf3f2] px-3 py-2 text-[12.5px] text-[#a4413a]" data-testid="text-login-error">
-                      {error}
-                    </div>
-                  )}
-                  <div className="sb-login-button-slot">
-                    <button
-                      type="submit"
-                      disabled={login.isPending || !online}
-                      aria-busy={login.isPending}
-                      aria-label={login.isPending ? t("app.loading") : t("login.submit")}
-                      data-pending={login.isPending}
-                      data-testid="button-login"
-                      className="sb-login-button"
-                    >
-                      {login.isPending ? <span className="sb-login-spinner" aria-hidden="true" /> : <>{t("login.submit")} <ArrowRight size={15} /></>}
-                    </button>
-                  </div>
-                </form>
-              </Form>
+      <div className="sb-login-stage relative flex flex-1 items-center justify-center px-5 py-16">
+        <div className="sb-login-orbs" aria-hidden="true"><i /><i /><i /></div>
+        <LanguagePicker className="absolute right-4 top-4 z-10" onBeforeChange={() => { carriedUsername = wait ? "" : form.getValues("username"); }} />
+        {wait ? (
+          <DeviceWait key={wait.username} wait={wait} onLeave={leaveWait} onSignIn={signInAfterApproval} />
+        ) : (
+          <div className="sb-glass-card sb-enter w-full max-w-[420px]">
+            <div className="mb-6">
+              <img src={logo} alt="SeaBreeze Construction" width={720} height={226} className="h-14 w-auto" />
             </div>
-          )}
-        </div>
+            <h1 className="text-[25px] leading-tight font-bold tracking-[-.8px] sm:text-[29px]">{t("login.title")}</h1>
+            <p className="mt-1.5 text-[13px] leading-5 font-medium text-[#3e5876]">{t("app.name")}</p>
+            <Form {...form}>
+              <form onSubmit={form.handleSubmit(onSubmit)} className="mt-7 space-y-4">
+                <FormField
+                  control={form.control}
+                  name="username"
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel className="sb-label block">{t("login.username")}</FormLabel>
+                      <div className="relative">
+                        <UserIcon size={15} className="absolute left-3 top-3 text-[#8396ac]" />
+                        <FormControl>
+                          <input {...field} autoFocus autoComplete="username" className="sb-input !h-10 !pl-9 !text-[14.5px]" data-testid="input-username" />
+                        </FormControl>
+                      </div>
+                      <FormMessage className="text-[11.5px]" />
+                    </FormItem>
+                  )}
+                />
+                <FormField
+                  control={form.control}
+                  name="password"
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel className="sb-label block">{t("login.password")}</FormLabel>
+                      <div className="relative">
+                        <Lock size={15} className="absolute left-3 top-3 text-[#8396ac]" />
+                        <FormControl>
+                          <input {...field} type={show ? "text" : "password"} autoComplete="current-password" className="sb-input !h-10 !pl-9 !pr-9 !text-[14.5px]" data-testid="input-password" />
+                        </FormControl>
+                        <button type="button" onClick={() => setShow((s) => !s)} className="absolute right-0 top-0 grid h-10 w-10 place-items-center rounded-lg text-[#526982] hover:text-[#165abd]" aria-label={show ? (getLang() === "ru" ? "Скрыть пароль" : "Parolu gizlət") : (getLang() === "ru" ? "Показать пароль" : "Parolu göstər")} aria-pressed={show} data-testid="button-toggle-password">
+                          {show ? <EyeOff size={15} /> : <Eye size={15} />}
+                        </button>
+                      </div>
+                      <FormMessage className="text-[11.5px]" />
+                    </FormItem>
+                  )}
+                />
+                {!online ? (
+                  <div className="rounded-md border border-[#ecd9a8] bg-[#fff6dd] px-3 py-2 text-[12.5px] text-[#7a5410]" data-testid="text-login-offline">
+                    {t("off.login")}
+                  </div>
+                ) : error && (
+                  <div className="rounded-md border border-[#f0d6d3] bg-[#fdf3f2] px-3 py-2 text-[12.5px] text-[#a4413a]" role="alert" data-testid="text-login-error">
+                    {error}
+                  </div>
+                )}
+                <div className="sb-login-button-slot">
+                  <button
+                    type="submit"
+                    disabled={login.isPending || !online}
+                    aria-busy={login.isPending}
+                    aria-label={login.isPending ? t("app.loading") : t("login.submit")}
+                    data-pending={login.isPending}
+                    data-testid="button-login"
+                    className="sb-login-button"
+                  >
+                    {login.isPending ? <span className="sb-login-spinner" aria-hidden="true" /> : <>{t("login.submit")} <ArrowRight size={15} /></>}
+                  </button>
+                </div>
+              </form>
+            </Form>
+          </div>
+        )}
       </div>
     </div>
   );
@@ -316,8 +304,8 @@ function DeviceWait({ wait, onLeave, onSignIn }: { wait: Wait; onLeave: () => vo
 
   return (
     <div className="sb-glass-card sb-enter w-full max-w-[420px]" data-testid="screen-device-wait" data-state={status ?? "loading"}>
-      <div className="mb-8 lg:hidden">
-        <img src={logo} alt="SeaBreeze Construction" width={720} height={226} className="mx-auto h-14 w-auto" />
+      <div className="mb-6">
+        <img src={logo} alt="SeaBreeze Construction" width={720} height={226} className="h-14 w-auto" />
       </div>
       {!view ? (
         <p className="text-[13.5px] text-[#60758e]" role="status">{t("app.loading")}</p>

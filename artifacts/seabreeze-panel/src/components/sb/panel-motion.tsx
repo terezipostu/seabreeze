@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { Check } from "lucide-react";
 import { useLocation } from "wouter";
 import { getLang, t } from "@/i18n";
@@ -15,13 +15,24 @@ export function BrandReveal() {
   useEffect(() => {
     if (!visible) return;
     revealed = true;
-    const id = window.setTimeout(() => setVisible(false), 760);
-    return () => window.clearTimeout(id);
+    const hide = () => setVisible(false);
+    const id = window.setTimeout(hide, 760);
+    window.addEventListener("keydown", hide);
+    window.addEventListener("pointerdown", hide);
+    return () => {
+      window.clearTimeout(id);
+      window.removeEventListener("keydown", hide);
+      window.removeEventListener("pointerdown", hide);
+    };
   }, [visible]);
   if (!visible || location === TV_PATH) return null;
   return <div className="sb-brand-reveal no-print" aria-hidden="true">
     <div className="sb-brand-reveal-inner">
-      <img className="sb-brand-logo" src={logo} width={720} height={226} alt="" />
+      {/* The mark occupies the first third of the original transparent wordmark. */}
+      <div className="sb-brand-logo">
+        <img className="sb-brand-mark" src={logo} width={720} height={226} alt="" fetchPriority="high" />
+        <img className="sb-brand-name" src={logo} width={720} height={226} alt="" />
+      </div>
       <div className="sb-brand-title">{t("app.name")}</div>
       <div className="sb-brand-line" />
     </div>
@@ -34,15 +45,22 @@ export function announceLoginSuccess() { window.dispatchEvent(new Event(SUCCESS_
 export function LoginSuccessNotice() {
   const [version, setVersion] = useState(0);
   useEffect(() => {
-    let timer: number | undefined;
-    const show = () => {
-      window.clearTimeout(timer);
-      setVersion(v => v + 1);
-      timer = window.setTimeout(() => setVersion(0), 650);
-    };
+    const show = () => setVersion(v => v + 1);
     window.addEventListener(SUCCESS_EVENT, show);
-    return () => { window.removeEventListener(SUCCESS_EVENT, show); window.clearTimeout(timer); };
+    return () => window.removeEventListener(SUCCESS_EVENT, show);
   }, []);
+  useEffect(() => {
+    if (!version) return;
+    const dismiss = () => setVersion(0);
+    const timer = window.setTimeout(dismiss, 1400);
+    window.addEventListener("pointerdown", dismiss);
+    window.addEventListener("keydown", dismiss);
+    return () => {
+      window.clearTimeout(timer);
+      window.removeEventListener("pointerdown", dismiss);
+      window.removeEventListener("keydown", dismiss);
+    };
+  }, [version]);
   if (!version) return null;
   return <div key={version} className="sb-login-success no-print" role="status">
     <span><Check size={20} strokeWidth={2.5} /></span>
@@ -51,8 +69,21 @@ export function LoginSuccessNotice() {
 }
 
 /** The value is always the actual formatted server value; never interpolate a false total. */
-export function AnimatedMetric({ value }: { value: string }) {
-  return <span className="sb-metric-digits" role="img" aria-label={value}>
-    {Array.from(value).map((digit, i) => <span aria-hidden="true" key={(value.length - i) + ":" + digit} className={/\d/.test(digit) ? "sb-metric-digit" : undefined}>{digit}</span>)}
-  </span>;
+export function AnimatedMetric({ value }: { value: ReactNode }) {
+  if (typeof value !== "string" && typeof value !== "number") return <>{value}</>;
+  const text = String(value);
+  return (
+    <span className="sb-metric-digits" role="img" aria-label={text}>
+      {Array.from(text).map((digit, i) => (
+        <span
+          aria-hidden="true"
+          key={text.length - i + ":" + digit}
+          className={/\d/.test(digit) ? "sb-metric-digit" : undefined}
+          style={{ animationDelay: Math.min(i, 6) * 18 + "ms" }}
+        >
+          {digit}
+        </span>
+      ))}
+    </span>
+  );
 }

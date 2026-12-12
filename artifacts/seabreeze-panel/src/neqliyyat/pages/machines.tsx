@@ -1,6 +1,6 @@
+import { ExpandingFilter } from "@/components/sb/menu-search";
 import { useMemo, useState } from "react";
 import { isSameMonth } from "date-fns";
-import { Search } from "lucide-react";
 import { fmtD, fmtNum } from "@/lib/format";
 import { t, tk } from "@/i18n";
 import { cn } from "@/lib/utils";
@@ -52,10 +52,7 @@ export default function MachinesPage() {
               <option value="">{t("tr.m.status")}: {t("common.all")}</option>
               {MACHINE_STATUSES.map((s) => <option key={s} value={s}>{tk("tr.ms", s)}</option>)}
             </Select>
-            <label className="relative">
-              <Search size={13} className="absolute left-2.5 top-2.5 text-[#8396ac]" />
-              <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={t("common.search")} className="sb-input !h-8 !w-[200px] !pl-8" data-testid="input-machine-search" />
-            </label>
+            <ExpandingFilter value={q} onChange={setQ} placeholder={t("common.search")} testId="input-machine-search" />
           </div>
         }
       >

@@ -1,6 +1,7 @@
+import { ExpandingFilter } from "@/components/sb/menu-search";
 import { useEffect, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { BookOpen, Pencil, Plus, Power, Search, Trash2 } from "lucide-react";
+import { BookOpen, Pencil, Plus, Power, Trash2 } from "lucide-react";
 import {
   getListCompaniesQueryKey, getListProductsQueryKey, getListProjectsQueryKey,
   useCreateCompany, useCreateProduct, useCreateProject, useDeleteCompany, useDeleteProduct, useDeleteProject,
@@ -82,10 +83,7 @@ export default function Catalogs() {
       <Tabs value={kind} onChange={(k) => { setKind(k); setQ(""); }} items={[{ key: "companies", label: t("cat.companies") }, { key: "projects", label: t("cat.projects") }, { key: "products", label: t("cat.products") }]} />
       <section className="sb-card overflow-hidden">
         <div className="flex flex-wrap items-center gap-3 border-b border-[#e1e9f3] p-3">
-          <div className="relative w-full sm:w-[280px]">
-            <Search size={14} className="absolute left-2.5 top-2.5 text-[#8396ac]" />
-            <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={t("common.search")} className="sb-input !h-8 !pl-8" data-testid="input-search-catalog" />
-          </div>
+          <ExpandingFilter value={q} onChange={setQ} placeholder={t("common.search")} testId="input-search-catalog" />
           {can("catalogs.manage") && (
             <label className="flex items-center gap-2 text-[12.5px]">
               <input type="checkbox" checked={inactive} onChange={(e) => setInactive(e.target.checked)} className="accent-[#1e6fd9]" data-testid="checkbox-inactive" />

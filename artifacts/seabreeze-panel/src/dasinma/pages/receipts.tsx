@@ -1,5 +1,5 @@
+import { ExpandingFilter } from "@/components/sb/menu-search";
 import { useEffect, useState } from "react";
-import { Search } from "lucide-react";
 import { getListHaulingReceiptsQueryKey, useListHaulingReceipts } from "@workspace/api-client-react";
 import { Page, Pager } from "@/components/sb/ui";
 import { fmtNum } from "@/lib/format";
@@ -43,10 +43,7 @@ export default function Receipts() {
       <div className="no-print mb-3 flex flex-col gap-2">
         <PeriodPicker period={period} />
         <div className="flex flex-wrap items-center gap-2">
-          <label className="relative min-w-0 flex-1 basis-[220px]">
-            <Search size={13} className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-[#8a99aa]" />
-            <input className="sb-input h-[31px] pl-8" placeholder={t("hl.rc.search")} value={q} onChange={(e) => setQ(e.target.value)} data-testid="input-receipts-search" />
-          </label>
+          <ExpandingFilter value={q} onChange={setQ} placeholder={t("hl.rc.search")} testId="input-receipts-search" />
         </div>
         <NameFilters filters={filters} testId="receipts" />
       </div>

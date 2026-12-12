@@ -1,7 +1,8 @@
+import { ExpandingFilter } from "@/components/sb/menu-search";
 import { useEffect, useState, type ReactNode } from "react";
 import { Link, useLocation, useParams } from "wouter";
 import { useQueryClient } from "@tanstack/react-query";
-import { ArrowLeft, Pencil, Plus, Search, Trash2, Truck, UserRound } from "lucide-react";
+import { ArrowLeft, Pencil, Plus, Trash2, Truck, UserRound } from "lucide-react";
 import {
   getGetDriverQueryKey, getGetVehicleQueryKey, getListCompaniesQueryKey, getListDriversQueryKey, getListVehiclesQueryKey,
   useCreateDriver, useCreateVehicle, useDeleteDriver, useDeleteVehicle, useGetDriver, useGetVehicle, useListCompanies, useListDrivers, useListVehicles, useUpdateDriver, useUpdateVehicle,
@@ -106,10 +107,7 @@ export default function Vehicles() {
       <Tabs value={tab} onChange={(k) => setTab(k as "vehicles" | "drivers")} items={[{ key: "vehicles", label: <><Truck size={14} />{t("veh.tabVehicles")}</> }, { key: "drivers", label: <><UserRound size={14} />{t("veh.tabDrivers")}</> }]} />
       <section className="sb-card overflow-hidden">
         <div className="border-b border-[#e1e9f3] p-3">
-          <div className="relative w-full sm:w-[280px]">
-            <Search size={14} className="absolute left-2.5 top-2.5 text-[#8396ac]" />
-            <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={t("common.search")} className="sb-input !h-8 !pl-8" data-testid="input-search-vehicles" />
-          </div>
+          <ExpandingFilter value={q} onChange={setQ} placeholder={t("common.search")} testId="input-search-vehicles" />
         </div>
         {tab === "vehicles" ? (
           vehicles.isLoading ? <SkeletonRows /> : vehicles.isError ? <ErrorState onRetry={() => vehicles.refetch()} /> : !vehicles.data?.length ? <EmptyState title={t("veh.empty")} icon={<Truck size={20} />} /> : (
