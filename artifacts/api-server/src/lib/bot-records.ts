@@ -185,10 +185,10 @@ export async function listBotRequests(input: Filters & {
     loadPage(),
   ]);
   const ids = rows.map(({ row }) => row.id);
-  const [media, notices] = await Promise.all([
-    ids.length ? db.select().from(botMediaTable).where(inArray(botMediaTable.requestId, ids)).orderBy(botMediaTable.id) : [],
-    noticesOf(ids),
-  ]);
+  const loadMedia = async (): Promise<BotMediaRow[]> => ids.length
+    ? await db.select().from(botMediaTable).where(inArray(botMediaTable.requestId, ids)).orderBy(botMediaTable.id)
+    : [];
+  const [media, notices] = await Promise.all([loadMedia(), noticesOf(ids)]);
   return { items: rows.map(({ row, viewNumber }) => serializeRequest(row, media.filter(m => m.requestId === row.id), notices, actor, viewNumber)), total: total!.n, page, pageSize };
 }
 export type MyRequestType = "entry" | "exit" | "declaration" | "release_act";
