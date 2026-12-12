@@ -13,6 +13,7 @@ import { cn } from "@/lib/utils";
 import { Btn, EmptyState, ErrorState, LinkBtn, Page, Pager, SkeletonRows, btnClass } from "@/components/sb/ui";
 import { CatalogPicker, type Picked } from "@/components/sb/catalog-picker";
 import { RecordsTable } from "@/components/sb/records";
+import { ExpandingFilter } from "@/components/sb/menu-search";
 import { isLeadershipRole } from "@/lib/leadership";
 import { Select } from "@/dasinma/shared";
 
@@ -150,10 +151,7 @@ export default function Records() {
     >
       <section className="sb-card overflow-hidden">
         <div className="flex flex-wrap gap-2 border-b border-[#e1e9f3] p-3">
-          <div className="relative w-full sm:w-[240px]">
-            <Search size={14} className="absolute left-2.5 top-2.5 text-[#8396ac]" />
-            <input value={qText} onChange={(e) => setQText(e.target.value)} placeholder={t("list.searchPh")} className="sb-input !h-8 !pl-8" data-testid="input-search" />
-          </div>
+          <ExpandingFilter value={qText} onChange={setQText} placeholder={t("list.searchPh")} testId="input-search" />
           <input type="date" value={dateFrom} onChange={(e) => set({ dateFrom: e.target.value || null })} className="sb-input !h-8 !w-[140px]" aria-label={t("common.dateFrom")} title={t("common.dateFrom")} data-testid="input-date-from" />
           <input type="date" value={dateTo} onChange={(e) => set({ dateTo: e.target.value || null })} className="sb-input !h-8 !w-[140px]" aria-label={t("common.dateTo")} title={t("common.dateTo")} data-testid="input-date-to" />
           <Select hoverOpen={leadership} value={operationType ?? ""} onChange={v => set({ operationType: v || null })} className="!h-8 !w-[160px]" testId="select-type" ariaLabel={t("rec.type")}>

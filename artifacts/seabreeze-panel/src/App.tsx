@@ -22,6 +22,8 @@ import NotFound from '@/pages/not-found';
 import Home from '@/pages/home';
 import Records from '@/pages/records';
 import DepartmentPicker from '@/pages/departments';
+import { BrandReveal, LoginSuccessNotice } from '@/components/sb/panel-motion';
+import './panel-motion.css';
 
 /**
  * Only the two screens every role lands on (dashboard, records) ship with the
@@ -333,6 +335,8 @@ function App() {
               </Suspense>
             </Route>
             <Route>
+              <BrandReveal />
+              <LoginSuccessNotice />
               <AuthProvider key={lang}>
                 <DepartmentProvider>
                   <Root />

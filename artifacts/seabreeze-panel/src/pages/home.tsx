@@ -1,3 +1,4 @@
+import { AnimatedMetric } from "@/components/sb/panel-motion";
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "wouter";
@@ -70,13 +71,13 @@ function Metrics({ d }: { d: DashboardSummary }) {
   return (
     <div className="grid grid-cols-2 overflow-hidden rounded-lg border border-[#d8e3ef] bg-[#fcfdff] xl:grid-cols-4">
       {items.map((m, i) => (
-        <div key={m.label} className={cn("border-[#e2e9f2] p-4", i % 2 === 0 && "border-r", i < 2 && "border-b xl:border-b-0", i === 1 && "xl:border-r")} data-testid={`metric-${i}`}>
+        <div key={m.label} className={cn("sb-dashboard-metric border-[#e2e9f2] p-4", i % 2 === 0 && "border-r", i < 2 && "border-b xl:border-b-0", i === 1 && "xl:border-r")} data-testid={`metric-${i}`}>
           <div className="mb-3 flex items-center justify-between">
             <span className="text-[11.5px] font-medium text-[#60758e]">{m.label}</span>
             <m.icon size={15} className="text-[#7e9cc0]" strokeWidth={1.7} />
           </div>
           <div className="flex items-baseline gap-2">
-            <strong className={cn("text-[34px] leading-none tracking-[-1px] sm:text-[38.5px]", m.accent && "text-[#1e6fd9]")}>{m.value}</strong>
+            <strong className={cn("text-[34px] leading-none tracking-[-1px] sm:text-[38.5px]", m.accent && "text-[#1e6fd9]")}><AnimatedMetric value={m.value} /></strong>
             {m.unit && <span className="text-[11.5px] text-[#6f8094]">{m.unit}</span>}
           </div>
           <p className="mt-3 text-[10.5px] text-[#8493a5]">{m.note}</p>

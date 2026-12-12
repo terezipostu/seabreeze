@@ -1,0 +1,10 @@
+# SeaBreeze visual motion — isolated UI trial
+Reference videos supplied by the owner: Search Bar V1, Glassy Login V1, Money Dashboard (React/Tailwind), DailyFlutterUI logo reveal.
+
+- Search: permission-filtered menu items in four department shells, expanding circular trigger, keyboard Escape / Enter / ArrowDown, highlighted matches. No API query or hidden route inventory. The Tərəzi records filter uses its existing debounced URL state and existing result table; the other data filters are unchanged. Not a global database search.
+- Login: blue SeaBreeze glass card, static ambient spheres, focus effects, real pending spinner and a success-only notification. Existing username/password, device waiting/approval, language, session, error and offline flows are untouched except the visual notification emitted after the actual successful response. No added OAuth or sign-up.
+- Dashboard: animate the existing Tərəzi summary digits without inventing intermediate values; shorten existing page entrance and keep card layout. No new theme switch, no graph animation, no polling changes. Expand to other dashboards only after browser checks.
+- Intro: existing logo and translated department name in a brief 720ms visual reveal on ordinary panel startup, without delaying hydration/auth, with reduced-motion and print fallbacks. No overlay on TV or public WhatsApp form. Existing waiting/error splash remains.
+- Keep corporate colours, real data, access checks, super admin permissions, activity journal and offline storage unchanged. No API files or on-site.tsx changes, no package additions.
+
+The branch is a UI patch only, based on the compiled-panel trial commit, not a replacement for the workstation's integrated Phase 6 history. Do not merge the full branch to live; apply only the UI commit to a separate test checkout after Phase 6 DB checks. Build, existing panel tests, new menu-search unit tests, browser visual checks (mobile/desktop/reduced motion), real device approval, auth errors, offline recovery, and keyboard/accessibility checks are required before deployment. No performance improvement measured yet.

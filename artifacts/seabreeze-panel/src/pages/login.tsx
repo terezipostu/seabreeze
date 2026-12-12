@@ -14,13 +14,14 @@ import {
 import { Form, FormControl, FormField, FormItem, FormMessage } from "@/components/ui/form";
 import { NoticeStrip } from "@/components/sb/notice-strip";
 import { LanguagePicker } from "@/components/sb/language-picker";
-import { t, type TKey } from "@/i18n";
+import { getLang, t, type TKey } from "@/i18n";
 import { apiStatus, apiErrorMessage } from "@/lib/format";
 import { clearStoredDepartment } from "@/lib/department";
 import { useOffline } from "@/lib/offline/hooks";
 import { offline } from "@/lib/offline/runtime";
 import { languageSignedIn } from "@/lib/language";
 import { cn } from "@/lib/utils";
+import { announceLoginSuccess } from "@/components/sb/panel-motion";
 
 const logo = `${import.meta.env.BASE_URL}images/seabreeze-logo-alpha.png`;
 
@@ -94,6 +95,7 @@ export default function LoginPage() {
       {
         onSuccess: (session) => {
           storeWait(null);
+          announceLoginSuccess();
           // A fresh login always goes through the department window first.
           clearStoredDepartment();
           // The panel takes the account's language — or gives the account the one just picked on this page.
@@ -140,10 +142,10 @@ export default function LoginPage() {
   }, [formShown, form]);
 
   return (
-    <div className="flex min-h-[100dvh] flex-col bg-[#F3F7FC] text-[#0B1F3A]">
+    <div className="sb-glassy-login flex min-h-[100dvh] flex-col bg-[#F3F7FC] text-[#0B1F3A]">
       <NoticeStrip />
       <div className="grid flex-1 lg:grid-cols-[1.05fr_1fr]">
-        <div className="relative hidden overflow-hidden border-r border-[#dce5ef] bg-[#eaf0f8] lg:flex lg:flex-col lg:justify-between lg:p-12">
+        <div className="sb-login-brand relative hidden overflow-hidden border-r border-[#dce5ef] bg-[#eaf0f8] lg:flex lg:flex-col lg:justify-between lg:p-12">
           <div className="pointer-events-none absolute inset-0 opacity-70" style={{ backgroundImage: "repeating-linear-gradient(to top, transparent 0 47px, #dde7f3 47px 48px), repeating-linear-gradient(to right, transparent 0 47px, #e2eaf5 47px 48px)" }} />
           <div className="relative self-start">
             <img src={logo} alt="SeaBreeze Construction" width={720} height={226} className="h-[88px] w-auto" />
@@ -154,12 +156,12 @@ export default function LoginPage() {
           <div />
         </div>
 
-        <div className="relative flex items-center justify-center px-5 py-10">
-          <LanguagePicker className="absolute right-4 top-4" onBeforeChange={() => { carriedUsername = wait ? "" : form.getValues("username"); }} />
+        <div className="sb-login-stage relative flex items-center justify-center px-5 py-14 lg:py-10">
+          <LanguagePicker className="absolute right-4 top-4 z-10" onBeforeChange={() => { carriedUsername = wait ? "" : form.getValues("username"); }} />
           {wait ? (
             <DeviceWait key={wait.username} wait={wait} onLeave={leaveWait} onSignIn={signInAfterApproval} />
           ) : (
-            <div className="sb-enter w-full max-w-[360px]">
+            <div className="sb-glass-card sb-enter w-full max-w-[420px]">
               <div className="mb-8 lg:hidden">
                 <img src={logo} alt="SeaBreeze Construction" width={720} height={226} className="mx-auto h-14 w-auto" />
               </div>
@@ -194,7 +196,7 @@ export default function LoginPage() {
                           <FormControl>
                             <input {...field} type={show ? "text" : "password"} autoComplete="current-password" className="sb-input !h-10 !pl-9 !pr-9 !text-[14.5px]" data-testid="input-password" />
                           </FormControl>
-                          <button type="button" onClick={() => setShow((s) => !s)} className="absolute right-2.5 top-2.5 text-[#8396ac]" data-testid="button-toggle-password" tabIndex={-1}>
+                          <button type="button" onClick={() => setShow((s) => !s)} className="absolute right-2.5 top-2.5 text-[#526982]" aria-label={show ? (getLang() === "ru" ? "Скрыть пароль" : "Parolu gizlət") : (getLang() === "ru" ? "Показать пароль" : "Parolu göstər")} aria-pressed={show} data-testid="button-toggle-password">
                             {show ? <EyeOff size={15} /> : <Eye size={15} />}
                           </button>
                         </div>
@@ -211,15 +213,19 @@ export default function LoginPage() {
                       {error}
                     </div>
                   )}
-                  <button
-                    type="submit"
-                    disabled={login.isPending || !online}
-                    data-testid="button-login"
-                    className="flex h-10 w-full items-center justify-center gap-2 rounded-md bg-[#1E6FD9] text-[14.5px] font-semibold text-[#f7fbff] transition-colors hover:bg-[#185fbd] disabled:opacity-60"
-                  >
-                    {login.isPending ? t("app.loading") : t("login.submit")}
-                    {!login.isPending && <ArrowRight size={15} />}
-                  </button>
+                  <div className="sb-login-button-slot">
+                    <button
+                      type="submit"
+                      disabled={login.isPending || !online}
+                      aria-busy={login.isPending}
+                      aria-label={login.isPending ? t("app.loading") : t("login.submit")}
+                      data-pending={login.isPending}
+                      data-testid="button-login"
+                      className="sb-login-button"
+                    >
+                      {login.isPending ? <span className="sb-login-spinner" aria-hidden="true" /> : <>{t("login.submit")} <ArrowRight size={15} /></>}
+                    </button>
+                  </div>
                 </form>
               </Form>
             </div>
@@ -309,7 +315,7 @@ function DeviceWait({ wait, onLeave, onSignIn }: { wait: Wait; onLeave: () => vo
   const view = status ? VIEW[status] : null;
 
   return (
-    <div className="sb-enter w-full max-w-[380px]" data-testid="screen-device-wait" data-state={status ?? "loading"}>
+    <div className="sb-glass-card sb-enter w-full max-w-[420px]" data-testid="screen-device-wait" data-state={status ?? "loading"}>
       <div className="mb-8 lg:hidden">
         <img src={logo} alt="SeaBreeze Construction" width={720} height={226} className="mx-auto h-14 w-auto" />
       </div>
