@@ -72,6 +72,8 @@ export default defineConfig({
   // discovers one mid-session (that triggers a re-optimize + full reload,
   // which users experience as the page freezing for a few seconds).
   optimizeDeps: {
+    // Serve the scanned dependencies while Vite finishes crawling page imports.
+    holdUntilCrawlEnd: false,
     include: [
       'react',
       'react-dom',

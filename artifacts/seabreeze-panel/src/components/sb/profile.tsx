@@ -1,6 +1,5 @@
 import { useState, type MouseEvent } from "react";
 import { BadgeCheck, ChevronDown, KeyRound, LogOut, Phone, X } from "lucide-react";
-import { SiWhatsapp } from "react-icons/si";
 import { getGetUserProfileQueryKey, useGetUserProfile, type Role } from "@workspace/api-client-react";
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
@@ -197,7 +196,7 @@ export function ProfileCard({ userId, seed, open, onClose }: { userId: number; s
                 className="inline-flex min-w-0 items-center gap-2 rounded-md py-1 text-[16px] font-semibold tracking-[.2px] text-[#0b1f3a] underline-offset-2 hover:text-[#1763c5] hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#b4d2fa]"
                 data-testid="link-profile-whatsapp"
               >
-                <SiWhatsapp size={16} className="shrink-0 text-[#1f9d63]" aria-hidden />
+                <img src={`${import.meta.env.BASE_URL}images/whatsapp.svg`} width={16} height={16} alt="" className="shrink-0" />
                 <span className="truncate">{fmtPhone(phone)}</span>
               </a>
               <a href={telUrl(phone)} className={btnClass("default")} data-testid="link-profile-call">
