@@ -405,6 +405,20 @@ describe("summary", () => {
 
     const empty = await reports.summary({ dateFrom: "2030-01-01", dateTo: "2030-12-31" });
     assert.deepEqual([empty.dateFrom, empty.dateTo, empty.rows, empty.trips, empty.volume, empty.vehicles, empty.files, empty.byContractor, empty.byMonth], [null, null, 0, 0, 0, 0, 0, [], []]);
+    assert.deepEqual(empty.byProject, []);
+    assert.deepEqual(empty.byContractorMonth, []);
+    for (const filter of [
+      { fileId: imported.multiSheet },
+      { plate: "90zz 999" },
+      { q: "obyekt 2" },
+      { dateFrom: "2026-01-31", dateTo: "2026-01-01" },
+    ]) {
+      const rows = await reports.listRows(filter, 1, 50);
+      const summary = await reports.summary(filter);
+      assert.equal(summary.rows, rows.total);
+      assert.equal(summary.trips, rows.sumTrips);
+      assert.equal(summary.volume, rows.sumVolume);
+    }
   });
 });
 
