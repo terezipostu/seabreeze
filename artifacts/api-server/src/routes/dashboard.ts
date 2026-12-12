@@ -50,25 +50,37 @@ router.get("/dashboard/summary", requirePermission("dashboard.full"), async (req
   // A historical record is placed by the date its source gives, so a past period counts it.
   const inDay = and(notCancelled, gte(effectiveAt, start), lt(effectiveAt, end));
 
-  // The period's figures come from the rules the reports, the daily digest and the wall screen share.
-  const totals = await figuresBetween(start, end);
-  // Independent lightweight counts can share the same network round-trip window.
-  const [[onSiteCount], [pending]] = await Promise.all([
-    db.select({ n: sql<number>`count(*)::int` }).from(recordsTable).where(onSiteCondition),
-    db.select({ n: sql<number>`count(*)::int` }).from(correctionRequestsTable)
-      .where(eq(correctionRequestsTable.status, "pending")),
-  ]);
+  const weekStartStr = addDays(dateTo, -6);
+  const weekStart = bakuDayStart(weekStartStr);
 
-  // These lists are independently ordered and limited; fetch in parallel, then enrich in one batch.
-  const [onSiteRows, recentRows] = await Promise.all([
+  // At most four queries in each wave (including the two queries inside
+  // figuresBetween and the three inside serializeRecords). Do not start all
+  // dashboard reads together: the pool is also shared by other departments.
+  // Independent counts share one SQL round trip, without changing predicates.
+  const [counts, onSiteRows, recentRows, periodTotals] = await Promise.all([
+    db.execute<{ on_site: number; pending: number }>(sql`
+      select
+        (select count(*)::int from ${recordsTable} where ${onSiteCondition}) as on_site,
+        (select count(*)::int from ${correctionRequestsTable}
+          where ${eq(correctionRequestsTable.status, "pending")}) as pending
+    `),
     db.select().from(recordsTable).where(onSiteCondition)
       .orderBy(asc(sql`coalesce(${recordsTable.entryAt}, ${recordsTable.createdAt})`)).limit(12),
     db.select().from(recordsTable).where(lt(effectiveAt, end))
       .orderBy(desc(effectiveAt), desc(recordsTable.id)).limit(10),
+    listPeriodTotalsOverlapping(dateFrom, dateTo),
   ]);
 
-  const byType = (
-    await db
+  // Preserve the shared period formulas and existing grouping/limit rules.
+  const [totals, byCompany, byProject] = await Promise.all([
+    figuresBetween(start, end),
+    groupStat(recordsTable.senderCompanyName, start, end),
+    groupStat(recordsTable.projectName, start, end),
+  ]);
+
+  // Placed records and exits use different time predicates, intentionally.
+  const [typeRows, dayRows, dayExits, materialRows] = await Promise.all([
+    db
       .select({
         key: recordsTable.operationType,
         count: sql<number>`count(*)::int`,
@@ -77,75 +89,67 @@ router.get("/dashboard/summary", requirePermission("dashboard.full"), async (req
       .from(recordsTable)
       .where(inDay)
       .groupBy(recordsTable.operationType)
-      .orderBy(desc(sql`count(*)`))
-  ).map((r) => ({ key: r.key, label: OPERATION_TYPE_LABELS[r.key], count: r.count, netKg: r.netKg }));
+      .orderBy(desc(sql`count(*)`)),
+    db
+      .select({
+        day: sql<string>`to_char((${effectiveAt}) at time zone 'Asia/Baku', 'YYYY-MM-DD')`,
+        records: sql<number>`count(*)::int`,
+        // The same count as the period's «giriş» card: records whose entry time falls on the day
+        // (a record with an entry time is placed on that day). A historical row names no direction.
+        entries: sql<number>`count(*) filter (where ${recordsTable.entryAt} is not null)::int`,
+        netKg: sql<number>`coalesce(sum(${weightExpr}), 0)::float`,
+      })
+      .from(recordsTable)
+      .where(and(notCancelled, gte(effectiveAt, weekStart), lt(effectiveAt, end)))
+      .groupBy(sql`1`),
+    exitsByDay(weekStart, end),
+    db
+      .select({
+        key: recordLinesTable.productName,
+        count: sql<number>`count(*)::int`,
+        netKg: sql<number>`coalesce(sum(coalesce(${recordLinesTable.documentWeightKg}, ${recordsTable.netKg}, ${recordsTable.documentWeightKg}, 0)), 0)::float`,
+      })
+      .from(recordLinesTable)
+      .innerJoin(recordsTable, eq(recordLinesTable.recordId, recordsTable.id))
+      .where(and(inDay, ne(recordsTable.direction, "out")))
+      .groupBy(recordLinesTable.productName)
+      .orderBy(desc(sql`sum(coalesce(${recordLinesTable.documentWeightKg}, ${recordsTable.netKg}, ${recordsTable.documentWeightKg}, 0))`), desc(sql`count(*)`))
+      .limit(1),
+  ]);
 
-  const weekStartStr = addDays(dateTo, -6);
-  const weekStart = bakuDayStart(weekStartStr);
-  const dayRows = await db
-    .select({
-      day: sql<string>`to_char((${effectiveAt}) at time zone 'Asia/Baku', 'YYYY-MM-DD')`,
-      records: sql<number>`count(*)::int`,
-      // The same count as the period's «giriş» card: records whose entry time falls on the day
-      // (a record with an entry time is placed on that day). A historical row names no direction.
-      entries: sql<number>`count(*) filter (where ${recordsTable.entryAt} is not null)::int`,
-      netKg: sql<number>`coalesce(sum(${weightExpr}), 0)::float`,
-    })
-    .from(recordsTable)
-    .where(and(notCancelled, gte(effectiveAt, weekStart), lt(effectiveAt, end)))
-    .groupBy(sql`1`);
+  // Enrich the independent lists together, including any overlapping row.
+  const [enriched, pmRows] = await Promise.all([
+    serializeRecords([...onSiteRows, ...recentRows]),
+    db
+      .select({
+        projectName: recordsTable.projectName,
+        productName: recordLinesTable.productName,
+        count: sql<number>`count(*)::int`,
+        netKg: sql<number>`coalesce(sum(coalesce(${recordLinesTable.documentWeightKg}, ${recordsTable.netKg}, ${recordsTable.documentWeightKg}, 0)), 0)::float`,
+      })
+      .from(recordLinesTable)
+      .innerJoin(recordsTable, eq(recordLinesTable.recordId, recordsTable.id))
+      .where(and(inDay, sql`${recordsTable.projectName} is not null`))
+      .groupBy(recordsTable.projectName, recordLinesTable.productName)
+      .orderBy(desc(sql`sum(coalesce(${recordLinesTable.documentWeightKg}, ${recordsTable.netKg}, ${recordsTable.documentWeightKg}, 0))`), desc(sql`count(*)`))
+      .limit(1),
+  ]);
+
+  const onSiteVehicles = enriched.slice(0, onSiteRows.length);
+  const recentRecords = enriched.slice(onSiteRows.length);
+  const byType = typeRows.map((r) => ({ key: r.key, label: OPERATION_TYPE_LABELS[r.key], count: r.count, netKg: r.netKg }));
   const dayMap = new Map(dayRows.map((r) => [r.day, r]));
-  // An exit is counted on the day of the exit — the rule of the period's «çıxış» card — wherever the record itself is placed.
-  const dayExits = await exitsByDay(weekStart, end);
   const last7Days = Array.from({ length: 7 }, (_, i) => {
     const d = addDays(weekStartStr, i);
     const r = dayMap.get(d);
     return { date: d, records: r?.records ?? 0, entries: r?.entries ?? 0, exits: dayExits.get(d) ?? 0, netKg: r?.netKg ?? 0 };
   });
-
-  const materialRows = await db
-    .select({
-      key: recordLinesTable.productName,
-      count: sql<number>`count(*)::int`,
-      netKg: sql<number>`coalesce(sum(coalesce(${recordLinesTable.documentWeightKg}, ${recordsTable.netKg}, ${recordsTable.documentWeightKg}, 0)), 0)::float`,
-    })
-    .from(recordLinesTable)
-    .innerJoin(recordsTable, eq(recordLinesTable.recordId, recordsTable.id))
-    .where(and(inDay, ne(recordsTable.direction, "out")))
-    .groupBy(recordLinesTable.productName)
-    .orderBy(desc(sql`sum(coalesce(${recordLinesTable.documentWeightKg}, ${recordsTable.netKg}, ${recordsTable.documentWeightKg}, 0))`), desc(sql`count(*)`))
-    .limit(1);
   const topMaterial = materialRows[0]
     ? { key: materialRows[0].key, label: materialRows[0].key, count: materialRows[0].count, netKg: materialRows[0].netKg }
     : null;
-
-  const pmRows = await db
-    .select({
-      projectName: recordsTable.projectName,
-      productName: recordLinesTable.productName,
-      count: sql<number>`count(*)::int`,
-      netKg: sql<number>`coalesce(sum(coalesce(${recordLinesTable.documentWeightKg}, ${recordsTable.netKg}, ${recordsTable.documentWeightKg}, 0)), 0)::float`,
-    })
-    .from(recordLinesTable)
-    .innerJoin(recordsTable, eq(recordLinesTable.recordId, recordsTable.id))
-    .where(and(inDay, sql`${recordsTable.projectName} is not null`))
-    .groupBy(recordsTable.projectName, recordLinesTable.productName)
-    .orderBy(desc(sql`sum(coalesce(${recordLinesTable.documentWeightKg}, ${recordsTable.netKg}, ${recordsTable.documentWeightKg}, 0))`), desc(sql`count(*)`))
-    .limit(1);
   const topProjectMaterial = pmRows[0]
     ? { projectName: pmRows[0].projectName ?? "—", productName: pmRows[0].productName, netKg: pmRows[0].netKg, count: pmRows[0].count }
     : null;
-
-  const [byCompany, byProject] = await Promise.all([
-    groupStat(recordsTable.senderCompanyName, start, end),
-    groupStat(recordsTable.projectName, start, end),
-  ]);
-  const periodTotals = await listPeriodTotalsOverlapping(dateFrom, dateTo);
-  // serializeRecords loads lines, user names and pending counts in batches.
-  // Preserve both lists' independent ordering and membership, including overlaps.
-  const enriched = await serializeRecords([...onSiteRows, ...recentRows]);
-  const onSiteVehicles = enriched.slice(0, onSiteRows.length);
-  const recentRecords = enriched.slice(onSiteRows.length);
 
   res.json(
     GetDashboardSummaryResponse.parse({
@@ -159,8 +163,8 @@ router.get("/dashboard/summary", requirePermission("dashboard.full"), async (req
       documentNetKgToday: totals.documentKg,
       historicalKgToday: totals.historicalKg,
       historicalRecordsToday: totals.historicalRecords,
-      vehiclesOnSite: onSiteCount?.n ?? 0,
-      pendingCorrectionRequests: pending?.n ?? 0,
+      vehiclesOnSite: counts.rows[0]?.on_site ?? 0,
+      pendingCorrectionRequests: counts.rows[0]?.pending ?? 0,
       onSiteVehicles,
       recentRecords,
       byCompany,

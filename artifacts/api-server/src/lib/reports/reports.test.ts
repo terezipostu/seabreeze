@@ -737,6 +737,52 @@ describe("weighbridge reports", () => {
     assert.equal(await listTotal({ ...PERIOD, status: "cancelled" }), 2);
   });
 
+  test("full dashboard preserves ranked groups, seven Baku days and overlapping enriched lists", async () => {
+    const reply = await call(`/api/dashboard/summary?${query(PERIOD)}`, "admin");
+    assert.equal(reply.status, 200);
+    const s = reply.json;
+    assert.equal(s.vehiclesOnSite, 1);
+    assert.equal(s.pendingCorrectionRequests, 0);
+    assert.deepEqual(s.onSiteVehicles.map((r: any) => r.id), [id["S6"]]);
+    assert.deepEqual(s.recentRecords.map((r: any) => r.id),
+      ["D3", "S6", "S5", "D2", "S4", "S3", "H1", "D5", "S7", "D4"].map((key) => id[key]));
+    const overlapping = s.recentRecords.find((r: any) => r.id === id["S6"]);
+    assert.deepEqual(overlapping, s.onSiteVehicles[0]);
+    assert.equal(overlapping.lines[0].productName, "Qum");
+    assert.equal(overlapping.createdByName, users.op.fullName);
+    assert.equal(s.mostActiveCompany.key, QUARRY);
+    assert.deepEqual(s.mostActiveCompany, s.byCompany[0]);
+    assert.equal(s.mostActiveProject.key, ADA);
+    assert.deepEqual(s.mostActiveProject, s.byProject[0]);
+    assert.equal(s.topMaterial.key, "Qum");
+    assert.equal(s.topProjectMaterial.productName, "Qum");
+    assert.equal(s.topProjectMaterial.projectName, ADA);
+    assert.equal(s.byType.reduce((sum: number, r: any) => sum + r.count, 0), s.recordsToday);
+    assert.deepEqual(s.last7Days.map((d: any) => [d.date, d.records, d.entries, d.exits]), [
+      ["2026-03-05", 1, 1, 0],
+      ["2026-03-06", 1, 1, 0],
+      ["2026-03-07", 0, 0, 0],
+      ["2026-03-08", 0, 0, 0],
+      ["2026-03-09", 0, 0, 0],
+      ["2026-03-10", 11, 9, 5],
+      ["2026-03-11", 3, 3, 2],
+    ]);
+    const empty = await call("/api/dashboard/summary?date=2000-01-01", "admin");
+    assert.equal(empty.status, 200);
+    assert.equal(empty.json.recordsToday, 0);
+    assert.equal(empty.json.exitsToday, 0);
+    assert.deepEqual(empty.json.byCompany, []);
+    assert.deepEqual(empty.json.byProject, []);
+    assert.deepEqual(empty.json.byType, []);
+    assert.deepEqual(empty.json.recentRecords, []);
+    assert.equal(empty.json.topMaterial, null);
+    assert.equal(empty.json.topProjectMaterial, null);
+    assert.equal(empty.json.vehiclesOnSite, 1, "on-site count is not a historical period count");
+    assert.deepEqual(empty.json.onSiteVehicles.map((r: any) => r.id), [id["S6"]]);
+    assert.equal(empty.json.last7Days.length, 7);
+    assert.ok(empty.json.last7Days.every((d: any) => d.records === 0 && d.entries === 0 && d.exits === 0));
+  });
+
   test("operator dashboard accepts calendar periods without exposing other operators or historical imports", async () => {
     const own = await db.select().from(recordsTable).where(eq(recordsTable.createdById, users.op.id));
     const panel = own.filter(r => r.origin === "panel");
