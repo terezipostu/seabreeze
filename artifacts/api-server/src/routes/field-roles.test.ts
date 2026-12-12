@@ -234,8 +234,8 @@ test("everything else is closed to the three roles: panel screens, records, repo
   const other = all.find(r => r.createdByNumberId === otherNumberId && r.requestType === "declaration");
   assert.ok(own && other, "the fixture contains documents of two different owners");
   for (const suffix of ["pdf", "pdf-data"]) {
-    const ownPath = `/bot/requests/${own.id}/${suffix}`;
-    const otherPath = `/bot/requests/${other.id}/${suffix}`;
+    const ownPath: string = `/bot/requests/${own.id}/${suffix}`;
+    const otherPath: string = `/bot/requests/${other.id}/${suffix}`;
     const response = await call(plCookie, ownPath);
     assert.equal(response.status, 200, `own document: ${suffix}`);
     if (suffix === "pdf-data") {
