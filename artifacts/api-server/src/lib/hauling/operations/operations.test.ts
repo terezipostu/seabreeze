@@ -1008,6 +1008,30 @@ describe("mübahisəli reys, dəyişən müqayisə, dövr cəmləri və ilkin s�
     assert.deepEqual(await april(), M3(2, 2, 40, 1));
   });
 
+  test("live change scan includes a new, moved and removed receipt across Baku midnight", async () => {
+    const ext = eq(haulingReceiptsTable.extId, "r-9001");
+    await db.insert(haulingReceiptsTable).values(
+      receipt("9001", "2026-07-01T23:59", "99-ZZ-901", "Test", "Ada", 12),
+    );
+    try {
+      assert.deepEqual(await resolve.liveChangedDays(), ["2026-07-01"]);
+      await resolve.refreshLiveChanges();
+      assert.deepEqual(await resolve.liveChangedDays(), []);
+      await db.update(haulingReceiptsTable).set({
+        unloadedAt: new Date("2026-07-01T20:00:00.001Z"),
+      }).where(ext);
+      assert.deepEqual(await resolve.liveChangedDays(), ["2026-07-01", "2026-07-02"]);
+      await resolve.refreshLiveChanges();
+      await db.delete(haulingReceiptsTable).where(ext);
+      assert.deepEqual(await resolve.liveChangedDays(), ["2026-07-02"]);
+      await resolve.refreshLiveChanges();
+      assert.deepEqual(await resolve.liveChangedDays(), []);
+    } finally {
+      await db.delete(haulingReceiptsTable).where(ext);
+      await resolve.refreshLiveChanges();
+    }
+  });
+
   test("ilkin sıfırlama çekləri silir, Daşınmanın tarixi fayllarına isə toxunmur", async () => {
     const reset = await import("../../initial-reset");
     const book1 = (await imports.listSessions("hauling")).find((x) => x.fileName === BOOK1_NAME)!.id;
