@@ -790,6 +790,27 @@ describe("weighbridge reports", () => {
     assert.ok(empty.json.last7Days.every((d: any) => d.records === 0 && d.entries === 0 && d.exits === 0));
   });
 
+  test("period figures keep the independent exit window and the same scope", async () => {
+    const measures = await import("../record-measures");
+    const from = new Date("2026-03-11T00:00:00+04:00");
+    const to = new Date("2026-03-12T00:00:00+04:00");
+    const all = await measures.figuresBetween(from, to);
+    assert.deepEqual([all.records, all.entries, all.exits], [3, 3, 2]);
+    const scope = [eq(recordsTable.projectName, ADA)];
+    const scoped = await measures.figuresBetween(from, to, scope);
+    const perDay = await measures.bucketFigures("2026-03-11", "2026-03-11", scope);
+    const day = perDay.get("2026-03-11")!;
+    assert.equal(scoped.records, day.records);
+    assert.equal(scoped.exits, day.exits);
+    assert.equal(scoped.scaleKg, day.scaleKg);
+    assert.equal(scoped.documentKg, day.documentKg);
+    assert.equal(scoped.historicalKg, day.historicalKg);
+    assert.deepEqual(await measures.figuresBetween(
+      new Date("2000-01-01T00:00:00+04:00"),
+      new Date("2000-01-02T00:00:00+04:00"),
+    ), measures.NO_FIGURES);
+  });
+
   test("operator dashboard accepts calendar periods without exposing other operators or historical imports", async () => {
     const own = await db.select().from(recordsTable).where(eq(recordsTable.createdById, users.op.id));
     const panel = own.filter(r => r.origin === "panel");

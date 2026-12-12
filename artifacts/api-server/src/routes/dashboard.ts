@@ -53,8 +53,8 @@ router.get("/dashboard/summary", requirePermission("dashboard.full"), async (req
   const weekStartStr = addDays(dateTo, -6);
   const weekStart = bakuDayStart(weekStartStr);
 
-  // At most four queries in each wave (including the two queries inside
-  // figuresBetween and the three inside serializeRecords). Do not start all
+  // At most four queries in each wave (including the three inside
+  // serializeRecords). Do not start all
   // dashboard reads together: the pool is also shared by other departments.
   // Independent counts share one SQL round trip, without changing predicates.
   const [counts, onSiteRows, recentRows, periodTotals] = await Promise.all([
@@ -197,25 +197,23 @@ router.get("/dashboard/shift", requirePermission("dashboard.shift", "dashboard.f
   // Only what the person made in the panel; no imported or other-user records.
   const own = and(eq(recordsTable.createdById, user.id), madeInPanel);
   const mine = and(own, gte(recordsTable.createdAt, start), lt(recordsTable.createdAt, end));
-  const [t] = await db
-    .select({
+  // Independent reads under the existing authenticated operator scope.
+  const [[t], [open], recent] = await Promise.all([
+    db.select({
       recordsCount: sql<number>`count(*)::int`,
       entries: sql<number>`count(*) filter (where ${recordsTable.direction} <> 'out')::int`,
       exits: sql<number>`count(*) filter (where ${recordsTable.exitAt} is not null)::int`,
       netKg: sql<number>`coalesce(sum(${weightExpr}) filter (where ${recordsTable.status} <> 'cancelled'), 0)::float`,
-    })
-    .from(recordsTable)
-    .where(mine);
-  const [open] = await db
-    .select({ n: sql<number>`count(*)::int` })
-    .from(recordsTable)
-    .where(and(eq(recordsTable.createdById, user.id), onSiteCondition));
-  const recent = await db
-    .select()
-    .from(recordsTable)
-    .where(selected ? mine : own)
-    .orderBy(desc(recordsTable.createdAt), desc(recordsTable.id))
-    .limit(10);
+    }).from(recordsTable).where(mine),
+    db.select({ n: sql<number>`count(*)::int` })
+      .from(recordsTable)
+      .where(and(eq(recordsTable.createdById, user.id), onSiteCondition)),
+    db.select()
+      .from(recordsTable)
+      .where(selected ? mine : own)
+      .orderBy(desc(recordsTable.createdAt), desc(recordsTable.id))
+      .limit(10),
+  ]);
   res.json(
     GetShiftSummaryResponse.parse({
       shiftLabel: label,
