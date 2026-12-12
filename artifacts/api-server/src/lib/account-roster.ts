@@ -3,6 +3,7 @@ import { eq, asc } from "drizzle-orm";
 import { db, usersTable, settingsTable, activityLogTable, type Role } from "@workspace/db";
 import { getSettings } from "./settings";
 import { logger } from "./logger";
+import { legacyAccountHashes } from "./legacy-account-passwords";
 
 /**
  * The account roster of 23.11.2026: fixed logins and passwords chosen by the owner, 15 accounts over 7 roles.
@@ -14,22 +15,23 @@ import { logger } from "./logger";
  * - It runs ONCE (`settings.account_roster_applied_at`). Passwords changed afterwards, a deactivated account or a
  *   deleted one are never put back by a restart.
  * - 26.11.2026: the Audit and Mərkəzi Anbardar entries were deleted with their roles.
- * - The passwords are the owner's own and weak by design of the request; they are stored only as bcrypt hashes.
+ * - The historical roster contains only metadata. An explicitly authorized unapplied migration needs
+ *   privately supplied passwords. An applied migration never reads credentials.
  */
 export type RosterEntry = { username: string; password: string; role: Role; fullName: string; takeOver?: boolean };
 
-export const ACCOUNT_ROSTER: RosterEntry[] = [
-  { username: "terezi1", password: "terezi1", role: "op_1c", fullName: "Tərəzi operatoru 1", takeOver: true },
-  { username: "terezi2", password: "terezi2", role: "op_1c", fullName: "Tərəzi operatoru 2" },
-  { username: "terezi3", password: "terezi3", role: "op_1c", fullName: "Tərəzi operatoru 3" },
-  { username: "qeydiyyat1", password: "qeydiyyat1", role: "op_excel", fullName: "Qeydiyyat operatoru 1", takeOver: true },
-  { username: "qeydiyyat2", password: "qeydiyyat2", role: "op_excel", fullName: "Qeydiyyat operatoru 2" },
-  { username: "qeydiyyat3", password: "qeydiyyat3", role: "op_excel", fullName: "Qeydiyyat operatoru 3" },
-  { username: "admin1", password: "admin1", role: "admin", fullName: "Texniki Admin 1", takeOver: true },
-  { username: "admin2", password: "admin2", role: "admin", fullName: "Texniki Admin 2" },
-  { username: "rehber1", password: "rehber1", role: "manager", fullName: "Rəhbər 1", takeOver: true },
-  { username: "rehber2", password: "rehber2", role: "manager", fullName: "Rəhbər 2" },
-  { username: "ilkin", password: "1234", role: "super_admin", fullName: "Super Admin", takeOver: true },
+export const ACCOUNT_ROSTER: Omit<RosterEntry, "password">[] = [
+  { username: "terezi1", role: "op_1c", fullName: "Tərəzi operatoru 1", takeOver: true },
+  { username: "terezi2", role: "op_1c", fullName: "Tərəzi operatoru 2" },
+  { username: "terezi3", role: "op_1c", fullName: "Tərəzi operatoru 3" },
+  { username: "qeydiyyat1", role: "op_excel", fullName: "Qeydiyyat operatoru 1", takeOver: true },
+  { username: "qeydiyyat2", role: "op_excel", fullName: "Qeydiyyat operatoru 2" },
+  { username: "qeydiyyat3", role: "op_excel", fullName: "Qeydiyyat operatoru 3" },
+  { username: "admin1", role: "admin", fullName: "Texniki Admin 1", takeOver: true },
+  { username: "admin2", role: "admin", fullName: "Texniki Admin 2" },
+  { username: "rehber1", role: "manager", fullName: "Rəhbər 1", takeOver: true },
+  { username: "rehber2", role: "manager", fullName: "Rəhbər 2" },
+  { username: "ilkin", role: "super_admin", fullName: "Super Admin", takeOver: true },
 ];
 
 export type RosterResult = {
@@ -43,12 +45,6 @@ export type RosterResult = {
 };
 
 type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
-
-async function rosterHashes(): Promise<Map<string, string>> {
-  const hashes = new Map<string, string>();
-  for (const entry of ACCOUNT_ROSTER) hashes.set(entry.username, await bcrypt.hash(entry.password, 10));
-  return hashes;
-}
 
 async function rosterIn(tx: Tx, hashes: Map<string, string>): Promise<RosterResult> {
   const logins = new Set(ACCOUNT_ROSTER.map((e) => e.username));
@@ -78,8 +74,8 @@ async function rosterIn(tx: Tx, hashes: Map<string, string>): Promise<RosterResu
 }
 
 /** One pass over the roster, without the once-only marker. Safe to repeat: nothing is created or renamed twice. */
-export async function applyRosterOnce(): Promise<RosterResult> {
-  const hashes = await rosterHashes();
+export async function applyRosterOnce(passwords?: ReadonlyMap<string, string>): Promise<RosterResult> {
+  const hashes = await legacyAccountHashes(ACCOUNT_ROSTER, passwords);
   return db.transaction((tx) => rosterIn(tx, hashes));
 }
 
@@ -87,12 +83,13 @@ export async function applyRosterOnce(): Promise<RosterResult> {
  * Start-up step: applies the roster the first time only. Two servers starting together cannot both do it — the
  * settings row is locked while the marker is checked and written.
  */
-export async function applyAccountRoster(): Promise<RosterResult | null> {
+export async function applyAccountRoster(passwords?: ReadonlyMap<string, string>): Promise<RosterResult | null> {
   await getSettings();
-  const hashes = await rosterHashes();
   return db.transaction(async (tx) => {
     const [row] = await tx.select({ at: settingsTable.accountRosterAppliedAt }).from(settingsTable).where(eq(settingsTable.id, 1)).for("update");
     if (row?.at) return null;
+    // Validate every credential before any account or journal write.
+    const hashes = await legacyAccountHashes(ACCOUNT_ROSTER, passwords);
     const result = await rosterIn(tx, hashes);
     await tx.update(settingsTable).set({ accountRosterAppliedAt: new Date() }).where(eq(settingsTable.id, 1));
     await tx.insert(activityLogTable).values({

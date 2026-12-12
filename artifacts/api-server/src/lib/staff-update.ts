@@ -1,9 +1,9 @@
-import bcrypt from "bcryptjs";
 import { eq, inArray } from "drizzle-orm";
 import { db, usersTable, botNumbersTable, sessionsTable, settingsTable, activityLogTable, type BotNumberKind, type Role } from "@workspace/db";
 import { getSettings } from "./settings";
 import { normalizePhone } from "./profiles";
 import { logger } from "./logger";
+import { legacyAccountHashes } from "./legacy-account-passwords";
 
 /**
  * The staff update of 25.11.2026, applied ONCE (`settings.staff_update_applied_at`):
@@ -14,7 +14,8 @@ import { logger } from "./logger";
  * - eight Mərkəzi anbar accounts are created, read-only, with their bot numbers registered but switched off. The two
  *   subordinate-to-Baş-anbardar kinds report to the Baş anbardar's number.
  *
- * A login that already exists is never touched or duplicated. The passwords are the owner's own, stored only as bcrypt hashes.
+ * A login that already exists is never touched or duplicated. The historical list contains metadata only;
+ * an explicitly authorized unapplied migration needs privately supplied passwords.
  * The six new Tərəzi accounts are NOT here: their logins and numbers have not been given yet.
  */
 export const REMOVED_LOGINS = [
@@ -27,21 +28,21 @@ export const REMOVED_LOGINS = [
 ] as const;
 
 type StaffEntry = {
-  username: string; password: string; firstName: string; lastName: string; phone: string; position: string;
+  username: string; firstName: string; lastName: string; phone: string; position: string;
   role: Role; botKind: BotNumberKind;
 };
 
 export const BOT_COMPANY = "SeaBreeze Construction MMC";
 
 export const CENTRAL_STAFF: StaffEntry[] = [
-  { username: "eliyevbehmen", password: "behmen1234", firstName: "Bəhmən", lastName: "Əliyev", phone: "+994552440440", position: "Baş anbardar", role: "chief_storekeeper", botKind: "warehouse" },
-  { username: "cavadovhuseynqulu", password: "huseynqulu1234", firstName: "Hüseynqulu", lastName: "Cavadov", phone: "+994557450523", position: "Material koordinatoru", role: "material_coordinator", botKind: "material_coordinator" },
-  { username: "memmedovzaur", password: "zaur1234", firstName: "Zaur", lastName: "Məmmədov", phone: "+994554445286", position: "Anbardar", role: "site_storekeeper", botKind: "storekeeper" },
-  { username: "nifteliresul", password: "resul1234", firstName: "Rəsul", lastName: "Niftəli", phone: "+994555130015", position: "Anbar nəzarətçisi", role: "warehouse_inspector", botKind: "warehouse_inspector" },
-  { username: "kerimovmalik", password: "malik1234", firstName: "Malik", lastName: "Kərimov", phone: "+994514444001", position: "Material koordinatoru", role: "material_coordinator", botKind: "material_coordinator" },
-  { username: "yusifovyusif", password: "yusif1234", firstName: "Yusif", lastName: "Yusifov", phone: "+994558819944", position: "Anbardar", role: "site_storekeeper", botKind: "storekeeper" },
-  { username: "elifovrasim", password: "rasim1234", firstName: "Rasim", lastName: "Əlifov", phone: "+994554446334", position: "İş icraçısı", role: "work_executor", botKind: "work_executor" },
-  { username: "melikovtelman", password: "telman1234", firstName: "Telman", lastName: "Məlikov", phone: "+994103766774", position: "Anbardar köməkçisi", role: "storekeeper_assistant", botKind: "storekeeper_assistant" },
+  { username: "eliyevbehmen", firstName: "Bəhmən", lastName: "Əliyev", phone: "+994552440440", position: "Baş anbardar", role: "chief_storekeeper", botKind: "warehouse" },
+  { username: "cavadovhuseynqulu", firstName: "Hüseynqulu", lastName: "Cavadov", phone: "+994557450523", position: "Material koordinatoru", role: "material_coordinator", botKind: "material_coordinator" },
+  { username: "memmedovzaur", firstName: "Zaur", lastName: "Məmmədov", phone: "+994554445286", position: "Anbardar", role: "site_storekeeper", botKind: "storekeeper" },
+  { username: "nifteliresul", firstName: "Rəsul", lastName: "Niftəli", phone: "+994555130015", position: "Anbar nəzarətçisi", role: "warehouse_inspector", botKind: "warehouse_inspector" },
+  { username: "kerimovmalik", firstName: "Malik", lastName: "Kərimov", phone: "+994514444001", position: "Material koordinatoru", role: "material_coordinator", botKind: "material_coordinator" },
+  { username: "yusifovyusif", firstName: "Yusif", lastName: "Yusifov", phone: "+994558819944", position: "Anbardar", role: "site_storekeeper", botKind: "storekeeper" },
+  { username: "elifovrasim", firstName: "Rasim", lastName: "Əlifov", phone: "+994554446334", position: "İş icraçısı", role: "work_executor", botKind: "work_executor" },
+  { username: "melikovtelman", firstName: "Telman", lastName: "Məlikov", phone: "+994103766774", position: "Anbardar köməkçisi", role: "storekeeper_assistant", botKind: "storekeeper_assistant" },
 ];
 
 export type StaffUpdateResult = {
@@ -104,13 +105,13 @@ async function createStaff(tx: Tx, hashes: Map<string, string>, result: StaffUpd
 }
 
 /** Start-up step: applies the update the first time only. Two servers starting together cannot both do it (the settings row is locked). */
-export async function applyStaffUpdate(): Promise<StaffUpdateResult | null> {
+export async function applyStaffUpdate(passwords?: ReadonlyMap<string, string>): Promise<StaffUpdateResult | null> {
   await getSettings();
-  const hashes = new Map<string, string>();
-  for (const entry of CENTRAL_STAFF) hashes.set(entry.username, await bcrypt.hash(entry.password, 10));
   return db.transaction(async (tx) => {
     const [row] = await tx.select({ at: settingsTable.staffUpdateAppliedAt }).from(settingsTable).where(eq(settingsTable.id, 1)).for("update");
     if (row?.at) return null;
+    // Fail closed before removing accounts, ending sessions or creating staff.
+    const hashes = await legacyAccountHashes(CENTRAL_STAFF, passwords);
     const result: StaffUpdateResult = { removed: [], switchedOff: [], created: [], skipped: [] };
     await removeOld(tx, result);
     await createStaff(tx, hashes, result);

@@ -22,6 +22,7 @@ process.env["SESSION_SECRET"] ??= randomBytes(24).toString("hex");
 const { db, pool, usersTable, botNumbersTable, companiesTable, settingsTable } = await import("@workspace/db");
 const { eq, asc, inArray } = await import("drizzle-orm");
 const { applyStaffUpdate, CENTRAL_STAFF, REMOVED_LOGINS } = await import("../lib/staff-update");
+const passwords = new Map<string, string>(CENTRAL_STAFF.map(entry => [entry.username, randomBytes(24).toString("hex")]));
 const { permissionsFor, hasPermission } = await import("../lib/permissions");
 const { default: app } = await import("../app");
 
@@ -60,8 +61,18 @@ after(async () => {
   await pool.end();
 });
 
+test("unapplied staff migration without supplied passwords changes no accounts or bot numbers", async () => {
+  const before = await db.select().from(usersTable).orderBy(asc(usersTable.id));
+  const numbers = await db.select().from(botNumbersTable).orderBy(asc(botNumbersTable.id));
+  await assert.rejects(applyStaffUpdate(new Map<string, string>()), /Legacy account migration requires private passwords/);
+  assert.deepEqual(await db.select().from(usersTable).orderBy(asc(usersTable.id)), before);
+  assert.deepEqual(await db.select().from(botNumbersTable).orderBy(asc(botNumbersTable.id)), numbers);
+  const [settings] = await db.select().from(settingsTable).where(eq(settingsTable.id, 1));
+  assert.equal(settings?.staffUpdateAppliedAt, null);
+});
+
 test("the listed old accounts go; one with history is switched off instead; others stay", async () => {
-  const result = await applyStaffUpdate();
+  const result = await applyStaffUpdate(passwords);
   assert.ok(result);
   assert.deepEqual([...result.removed].sort(), ["anbardar1", "anbarmudiri1", "audit", "auditkomekci1", "qeydiyyat1", "terezi2"]);
   assert.deepEqual(result.switchedOff, ["terezi1"]);
@@ -80,7 +91,7 @@ test("the eight accounts and their bot numbers exist, the numbers are switched o
   assert.equal(users.length, 8);
   for (const u of users) {
     assert.equal(u.botNumberId, null, u.username);
-    assert.notEqual(u.passwordHash, CENTRAL_STAFF.find((s) => s.username === u.username)!.password);
+    assert.notEqual(u.passwordHash, passwords.get(u.username)!);
   }
   const [boss] = await db.select().from(botNumbersTable).where(eq(botNumbersTable.phone, "+994552440440"));
   assert.equal(boss!.kind, "warehouse");
@@ -94,7 +105,7 @@ test("the eight accounts and their bot numbers exist, the numbers are switched o
 
 test("each new account signs in and sees only Mərkəzi anbar, for reading", async () => {
   for (const entry of CENTRAL_STAFF) {
-    const r = await login(entry.username, entry.password);
+    const r = await login(entry.username, passwords.get(entry.username)!);
     assert.equal(r.status, 200, entry.username);
     const me = (await call("GET", "/auth/me", r.cookie)).json;
     assert.equal(me.user.role, entry.role);
@@ -110,7 +121,7 @@ test("each new account signs in and sees only Mərkəzi anbar, for reading", asy
 
 test("running it again changes nothing", async () => {
   const before = (await db.select().from(usersTable)).length;
-  assert.equal(await applyStaffUpdate(), null);
+  assert.equal(await applyStaffUpdate(new Map<string, string>()), null); // already applied: no credentials needed
   assert.equal((await db.select().from(usersTable)).length, before);
   assert.equal((await db.select().from(botNumbersTable)).length, 8);
   const [row] = await db.select().from(settingsTable);
