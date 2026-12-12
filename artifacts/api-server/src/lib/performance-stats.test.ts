@@ -35,3 +35,42 @@ test("percentile uses a bounded histogram and handles long outliers", () => {
   stats.observe("other", 40000, 200);
   assert.equal(stats.drain()[0]?.p95UpperMs, 40000);
 });
+
+test("department endpoints have bounded independent labels", () => {
+  const paths = [
+  "GET /api/hauling/status",
+  "POST /api/hauling/refresh",
+  "GET /api/hauling/dashboard",
+  "GET /api/hauling/receipts",
+  "GET /api/hauling/filters",
+  "GET /api/hauling/shifts",
+  "GET /api/hauling/match-reviews",
+  "GET /api/hauling/point-shift-activity",
+  "GET /api/hauling/point-shift-receipts",
+  "GET /api/hauling/reports/overview",
+  "GET /api/hauling/reports/detail",
+  "GET /api/hauling/contractor-reports/summary",
+  "GET /api/hauling/contractor-reports/rows",
+  "GET /api/hauling/contractor-reports/filters",
+  "GET /api/hauling/contractor-reports/files",
+  "GET /api/cargo/overview",
+  "GET /api/warehouse/requests",
+  "GET /api/warehouse/requests/count",
+  "GET /api/reports/daily",
+  "GET /api/reports/scale",
+  "GET /api/reports/tv",
+  "GET /api/vehicles",
+  "GET /api/drivers"
+];
+  const stats = new RequestStats();
+  for (const label of paths) {
+    const [method, path] = label.split(" ");
+    assert.equal(routeLabel(method!, path!), label);
+    stats.observe(routeLabel(method!, path!), 120, 200);
+  }
+  assert.equal(stats.drain().length, paths.length);
+  assert.equal(routeLabel("GET", "/api/hauling/receipts/123"), "other");
+  assert.equal(routeLabel("GET", "/api/hauling/receipts?q=private"), "other");
+  assert.equal(routeLabel("POST", "/api/hauling/match-reviews/decision"), "other");
+  assert.equal(routeLabel("GET", "/api/cargo/overview/private"), "other");
+});
