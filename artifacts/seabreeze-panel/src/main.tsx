@@ -16,7 +16,8 @@ setLanguageGetter(getLang);
 
 // The stand-in indicator port for automated screen checks: development build only.
 if (import.meta.env.DEV) void import('@/lib/scale-dev');
-if (import.meta.env.PROD) registerServiceWorker();
+// Preserve the existing production worker, but do not activate it in the initial local compiled-mode trial.
+if (import.meta.env.PROD && import.meta.env.VITE_SEABREEZE_LOCAL_BUILT !== '1') registerServiceWorker();
 
 /** What this computer keeps is put back before the first screen, so a panel opened without connection starts signed in. A slow disk does not hold the page up for long. */
 const START_WAIT_MS = 3_000;

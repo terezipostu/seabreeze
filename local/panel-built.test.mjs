@@ -1,0 +1,78 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import http from "node:http";
+import os from "node:os";
+import path from "node:path";
+import { mkdtemp, mkdir, writeFile, rm } from "node:fs/promises";
+import { createBuiltPanel } from "./panel-built.mjs";
+
+async function listen(server) {
+  await new Promise((resolve, reject) => { server.once("error", reject); server.listen(0, "127.0.0.1", resolve); });
+  return server.address().port;
+}
+async function close(server) {
+  server.closeAllConnections();
+  await new Promise(resolve => server.close(resolve));
+}
+async function fixture(t) {
+  const root = await mkdtemp(path.join(os.tmpdir(), "sb-built-"));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  await mkdir(path.join(root, "assets"));
+  await writeFile(path.join(root, "index.html"), "<html>panel</html>");
+  await writeFile(path.join(root, "assets", "app.js"), "export const value = 1;");
+  await writeFile(path.join(root, ".env"), "secret");
+  await writeFile(path.join(root, "sw.js"), "worker");
+  await writeFile(path.join(root, "assets", "app.js.map"), "map");
+  const api = http.createServer(async (req, res) => {
+    let body = ""; for await (const part of req) body += part;
+    res.writeHead(201, { "content-type": "application/json", "set-cookie": ["one=1; HttpOnly", "two=2; SameSite=Lax"] });
+    res.end(JSON.stringify({ url: req.url, method: req.method, body, cookie: req.headers.cookie,
+      forwarded: req.headers["x-forwarded-for"], host: req.headers.host }));
+  });
+  const apiPort = await listen(api);
+  t.after(() => close(api));
+  const panel = await createBuiltPanel({ root, apiPort });
+  const port = await listen(panel);
+  t.after(() => close(panel));
+  return { base: `http://127.0.0.1:${port}`, port, api };
+}
+
+test("built files, navigation, HEAD and safe cache headers", async t => {
+  const { base } = await fixture(t);
+  const page = await fetch(base + "/dasinma/reviews", { headers: { accept: "text/html" } });
+  assert.equal(await page.text(), "<html>panel</html>");
+  const js = await fetch(base + "/assets/app.js");
+  assert.equal(js.headers.get("content-type"), "text/javascript; charset=utf-8");
+  assert.equal(js.headers.get("cache-control"), "no-store");
+  assert.equal(await js.text(), "export const value = 1;");
+  const head = await fetch(base + "/assets/app.js", { method: "HEAD" });
+  assert.equal(head.headers.get("content-length"), "23");
+  assert.equal(await head.text(), "");
+});
+test("no private files, source maps, dev files, or worker", async t => {
+  const { base } = await fixture(t);
+  for (const p of ["/.env", "/sw.js", "/assets/app.js.map", "/assets/missing.js", "/src/main.tsx", "/node_modules/x"]) {
+    const res = await fetch(base + p, { headers: { accept: "text/html" } });
+    assert.equal(res.status, 404, p);
+  }
+  assert.equal((await fetch(base + "/assets%2fapp.js")).status, 400);
+  assert.equal((await fetch(base + "/%61pi/healthz")).status, 400);
+  assert.equal((await fetch(base + "/", { method: "POST" })).status, 405);
+});
+test("fixed API proxy preserves request, response cookies and status", async t => {
+  const { base } = await fixture(t);
+  const res = await fetch(base + "/api/example?x=2", { method: "POST", body: "payload",
+    headers: { cookie: "sb_session=fake", "x-forwarded-for": "203.0.113.7" } });
+  assert.equal(res.status, 201);
+  assert.deepEqual(res.headers.getSetCookie(), ["one=1; HttpOnly", "two=2; SameSite=Lax"]);
+  assert.deepEqual(await res.json(), { url: "/api/example?x=2", method: "POST", body: "payload",
+    cookie: "sb_session=fake", forwarded: "127.0.0.1", host: new URL(base).host });
+  assert.equal((await (await fetch(base + "/api/example%2Fvalue")).json()).url, "/api/example%2Fvalue");
+});
+test("API unavailable is 502, never the panel HTML", async t => {
+  const { base, api } = await fixture(t);
+  await close(api);
+  const res = await fetch(base + "/api/healthz");
+  assert.equal(res.status, 502);
+  assert.equal(await res.text(), "API unavailable");
+});

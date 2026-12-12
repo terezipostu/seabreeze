@@ -1,6 +1,7 @@
 // Local run (VS Code / Windows / macOS / Linux), outside Replit.
 //   node local/run.mjs setup   -> creates the tables in the database from DATABASE_URL
 //   node local/run.mjs dev     -> starts the API server and the panel
+//   node local/run.mjs built   -> starts the API and an experimental compiled local panel
 // Settings come from the `.env` file in the project root (copy `.env.local.example` to `.env`).
 import { readFileSync, existsSync } from "node:fs";
 import { spawn, spawnSync } from "node:child_process";
@@ -49,8 +50,9 @@ const mode = process.argv[2];
 if (mode === "setup") {
   process.exit(run(["--filter", "@workspace/db", "run", "push"]).status ?? 1);
 }
-if (mode !== "dev") {
-  console.error("İstifadə: node local/run.mjs setup  |  node local/run.mjs dev");
+const built = mode === "built";
+if (mode !== "dev" && !built) {
+  console.error("İstifadə: node local/run.mjs setup  |  node local/run.mjs dev  |  node local/run.mjs built");
   process.exit(1);
 }
 
@@ -66,6 +68,16 @@ try {
 const apiEnv = { PORT: String(apiPort), NODE_ENV: "development", PUBLIC_APP_URL: env.PUBLIC_APP_URL || `http://localhost:${panelPort}`, CORS_ALLOWED_ORIGINS: env.CORS_ALLOWED_ORIGINS || `http://localhost:${panelPort}` };
 console.log("API serveri qurulur...");
 if ((run(["--filter", "@workspace/api-server", "run", "build"], apiEnv).status ?? 1) !== 0) process.exit(1);
+
+// Build before either listener starts, in a separate output directory.
+// Keep the API environment and cookies unchanged; only the frontend is compiled.
+const panelEnv = { PORT: String(panelPort), BASE_PATH: "/", API_PROXY_TARGET: `http://127.0.0.1:${apiPort}` };
+if (built) {
+  console.log("Lokal panelin optimallaşdırılmış versiyası qurulur...");
+  if ((run(["--filter", "@workspace/seabreeze-panel", "run", "build"], {
+    ...panelEnv, NODE_ENV: "production", VITE_SEABREEZE_LOCAL_BUILT: "1",
+  }).status ?? 1) !== 0) process.exit(1);
+}
 
 // The API is a direct Node child, not a pnpm/cmd wrapper. IPC provides a
 // cooperative stop on Windows too; do not signal/kill it in the normal path.
@@ -129,10 +141,17 @@ apiChild = spawn(process.execPath, ["--enable-source-maps", "./dist/index.mjs"],
   shell: false, windowsHide: true, env: { ...env, ...apiEnv },
 });
 watch("API serveri", apiChild);
-panelChild = spawn(launcher.command, [...launcher.prefix, "--filter", "@workspace/seabreeze-panel", "run", "dev"], {
-  cwd: root, stdio: ["ignore", "inherit", "inherit"], shell: false,
-  env: { ...env, PORT: String(panelPort), BASE_PATH: "/", API_PROXY_TARGET: `http://127.0.0.1:${apiPort}` },
-});
+panelChild = built
+  ? spawn(process.execPath, [path.join(root, "local", "panel-built.mjs"),
+      path.join(root, "artifacts", "seabreeze-panel", "dist", "local-built"), String(panelPort), String(apiPort)], {
+      cwd: root, stdio: ["ignore", "inherit", "inherit"], shell: false, windowsHide: true,
+      // The static child has no need for the project's database or bot credentials.
+      env: process.env,
+    })
+  : spawn(launcher.command, [...launcher.prefix, "--filter", "@workspace/seabreeze-panel", "run", "dev"], {
+      cwd: root, stdio: ["ignore", "inherit", "inherit"], shell: false,
+      env: { ...env, ...panelEnv, VITE_SEABREEZE_LOCAL_BUILT: "0" },
+    });
 watch("Panel", panelChild);
 
 // Do not use Ctrl+C as the recommended Windows path: the enclosing pnpm

@@ -8,6 +8,7 @@
     "test": "pnpm -r --if-present run test",
     "local:setup": "node local/run.mjs setup",
     "local:dev": "node local/run.mjs dev",
+    "local:built": "node local/run.mjs built",
     "typecheck:libs": "tsc --build",
     "typecheck": "pnpm run typecheck:libs && pnpm -r --filter \"./artifacts/**\" --filter \"./scripts\" --if-present run typecheck"
   },

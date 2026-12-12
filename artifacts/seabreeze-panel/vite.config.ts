@@ -29,18 +29,22 @@ if (!basePath) {
   );
 }
 
+// The local trial keeps a separate output directory and does not install a new service worker.
+const localBuilt = process.env.VITE_SEABREEZE_LOCAL_BUILT === '1';
+const outDir = path.resolve(import.meta.dirname, localBuilt ? 'dist/local-built' : 'dist/public');
+
 export default defineConfig({
   base: basePath,
   plugins: [
     react(),
     tailwindcss(),
-    runtimeErrorOverlay(),
-    // Production build only: keeps the panel's files in the browser so it opens without connection.
-    serviceWorker({
-      outDir: path.resolve(import.meta.dirname, 'dist/public'),
+    ...(localBuilt ? [] : [runtimeErrorOverlay()]),
+    // Existing production builds keep their service worker; the local trial does not install one.
+    ...(localBuilt ? [] : [serviceWorker({
+      outDir,
       template: path.resolve(import.meta.dirname, 'sw/sw.template.js'),
       artifactDir: path.resolve(import.meta.dirname),
-    }),
+    })]),
     ...(process.env.NODE_ENV !== 'production' &&
     process.env.REPL_ID !== undefined
       ? [
@@ -98,7 +102,7 @@ export default defineConfig({
     ],
   },
   build: {
-    outDir: path.resolve(import.meta.dirname, 'dist/public'),
+    outDir,
     emptyOutDir: true,
     rollupOptions: {
       output: {
