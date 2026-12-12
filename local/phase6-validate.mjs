@@ -3,7 +3,7 @@
  * Optional --db uses only the previously prepared local PostgreSQL 127.0.0.1:5433.
  */
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdtempSync, mkdirSync, copyFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, mkdirSync, lstatSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -18,7 +18,18 @@ const patches = [
   ['performance/phase-6-dashboard-measures', '95a31403ed69fc1300d8d7b5e74c890a2e29c1e8'],
   ['performance/phase-6-local-built', 'a12bcf4f19588f781d5c4e7d231a1e594e0d5461'],
 ];
-const personalFile = 'artifacts/seabreeze-panel/src/pages/on-site.tsx';
+// Explicitly allow only the two known local unstaged files. Never commit them.
+const localFiles = [
+  'artifacts/api-server/src/index.ts',
+  'artifacts/seabreeze-panel/src/pages/on-site.tsx',
+];
+function changedLocalFiles(status) {
+  const entries = status.split('\0').filter(Boolean);
+  const allowed = new Set(localFiles.map(file => ' M ' + file));
+  ensure(entries.every(entry => allowed.has(entry)) &&
+    new Set(entries).size === entries.length, 'Unexpected local changes. Nothing has been changed.');
+  return entries.map(entry => entry.slice(3));
+}
 const withDb = process.argv.includes('--db');
 let checkout, base, head, stage = 'preflight';
 const completed = [];
@@ -26,7 +37,7 @@ function ensure(ok, message) { if (!ok) throw new Error(message); }
 function git(args, cwd = process.cwd(), capture = true) {
   const r = spawnSync('git', args, { cwd, encoding: 'utf8', stdio: capture ? ['ignore', 'pipe', 'pipe'] : 'inherit', shell: false });
   ensure(r.status === 0, 'Git operation failed: ' + args[0]);
-  return capture ? r.stdout.trim() : '';
+  return capture ? r.stdout.trimEnd() : '';
 }
 function checkLocalDb() {
   let a, b;
@@ -57,10 +68,14 @@ try {
   const origin = git(['remote', 'get-url', 'origin'], root);
   ensure(/^(?:https:\/\/github\.com\/|git@github\.com:|ssh:\/\/git@github\.com\/)terezipostu\/seabreeze(?:\.git)?\/?$/i.test(origin), 'Unexpected origin repository.');
   base = git(['rev-parse', 'HEAD'], root);
-  const status = git(['status', '--porcelain=v1', '--untracked-files=normal'], root, true);
-  // trim() above strips the leading status space; accept exactly one known unstaged file.
-  const knownDirty = status === 'M ' + personalFile;
-  ensure(!status || knownDirty, 'Unexpected local changes. Nothing has been changed.');
+  const status = git(['status', '--porcelain=v1', '-z', '--untracked-files=normal'], root);
+  const dirty = changedLocalFiles(status);
+  const snapshots = dirty.map(file => {
+    const absolute = path.join(root, file);
+    ensure(lstatSync(absolute).isFile(), 'Expected a regular local file: ' + file);
+    return { file, bytes: readFileSync(absolute) };
+  });
+  console.log('Preserving local unstaged files: ' + (dirty.join(', ') || 'none'));
   const dbEnv = withDb ? checkLocalDb() : {};
   const helper = await import(pathToFileURL(path.join(root, 'local/startup-utils.mjs')).href);
   const pnpm = helper.resolvePnpm(process.platform, process.env.npm_execpath, process.execPath, existsSync);
@@ -80,7 +95,14 @@ try {
     git(['-c', 'core.hooksPath=' + hooks, '-c', 'user.name=SeaBreeze Validation', '-c', 'user.email=validation@localhost', 'cherry-pick', sha], checkout, false);
   }
   head = git(['rev-parse', 'HEAD'], checkout);
-  if (knownDirty) copyFileSync(path.join(root, personalFile), path.join(checkout, personalFile));
+  for (const { file, bytes } of snapshots) {
+    // If a patch also edits a local file, stop rather than hiding that change.
+    ensure(git(['diff', '--name-only', base, head, '--', file], checkout) === '',
+      'A phase 6 patch overlaps a protected local file: ' + file);
+    const target = path.join(checkout, file);
+    ensure(lstatSync(target).isFile(), 'Expected a regular file in the isolated checkout: ' + file);
+    writeFileSync(target, bytes);
+  }
   ensure(!existsSync(path.join(checkout, '.env')) && !existsSync(path.join(checkout, 'local-data')), 'Unexpected private files in isolated checkout.');
   const env = isolatedEnv({ CI: 'true', NODE_ENV: 'test', LOG_LEVEL: 'silent' });
   const p = (args, label, extra = {}) => run(pnpm.command, [...pnpm.prefix, ...args], checkout, { ...env, ...extra }, label);
@@ -105,7 +127,15 @@ try {
     p(['--filter','@workspace/api-server','exec','tsx','--test','--test-name-pattern=Uğursuz, natamam|optional receipt prefilter|optional sync timings','src/lib/hauling/sync.test.ts'], 'Selected isolated sync tests', dbEnv);
   }
   ensure(git(['rev-parse','HEAD'], root) === base, 'Live branch changed during validation.');
-  const report = { result: withDb ? 'SELECTED_TESTS_PASSED' : 'BUILD_AND_UNIT_TESTS_PASSED_DB_NOT_RUN', base, head, checkout, completed, databaseTests: withDb, liveDeployment: false };
+  ensure(git(['status', '--porcelain=v1', '-z', '--untracked-files=normal'], root) === status,
+    'Live working-tree status changed during validation; results require review.');
+  for (const { file, bytes } of snapshots) {
+    ensure(readFileSync(path.join(root, file)).equals(bytes),
+      'A protected local file changed during validation: ' + file);
+    ensure(readFileSync(path.join(checkout, file)).equals(bytes),
+      'A protected copy changed during validation: ' + file);
+  }
+  const report = { result: withDb ? 'SELECTED_TESTS_PASSED' : 'BUILD_AND_UNIT_TESTS_PASSED_DB_NOT_RUN', base, head, checkout, preservedLocalFiles: dirty, completed, databaseTests: withDb, liveDeployment: false };
   writeFileSync(path.join(sandbox, 'validation.json'), JSON.stringify(report, null, 2));
   console.log('\n' + JSON.stringify(report, null, 2));
   console.log('Live server and working files were not modified. Do not deploy yet.');
