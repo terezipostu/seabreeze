@@ -31,6 +31,42 @@ function changedLocalFiles(status) {
   return entries.map(entry => entry.slice(3));
 }
 const withDb = process.argv.includes('--db');
+const resumePath = process.env.SEABREEZE_PHASE6_RESUME || '';
+const dashboardFile = 'artifacts/api-server/src/lib/record-measures.ts';
+const dashboardCommit = '95a31403ed69fc1300d8d7b5e74c890a2e29c1e8';
+const expectedOurs = 'a19ba4a7637e9198612f7c1e7324690cb319be2c';
+const expectedTheirs = '5a2bb2443330d2eb1d48f5a60a125a24298072e1';
+
+function resolveDashboard(checkout, hooks) {
+  ensure(git(['rev-parse', 'CHERRY_PICK_HEAD'], checkout) === dashboardCommit, 'Unexpected cherry-pick.');
+  const state = git(['status','--porcelain=v1','-z','--untracked-files=normal'], checkout).split('\0').filter(Boolean).sort();
+  const expected = [
+    'UU ' + dashboardFile,
+    'M  artifacts/api-server/src/lib/reports/reports.test.ts',
+    'M  artifacts/api-server/src/routes/dashboard.ts',
+    'A  docs/performance/phase-6-dashboard-measures.md',
+  ].sort();
+  ensure(JSON.stringify(state) === JSON.stringify(expected), 'Unexpected conflict paths; no automatic resolution.');
+  ensure(git(['rev-parse', ':2:' + dashboardFile], checkout) === expectedOurs &&
+    git(['rev-parse', ':3:' + dashboardFile], checkout) === expectedTheirs,
+    'Unknown conflict contents; no automatic resolution.');
+  const before = git(['show', ':2:' + dashboardFile], checkout);
+  const incoming = git(['show', ':3:' + dashboardFile], checkout);
+  function parts(source) {
+    const start = 'export async function figuresBetween(';
+    const i = source.indexOf(start), j = source.indexOf('\nexport type Bucket = ', i);
+    ensure(i >= 0 && j > i && source.indexOf(start, i+1) < 0, 'Unexpected function boundaries.');
+    return [source.slice(0, i), source.slice(i, j), source.slice(j)];
+  }
+  const [prefix, , suffix] = parts(before);
+  const [, next] = parts(incoming);
+  const destination = path.join(checkout, dashboardFile);
+  ensure(lstatSync(destination).isFile(), 'Expected regular conflict file.');
+  writeFileSync(destination, prefix + next + suffix + '\n', 'utf8');
+  git(['add','--',dashboardFile], checkout, false);
+  git(['-c','core.hooksPath=' + hooks,'-c','user.name=SeaBreeze Validation','-c','user.email=validation@localhost','-c','commit.gpgSign=false','-c','core.editor=true','cherry-pick','--continue'],checkout,false);
+  console.log('Resolved verified dashboard conflict, preserving the rest of the local file.');
+}
 let checkout, base, head, stage = 'preflight';
 const completed = [];
 function ensure(ok, message) { if (!ok) throw new Error(message); }
@@ -79,20 +115,48 @@ try {
   const dbEnv = withDb ? checkLocalDb() : {};
   const helper = await import(pathToFileURL(path.join(root, 'local/startup-utils.mjs')).href);
   const pnpm = helper.resolvePnpm(process.platform, process.env.npm_execpath, process.execPath, existsSync);
-  stage = 'fetch pinned patches';
-  for (const [branch, sha] of patches) {
-    git(['fetch', '--no-tags', 'origin', 'refs/heads/' + branch], root, false);
-    ensure(git(['rev-parse', 'FETCH_HEAD'], root) === sha, 'Unexpected remote commit: ' + branch);
+  let sandbox, hooks, remaining = patches;
+  if (resumePath) {
+    stage = 'verify retained isolated checkout';
+    checkout = path.resolve(resumePath);
+    sandbox = path.dirname(checkout);
+    ensure(path.basename(checkout) === 'checkout' && /^seabreeze-phase6-[a-zA-Z0-9]+$/.test(path.basename(sandbox)) &&
+      path.relative(tmpdir(), path.dirname(sandbox)) === '', 'Resume requires the original temporary checkout.');
+    ensure(lstatSync(sandbox).isDirectory() && lstatSync(checkout).isDirectory() && lstatSync(path.join(checkout,'.git')).isFile(), 'Unexpected worktree layout.');
+    ensure(path.resolve(git(['rev-parse','--show-toplevel'],checkout)) === checkout &&
+      git(['rev-parse','--path-format=absolute','--git-common-dir'],checkout) === git(['rev-parse','--path-format=absolute','--git-common-dir'],root) &&
+      git(['branch','--show-current'],checkout) === '', 'Resume target is not the detached project worktree.');
+    const expectedHistory = ['9df6ad1','cf32e5c','004693a','53e9fbe','20a9214'];
+    const actualHistory = git(['log','-5','--format=%H'],checkout).split(/\r?\n/);
+    ensure(actualHistory.length === expectedHistory.length && expectedHistory.every((id,i)=>actualHistory[i].startsWith(id)) &&
+      git(['rev-parse','HEAD~5'],checkout) === base, 'Unexpected retained worktree history.');
+    hooks = path.join(sandbox,'empty-hooks');
+    ensure(lstatSync(hooks).isDirectory() && !existsSync(path.join(checkout,'.env')) && !existsSync(path.join(checkout,'local-data')), 'Unexpected private files or hooks directory.');
+    for (const [,sha] of patches) ensure(git(['rev-parse',sha+'^{commit}'],root)===sha,'Pinned commit not available.');
+    stage = 'resolve known dashboard conflict';
+    resolveDashboard(checkout,hooks);
+    remaining = patches.slice(6);
+  } else {
+    stage = 'fetch pinned patches';
+    for (const [branch, sha] of patches) {
+      git(['fetch', '--no-tags', 'origin', 'refs/heads/' + branch], root, false);
+      ensure(git(['rev-parse', 'FETCH_HEAD'], root) === sha, 'Unexpected remote commit: ' + branch);
+    }
+    sandbox = mkdtempSync(path.join(tmpdir(), 'seabreeze-phase6-'));
+    checkout = path.join(sandbox, 'checkout');
+    hooks = path.join(sandbox, 'empty-hooks');
+    mkdirSync(hooks);
+    stage = 'create isolated checkout';
+    git(['-c', 'core.hooksPath=' + hooks, 'worktree', 'add', '--detach', checkout, base], root, false);
   }
-  const sandbox = mkdtempSync(path.join(tmpdir(), 'seabreeze-phase6-'));
-  checkout = path.join(sandbox, 'checkout');
-  const hooks = path.join(sandbox, 'empty-hooks');
-  mkdirSync(hooks);
-  stage = 'create isolated checkout';
-  git(['-c', 'core.hooksPath=' + hooks, 'worktree', 'add', '--detach', checkout, base], root, false);
-  for (const [branch, sha] of patches) {
+  for (const [branch, sha] of remaining) {
     stage = 'cherry-pick ' + branch;
-    git(['-c', 'core.hooksPath=' + hooks, '-c', 'user.name=SeaBreeze Validation', '-c', 'user.email=validation@localhost', 'cherry-pick', sha], checkout, false);
+    try {
+      git(['-c', 'core.hooksPath=' + hooks, '-c', 'user.name=SeaBreeze Validation', '-c', 'user.email=validation@localhost', '-c','commit.gpgSign=false','cherry-pick', sha], checkout, false);
+    } catch (err) {
+      if (sha !== dashboardCommit) throw err;
+      resolveDashboard(checkout,hooks);
+    }
   }
   head = git(['rev-parse', 'HEAD'], checkout);
   for (const { file, bytes } of snapshots) {
