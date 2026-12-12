@@ -13,7 +13,7 @@ import { cn } from "@/lib/utils";
 import { Btn, EmptyState, ErrorState, LinkBtn, Page, Pager, SkeletonRows, btnClass } from "@/components/sb/ui";
 import { CatalogPicker, type Picked } from "@/components/sb/catalog-picker";
 import { RecordsTable } from "@/components/sb/records";
-import { ExpandingFilter } from "@/components/sb/menu-search";
+import { SearchField } from "@/components/sb/search-field";
 import { isLeadershipRole } from "@/lib/leadership";
 import { Select } from "@/dasinma/shared";
 
@@ -151,7 +151,7 @@ export default function Records() {
     >
       <section className="sb-card overflow-hidden">
         <div className="flex flex-wrap gap-2 border-b border-[#e1e9f3] p-3">
-          <ExpandingFilter value={qText} onChange={setQText} placeholder={t("list.searchPh")} testId="input-search" />
+          <SearchField className="w-full sm:w-[335px]" value={qText} onChange={setQText} placeholder={t("list.searchPh")} testId="input-search" />
           <input type="date" value={dateFrom} onChange={(e) => set({ dateFrom: e.target.value || null })} className="sb-input !h-8 !w-[140px]" aria-label={t("common.dateFrom")} title={t("common.dateFrom")} data-testid="input-date-from" />
           <input type="date" value={dateTo} onChange={(e) => set({ dateTo: e.target.value || null })} className="sb-input !h-8 !w-[140px]" aria-label={t("common.dateTo")} title={t("common.dateTo")} data-testid="input-date-to" />
           <Select hoverOpen={leadership} value={operationType ?? ""} onChange={v => set({ operationType: v || null })} className="!h-8 !w-[160px]" testId="select-type" ariaLabel={t("rec.type")}>
@@ -175,7 +175,7 @@ export default function Records() {
               <option value="">{t("common.status")}</option>
               {STATUSES.map((s) => <option key={s} value={s}>{L.status(s)}</option>)}
             </select>
-            <input value={plateText} onChange={(e) => setPlateText(e.target.value.toUpperCase())} placeholder={t("list.plateFilter")} className="sb-input !h-8 !w-[130px]" data-testid="input-plate-filter" />
+            <SearchField compact className="w-full sm:w-[150px]" value={plateText} onChange={text => setPlateText(text.toUpperCase())} placeholder={t("list.plateFilter")} testId="input-plate-filter" />
             <CatalogPicker kind="company" value={company} onChange={pick("companyId")} placeholder={t("pick.company")} testId="pick-company" className="w-full sm:w-[210px]" />
             <CatalogPicker kind="project" value={project} onChange={pick("projectId")} placeholder={t("pick.project")} testId="pick-project" className="w-full sm:w-[210px]" />
             <CatalogPicker kind="product" value={product} onChange={pick("productId")} placeholder={t("pick.product")} testId="pick-product" className="w-full sm:w-[210px]" />

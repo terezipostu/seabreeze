@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { SearchField } from "@/components/sb/search-field";
 import { useQuery } from "@tanstack/react-query";
 import type { HaulingReceiptList } from "@workspace/api-client-react";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -76,18 +77,20 @@ export function PointShiftDetail({ selection, onClose }: { selection: PointShift
     ? t("hl.sh.detailOpenPeriod", { from: fmtDT(startedAt) })
     : `${periodText} · ${t(part === "day" ? "hl.sh.detailDay" : part === "night" ? "hl.sh.detailNight" : "hl.sh.detailTotal")}`;
   const mismatch = part === "open" && !hasFilters(applied) && data && ((selection.sourceTrips != null && selection.sourceTrips !== data.trips) || !sameTotals(selection.sourceTotals ?? [], data.totals));
-  const input = (key: ColumnKey, label: string, type: "text" | "number" | "date" | "time" = "text") => (
+  const input = (key: ColumnKey, label: string, type: "text" | "number" | "date" | "time" = "text") => type === "text" ? (
+    <SearchField compact className="w-full" value={draft[key] ?? ""} onChange={text => setFilter(key, text)}
+      aria-label={label} title={label} placeholder={t("common.search")} maxLength={160} testId={`point-shift-${key}`} />
+  ) : (
     <input
       type={type}
       value={draft[key] ?? ""}
       onChange={e => setFilter(key, e.target.value)}
       aria-label={label}
       title={label}
-      placeholder={type === "text" ? t("common.search") : type === "number" ? "=" : undefined}
-      maxLength={type === "text" ? 160 : undefined}
+      placeholder={type === "number" ? "=" : undefined}
       min={type === "number" && key !== "filterQuantity" ? 0 : undefined}
       step={type === "number" ? (key === "filterQuantity" ? "any" : 1) : undefined}
-      className="sb-input !h-[30px] block box-border w-full min-w-0 max-w-full px-2 text-left text-[11.5px] font-normal"
+      className="sb-input sb-search-lookup !h-[30px] block box-border w-full min-w-0 max-w-full px-2 text-left text-[11.5px] font-normal"
       data-testid={`point-shift-${key}`}
     />
   );

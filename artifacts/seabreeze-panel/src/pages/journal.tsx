@@ -1,4 +1,5 @@
 import { Fragment, useState } from "react";
+import { SearchField } from "@/components/sb/search-field";
 import { Link } from "wouter";
 import { useQueryClient } from "@tanstack/react-query";
 import { ChevronDown, ChevronRight, Eye, EyeOff, Lock, ScrollText, Trash2, X } from "lucide-react";
@@ -99,7 +100,8 @@ export default function Journal() {
             <option value="">{t("jr.entity")}</option>
             {ENTITIES.map((a) => <option key={a} value={a}>{a}</option>)}
           </select>
-          <input value={record} onChange={(e) => { setRecord(e.target.value.replace(/\D/g, "")); setPage(1); }} placeholder={t("jr.record")} className="sb-input !h-8 !w-[100px]" data-testid="input-record-filter" />
+          <SearchField compact className="w-[122px]" value={record} inputMode="numeric" placeholder={t("jr.record")}
+            onChange={text => { setRecord(text.replace(/\D/g, "")); setPage(1); }} testId="input-record-filter" />
           <input type="date" value={from} onChange={(e) => { setFrom(e.target.value); setPage(1); }} className="sb-input !h-8 !w-[140px]" data-testid="input-jr-from" />
           <input type="date" value={to} onChange={(e) => { setTo(e.target.value); setPage(1); }} className="sb-input !h-8 !w-[140px]" data-testid="input-jr-to" />
           <Btn variant="ghost" onClick={reset} testId="button-jr-clear"><X size={13} />{t("common.clear")}</Btn>

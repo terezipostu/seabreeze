@@ -1,4 +1,4 @@
-import { ExpandingFilter } from "@/components/sb/menu-search";
+import { SearchField } from "@/components/sb/search-field";
 import { useMemo, useState } from "react";
 import { isSameMonth } from "date-fns";
 import { fmtD, fmtNum } from "@/lib/format";
@@ -45,14 +45,14 @@ export default function MachinesPage() {
         { key: "rented", label: <>{t("tr.m.rented")} <span className="text-[#8a9bb0]">{counts.rented}</span></> },
       ]} />
       <Section
-        title={<span>{rows.length} / {state.machines.length}</span>}
+        title={<span className="inline-block min-w-[80px] whitespace-nowrap tabular-nums">{rows.length} / {state.machines.length}</span>}
         extra={
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex min-w-0 flex-1 flex-wrap items-center justify-end gap-2">
             <Select value={status} onChange={setStatus} className="!h-8 !w-[150px]" testId="select-machine-status-filter">
               <option value="">{t("tr.m.status")}: {t("common.all")}</option>
               {MACHINE_STATUSES.map((s) => <option key={s} value={s}>{tk("tr.ms", s)}</option>)}
             </Select>
-            <ExpandingFilter value={q} onChange={setQ} placeholder={t("common.search")} testId="input-machine-search" />
+            <SearchField className="w-full sm:w-[200px]" value={q} onChange={setQ} placeholder={t("common.search")} testId="input-machine-search" />
           </div>
         }
       >

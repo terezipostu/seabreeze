@@ -1,4 +1,4 @@
-import { ExpandingFilter } from "@/components/sb/menu-search";
+import { SearchField } from "@/components/sb/search-field";
 import { useEffect, useMemo, useState } from "react";
 import { useSearch } from "wouter";
 import { fmtD, fmtNum } from "@/lib/format";
@@ -69,14 +69,14 @@ export default function OrdersPage() {
         { key: "out", label: t("tr.o.out") },
       ]} />
       <Section
-        title={<span>{rows.length} / {state.orders.length}</span>}
+        title={<span className="inline-block min-w-[80px] whitespace-nowrap tabular-nums">{rows.length} / {state.orders.length}</span>}
         extra={
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex min-w-0 flex-1 flex-wrap items-center justify-end gap-2">
             <Select value={status} onChange={setStatus} className="!h-8 !w-[150px]" testId="select-order-status-filter">
               <option value="">{t("tr.o.status")}: {t("common.all")}</option>
               {ORDER_STATUSES.map((s) => <option key={s} value={s}>{tk("tr.os", s)}</option>)}
             </Select>
-            <ExpandingFilter value={q} onChange={setQ} placeholder={t("tr.o.search")} testId="input-order-search" />
+            <SearchField className="w-full sm:w-[240px]" value={q} onChange={setQ} placeholder={t("tr.o.search")} testId="input-order-search" />
           </div>
         }
       >

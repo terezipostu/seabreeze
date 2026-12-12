@@ -1,0 +1,66 @@
+import { useRef, type ComponentPropsWithoutRef, type RefObject } from "react";
+import { Search, X } from "lucide-react";
+import { t } from "@/i18n";
+import { cn } from "@/lib/utils";
+
+type Props = Omit<ComponentPropsWithoutRef<"input">, "value" | "onChange" | "size" | "type"> & {
+  value: string;
+  onChange: (text: string) => void;
+  placeholder: string;
+  testId: string;
+  inputRef?: RefObject<HTMLInputElement | null>;
+  compact?: boolean;
+};
+
+/** A persistent input. The owner keeps all filtering, validation and debounce logic. */
+export function SearchField({
+  value, onChange, placeholder, testId, inputRef, compact, className, onKeyDown, ...props
+}: Props) {
+  const local = useRef<HTMLInputElement>(null);
+  const input = inputRef ?? local;
+  const label = props["aria-label"] ?? placeholder;
+  const clear = () => {
+    onChange("");
+    input.current?.focus({ preventScroll: true });
+  };
+  return (
+    <div className={cn("sb-search-field", compact && "sb-search-compact", className)} data-filled={!!value}>
+      <input
+        ref={input}
+        type="text"
+        role="searchbox"
+        autoComplete="off"
+        enterKeyHint="search"
+        aria-label={label}
+        {...props}
+        className="sb-input sb-search-input"
+        placeholder={placeholder}
+        data-testid={testId}
+        value={value}
+        onChange={e => onChange(e.target.value)}
+        onKeyDown={e => {
+          if (e.nativeEvent.isComposing) return;
+          onKeyDown?.(e);
+          if (e.key === "Escape" && value && !e.defaultPrevented && !e.isPropagationStopped()) {
+            e.preventDefault();
+            e.stopPropagation();
+            clear();
+          }
+        }}
+      />
+      <Search size={15} className="sb-search-lens" aria-hidden="true" />
+      {value && !props.disabled && !props.readOnly && (
+        <button
+          type="button"
+          aria-label={t("common.clear") + " · " + label}
+          className="sb-search-clear"
+          data-testid={testId + "-clear"}
+          onMouseDown={e => e.preventDefault()}
+          onClick={clear}
+        >
+          <X size={14} aria-hidden="true" />
+        </button>
+      )}
+    </div>
+  );
+}

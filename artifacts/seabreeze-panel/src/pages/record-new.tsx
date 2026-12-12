@@ -513,7 +513,7 @@ export default function RecordNew() {
                           form.setValue("plateNumber", p, { shouldDirty: true, shouldValidate: true });
                           if (p !== lookupPlate) { appliedFor.current = ""; setLookupPlate(p); }
                         }}
-                        className={cn(inputCls(err.plateNumber), "font-semibold tracking-[.4px]")}
+                        className={cn(inputCls(err.plateNumber), "sb-search-lookup font-semibold tracking-[.4px]")}
                         placeholder="10-AB-123" data-testid="input-plateNumber"
                       />
                     ) : (
@@ -524,7 +524,7 @@ export default function RecordNew() {
                         onChange: (e) => form.setValue("plateNumber", String(e.target.value).toUpperCase()),
                         onBlur: (e) => { const p = String(e.target.value).trim().toUpperCase(); if (p !== lookupPlate) { appliedFor.current = ""; setLookupPlate(p); } },
                       })}
-                      className={cn(inputCls(err.plateNumber), "font-semibold tracking-[.4px]")}
+                      className={cn(inputCls(err.plateNumber), "sb-search-lookup font-semibold tracking-[.4px]")}
                       placeholder="10-AB-123"
                       data-testid="input-plateNumber"
                     />

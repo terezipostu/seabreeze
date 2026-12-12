@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { SearchField } from "@/components/sb/search-field";
 import { Link } from "wouter";
 import { useQueryClient } from "@tanstack/react-query";
 import { ArrowDownToLine, ArrowUpFromLine, ChevronRight } from "lucide-react";
@@ -11,7 +12,7 @@ import { useAuth } from "@/lib/auth";
 import { apiErrorMessage } from "@/lib/format";
 import { t, tk, type TKey } from "@/i18n";
 import { cn } from "@/lib/utils";
-import { Btn, FormError, Input, Modal, ModalFooter, Section } from "@/components/sb/ui";
+import { Btn, FormError, Modal, ModalFooter, Section } from "@/components/sb/ui";
 import {
   CARGO_DIRECTIONS, CargoDirectionTag, CargoStatusPill, cargoCardHref, cargoDirectionText, cargoStatusText, cargoTitle, invalidateCargo,
 } from "@/components/sb/cargo";
@@ -99,14 +100,14 @@ export function CargoChoiceField({ value, onChange, allowNone = false, online = 
       {value.mode === "existing" && (online ? (
         <div className="mt-2 space-y-2">
           {/* A cargo is found by its number, so nothing but digits can be typed. */}
-          <Input
+          <SearchField
             value={search}
             inputMode="numeric"
             maxLength={20}
             placeholder={t("wh.link.search")}
             aria-label={t("wh.link.search")}
-            onChange={(e) => setSearch(e.target.value.replace(/\D/g, ""))}
-            data-testid="input-cargo-option-search"
+            onChange={text => setSearch(text.replace(/\D/g, ""))}
+            testId="input-cargo-option-search"
           />
           <select
             className={cn("sb-input", !!error && !picked && "sb-err")}

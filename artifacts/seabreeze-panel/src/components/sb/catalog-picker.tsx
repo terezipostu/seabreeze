@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
+import { SearchField } from "@/components/sb/search-field";
 import { useQuery } from "@tanstack/react-query";
-import { Search, X } from "lucide-react";
+import { X } from "lucide-react";
 import {
   getListCompaniesQueryKey, getListProductsQueryKey, getListProjectsQueryKey, listCompanies, listProducts, listProjects,
 } from "@workspace/api-client-react";
@@ -85,7 +86,7 @@ export function CatalogPicker({
 
   const onKey = (e: KeyboardEvent<HTMLInputElement>) => {
     if (e.key === "Escape") {
-      if (open) e.stopPropagation();
+      if (open) { e.preventDefault(); e.stopPropagation(); }
       setOpen(false);
       return;
     }
@@ -124,21 +125,17 @@ export function CatalogPicker({
     <Popover open={open && typed.length > 0} onOpenChange={setOpen}>
       <PopoverAnchor asChild>
         <div ref={anchor} className={cn("relative", className)}>
-          <Search size={13} className="pointer-events-none absolute left-2.5 top-[9.5px] text-[#8396ac]" />
-          <input
+          <SearchField
             value={text}
-            onChange={(e) => { setText(e.target.value); setOpen(true); }}
+            onChange={query => { setText(query); setOpen(!!query); }}
             onFocus={() => setOpen(true)}
             onKeyDown={onKey}
             placeholder={placeholder}
-            aria-label={placeholder}
             role="combobox"
             aria-expanded={open && typed.length > 0}
-            aria-controls={listId}
+            aria-controls={open && items.length ? listId : undefined}
             aria-autocomplete="list"
-            autoComplete="off"
-            className="sb-input !h-8 !pl-8"
-            data-testid={`${testId}-input`}
+            testId={`${testId}-input`}
           />
         </div>
       </PopoverAnchor>

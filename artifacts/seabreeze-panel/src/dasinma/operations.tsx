@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { SearchField } from "@/components/sb/search-field";
 import { Link } from "wouter";
 import {
   getGetHaulingFiltersQueryKey, getGetHaulingOperationQueryKey, useGetHaulingFilters, useGetHaulingOperation,
@@ -80,7 +81,8 @@ export function NameFilters({ filters, testId, only, children, leadershipReport 
         {nameSelect("project", "hl.dash.from", list("project", names.data?.projects ?? []))}
         {nameSelect("point", "hl.dash.to", list("point", names.data?.points ?? []))}
         {nameSelect("transportType", "hl.f.type", LEADERSHIP_MATERIALS)}
-        <input className="sb-input min-w-0 w-full" placeholder={t("hl.f.plate")} aria-label={t("hl.f.plate")} value={filters.state.plate} onChange={e => filters.set("plate", e.target.value)} data-testid={`input-${testId}-plate`} />
+        <SearchField compact className="w-full" placeholder={t("hl.f.plate")} value={filters.state.plate}
+          onChange={text => filters.set("plate", text)} testId={`input-${testId}-plate`} />
         {nameSelect("contractor", "hl.f.contractor", list("contractor", names.data?.contractors ?? []))}
         <HoverFilterSelect className="min-w-0 w-full" value={filters.state.source} onChange={v => filters.set("source", v as "" | HaulingSource)} testId={`select-${testId}-source`} ariaLabel={t("hl.f.source")}>
           <option value="">{t("hl.f.source")}: {t("common.all")}</option>
@@ -93,15 +95,8 @@ export function NameFilters({ filters, testId, only, children, leadershipReport 
   return (
     <div className="flex flex-wrap items-center gap-2">
       {!only && (
-        <input
-          className="sb-input h-[31px]"
-          style={{ width: 150 }}
-          placeholder={t("hl.f.plate")}
-          aria-label={t("hl.f.plate")}
-          value={filters.state.plate}
-          onChange={(e) => filters.set("plate", e.target.value)}
-          data-testid={`input-${testId}-plate`}
-        />
+        <SearchField compact className="w-full sm:w-[155px]" placeholder={t("hl.f.plate")} value={filters.state.plate}
+          onChange={text => filters.set("plate", text)} testId={`input-${testId}-plate`} />
       )}
       {shown.map((f) => (
         <Select key={f.key} value={filters.state[f.key]} onChange={(v) => filters.set(f.key, v)} testId={`select-${testId}-${f.key}`} ariaLabel={t(f.label)} className="max-w-[230px]">

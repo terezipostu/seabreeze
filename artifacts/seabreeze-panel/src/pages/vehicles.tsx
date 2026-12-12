@@ -1,4 +1,4 @@
-import { ExpandingFilter } from "@/components/sb/menu-search";
+import { SearchField } from "@/components/sb/search-field";
 import { useEffect, useState, type ReactNode } from "react";
 import { Link, useLocation, useParams } from "wouter";
 import { useQueryClient } from "@tanstack/react-query";
@@ -107,7 +107,7 @@ export default function Vehicles() {
       <Tabs value={tab} onChange={(k) => setTab(k as "vehicles" | "drivers")} items={[{ key: "vehicles", label: <><Truck size={14} />{t("veh.tabVehicles")}</> }, { key: "drivers", label: <><UserRound size={14} />{t("veh.tabDrivers")}</> }]} />
       <section className="sb-card overflow-hidden">
         <div className="border-b border-[#e1e9f3] p-3">
-          <ExpandingFilter value={q} onChange={setQ} placeholder={t("common.search")} testId="input-search-vehicles" />
+          <SearchField className="w-full sm:w-[280px]" value={q} onChange={setQ} placeholder={t("common.search")} testId="input-search-vehicles" />
         </div>
         {tab === "vehicles" ? (
           vehicles.isLoading ? <SkeletonRows /> : vehicles.isError ? <ErrorState onRetry={() => vehicles.refetch()} /> : !vehicles.data?.length ? <EmptyState title={t("veh.empty")} icon={<Truck size={20} />} /> : (

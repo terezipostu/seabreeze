@@ -1,4 +1,4 @@
-import { ExpandingFilter } from "@/components/sb/menu-search";
+import { SearchField } from "@/components/sb/search-field";
 import { useEffect, useState } from "react";
 import { getListHaulingReceiptsQueryKey, useListHaulingReceipts } from "@workspace/api-client-react";
 import { Page, Pager } from "@/components/sb/ui";
@@ -42,9 +42,7 @@ export default function Receipts() {
       <PrintHeader title={t("hl.rc.title")} from={period.range.from} to={period.range.to} />
       <div className="no-print mb-3 flex flex-col gap-2">
         <PeriodPicker period={period} />
-        <div className="flex flex-wrap items-center gap-2">
-          <ExpandingFilter value={q} onChange={setQ} placeholder={t("hl.rc.search")} testId="input-receipts-search" />
-        </div>
+        <SearchField className="w-full" value={q} onChange={setQ} placeholder={t("hl.rc.search")} testId="input-receipts-search" />
         <NameFilters filters={filters} testId="receipts" />
       </div>
 

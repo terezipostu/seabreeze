@@ -1,4 +1,5 @@
 import { useState, type ReactNode } from "react";
+import { SearchField } from "@/components/sb/search-field";
 import { Link, useLocation, useSearch } from "wouter";
 import { useQuery, useQueryClient, type QueryClient, type UseQueryResult } from "@tanstack/react-query";
 import { ArrowDownToLine, ArrowUpFromLine, ChevronRight, FileSpreadsheet, Package, X } from "lucide-react";
@@ -103,10 +104,12 @@ function FilterBar({ value, onChange }: { value: Filter; onChange: (v: Filter) =
         </div>
       </div>
       <div className="grid min-w-0 flex-1 grid-cols-1 gap-3 sm:grid-cols-[1fr_150px_150px_auto] sm:items-end">
-        <Field label={t("wh.f.search")}>
-          {/* The number is all a cargo is searched by, so nothing but digits can be typed. */}
-          <Input value={value.search} inputMode="numeric" maxLength={20} placeholder={t("wh.f.searchPh")} onChange={(e) => onChange({ ...value, search: e.target.value.replace(/\D/g, "") })} data-testid="input-cargo-search" />
-        </Field>
+        <div className="min-w-0">
+          <label className="sb-label mb-1 block" htmlFor="cargo-number-search">{t("wh.f.search")}</label>
+          <SearchField id="cargo-number-search" value={value.search} inputMode="numeric" maxLength={20}
+            placeholder={t("wh.f.searchPh")} testId="input-cargo-search"
+            onChange={text => onChange({ ...value, search: text.replace(/\D/g, "") })} />
+        </div>
         <Field label={t("wh.f.dateFrom")}>
           <Input type="date" value={value.dateFrom} onChange={(e) => onChange({ ...value, dateFrom: e.target.value })} data-testid="input-date-from" />
         </Field>

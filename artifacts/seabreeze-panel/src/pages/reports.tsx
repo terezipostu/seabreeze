@@ -1,4 +1,5 @@
 import { Link, useLocation } from "wouter";
+import { SearchField } from "@/components/sb/search-field";
 import { FileSpreadsheet, X } from "lucide-react";
 import {
   Direction, OperationType, getGetScaleReportQueryKey, useGetScaleReport,
@@ -272,7 +273,7 @@ export default function Reports() {
           <CatalogPicker kind="company" value={company} onChange={pick("companyId")} placeholder={t("pick.company")} testId="pick-company" className="w-full sm:w-[210px]" />
           <CatalogPicker kind="project" value={project} onChange={pick("projectId")} placeholder={t("pick.project")} testId="pick-project" className="w-full sm:w-[210px]" />
           <CatalogPicker kind="product" value={product} onChange={pick("productId")} placeholder={t("pick.product")} testId="pick-product" className="w-full sm:w-[210px]" />
-          <input value={plateText} onChange={(e) => setPlateText(e.target.value.toUpperCase())} placeholder={t("list.plateFilter")} aria-label={t("list.plateFilter")} className="sb-input !h-8 !w-[130px]" data-testid="input-report-plate" />
+          <SearchField compact className="w-full sm:w-[150px]" value={plateText} onChange={text => setPlateText(text.toUpperCase())} placeholder={t("list.plateFilter")} testId="input-report-plate" />
           {narrowed && <Btn onClick={clear} variant="ghost" testId="button-report-clear"><X size={13} />{t("common.clear")}</Btn>}
         </div>
       </section>

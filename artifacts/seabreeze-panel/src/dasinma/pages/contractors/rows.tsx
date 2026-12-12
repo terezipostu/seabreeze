@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
+import { SearchField } from "@/components/sb/search-field";
 import { Link, useSearch } from "wouter";
-import { Search, X } from "lucide-react";
+import { X } from "lucide-react";
 import { getListContractorReportRowsQueryKey, useListContractorReportRows } from "@workspace/api-client-react";
 import { Page, Pager } from "@/components/sb/ui";
 import { fmtNum } from "@/lib/format";
@@ -62,11 +63,10 @@ export default function ContractorRows() {
       <div className="no-print mb-3 flex flex-col gap-2">
         <ReportPeriodPicker period={period} />
         <div className="flex flex-wrap items-center gap-2">
-          <label className="relative min-w-0 flex-1 basis-[200px]">
-            <Search size={13} className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-[#8a99aa]" />
-            <input className="sb-input h-[31px] pl-8" placeholder={t("hl.cr.f.search")} value={q} onChange={(e) => setQ(e.target.value)} data-testid="input-cr-rows-search" />
-          </label>
-          <input className="sb-input h-[31px] w-[150px]" placeholder={t("hl.cr.f.plate")} value={plate} onChange={(e) => setPlate(e.target.value)} aria-label={t("hl.cr.f.plate")} data-testid="input-cr-rows-plate" />
+          <SearchField className="w-full sm:flex-1 sm:basis-[240px]" value={q} onChange={setQ}
+            placeholder={t("hl.cr.f.search")} testId="input-cr-rows-search" />
+          <SearchField compact className="w-full sm:w-[155px]" value={plate} onChange={setPlate}
+            placeholder={t("hl.cr.f.plate")} testId="input-cr-rows-plate" />
           <Select value={contractor} onChange={setContractor} testId="select-cr-rows-contractor" ariaLabel={t("hl.cr.f.contractor")}>
             <option value="">{t("hl.cr.f.contractor")}: {t("common.all")}</option>
             {filters.data?.contractors.map((c) => <option key={c} value={c}>{c}</option>)}
