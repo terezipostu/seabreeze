@@ -708,6 +708,38 @@ function serializeOne(
   };
 }
 
+/**
+ * One bounded list read. Resolve each visible row's related data inside the
+ * same PostgreSQL statement. The line and correction lookups use the record
+ * ID indexes. Do not join lines into the outer list or change its paging.
+ */
+export async function recordPage(where: SQL | undefined, order: SQL[], limit: number, offset = 0) {
+  const r = recordsTable;
+  const line = recordLinesTable;
+  const correction = correctionRequestsTable;
+  const name = (column: typeof r.createdById | typeof r.cancelledById) =>
+    sql<string | null>`(${db.select({ name: usersTable.fullName }).from(usersTable).where(eq(usersTable.id, column))})`;
+  const lines = db.select({
+    items: sql`json_agg(json_build_object(
+      'id', ${line.id}, 'recordId', ${line.recordId}, 'productId', ${line.productId},
+      'productName', ${line.productName}, 'quantity', ${line.quantity}, 'unit', ${line.unit},
+      'unitText', ${line.unitText}, 'documentWeightKg', ${line.documentWeightKg}, 'sortOrder', ${line.sortOrder}
+    ) order by ${line.sortOrder}, ${line.id})`,
+  }).from(line).where(eq(line.recordId, r.id));
+  const pending = db.select({ n: sql`count(*)::int` }).from(correction)
+    .where(and(eq(correction.recordId, r.id), eq(correction.status, "pending")));
+  const rows = await db.select({
+    record: r, lines: sql<RecordLineRow[] | null>`(${lines})`,
+    author: name(r.createdById), canceller: name(r.cancelledById), pending: sql<number>`(${pending})`,
+  }).from(r).where(where).orderBy(...order).limit(limit).offset(offset);
+  return rows.map(({ record, lines, author, canceller, pending }) => {
+    const users = new Map<number, string>();
+    if (record.createdById !== null && author !== null) users.set(record.createdById, author);
+    if (record.cancelledById !== null && canceller !== null) users.set(record.cancelledById, canceller);
+    return serializeOne(record, lines ?? [], users, pending);
+  });
+}
+
 export async function serializeRecords(rows: RecordRow[]) {
   const ids = rows.map((r) => r.id);
   const [lines, users, pending] = await Promise.all([

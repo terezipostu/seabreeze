@@ -8,7 +8,7 @@ import {
   GetShiftSummaryResponse,
 } from "@workspace/api-zod";
 import { requirePermission } from "../lib/auth";
-import { onSiteCondition, effectiveAt, serializeRecords } from "../lib/records";
+import { onSiteCondition, effectiveAt, recordPage } from "../lib/records";
 import { listPeriodTotalsOverlapping } from "../lib/imports";
 import { OPERATION_TYPE_LABELS } from "../lib/meta";
 import { bakuDayStart, bakuDayEnd, addDays, shiftWindow, dateProblem } from "../lib/time";
@@ -18,24 +18,46 @@ const router: IRouter = Router();
 
 const weightExpr = sql<number>`coalesce(${recordsTable.netKg}, ${recordsTable.documentWeightKg}, 0)`;
 
-async function groupStat(
-  column: typeof recordsTable.senderCompanyName | typeof recordsTable.projectName,
-  start: Date,
-  end: Date,
-  limit = 8,
-) {
-  const rows = await db
-    .select({
-      key: column,
-      count: sql<number>`count(*)::int`,
-      netKg: sql<number>`coalesce(sum(${weightExpr}), 0)::float`,
-    })
-    .from(recordsTable)
-    .where(and(notCancelled, gte(effectiveAt, start), lt(effectiveAt, end), sql`${column} is not null`))
-    .groupBy(column)
-    .orderBy(desc(sql`count(*)`), desc(sql`sum(${weightExpr})`))
-    .limit(limit);
-  return rows.map((r) => ({ key: r.key ?? "", label: r.key ?? "—", count: r.count, netKg: r.netKg }));
+type Rank = { key: string; count: number; netKg: number };
+type Rankings = {
+  companies: Rank[];
+  projects: Rank[];
+  types: (Rank & { key: keyof typeof OPERATION_TYPE_LABELS })[];
+  materials: Rank[];
+  pairs: { projectName: string; productName: string; count: number; netKg: number }[];
+};
+
+/** Five small rankings in one round trip. Keep the original ordering, limits,
+ * document-weight precedence and the different filters of the material lists. */
+async function rankings(start: Date, end: Date) {
+  const r = recordsTable;
+  const l = recordLinesTable;
+  const inDay = and(notCancelled, gte(effectiveAt, start), lt(effectiveAt, end));
+  const top = (key: typeof r.senderCompanyName | typeof r.projectName | typeof r.operationType, byType = false) => sql`
+    (select coalesce(json_agg(g), '[]'::json) from (
+      select ${key} as key, count(*)::int as count, coalesce(sum(${weightExpr}), 0)::float as "netKg"
+      from ${r} where ${inDay} ${byType ? sql`` : sql`and ${key} is not null`}
+      group by ${key} order by count(*) desc ${byType ? sql`` : sql`, sum(${weightExpr}) desc limit 8`}
+    ) g)`;
+  const kg = sql`sum(coalesce(${l.documentWeightKg}, ${r.netKg}, ${r.documentWeightKg}, 0))`;
+  const joined = sql`from ${l} inner join ${r} on ${l.recordId} = ${r.id} where ${inDay}`;
+  const { rows } = await db.execute<Rankings>(sql`
+    select ${top(r.senderCompanyName)} as companies,
+           ${top(r.projectName)} as projects,
+           ${top(r.operationType, true)} as types,
+           (select coalesce(json_agg(g), '[]'::json) from (
+             select ${l.productName} as key, count(*)::int as count, coalesce(${kg}, 0)::float as "netKg"
+             ${joined} and ${ne(r.direction, "out")}
+             group by ${l.productName} order by ${kg} desc, count(*) desc limit 1
+           ) g) as materials,
+           (select coalesce(json_agg(g), '[]'::json) from (
+             select ${r.projectName} as "projectName", ${l.productName} as "productName",
+                    count(*)::int as count, coalesce(${kg}, 0)::float as "netKg"
+             ${joined} and ${r.projectName} is not null
+             group by ${r.projectName}, ${l.productName} order by ${kg} desc, count(*) desc limit 1
+           ) g) as pairs
+  `);
+  return rows[0]!;
 }
 
 router.get("/dashboard/summary", requirePermission("dashboard.full"), async (req, res): Promise<void> => {
@@ -52,49 +74,25 @@ router.get("/dashboard/summary", requirePermission("dashboard.full"), async (req
 async function fullSummary(dateFrom: string, dateTo: string) {
   const start = bakuDayStart(dateFrom);
   const end = bakuDayEnd(dateTo);
-  // A historical record is placed by the date its source gives, so a past period counts it.
-  const inDay = and(notCancelled, gte(effectiveAt, start), lt(effectiveAt, end));
-
   const weekStartStr = addDays(dateTo, -6);
   const weekStart = bakuDayStart(weekStartStr);
 
-  // At most four queries in each wave (including the three inside
-  // serializeRecords). Do not start all
-  // dashboard reads together: the pool is also shared by other departments.
-  // Independent counts share one SQL round trip, without changing predicates.
-  const [counts, onSiteRows, recentRows, periodTotals] = await Promise.all([
+  // Two waves of four statements at most, keeping pool capacity for other departments.
+  const [counts, onSiteVehicles, recentRecords, periodTotals] = await Promise.all([
     db.execute<{ on_site: number; pending: number }>(sql`
       select
         (select count(*)::int from ${recordsTable} where ${onSiteCondition}) as on_site,
         (select count(*)::int from ${correctionRequestsTable}
           where ${eq(correctionRequestsTable.status, "pending")}) as pending
     `),
-    db.select().from(recordsTable).where(onSiteCondition)
-      .orderBy(asc(sql`coalesce(${recordsTable.entryAt}, ${recordsTable.createdAt})`)).limit(12),
-    db.select().from(recordsTable).where(lt(effectiveAt, end))
-      .orderBy(desc(effectiveAt), desc(recordsTable.id)).limit(10),
+    recordPage(onSiteCondition, [asc(sql`coalesce(${recordsTable.entryAt}, ${recordsTable.createdAt})`)], 12),
+    recordPage(lt(effectiveAt, end), [desc(effectiveAt), desc(recordsTable.id)], 10),
     listPeriodTotalsOverlapping(dateFrom, dateTo),
   ]);
 
-  // Preserve the shared period formulas and existing grouping/limit rules.
-  const [totals, byCompany, byProject] = await Promise.all([
+  const [totals, ranked, dayRows, dayExits] = await Promise.all([
     figuresBetween(start, end),
-    groupStat(recordsTable.senderCompanyName, start, end),
-    groupStat(recordsTable.projectName, start, end),
-  ]);
-
-  // Placed records and exits use different time predicates, intentionally.
-  const [typeRows, dayRows, dayExits, materialRows] = await Promise.all([
-    db
-      .select({
-        key: recordsTable.operationType,
-        count: sql<number>`count(*)::int`,
-        netKg: sql<number>`coalesce(sum(${weightExpr}), 0)::float`,
-      })
-      .from(recordsTable)
-      .where(inDay)
-      .groupBy(recordsTable.operationType)
-      .orderBy(desc(sql`count(*)`)),
+    rankings(start, end),
     db
       .select({
         day: sql<string>`to_char((${effectiveAt}) at time zone 'Asia/Baku', 'YYYY-MM-DD')`,
@@ -108,40 +106,11 @@ async function fullSummary(dateFrom: string, dateTo: string) {
       .where(and(notCancelled, gte(effectiveAt, weekStart), lt(effectiveAt, end)))
       .groupBy(sql`1`),
     exitsByDay(weekStart, end),
-    db
-      .select({
-        key: recordLinesTable.productName,
-        count: sql<number>`count(*)::int`,
-        netKg: sql<number>`coalesce(sum(coalesce(${recordLinesTable.documentWeightKg}, ${recordsTable.netKg}, ${recordsTable.documentWeightKg}, 0)), 0)::float`,
-      })
-      .from(recordLinesTable)
-      .innerJoin(recordsTable, eq(recordLinesTable.recordId, recordsTable.id))
-      .where(and(inDay, ne(recordsTable.direction, "out")))
-      .groupBy(recordLinesTable.productName)
-      .orderBy(desc(sql`sum(coalesce(${recordLinesTable.documentWeightKg}, ${recordsTable.netKg}, ${recordsTable.documentWeightKg}, 0))`), desc(sql`count(*)`))
-      .limit(1),
   ]);
-
-  // Enrich the independent lists together, including any overlapping row.
-  const [enriched, pmRows] = await Promise.all([
-    serializeRecords([...onSiteRows, ...recentRows]),
-    db
-      .select({
-        projectName: recordsTable.projectName,
-        productName: recordLinesTable.productName,
-        count: sql<number>`count(*)::int`,
-        netKg: sql<number>`coalesce(sum(coalesce(${recordLinesTable.documentWeightKg}, ${recordsTable.netKg}, ${recordsTable.documentWeightKg}, 0)), 0)::float`,
-      })
-      .from(recordLinesTable)
-      .innerJoin(recordsTable, eq(recordLinesTable.recordId, recordsTable.id))
-      .where(and(inDay, sql`${recordsTable.projectName} is not null`))
-      .groupBy(recordsTable.projectName, recordLinesTable.productName)
-      .orderBy(desc(sql`sum(coalesce(${recordLinesTable.documentWeightKg}, ${recordsTable.netKg}, ${recordsTable.documentWeightKg}, 0))`), desc(sql`count(*)`))
-      .limit(1),
-  ]);
-
-  const onSiteVehicles = enriched.slice(0, onSiteRows.length);
-  const recentRecords = enriched.slice(onSiteRows.length);
+  const label = (r: Rank) => ({ ...r, label: r.key });
+  const byCompany = ranked.companies.map(label);
+  const byProject = ranked.projects.map(label);
+  const { types: typeRows, materials: materialRows, pairs: pmRows } = ranked;
   const byType = typeRows.map((r) => ({ key: r.key, label: OPERATION_TYPE_LABELS[r.key], count: r.count, netKg: r.netKg }));
   const dayMap = new Map(dayRows.map((r) => [r.day, r]));
   const last7Days = Array.from({ length: 7 }, (_, i) => {
@@ -211,11 +180,7 @@ router.get("/dashboard/shift", requirePermission("dashboard.shift", "dashboard.f
     db.select({ n: sql<number>`count(*)::int` })
       .from(recordsTable)
       .where(and(eq(recordsTable.createdById, user.id), onSiteCondition)),
-    db.select()
-      .from(recordsTable)
-      .where(selected ? mine : own)
-      .orderBy(desc(recordsTable.createdAt), desc(recordsTable.id))
-      .limit(10),
+    recordPage(selected ? mine : own, [desc(recordsTable.createdAt), desc(recordsTable.id)], 10),
   ]);
   res.json(
     GetShiftSummaryResponse.parse({
@@ -227,7 +192,7 @@ router.get("/dashboard/shift", requirePermission("dashboard.shift", "dashboard.f
       exits: t?.exits ?? 0,
       netKg: t?.netKg ?? 0,
       openTrips: open?.n ?? 0,
-      recentRecords: await serializeRecords(recent),
+      recentRecords: recent,
     }),
   );
 });

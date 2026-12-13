@@ -42,6 +42,7 @@ import {
   cancelRecord,
   restoreRecord,
   serializeRecords,
+  recordPage,
   serializeRecordById,
   loadHistory,
   findDuplicateInvoice,
@@ -107,20 +108,13 @@ router.get("/records", requirePermission("records.view"), async (req, res): Prom
   const scope = recordScope(req.user!);
   if (scope) conds.push(scope);
   const where = conds.length ? and(...conds) : undefined;
-  const [{ total }] = await db
-    .select({ total: sql<number>`count(*)::int` })
-    .from(recordsTable)
-    .where(where);
-  const rows = await db
-    .select()
-    .from(recordsTable)
-    .where(where)
-    .orderBy(desc(effectiveAt), desc(recordsTable.id))
-    .limit(q.data.pageSize)
-    .offset((q.data.page - 1) * q.data.pageSize);
+  const [[{ total }], items] = await Promise.all([
+    db.select({ total: sql<number>`count(*)::int` }).from(recordsTable).where(where),
+    recordPage(where, [desc(effectiveAt), desc(recordsTable.id)], q.data.pageSize, (q.data.page - 1) * q.data.pageSize),
+  ]);
   res.json(
     ListRecordsResponse.parse({
-      items: await serializeRecords(rows),
+      items,
       total,
       page: q.data.page,
       pageSize: q.data.pageSize,
@@ -162,13 +156,9 @@ router.post("/records", requirePermission("records.create.scale", "records.creat
 // ------------------------------------------------------------ on-site / duplicate / export (static paths before :id)
 
 router.get("/records/on-site", requirePermission("records.view"), async (req, res): Promise<void> => {
-  const rows = await db
-    .select()
-    .from(recordsTable)
-    .where(and(onSiteCondition, recordScope(req.user!)))
-    .orderBy(asc(sql`coalesce(${recordsTable.entryAt}, ${recordsTable.createdAt})`), asc(recordsTable.id))
-    .limit(500);
-  res.json(ListOnSiteVehiclesResponse.parse(await serializeRecords(rows)));
+  const rows = await recordPage(and(onSiteCondition, recordScope(req.user!)),
+    [asc(sql`coalesce(${recordsTable.entryAt}, ${recordsTable.createdAt})`), asc(recordsTable.id)], 500);
+  res.json(ListOnSiteVehiclesResponse.parse(rows));
 });
 
 router.get("/records/duplicate-check", requirePermission("records.view"), async (req, res): Promise<void> => {

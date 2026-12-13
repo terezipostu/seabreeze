@@ -52,7 +52,7 @@ process.env["LOG_LEVEL"] ??= "silent";
 process.env["SESSION_SECRET"] ??= randomBytes(24).toString("hex");
 
 const { db, pool, usersTable, recordsTable, companiesTable, projectsTable, productsTable, activityLogTable, haulingOperationsTable } = await import("@workspace/db");
-const { count, eq } = await import("drizzle-orm");
+const { count, desc, eq } = await import("drizzle-orm");
 const { default: app } = await import("../../app");
 const records = await import("../records");
 const connection = await import("../scale-connection");
@@ -742,6 +742,16 @@ describe("weighbridge reports", () => {
     );
     assert.equal(await listTotal({ ...PERIOD, excludeCancelled: "true" }), 20);
     assert.equal(await listTotal({ ...PERIOD, status: "cancelled" }), 2);
+  });
+
+  test("paged records match the individual serializers, including cancellations and historical lines", async () => {
+    const order = [desc(recordsTable.id)];
+    const rows = await db.select().from(recordsTable).orderBy(...order);
+    const expected = await records.serializeRecords(rows);
+    assert.ok(rows.length > 7);
+    for (let offset = 0; offset < rows.length + 7; offset += 7) {
+      assert.deepEqual(await records.recordPage(undefined, order, 7, offset), expected.slice(offset, offset + 7));
+    }
   });
 
   test("full dashboard preserves ranked groups, seven Baku days and overlapping enriched lists", async () => {
