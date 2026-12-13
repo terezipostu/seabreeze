@@ -1,4 +1,4 @@
-import { and, eq, inArray, sql } from "drizzle-orm";
+import { and, eq, inArray, sql, type SQL } from "drizzle-orm";
 import {
   db, correctionRequestsTable,
   recordsTable,
@@ -11,7 +11,7 @@ import { loadUserNames, updateRecord, HttpError, getRecordRow, loadLines, requir
 import { fieldLabel, CORRECTABLE_FIELDS, DIRECTION_LABELS, UNIT_LABELS } from "./meta";
 import { parseBakuDateTime } from "./time";
 
-export function pendingCorrectionsQuery(userId: number, reviewer: boolean) {
+export function pendingCorrectionsQuery(userId: number | SQL, reviewer: boolean) {
   const c = correctionRequestsTable;
   return db.select({ pending: sql<number>`count(*)::int` }).from(c)
     .where(and(eq(c.status, "pending"), reviewer ? undefined : eq(c.requestedById, userId)));

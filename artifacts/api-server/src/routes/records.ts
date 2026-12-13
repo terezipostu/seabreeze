@@ -1,5 +1,5 @@
 import { Router, type IRouter, type Request, type Response } from "express";
-import { and, asc, desc, eq, sql } from "drizzle-orm";
+import { and, asc, desc, eq, sql, type SQL } from "drizzle-orm";
 import { db, recordsTable, correctionRequestsTable, type User } from "@workspace/db";
 import {
   ListRecordsQueryParams,
@@ -43,6 +43,7 @@ import {
   restoreRecord,
   serializeRecords,
   recordPage,
+  recordPageQuery,
   serializeRecordById,
   loadHistory,
   findDuplicateInvoice,
@@ -155,9 +156,13 @@ router.post("/records", requirePermission("records.create.scale", "records.creat
 
 // ------------------------------------------------------------ on-site / duplicate / export (static paths before :id)
 
-router.get("/records/on-site", requirePermission("records.view"), async (req, res): Promise<void> => {
-  const rows = await recordPage(and(onSiteCondition, recordScope(req.user!)),
+export function onSiteQuery(scope: SQL | undefined) {
+  return recordPageQuery(and(onSiteCondition, scope),
     [asc(sql`coalesce(${recordsTable.entryAt}, ${recordsTable.createdAt})`), asc(recordsTable.id)], 500);
+}
+
+router.get("/records/on-site", requirePermission("records.view"), async (req, res): Promise<void> => {
+  const rows = res.locals.summary?.() ?? await onSiteQuery(recordScope(req.user!)).run();
   res.json(ListOnSiteVehiclesResponse.parse(rows));
 });
 

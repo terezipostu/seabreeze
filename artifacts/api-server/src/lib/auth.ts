@@ -98,26 +98,32 @@ export type SessionRead = {
   matches?: (user: Reader) => boolean;
   query: SummaryQuery<unknown>;
 };
-type Plan = (req: Request, sid: string) => SessionRead | [SessionRead, SessionRead] | undefined;
+type Plan = (req: Request, sid: string) => SessionRead | SessionRead[] | undefined;
 
 function permittedRead(plan: SessionRead, user: Reader) {
   return plan.permissions.some(p => hasPermission(user, p)) && (plan.matches?.(user) ?? true);
 }
 
-// Project a bounded, read-only dashboard inside the current session lookup.
+const roles = Object.keys(ROLE_PERMISSIONS) as Role[];
+
+// Derive SQL checks from the current role table, including the account's
+// bot linkage. Used for individual counters as well as whole dashboards.
+export function sessionAccountMatches(matches: (user: Reader) => boolean) {
+  const permitted = (botNumberId: number | null) => inArray(usersTable.role,
+    roles.filter(role => matches({ role, botNumberId })));
+  return or(
+    and(isNull(usersTable.botNumberId), permitted(null)),
+    and(isNotNull(usersTable.botNumberId), permitted(1)),
+  )!;
+}
+
 // Use the same permission table and device policy as the route. No stored
 // identity, browser-provided account or previous permission decision is used.
 function guardedProjection(req: Request, plan: SessionRead) {
-  const roles = Object.keys(ROLE_PERMISSIONS) as Role[];
-  const permitted = (botNumberId: number | null) => inArray(usersTable.role,
-    roles.filter(role => permittedRead(plan, { role, botNumberId })));
   const device = readDeviceId(req);
   const allowed = and(
     eq(usersTable.isActive, true),
-    or(
-      and(isNull(usersTable.botNumberId), permitted(null)),
-      and(isNotNull(usersTable.botNumberId), permitted(1)),
-    ),
+    sessionAccountMatches(user => permittedRead(plan, user)),
     or(
       eq(usersTable.deviceApproval, false),
       inArray(usersTable.role, roles.filter(role => !gateApplies({ role, deviceApproval: true }))),
@@ -148,16 +154,17 @@ export function attachUser(planFor: Plan): RequestHandler {
     const signed = req.signedCookies as Record<string, string | false> | undefined;
     const sid = signed?.[SESSION_COOKIE];
     if (typeof sid === "string" && sid.length > 0) {
-      // Direct landings may have two mutually exclusive views. Check each
-      // against the live account in SQL and again before decoding the result.
+      // Each projection has its own permission and role checks. The planner
+      // supplies the entire list, never a set of client-provided queries.
       const restoring = req.method === "GET" && req.path === "/api/auth/me";
       const planned = req.method === "GET" ? planFor(req, sid) : undefined;
-      const [plan, alternative] = Array.isArray(planned) ? planned : [planned];
+      const plans = Array.isArray(planned) ? planned : planned ? [planned] : [];
+      const project = () => plans.length === 1 ? guardedProjection(req, plans[0]!)
+        : sql`json_build_array(${sql.join(plans.map(p => guardedProjection(req, p)), sql`, `)})`;
       const lookup = (withDashboard: boolean) => db
         .select({
           user: usersTable, session: sessionsTable, approvedDeviceId: userDevicesTable.id,
-          ...(withDashboard && plan ? { snapshot: guardedProjection(req, plan) } : {}),
-          ...(withDashboard && alternative ? { otherSnapshot: guardedProjection(req, alternative) } : {}),
+          ...(withDashboard && plans.length ? { snapshot: project() } : {}),
           ...(restoring ? { journalHidden: sql<boolean | null>`(select ${settingsTable.journalHidden} from ${settingsTable} where ${settingsTable.id} = 1)` } : {}),
         })
         .from(sessionsTable)
@@ -179,11 +186,11 @@ export function attachUser(planFor: Plan): RequestHandler {
           // Keep a diagnostic code without forwarding that message to logs.
           const code = (err as { cause?: { code?: unknown } } | null)?.cause?.code;
           const state = typeof code === "string" && /^[A-Z0-9]{5}$/.test(code) ? code : "unknown";
-          throw new Error(`Session lookup failed (${plan ? "dashboard" : "session"}, ${state})`);
+          throw new Error(`Session lookup failed (${plans.length ? "dashboard" : "session"}, ${state})`);
         });
       // A dashboard failure cannot prevent session verification. The retry
       // reads only the live session and the normal screen will load its data.
-      const [row] = await (restoring && plan
+      const [row] = await (restoring && plans.length
         ? lookup(true).catch(() => {
             req.log?.warn("Retrying session restore without dashboard");
             return lookup(false);
@@ -197,10 +204,14 @@ export function attachUser(planFor: Plan): RequestHandler {
         if (deviceOk) {
           req.user = row.user;
           // Only the matched handler decodes the authorized result.
-          if (plan && row.snapshot != null && permittedRead(plan, row.user)) {
-            res.locals.summary = () => plan.query.decode(row.snapshot);
-          } else if (alternative && row.otherSnapshot != null && permittedRead(alternative, row.user)) {
-            res.locals.summary = () => alternative.query.decode(row.otherSnapshot);
+          if (row.snapshot != null) {
+            const values = plans.length === 1 ? [row.snapshot] : row.snapshot as unknown[];
+            const reads = plans.flatMap((plan, i) => values[i] != null && permittedRead(plan, row.user)
+              ? [() => plan.query.decode(values[i])] : []);
+            if (reads.length) {
+              res.locals.summary = reads[0];
+              if (restoring) res.locals.dashboardReads = reads;
+            }
           }
           req.sessionId = row.session.id;
           req.deviceVerified = bound;

@@ -7,6 +7,7 @@
  * same file again does not ask twice; the day is resolved again in the same
  * transaction, so the figures follow the decision at once.
  */
+import { combine, selectedRows } from "../../summary-query";
 import { and, asc, eq, gte, inArray, isNotNull, lte, sql } from "drizzle-orm";
 import type { AnyPgColumn } from "drizzle-orm/pg-core";
 import {
@@ -224,9 +225,13 @@ export async function listFilterNames(period: { dateFrom?: string; dateTo?: stri
 
 // ---------------------------------------------------------------- «Yoxlama»
 
-export async function countMatchReviews(): Promise<number> {
-  const [n] = await db.select({ n: sql<number>`count(*)::int` }).from(V);
-  return n?.n ?? 0;
+export function matchReviewCountQuery() {
+  const fields = { total: sql<number>`count(*)::int` };
+  return combine([selectedRows(fields, db.select(fields).from(V))], ([row]) => row?.total ?? 0);
+}
+
+export function countMatchReviews() {
+  return matchReviewCountQuery().run();
 }
 
 export async function listMatchReviews(page: number, pageSize: number) {

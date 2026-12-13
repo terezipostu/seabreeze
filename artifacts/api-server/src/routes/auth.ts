@@ -161,6 +161,15 @@ router.get("/auth/me", requireAuth, async (req, res): Promise<void> => {
   renewDeviceCookie(req, res);
   res.setHeader("Cache-Control", "private, no-store");
   const session = GetMeResponse.parse(await sessionPayload(req.user!, req.deviceVerified === true, req.sessionJournalHidden));
+  if (req.get("X-SB-Overview") === "2" && res.locals.dashboardReads) {
+    const dashboardChoices: unknown[] = [];
+    for (const read of res.locals.dashboardReads) {
+      try { dashboardChoices.push(read()); }
+      catch { req.log?.warn("Skipping unavailable department during session restore"); }
+    }
+    res.json({ ...session, dashboardChoices });
+    return;
+  }
   if (res.locals.summary) {
     try {
       const firstDashboard = res.locals.summary();

@@ -27,7 +27,7 @@ const shift = `/dashboard/shift?${range}`;
 const scale = `/dashboard/summary?${range}`;
 const cargo = `/cargo/overview?${range}&page=1`;
 const identities = {
-  root: "super_admin", boss: "manager", first: "op_1c", second: "op_1c", store: "site_storekeeper",
+  root: "super_admin", boss: "manager", excel: "op_excel", first: "op_1c", second: "op_1c", store: "site_storekeeper",
 } as const;
 type Account = keyof typeof identities;
 const cookies = new Map<Account, string>();
@@ -141,11 +141,11 @@ test("a matching prepared dashboard is consumed once and the next request reads 
   assert.equal((next.body as { recordsToday: number }).recordsToday, 2);
 });
 
-async function restore(account: Account, hint: string, language = "az", cookie = cookies.get(account)!) {
+async function restore(account: Account, hint: string, language = "az", cookie = cookies.get(account)!, version = "1") {
   process.env.SEABREEZE_ENTRY_READS = "1";
   try {
     return await get("/auth/me", cookie, true, {
-      "X-SB-Start": hint, "X-SB-Overview": "1", "X-Language": language,
+      "X-SB-Start": hint, "X-SB-Overview": version, "X-Language": language,
     });
   } finally {
     process.env.SEABREEZE_ENTRY_READS = "0";
@@ -225,6 +225,61 @@ test("a failed optional projection retries only the session and still enforces d
   }
 });
 
+test("sidebar counters and on-site records obey the same per-account permissions in one read", async () => {
+  await pool.query(`insert into correction_requests(record_id, field, reason, requested_by_id)
+    select id, 'netKg', 'test', created_by_id from records where plate_number = 'TEST0'`);
+  for (const [account, count] of [
+    ["root", 1], ["first", 1], ["second", 0], ["excel", 0], ["boss", null],
+  ] as const) {
+    const nav = await compare("/dashboard/navigation", account) as { corrections: number | null; devices: number | null };
+    assert.equal(nav.corrections, count, account);
+    if (account !== "root") assert.equal(nav.devices, null, account);
+    const onSite = await compare("/records/on-site", account) as unknown[];
+    assert.equal(onSite.length, account === "excel" ? 0 : 2, account);
+  }
+  await compare("/hauling/match-reviews/count", "root");
+  for (const path of ["/dashboard/navigation", "/records/on-site", "/hauling/match-reviews/count"]) {
+    assert.equal((await get(path, "")).status, 401);
+    assert.equal((await get(path, cookies.get("store")!)).status, 403);
+  }
+  assert.equal((await get("/hauling/match-reviews/count", cookies.get("boss")!)).status, 403);
+});
+
+test("an early chooser shares one statement and returns only the live account's default dashboards", async () => {
+  for (const [account, paths] of [
+    ["root", { scale, hauling: "/hauling/dashboard", warehouse: cargo }],
+    ["boss", { scale, hauling: `/hauling/dashboard?${range}`, warehouse: cargo }],
+    ["second", { shift }],
+    ["store", { warehouse: cargo }],
+  ] as const) {
+    const cookie = cookies.get(account)!;
+    const plain = await get("/auth/me", cookie);
+    for (const language of ["az", "ru"]) {
+      const dashboardChoices = [];
+      for (const [kind, path] of Object.entries(paths)) {
+        const direct = await get(path, cookie, false, { "X-Language": language });
+        assert.equal(direct.status, 200);
+        dashboardChoices.push({ kind, day: date, language, data: direct.body });
+      }
+      for (const hint of ["picker", "scale", "hauling", "transport", "warehouse"]) {
+        const reply = await restore(account, hint, language, cookie, "2");
+        assert.equal(reply.queries, 1);
+        assert.equal(reply.cache, "private, no-store");
+        assert.deepEqual(reply.body, { ...(plain.body as object), dashboardChoices });
+      }
+    }
+  }
+  const lost = cookies.get("second")!.split("; ").filter(c => !c.startsWith("sb_device=")).join("; ");
+  assert.equal((await restore("second", "picker", "az", lost, "2")).status, 401);
+  const bad = await restore("root", "warehouse?page=2", "az", undefined, "2");
+  assert.ok(!("dashboardChoices" in (bad.body as object)));
+  process.env.SEABREEZE_SESSION_CHOICES = "0";
+  try {
+    const result = await restore("root", "warehouse", "az", undefined, "2");
+    assert.deepEqual((result.body as { dashboardChoices: { kind: string }[] }).dashboardChoices.map(v => v.kind), ["warehouse"]);
+  } finally { delete process.env.SEABREEZE_SESSION_CHOICES; }
+});
+
 test("the next read respects role, bot link, device, active flag and expiration changes", async () => {
   for (const path of [scale, cargo, "/hauling/dashboard"]) {
     assert.equal((await get(path, "")).status, 401);
@@ -236,6 +291,8 @@ test("the next read respects role, bot link, device, active flag and expiration 
   await db.update(usersTable).set({ botNumberId: bot!.id }).where(eq(usersTable.id, ids.get("store")!));
   assert.equal((await get(cargo, cookies.get("store")!)).status, 403);
   assert.ok(!("firstDashboard" in ((await restore("store", "warehouse")).body as object)));
+  const linked = await restore("store", "picker", "az", undefined, "2");
+  assert.ok(!("dashboardChoices" in (linked.body as object)));
   const bound = cookies.get("second")!;
   assert.equal((await get(shift, bound.split("; ").filter(c => !c.startsWith("sb_device=")).join("; "))).status, 401);
   await db.delete(userDevicesTable).where(eq(userDevicesTable.userId, ids.get("second")!));

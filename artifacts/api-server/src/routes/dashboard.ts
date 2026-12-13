@@ -1,6 +1,6 @@
 import { readSummary } from "../lib/shared-read";
 import { Router, type IRouter } from "express";
-import { and, asc, desc, eq, gte, lt, ne, sql, type SQL } from "drizzle-orm";
+import { and, asc, desc, eq, gte, lt, sql, type SQL } from "drizzle-orm";
 import { db, recordsTable, recordLinesTable, correctionRequestsTable } from "@workspace/db";
 import {
   GetDashboardSummaryQueryParams,
@@ -8,6 +8,7 @@ import {
   GetShiftSummaryResponse,
 } from "@workspace/api-zod";
 import { can, requirePermission } from "../lib/auth";
+import type { Permission } from "../lib/permissions";
 import { pendingCorrectionsQuery } from "../lib/corrections";
 import { pendingDevicesQuery } from "../lib/devices";
 import { pendingBotRequestsQuery } from "../lib/bot-records";
@@ -17,7 +18,7 @@ import { overlappingQuery } from "../lib/imports/sessions";
 import { combine, rawRows, selectedRows } from "../lib/summary-query";
 import { OPERATION_TYPE_LABELS } from "../lib/meta";
 import { bakuDayStart, bakuDayEnd, addDays, shiftWindow, dateProblem } from "../lib/time";
-import { bakuDayOf, exitedBetween, figuresQuery, madeInPanel, notCancelled, periodOf, placedBetween, type RecordFigures } from "../lib/record-measures";
+import { exitedBetween, figuresQuery, madeInPanel, notCancelled, periodOf, placedBetween, type RecordFigures } from "../lib/record-measures";
 
 const router: IRouter = Router();
 
@@ -49,55 +50,70 @@ function summaryStats(start: Date, end: Date, weekStart: Date) {
       from ${r} where ${inDay} ${byType ? sql`` : sql`and ${key} is not null`}
       group by ${key} order by count(*) desc ${byType ? sql`` : sql`, sum(${weightExpr}) desc limit 8`}
     ) g)`;
-  const kg = sql`sum(coalesce(${l.documentWeightKg}, ${r.netKg}, ${r.documentWeightKg}, 0))`;
-  const joined = sql`from ${l} inner join ${r} on ${l.recordId} = ${r.id} where ${inDay}`;
+  // Both rankings need the same lines. For a single day give PostgreSQL
+  // the exact record ids as an index condition. For a wide date range let
+  // the planner choose a hash join without building a large id array.
+  const oneDay = end.getTime() - start.getTime() === 86_400_000;
+  const lines = oneDay ? sql`where ${l.recordId} = any(array(select id from selected))` : sql``;
   return rawRows<SummaryStats>(sql`
+    with selected as (
+      select ${r.id} as id, ${r.projectName} as project, ${r.direction} as direction,
+             coalesce(${r.netKg}, ${r.documentWeightKg}, 0) as kg
+      from ${r} where ${inDay}
+    ), items as (
+      select s.project, s.direction, ${l.productName} as product,
+             coalesce(${l.documentWeightKg}, s.kg) as kg
+      from selected s join ${l} on ${l.recordId} = s.id ${lines}
+    )
     select (select row_to_json(f) from (${figuresQuery(start, end)}) f) as figures,
            (select count(*)::int from ${r} where ${onSiteCondition}) as on_site,
            (select count(*)::int from ${correctionRequestsTable}
               where ${eq(correctionRequestsTable.status, "pending")}) as pending,
            (select coalesce(json_agg(g), '[]'::json) from (
-             select ${bakuDayOf(effectiveAt)} as day, count(*)::int as records,
+             select (${effectiveAt} at time zone 'Asia/Baku')::date as day, count(*)::int as records,
                     count(*) filter (where ${r.entryAt} is not null)::int as entries,
                     coalesce(sum(${weightExpr}), 0)::float as "netKg"
              from ${r} where ${and(notCancelled, placedBetween(weekStart, end))} group by 1
            ) g) as days,
            (select coalesce(json_agg(g), '[]'::json) from (
-             select ${bakuDayOf(r.exitAt)} as day, count(*)::int as exits
+             select (${r.exitAt} at time zone 'Asia/Baku')::date as day, count(*)::int as exits
              from ${r} where ${exitedBetween(weekStart, end)} group by 1
            ) g) as exits,
            ${top(r.senderCompanyName)} as companies,
            ${top(r.projectName)} as projects,
            ${top(r.operationType, true)} as types,
            (select coalesce(json_agg(g), '[]'::json) from (
-             select ${l.productName} as key, count(*)::int as count, coalesce(${kg}, 0)::float as "netKg"
-             ${joined} and ${ne(r.direction, "out")}
-             group by ${l.productName} order by ${kg} desc, count(*) desc limit 1
+             select product as key, count(*)::int as count, sum(kg)::float as "netKg"
+             from items where direction <> 'out'
+             group by product order by sum(kg) desc, count(*) desc limit 1
            ) g) as materials,
            (select coalesce(json_agg(g), '[]'::json) from (
-             select ${r.projectName} as "projectName", ${l.productName} as "productName",
-                    count(*)::int as count, coalesce(${kg}, 0)::float as "netKg"
-             ${joined} and ${r.projectName} is not null
-             group by ${r.projectName}, ${l.productName} order by ${kg} desc, count(*) desc limit 1
+             select project as "projectName", product as "productName",
+                    count(*)::int as count, sum(kg)::float as "netKg"
+             from items where project is not null
+             group by project, product order by sum(kg) desc, count(*) desc limit 1
            ) g) as pairs
   `);
 }
 
 // The scale shell needs four numbers only. Do not execute a subquery for
 // a counter this account cannot see. Operators see only their own corrections.
-router.get("/dashboard/navigation", requirePermission("records.view"), async (req, res): Promise<void> => {
-  const user = req.user!;
-  const review = can(user, "corrections.review");
-  const none = sql`null::int`;
-  const { rows } = await db.execute<{
+export function navigationQuery(userId: number | SQL, allowed: (permission: Permission) => SQL) {
+  const counters = rawRows<{
     corrections: number | null; devices: number | null; requests: number | null; cargo: number | null;
   }>(sql`select
-    ${review || can(user, "corrections.create") ? sql`(${pendingCorrectionsQuery(user.id, review)})` : none} as corrections,
-    ${can(user, "devices.review") ? sql`(${pendingDevicesQuery()})::int` : none} as devices,
-    ${can(user, "bot.requests.view") ? sql`(${pendingBotRequestsQuery()})::int` : none} as requests,
-    ${can(user, "cargo.view") ? sql`(${pendingCargoQuery()})::int` : none} as cargo`);
+    case when ${allowed("corrections.review")} then (${pendingCorrectionsQuery(userId, true)})
+         when ${allowed("corrections.create")} then (${pendingCorrectionsQuery(userId, false)}) end as corrections,
+    case when ${allowed("devices.review")} then (${pendingDevicesQuery()})::int end as devices,
+    case when ${allowed("bot.requests.view")} then (${pendingBotRequestsQuery()})::int end as requests,
+    case when ${allowed("cargo.view")} then (${pendingCargoQuery()})::int end as cargo`);
+  return combine([counters], ([row]) => row);
+}
+
+router.get("/dashboard/navigation", requirePermission("records.view"), async (req, res): Promise<void> => {
+  const user = req.user!;
   res.setHeader("Cache-Control", "private, no-store");
-  res.json(rows[0]);
+  res.json(res.locals.summary?.() ?? await navigationQuery(user.id, p => sql`${can(user, p)}`).run());
 });
 
 router.get("/dashboard/summary", requirePermission("dashboard.full"), async (req, res): Promise<void> => {

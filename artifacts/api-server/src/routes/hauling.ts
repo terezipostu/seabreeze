@@ -164,7 +164,7 @@ router.get("/hauling/receipts/:id", view, async (req, res): Promise<void> => {
 // The navigation badge needs no source records or candidate operations.
 router.get("/hauling/match-reviews/count", manage, async (_req, res): Promise<void> => {
   res.setHeader("Cache-Control", "no-store");
-  res.json({ total: await countMatchReviews() });
+  res.json({ total: res.locals.summary?.() ?? await countMatchReviews() });
 });
 
 router.get("/hauling/match-reviews", manage, async (req, res): Promise<void> => {
