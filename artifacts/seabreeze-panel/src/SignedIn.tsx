@@ -4,6 +4,7 @@ import { Redirect, Route, Switch, useLocation } from 'wouter';
 import { useAuth } from '@/lib/auth';
 import { isLeadershipHiddenSection } from '@/lib/leadership';
 import { useDepartment } from '@/lib/department';
+import { observePanel } from '@/lib/panel-performance';
 import { useLiveUpdates } from '@/lib/live-updates';
 import { useOnline } from '@/lib/offline/hooks';
 import { newerVersionReady } from '@/lib/offline/sw-register';
@@ -290,8 +291,12 @@ function DepartmentGate() {
  */
 export default function SignedIn() {
   const [location] = useLocation();
-  const { canAny } = useAuth();
-  useLiveUpdates(location !== TV_PATH);
+  const { canAny, session } = useAuth();
+  const monitor = location !== TV_PATH;
+  useLiveUpdates(monitor);
+  useEffect(() => {
+    return monitor ? observePanel(import.meta.env.BASE_URL) : undefined;
+  }, [monitor, session.user.id]);
   if (location === TV_PATH && canAny('dashboard.full', 'hauling.view')) {
     return (
       <RoutedErrorBoundary>

@@ -79,6 +79,14 @@ export function DepartmentProvider({ children }: { children: ReactNode }) {
     else views.current.delete(department);
   }, [department]);
   const switching = useRef(false);
+  const started = useRef<number | undefined>(undefined);
+  useLayoutEffect(() => {
+    const at = started.current;
+    started.current = undefined;
+    if (department && at !== undefined) {
+      window.dispatchEvent(new CustomEvent("sb:department-commit", { detail: performance.now() - at }));
+    }
+  }, [department]);
   useLayoutEffect(() => {
     if (!department || !switching.current) return;
     switching.current = false;
@@ -88,6 +96,7 @@ export function DepartmentProvider({ children }: { children: ReactNode }) {
   useLayoutEffect(() => () => { pending.current++; }, []);
   const choose = useCallback<Ctx["choose"]>((d, ready, navigate) => {
     const request = ++pending.current;
+    const at = performance.now();
     const from = window.location.href;
     const commit = () => {
       if (request !== pending.current) return;
@@ -99,6 +108,7 @@ export function DepartmentProvider({ children }: { children: ReactNode }) {
         /* storage disabled */
       }
       if (department !== d) {
+        started.current = at;
         remember();
         // Avoid forcing a layout of the new screen just to scroll from 0 to 0.
         switching.current = !!(views.current.get(d)?.top || window.scrollY);
