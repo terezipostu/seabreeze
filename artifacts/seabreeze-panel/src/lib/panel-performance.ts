@@ -19,7 +19,13 @@ export function requestGroup(name: string, api: URL) {
 }
 type Sample = { label: NonNullable<ReturnType<typeof requestGroup>>; ms: number };
 
+function median(sorted: number[]) {
+  const n = sorted.length;
+  return n ? Math.round((sorted[(n - 1) >> 1]! + sorted[n >> 1]!) / 2) : undefined;
+}
+
 export function measurements() {
+  const visits: Record<Department, number[]> = { hauling: [], scale: [], warehouse: [], transport: [] };
   const requests: Sample[] = [];
   let transition: number | undefined;
   let figures: number | undefined;
@@ -38,9 +44,14 @@ export function measurements() {
       waiting = target;
     },
     ready(department: Department, now: number) {
-      if (waiting?.department !== department || now < waiting.at) return;
-      figures = Math.round(now - waiting.at);
+      if (waiting?.department !== department) return;
+      const elapsed = now - waiting.at;
+      if (!Number.isFinite(elapsed) || elapsed < 0) return;
+      figures = Math.round(elapsed);
       waiting = undefined;
+      const recent = visits[department];
+      if (recent.length === 20) recent.shift();
+      recent.push(figures);
     },
     leave(department: Department) {
       if (waiting?.department === department) waiting = undefined;
@@ -51,7 +62,14 @@ export function measurements() {
       const n = times.length;
       return {
         count: n, recent: requests.slice(-5).reverse(), transition, figures, stalls,
-        median: n ? Math.round((times[(n - 1) >> 1]! + times[n >> 1]!) / 2) : undefined,
+        median: median(times),
+        departments: (Object.keys(visits) as Department[]).flatMap(department => {
+          const history = visits[department];
+          return history.length ? [{
+            department, count: history.length, last: history[history.length - 1]!,
+            median: median([...history].sort((a, b) => a - b)),
+          }] : [];
+        }),
         p95: times[Math.ceil(n * 0.95) - 1],
       };
     },

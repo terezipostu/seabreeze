@@ -45,3 +45,31 @@ test("figures track the selected dashboard once and ignore unrelated responses a
   data.ready("scale", 800);
   assert.equal(data.read().figures, undefined);
 });
+
+test("department results keep the latest 20 completed selections per destination", () => {
+  const data = measurements();
+  assert.deepEqual(data.read().departments, []);
+  for (let i = 1; i <= 21; i++) {
+    data.change(1, { department: "scale", at: 100 });
+    data.ready("scale", 100 + i);
+    data.ready("scale", 2000); // background update
+  }
+  data.change(1, { department: "hauling", at: 200 });
+  data.leave("hauling");
+  data.ready("hauling", 300);
+  for (const department of ["warehouse", "transport", "hauling"] as const) {
+    data.change(1, { department, at: 300 });
+    data.ready(department, 314);
+  }
+  data.change(3); // returning to a list has no dashboard metric
+  assert.deepEqual(data.read().departments, [
+    { department: "hauling", count: 1, last: 14, median: 14 },
+    { department: "scale", count: 20, last: 21, median: 12 },
+    { department: "warehouse", count: 1, last: 14, median: 14 },
+    { department: "transport", count: 1, last: 14, median: 14 },
+  ]);
+  data.change(5, { department: "warehouse", at: 10 });
+  data.ready("warehouse", NaN);
+  data.ready("warehouse", 15);
+  assert.deepEqual(data.read().departments[2], { department: "warehouse", count: 2, last: 5, median: 10 });
+});

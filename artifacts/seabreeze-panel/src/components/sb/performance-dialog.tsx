@@ -24,12 +24,11 @@ export default function PerformanceDialog({ onClose }: { onClose: () => void }) 
     [t("perf.figures"), ms(sample.figures)],
     [t("perf.median"), ms(sample.median)],
     [t("perf.p95"), ms(sample.p95)],
-
   ] as const;
   const max = Math.max(1, ...sample.recent.map(r => r.ms));
   return (
     <Dialog open onOpenChange={open => { if (!open) onClose(); }}>
-      <DialogContent className="w-[calc(100%-2rem)] gap-4 rounded-2xl border-[#dce5ef] bg-[#fcfdff] p-5 text-[#19324e] sm:p-6" data-testid="performance-dialog">
+      <DialogContent className="max-h-[92dvh] w-[calc(100%-2rem)] max-w-[580px] gap-3 rounded-2xl border-[#dce5ef] bg-[#fcfdff] p-4 text-[#19324e] sm:p-5" data-testid="performance-dialog">
         <div>
           <DialogTitle className="flex items-center gap-2 text-lg font-semibold">
             <Activity className="text-[#1e6fd9]" size={20} />{t("perf.title")}
@@ -44,6 +43,34 @@ export default function PerformanceDialog({ onClose }: { onClose: () => void }) 
             </div>
           ))}
         </dl>
+        {sample.departments.length > 0 ? (
+          <section data-testid="performance-departments">
+            <table className="w-full table-fixed text-right text-[11px] tabular-nums [overflow-wrap:anywhere] min-[380px]:text-xs">
+              <caption className="pb-2 text-left text-[13px] font-semibold">{t("perf.byDepartment")}</caption>
+              <thead className="text-[#526987]">
+                <tr>
+                  <th scope="col" className="w-[35%] pb-1 text-left font-medium">{t("perf.department")}</th>
+                  <th scope="col" className="w-[12%] pb-1 font-medium">{t("perf.count")}</th>
+                  <th scope="col" className="w-[28%] pb-1 font-medium">{t("perf.last")}</th>
+                  <th scope="col" className="pb-1 font-medium">{t("perf.visitMedian")}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {sample.departments.map(row => (
+                  <tr key={row.department} className="border-t border-[#dce5ef]">
+                    <th scope="row" className="py-1.5 text-left font-medium">{t(`dept.${row.department}`)}</th>
+                    <td>{row.count}</td>
+                    <td>{ms(row.last)}</td>
+                    <td className="font-semibold">{ms(row.median)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+            <p className="mt-1 text-xs text-[#526987]">{t("perf.window")}</p>
+          </section>
+        ) : (
+          <p className="text-xs text-[#526987]">{t("perf.noVisits")}</p>
+        )}
         <section>
           <h3 className="mb-2 flex items-baseline justify-between gap-2 text-[13px] font-semibold">
             {t("perf.recent")}
