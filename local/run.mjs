@@ -6,6 +6,7 @@
 // Settings come from the `.env` file in the project root (copy `.env.local.example` to `.env`).
 import { readFileSync, existsSync } from "node:fs";
 import { spawn, spawnSync } from "node:child_process";
+import { createRequire } from "node:module";
 import { createInterface } from "node:readline";
 import { ensureCompiled } from "./compiled-cache.mjs";
 import { requestApiStop } from "./shutdown-utils.mjs";
@@ -30,24 +31,15 @@ const env = { ...process.env, ...fromFile };
 for (const key of ["DATABASE_URL", "SESSION_SECRET"]) {
   if (!env[key]) { console.error(`.env faylında ${key} yazılmayıb.`); process.exit(1); }
 }
-let apiPort, panelPort, launcher;
+let apiPort, panelPort;
 try {
   apiPort = parsePort(env.API_PORT || "8080");
   panelPort = parsePort(env.PANEL_PORT || "5173");
   if (apiPort === panelPort) throw new Error("API_PORT və PANEL_PORT fərqli olmalıdır.");
-  launcher = resolvePnpm(process.platform, process.env.npm_execpath, process.execPath, existsSync);
 } catch (err) {
   console.error(err.message);
   process.exit(1);
 }
-const run = (args, extra = {}) => {
-  const result = spawnSync(launcher.command, [...launcher.prefix, ...args], {
-    cwd: root, stdio: "inherit", shell: false, env: { ...env, ...extra },
-  });
-  if (result.error) console.error("pnpm prosesi başladılmadı:", result.error.code ?? "unknown");
-  return result;
-};
-
 const mode = process.argv[2];
 if (mode === "indexes") {
   try {
@@ -60,7 +52,18 @@ if (mode === "indexes") {
   process.exit(process.exitCode ?? 0);
 }
 if (mode === "setup") {
-  process.exit(run(["--filter", "@workspace/db", "run", "push"]).status ?? 1);
+  // Only explicit database setup needs pnpm. Launch and indexes use Node.
+  try {
+    const launcher = resolvePnpm(process.platform, process.env.npm_execpath, process.execPath, existsSync);
+    const result = spawnSync(launcher.command, [...launcher.prefix, "--filter", "@workspace/db", "run", "push"], {
+      cwd: root, stdio: "inherit", shell: false, env,
+    });
+    if (result.error) throw result.error;
+    process.exit(result.status ?? 1);
+  } catch (err) {
+    console.error("Quraşdırma üçün pnpm başladılmadı.", err.message);
+    process.exit(1);
+  }
 }
 const built = mode === "built";
 if (mode !== "dev" && !built) {
@@ -79,17 +82,38 @@ try {
 
 const apiEnv = { PORT: String(apiPort), NODE_ENV: "development", PUBLIC_APP_URL: env.PUBLIC_APP_URL || `http://localhost:${panelPort}`, CORS_ALLOWED_ORIGINS: env.CORS_ALLOWED_ORIGINS || `http://localhost:${panelPort}` };
 const panelEnv = { PORT: String(panelPort), BASE_PATH: "/", API_PROXY_TARGET: `http://127.0.0.1:${apiPort}` };
-function compile(kind, workspace, options) {
+// Use the installed workspace tools, even when Explorer did not inherit the
+// terminal's pnpm shim. No shell, global Vite, package download or PATH edit.
+const apiDir = path.join(root, "artifacts", "api-server");
+const panelDir = path.join(root, "artifacts", "seabreeze-panel");
+function toolPaths() {
+  try {
+    const panelRequire = createRequire(path.join(panelDir, "package.json"));
+    const vite = path.join(path.dirname(panelRequire.resolve("vite/package.json")), "bin", "vite.js");
+    if (!existsSync(vite)) throw new Error("vite/bin/vite.js");
+    createRequire(path.join(apiDir, "package.json")).resolve("esbuild");
+    return { vite };
+  } catch (err) {
+    console.error("Layihə paketləri natamamdır. seabreeze-main qovluğunda pnpm install əmrini işlədin.", err.message);
+    process.exit(1);
+  }
+}
+const { vite } = toolPaths();
+function compile(kind, cwd, args, options) {
   const name = kind === "api" ? "API serveri" : "Panel";
   const build = () => {
     console.log(`${name} yığılır...`);
-    if ((run(["--filter", workspace, "run", "build"], options).status ?? 1) !== 0) process.exit(1);
+    const result = spawnSync(process.execPath, args, {
+      cwd, stdio: "inherit", shell: false, env: { ...env, ...options },
+    });
+    if (result.error) console.error(name, result.error.message);
+    if (result.status !== 0) process.exit(1);
   };
   if (!built) return build();
   if (ensureCompiled(root, kind, build) === "reused") console.log(`${name} hazırdır.`);
 }
-compile("api", "@workspace/api-server", apiEnv);
-if (built) compile("panel", "@workspace/seabreeze-panel", {
+compile("api", apiDir, ["./build.mjs"], apiEnv);
+if (built) compile("panel", panelDir, [vite, "build", "--config", "vite.config.ts"], {
   ...panelEnv, NODE_ENV: "production", VITE_SEABREEZE_LOCAL_BUILT: "1",
 });
 
@@ -150,7 +174,7 @@ process.on("SIGINT", () => { void stop(0); });
 process.on("SIGTERM", () => { void stop(0); });
 
 apiChild = spawn(process.execPath, ["--enable-source-maps", "./dist/index.mjs"], {
-  cwd: path.join(root, "artifacts", "api-server"),
+  cwd: apiDir,
   stdio: ["ignore", "inherit", "inherit", "ipc"],
   shell: false, windowsHide: true, env: { ...env, ...apiEnv },
 });
@@ -162,8 +186,8 @@ panelChild = built
       // The static child has no need for the project's database or bot credentials.
       env: process.env,
     })
-  : spawn(launcher.command, [...launcher.prefix, "--filter", "@workspace/seabreeze-panel", "run", "dev"], {
-      cwd: root, stdio: ["ignore", "inherit", "inherit"], shell: false,
+  : spawn(process.execPath, [vite, "--config", "vite.config.ts", "--host", "0.0.0.0"], {
+      cwd: panelDir, stdio: ["ignore", "inherit", "inherit"], shell: false,
       env: { ...env, ...panelEnv, VITE_SEABREEZE_LOCAL_BUILT: "0" },
     });
 watch("Panel", panelChild);
