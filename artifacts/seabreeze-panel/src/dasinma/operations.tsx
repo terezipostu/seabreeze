@@ -36,7 +36,7 @@ const NO_FILTERS: FilterState = { plate: "", point: "", transportType: "", proje
  */
 export function useNameFilters() {
   const [state, setState] = useViewState<FilterState>("state", NO_FILTERS);
-  const plate = useSettledSearch(state.plate.trim());
+  const [plate, commitPlate] = useSettledSearch(state.plate.trim());
   const params = useMemo(
     () => ({
       plate: plate || undefined,
@@ -51,7 +51,7 @@ export function useNameFilters() {
   const set = useCallback(<K extends keyof FilterState>(key: K, value: FilterState[K]) => {
     setState((s) => s[key] === value ? s : { ...s, [key]: value });
   }, []);
-  return { state, set, params };
+  return { state, set, params, commitPlate };
 }
 
 type NameFilterKey = "point" | "transportType" | "project" | "contractor";
@@ -103,7 +103,7 @@ export function NameFilters({ filters, testId, only, children, leadershipReport 
         {nameSelect("point", "hl.dash.to", names.data?.points)}
         {nameSelect("transportType", "hl.f.type", LEADERSHIP_MATERIALS)}
         <SearchField compact className="w-full" placeholder={t("hl.f.plate")} value={filters.state.plate}
-          onChange={text => filters.set("plate", text)} testId={`input-${testId}-plate`} />
+          onChange={text => filters.set("plate", text)} onCommit={text => filters.commitPlate(text.trim())} testId={`input-${testId}-plate`} />
         {nameSelect("contractor", "hl.f.contractor", names.data?.contractors)}
         <HoverFilterSelect className="min-w-0 w-full" value={filters.state.source} onChange={v => filters.set("source", v as "" | HaulingSource)} testId={`select-${testId}-source`} ariaLabel={t("hl.f.source")}>
           <option value="">{t("hl.f.source")}: {t("common.all")}</option>
@@ -117,7 +117,7 @@ export function NameFilters({ filters, testId, only, children, leadershipReport 
     <div className="flex flex-wrap items-center gap-2">
       {!only && (
         <SearchField compact className="w-full sm:w-[155px]" placeholder={t("hl.f.plate")} value={filters.state.plate}
-          onChange={text => filters.set("plate", text)} testId={`input-${testId}-plate`} />
+          onChange={text => filters.set("plate", text)} onCommit={text => filters.commitPlate(text.trim())} testId={`input-${testId}-plate`} />
       )}
       {shown.map(f => nameSelect(f.key, f.label, names.data?.[f.list]))}
       {!only && (

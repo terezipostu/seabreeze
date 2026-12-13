@@ -6,6 +6,8 @@ import { cn } from "@/lib/utils";
 type Props = Omit<ComponentPropsWithoutRef<"input">, "value" | "onChange" | "size" | "type"> & {
   value: string;
   onChange: (text: string) => void;
+  /** A paste or Enter finishes the current draft without waiting for typing to stop. */
+  onCommit?: (text: string) => void;
   placeholder: string;
   testId: string;
   inputRef?: RefObject<HTMLInputElement | null>;
@@ -14,7 +16,7 @@ type Props = Omit<ComponentPropsWithoutRef<"input">, "value" | "onChange" | "siz
 
 /** A persistent input. The owner keeps all filtering, validation and debounce logic. */
 export function SearchField({
-  value, onChange, placeholder, testId, inputRef, compact, className, onKeyDown, ...props
+  value, onChange, onCommit, placeholder, testId, inputRef, compact, className, onKeyDown, ...props
 }: Props) {
   const local = useRef<HTMLInputElement>(null);
   const input = inputRef ?? local;
@@ -37,10 +39,19 @@ export function SearchField({
         placeholder={placeholder}
         data-testid={testId}
         value={value}
-        onChange={e => onChange(e.target.value)}
+        onChange={e => {
+          const next = e.target.value;
+          onChange(next);
+          const event = e.nativeEvent as InputEvent;
+          if (!event.isComposing && event.inputType === "insertFromPaste") onCommit?.(next);
+        }}
         onKeyDown={e => {
           if (e.nativeEvent.isComposing) return;
           onKeyDown?.(e);
+          if (e.key === "Enter" && onCommit && !e.defaultPrevented && !e.isPropagationStopped()) {
+            e.preventDefault();
+            onCommit(value);
+          }
           if (e.key === "Escape" && value && !e.defaultPrevented && !e.isPropagationStopped()) {
             e.preventDefault();
             e.stopPropagation();

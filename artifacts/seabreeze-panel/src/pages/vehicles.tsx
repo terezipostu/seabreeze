@@ -80,7 +80,7 @@ export default function Vehicles() {
   const [, go] = useLocation();
   const [tab, setTab] = useState<"vehicles" | "drivers">("vehicles");
   const [q, setQ] = useState("");
-  const dq = useSettledSearch(q);
+  const [dq, commitSearch] = useSettledSearch(q);
   const [vEdit, setVEdit] = useState<Vehicle | "new" | null>(null);
   const [dEdit, setDEdit] = useState<Driver | "new" | null>(null);
   const vp = dq ? { q: dq } : undefined;
@@ -103,7 +103,7 @@ export default function Vehicles() {
       <Tabs value={tab} onChange={(k) => setTab(k as "vehicles" | "drivers")} items={[{ key: "vehicles", label: <><Truck size={14} />{t("veh.tabVehicles")}</> }, { key: "drivers", label: <><UserRound size={14} />{t("veh.tabDrivers")}</> }]} />
       <section className="sb-card overflow-hidden">
         <div className="border-b border-[#e1e9f3] p-3">
-          <SearchField className="w-full sm:w-[280px]" value={q} onChange={setQ} placeholder={t("common.search")} testId="input-search-vehicles" />
+          <SearchField className="w-full sm:w-[280px]" value={q} onChange={setQ} onCommit={commitSearch} placeholder={t("common.search")} testId="input-search-vehicles" />
         </div>
         {tab === "vehicles" ? (
           vehicles.isLoading ? <SkeletonRows /> : vehicles.isError ? <ErrorState onRetry={() => vehicles.refetch()} /> : !vehicles.data?.length ? <EmptyState title={t("veh.empty")} icon={<Truck size={20} />} /> : (

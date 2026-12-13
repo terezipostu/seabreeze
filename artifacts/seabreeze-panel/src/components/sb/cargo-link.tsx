@@ -70,7 +70,7 @@ export function CargoChoiceField({ value, onChange, allowNone = false, online = 
   exclude?: number;
 }) {
   const [applied, setApplied] = useState({ search: "" });
-  const { draft, change } = useFilterDraft(applied, setApplied);
+  const { draft, change, flush } = useFilterDraft(applied, setApplied);
   const params = applied.search ? applied : undefined;
   const options = useListCargoOptions(params, {
     query: { enabled: online && value.mode === "existing", queryKey: getListCargoOptionsQueryKey(params), staleTime: 15_000 },
@@ -103,7 +103,7 @@ export function CargoChoiceField({ value, onChange, allowNone = false, online = 
         <div className="mt-2 space-y-2">
           {/* A cargo is found by its number, so nothing but digits can be typed. */}
           <SearchField
-            value={draft.search}
+            value={draft.search} onCommit={flush}
             inputMode="numeric"
             maxLength={20}
             placeholder={t("wh.link.search")}

@@ -30,7 +30,7 @@ export default function Catalogs() {
   const [kind, setKind] = useState<Kind>("companies");
   const [q, setQ] = useState("");
   const [inactive, setInactive] = useState(false);
-  const dq = useSettledSearch(q);
+  const [dq, commitSearch] = useSettledSearch(q);
   const [edit, setEdit] = useState<Item | "new" | null>(null);
   const params = { ...(dq ? { q: dq } : {}), ...(inactive ? { includeInactive: true } : {}) };
 
@@ -79,7 +79,7 @@ export default function Catalogs() {
       <Tabs value={kind} onChange={(k) => { setKind(k); setQ(""); }} items={[{ key: "companies", label: t("cat.companies") }, { key: "projects", label: t("cat.projects") }, { key: "products", label: t("cat.products") }]} />
       <section className="sb-card overflow-hidden">
         <div className="flex flex-wrap items-center gap-3 border-b border-[#e1e9f3] p-3">
-          <SearchField className="w-full sm:w-[280px]" value={q} onChange={setQ} placeholder={t("common.search")} testId="input-search-catalog" />
+          <SearchField className="w-full sm:w-[280px]" value={q} onChange={setQ} onCommit={commitSearch} placeholder={t("common.search")} testId="input-search-catalog" />
           {can("catalogs.manage") && (
             <label className="flex items-center gap-2 text-[12.5px]">
               <input type="checkbox" checked={inactive} onChange={(e) => setInactive(e.target.checked)} className="accent-[#1e6fd9]" data-testid="checkbox-inactive" />

@@ -68,7 +68,7 @@ export function useUrlState(): UrlState {
  * when the address changes by something else — filters cleared, a link from a
  * report — the field follows it.
  */
-export function useDebouncedText(value: string, commit: (text: string) => void, ms = 200): [string, (text: string) => void] {
+export function useDebouncedText(value: string, commit: (text: string) => void, ms = 200): [string, (text: string) => void, (text: string) => void] {
   const [text, setText] = useState(value);
   /** The value of the address this field has last seen or written itself. */
   const seen = useRef(value);
@@ -82,22 +82,22 @@ export function useDebouncedText(value: string, commit: (text: string) => void, 
     setText(value);
   }, [value]);
 
+  const flush = (raw: string) => {
+    const next = raw.trim();
+    if (next === seen.current) return;
+    seen.current = next;
+    commitRef.current(next);
+  };
+
   useEffect(() => {
     const next = text.trim();
     if (next === seen.current) return;
-    if (!next) {
-      seen.current = next;
-      commitRef.current(next);
-      return;
-    }
-    const id = setTimeout(() => {
-      seen.current = next;
-      commitRef.current(next);
-    }, ms);
+    if (!next) return flush(next);
+    const id = setTimeout(() => flush(next), ms);
     return () => clearTimeout(id);
   }, [text, ms]);
 
-  return [text, setText];
+  return [text, setText, flush];
 }
 
 /** A whole number above zero out of a parameter, or nothing. */

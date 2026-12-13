@@ -4,11 +4,11 @@ import { useViewState } from "@/lib/view-memory";
 import { liveInterval } from "@/lib/live-updates";
 import { AnimatedMetric } from "@/components/sb/panel-motion";
 import { useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "wouter";
 import { ArrowRight, BarChart3, CalendarDays, Truck, LogOut as ExitIcon, MonitorPlay, Scale, FileText, Plus, ClipboardCheck, ListChecks } from "lucide-react";
 import {
-  getGetDashboardSummaryQueryKey, useGetDashboardSummary,
+  getGetDashboardSummaryQueryKey, getGetDashboardSummaryQueryOptions, useGetDashboardSummary,
   type DashboardSummary, type GroupStat,
 } from "@workspace/api-client-react";
 import { useAuth } from "@/lib/auth";
@@ -41,9 +41,15 @@ function useDashboardPeriod() {
 }
 
 function DashboardPeriodFilter({ picker, period, operator = false }: ReturnType<typeof useDashboardPeriod> & { operator?: boolean }) {
+  const qc = useQueryClient();
   return (
     <div className="sb-card mb-3 space-y-2 p-3" data-testid="dashboard-period-filter">
-      <PeriodPicker period={picker} testId="dashboard-period" />
+      <PeriodPicker period={picker} testId="dashboard-period" onPrepare={key => {
+        const { from, to } = periodRange(key);
+        const dates = { dateFrom: from, dateTo: to };
+        if (operator) return qc.prefetchQuery({ ...shiftQuery(dates), retry: false });
+        return qc.prefetchQuery({ ...getGetDashboardSummaryQueryOptions(dates), retry: false });
+      }} />
       {!operator && <p className="text-[11.5px] text-[#60758e]" data-testid="text-dashboard-period-note">{t("dash.periodNote", { from: fmtD(period.dateFrom), to: fmtD(period.dateTo) })}</p>}
     </div>
   );

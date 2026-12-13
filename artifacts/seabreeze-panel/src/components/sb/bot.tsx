@@ -89,13 +89,13 @@ export function MediaTile({ media, label }: { media: BotMedia; label?: string })
 export type DateFilter = { search: string; dateFrom: string; dateTo: string };
 
 export function FilterBar({ initial, onApply, placeholder }: { initial: DateFilter; onApply: (v: DateFilter) => void; placeholder: string }) {
-  const { draft: value, change: onChange } = useFilterDraft(initial, onApply);
+  const { draft: value, change: onChange, flush } = useFilterDraft(initial, onApply);
   const empty = !value.search && !value.dateFrom && !value.dateTo;
   return (
     <div className="sb-card mb-3 grid grid-cols-1 gap-3 p-3 sm:grid-cols-[1fr_150px_150px_auto] sm:items-end">
       <div className="min-w-0">
         <label className="sb-label mb-1 block" htmlFor="bot-filter-search">{t("bot.req.search")}</label>
-        <SearchField id="bot-filter-search" className="w-full" value={value.search} placeholder={placeholder} onChange={search => onChange({ ...value, search })} testId="input-search" />
+        <SearchField id="bot-filter-search" className="w-full" value={value.search} onCommit={flush} placeholder={placeholder} onChange={search => onChange({ ...value, search })} testId="input-search" />
       </div>
       <Field label={t("bot.req.dateFrom")}>
         <Input type="date" value={value.dateFrom} onChange={(e) => onChange({ ...value, dateFrom: e.target.value })} data-testid="input-date-from" />

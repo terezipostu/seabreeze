@@ -1,3 +1,4 @@
+import { useReadIntent, type PrepareRead } from "@/lib/use-read-intent";
 import { DateTimeField } from "./date-time-field";
 import type { ReactNode, ComponentPropsWithRef } from "react";
 import { Link } from "wouter";
@@ -7,7 +8,9 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { t } from "@/i18n";
 import { cn } from "@/lib/utils";
 
-type BtnProps = {
+type BtnProps = Pick<ComponentPropsWithRef<"button">,
+  "onPointerEnter" | "onFocus" | "onPointerLeave" | "onPointerDown" | "onBlur" | "onKeyDown"
+> & {
   children: ReactNode;
   onClick?: () => void;
   variant?: "primary" | "default" | "danger" | "ghost";
@@ -35,9 +38,9 @@ export function btnClass(variant: BtnProps["variant"] = "default", className = "
   );
 }
 
-export function Btn({ children, onClick, variant = "default", type = "button", className, disabled, testId, title, expanded }: BtnProps) {
+export function Btn({ children, onClick, variant = "default", type = "button", className, disabled, testId, title, expanded, ...intent }: BtnProps) {
   return (
-    <button type={type} title={title} aria-expanded={expanded} disabled={disabled} onClick={onClick} data-testid={testId} className={btnClass(variant, className)}>
+    <button {...intent} type={type} title={title} aria-expanded={expanded} disabled={disabled} onClick={onClick} data-testid={testId} className={btnClass(variant, className)}>
       {children}
     </button>
   );
@@ -179,17 +182,18 @@ export function SkeletonBlock({ className = "" }: { className?: string }) {
 }
 
 /** `summary` replaces the left-hand line where the rows are not records (a report counts rows). */
-export function Pager({ page, pageSize, total, shown, onPage, summary }: { page: number; pageSize: number; total: number; shown: number; onPage: (p: number) => void; summary?: string }) {
+export function Pager({ page, pageSize, total, shown, onPage, onPrepare, summary }: { onPrepare?: PrepareRead<number>; page: number; pageSize: number; total: number; shown: number; onPage: (p: number) => void; summary?: string }) {
+  const intent = useReadIntent(onPrepare);
   const pages = Math.max(1, Math.ceil(total / pageSize));
   return (
     <footer className="flex flex-wrap items-center justify-between gap-2 border-t border-[#dce5ef] px-4 py-2.5 text-[11.5px] text-[#798da5]">
       <span data-testid="text-paging">{summary ?? t("common.pageOf", { shown, total })}</span>
       <div className="flex items-center gap-2">
-        <Btn className="h-7 px-2" disabled={page <= 1} onClick={() => onPage(page - 1)} testId="button-prev-page">
+        <Btn className="h-7 px-2" {...intent(page - 1, page <= 1)} disabled={page <= 1} onClick={() => onPage(page - 1)} testId="button-prev-page">
           <ChevronLeft size={13} />
         </Btn>
         <span className="rounded bg-[#e2edfc] px-2 py-1 font-semibold text-[#1e6fd9]">{t("common.page", { page, pages })}</span>
-        <Btn className="h-7 px-2" disabled={page >= pages} onClick={() => onPage(page + 1)} testId="button-next-page">
+        <Btn className="h-7 px-2" {...intent(page + 1, page >= pages)} disabled={page >= pages} onClick={() => onPage(page + 1)} testId="button-next-page">
           <ChevronRight size={13} />
         </Btn>
       </div>

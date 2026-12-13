@@ -1,3 +1,4 @@
+import { useReadIntent, type PrepareRead } from "@/lib/use-read-intent";
 import { bakuYmd } from "@/lib/baku-time";
 import { WindowedBody } from "@/components/sb/windowed-body";
 import { useViewState } from "@/lib/view-memory";
@@ -72,7 +73,10 @@ export type PeriodControl = {
   setCustom: (range: { from: string; to: string }) => void;
 };
 
-export function PeriodPicker({ period, testId = "period" }: { period: PeriodControl; testId?: string }) {
+export function PeriodPicker({ period, testId = "period", onPrepare }: {
+  period: PeriodControl; testId?: string; onPrepare?: PrepareRead<PeriodKey>;
+}) {
+  const intent = useReadIntent(onPrepare);
   return (
     <div className="flex flex-wrap items-center gap-2">
       <div className="flex flex-wrap gap-1 rounded-md border border-[#d7e1ed] bg-[#fcfdff] p-1" role="tablist">
@@ -81,6 +85,7 @@ export function PeriodPicker({ period, testId = "period" }: { period: PeriodCont
             key={k}
             type="button"
             aria-pressed={period.key === k}
+            {...intent(k, k === "custom" || k === period.key)}
             onClick={() => period.setKey(k)}
             data-testid={`button-${testId}-${k}`}
             className={cn("h-7 rounded px-2.5 text-[12px] font-semibold transition-colors", period.key === k ? "bg-[#1e6fd9] text-white" : "text-[#4a607a] hover:bg-[#eaf2fc]")}

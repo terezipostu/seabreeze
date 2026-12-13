@@ -81,8 +81,8 @@ export default function Records() {
   const pick = (id: keyof typeof LABEL_OF) => (value: Picked | null) => set({ [id]: value?.id ?? null, [LABEL_OF[id]]: value?.label ?? null });
   const [company, project, product] = [picked("companyId"), picked("projectId"), picked("productId")];
 
-  const [qText, setQText] = useDebouncedText(q, (text) => set({ q: text || null }));
-  const [plateText, setPlateText] = useDebouncedText(plate, (text) => set({ plate: text || null }));
+  const [qText, setQText, commitSearch] = useDebouncedText(q, (text) => set({ q: text || null }));
+  const [plateText, setPlateText, commitPlate] = useDebouncedText(plate, (text) => set({ plate: text || null }));
 
   const [extraOpen, setExtraOpen] = useState(() => EXTRA.some((k) => url.get(k)));
   // A filter of the hidden row never works unseen.
@@ -152,7 +152,7 @@ export default function Records() {
     >
       <section className="sb-card overflow-hidden">
         <div className="flex flex-wrap gap-2 border-b border-[#e1e9f3] p-3">
-          <SearchField className="w-full sm:w-[335px]" value={qText} onChange={setQText} placeholder={t("list.searchPh")} testId="input-search" />
+          <SearchField className="w-full sm:w-[335px]" value={qText} onChange={setQText} onCommit={commitSearch} placeholder={t("list.searchPh")} testId="input-search" />
           <DateTimeField type="date" value={dateFrom} onChange={(e) => set({ dateFrom: e.target.value || null })} className="sb-input !h-8 !w-[140px]" aria-label={t("common.dateFrom")} title={t("common.dateFrom")} data-testid="input-date-from" />
           <DateTimeField type="date" value={dateTo} onChange={(e) => set({ dateTo: e.target.value || null })} className="sb-input !h-8 !w-[140px]" aria-label={t("common.dateTo")} title={t("common.dateTo")} data-testid="input-date-to" />
           <Select hoverOpen={leadership} value={operationType ?? ""} onChange={v => set({ operationType: v || null })} className="!h-8 !w-[160px]" testId="select-type" ariaLabel={t("rec.type")}>
@@ -176,7 +176,7 @@ export default function Records() {
               <option value="">{t("common.status")}</option>
               {STATUSES.map((s) => <option key={s} value={s}>{L.status(s)}</option>)}
             </select>
-            <SearchField compact className="w-full sm:w-[150px]" value={plateText} onChange={text => setPlateText(text.toUpperCase())} placeholder={t("list.plateFilter")} testId="input-plate-filter" />
+            <SearchField compact className="w-full sm:w-[150px]" value={plateText} onChange={text => setPlateText(text.toUpperCase())} onCommit={text => commitPlate(text.toUpperCase())} placeholder={t("list.plateFilter")} testId="input-plate-filter" />
             <CatalogPicker kind="company" value={company} onChange={pick("companyId")} placeholder={t("pick.company")} testId="pick-company" className="w-full sm:w-[210px]" />
             <CatalogPicker kind="project" value={project} onChange={pick("projectId")} placeholder={t("pick.project")} testId="pick-project" className="w-full sm:w-[210px]" />
             <CatalogPicker kind="product" value={product} onChange={pick("productId")} placeholder={t("pick.product")} testId="pick-product" className="w-full sm:w-[210px]" />

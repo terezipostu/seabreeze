@@ -17,7 +17,7 @@ import {
 import { useToast } from "@/hooks/use-toast";
 import { useLabels } from "@/lib/meta";
 import { apiBase, apiErrorMessage, apiStatus, fmtDT, fmtKg, fmtNum } from "@/lib/format";
-import { bakuYmd, periodRange, PeriodPicker, usePeriod, type PeriodControl } from "@/dasinma/shared";
+import { bakuYmd, periodRange, PeriodPicker, usePeriod, type PeriodControl, type PeriodKey } from "@/dasinma/shared";
 import { leadershipReportRange } from "@/dasinma/dashboard-period";
 import { useFilterDraft, usePagedFilter } from "@/lib/debounced-filter";
 import { t, tk, type TKey } from "@/i18n";
@@ -84,7 +84,7 @@ function filterQuery(f: Filter) {
 }
 
 function FilterBar({ initial, onApply }: { initial: Filter; onApply: (v: Filter) => void }) {
-  const { draft: value, change: onChange } = useFilterDraft(initial, onApply);
+  const { draft: value, change: onChange, flush } = useFilterDraft(initial, onApply);
   const empty = !value.direction && !value.search && !value.dateFrom && !value.dateTo;
   const directions: { key: "" | CargoDirection; label: string }[] = [
     { key: "", label: t("common.all") },
@@ -115,7 +115,7 @@ function FilterBar({ initial, onApply }: { initial: Filter; onApply: (v: Filter)
       <div className="grid min-w-0 flex-1 grid-cols-1 gap-3 sm:grid-cols-[1fr_150px_150px_auto] sm:items-end">
         <div className="min-w-0">
           <label className="sb-label mb-1 block" htmlFor="cargo-number-search">{t("wh.f.search")}</label>
-          <SearchField id="cargo-number-search" value={value.search} inputMode="numeric" maxLength={20}
+          <SearchField id="cargo-number-search" value={value.search} onCommit={flush} inputMode="numeric" maxLength={20}
             placeholder={t("wh.f.searchPh")} testId="input-cargo-search"
             onChange={text => onChange({ ...value, search: text.replace(/\D/g, "") })} />
         </div>
@@ -169,9 +169,10 @@ type WarehouseOverview = {
 
 /** The warehouse has one overview with directional tabs. The old request
  * workflow is still available in Tərəzi and in each legacy cargo's card. */
-function WarehouseOverviewContent({ direction, onDirection, period, query, onPage, onOpen }: {
+function WarehouseOverviewContent({ direction, onDirection, period, query, onPage, onPrepare, onOpen }: {
   direction: WarehouseDirection; onDirection: (direction: WarehouseDirection) => void;
   period: PeriodControl; query: UseQueryResult<WarehouseOverview>;
+  onPrepare: (page: number, key?: PeriodKey) => Promise<void>;
   onPage: (page: number) => void; onOpen: (id: number) => void;
 }) {
   const data = query.data;
@@ -200,7 +201,7 @@ function WarehouseOverviewContent({ direction, onDirection, period, query, onPag
           </section>
         ))}
       </div>
-      <div className="mb-3"><PeriodPicker period={period} testId="warehouse-cargo-period" /></div>
+      <div className="mb-3"><PeriodPicker period={period} testId="warehouse-cargo-period" onPrepare={key => onPrepare(1, key)} /></div>
       <section className="sb-card overflow-hidden" data-testid={`list-cargo-overview-${direction}`}>
         <div className="overflow-x-auto">
           <table className="sb-table w-full min-w-[640px]">
@@ -238,7 +239,7 @@ function WarehouseOverviewContent({ direction, onDirection, period, query, onPag
         ) : !data.items.length ? (
           <EmptyState title={t("wh.empty")} text={t("wh.emptyText")} icon={<Package size={20} strokeWidth={1.6} />} />
         ) : (
-          <Pager page={data.page} pageSize={data.pageSize} total={data.total} shown={data.items.length} onPage={onPage} summary={t("wh.paging", { shown: data.items.length, total: data.total })} />
+          <Pager page={data.page} pageSize={data.pageSize} total={data.total} shown={data.items.length} onPage={onPage} onPrepare={onPrepare} summary={t("wh.paging", { shown: data.items.length, total: data.total })} />
         )}
       </section>
       <p className="mt-2 text-[11.5px] text-[#788da7]">{t("wh.overview.note")}</p>
@@ -279,6 +280,17 @@ export function CargoBoard({ variant, title, sub, canDecide = false, canExport =
     ...overviewQuery<WarehouseOverview>(warehouseParams.toString()),
     enabled: warehouse, refetchInterval: liveInterval(30_000),
   });
+  function prepareOverview(nextPage: number, key?: PeriodKey) {
+    const input = new URLSearchParams(warehouseParams);
+    if (key) {
+      const day = bakuYmd();
+      const next = leadershipReportRange(key, periodRange(key, day), day);
+      input.set("dateFrom", next.from);
+      input.set("dateTo", next.to);
+    }
+    input.set("page", String(nextPage));
+    return qc.prefetchQuery({ ...overviewQuery<WarehouseOverview>(input.toString()), retry: false });
+  }
   const warehousePeriod: PeriodControl = {
     ...period, range,
     setKey: key => { period.setKey(key); setPage(1); },
@@ -340,7 +352,7 @@ export function CargoBoard({ variant, title, sub, canDecide = false, canExport =
     >
       {warehouse ? (
         <WarehouseOverviewContent direction={warehouseDirection} onDirection={v => { setWarehouseDirection(v); setPage(1); }}
-          period={warehousePeriod} query={overview} onPage={setPage} onOpen={setOpenId} />
+          period={warehousePeriod} query={overview} onPrepare={prepareOverview} onPage={setPage} onOpen={setOpenId} />
       ) : (
         <>
       <Tabs value={list} onChange={(v) => { setList(v); setPage(1); }} items={tabs} />

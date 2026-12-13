@@ -1,13 +1,15 @@
+import { isLive } from "@/lib/live-updates";
+import { useQueryClient } from "@tanstack/react-query";
 import { useViewState } from "@/lib/view-memory";
 import { useSettledSearch } from "@/lib/debounced-filter";
 import { SearchField } from "@/components/sb/search-field";
 import { useMemo, useState } from "react";
-import { getListHaulingReceiptsQueryKey, useListHaulingReceipts } from "@workspace/api-client-react";
+import { getListHaulingReceiptsQueryKey, getListHaulingReceiptsQueryOptions, useListHaulingReceipts } from "@workspace/api-client-react";
 import { Page, Pager } from "@/components/sb/ui";
 import { fmtNum } from "@/lib/format";
 import { t } from "@/i18n";
 import { NameFilters, OperationDialog, SourceMarks, useNameFilters, when } from "../operations";
-import { HAULING_REFRESH_MS, DataState, ExportButtons, MissingMark, PeriodPicker, PrintHeader, StatusBanner, Table, Td, buildQuery, qty, totalsText, unitWord, useHaulingStatus, useListPage, usePeriod } from "../shared";
+import { HAULING_REFRESH_MS, DataState, ExportButtons, MissingMark, PeriodPicker, periodRange, PrintHeader, StatusBanner, Table, Td, buildQuery, qty, totalsText, unitWord, useHaulingStatus, useListPage, usePeriod } from "../shared";
 
 const PAGE_SIZE = 50;
 
@@ -15,7 +17,7 @@ export default function Receipts() {
   const { status } = useHaulingStatus();
   const period = usePeriod("today");
   const [q, setQ] = useViewState("q", "");
-  const debounced = useSettledSearch(q.trim());
+  const [debounced, commitSearch] = useSettledSearch(q.trim());
   const filters = useNameFilters();
   const [opened, setOpened] = useState<number | null>(null);
 
@@ -29,6 +31,12 @@ export default function Receipts() {
   const params = { ...base, page, pageSize: PAGE_SIZE };
   const list = useListHaulingReceipts(params, { query: { queryKey: getListHaulingReceiptsQueryKey(params), refetchInterval: HAULING_REFRESH_MS, placeholderData: (prev) => prev } });
   const data = list.data;
+  const qc = useQueryClient();
+  function prepare(page: number, range = period.range) {
+    if (!isLive() || list.isPlaceholderData) return;
+    const input = { ...params, page, dateFrom: range.from, dateTo: range.to };
+    return qc.prefetchQuery({ ...getListHaulingReceiptsQueryOptions(input), retry: false });
+  }
   const exportPath = `/hauling/receipts/export${buildQuery(base)}`;
 
   // Keep the 50-row grid stable while only the draft search text changes.
@@ -64,8 +72,8 @@ export default function Receipts() {
       <StatusBanner status={status} />
       <PrintHeader title={t("hl.rc.title")} from={period.range.from} to={period.range.to} />
       <div className="no-print mb-3 flex flex-col gap-2">
-        <PeriodPicker period={period} />
-        <SearchField className="w-full" value={q} onChange={setQ} placeholder={t("hl.rc.search")} testId="input-receipts-search" />
+        <PeriodPicker period={period} onPrepare={key => prepare(1, periodRange(key))} />
+        <SearchField className="w-full" value={q} onChange={setQ} onCommit={text => commitSearch(text.trim())} placeholder={t("hl.rc.search")} testId="input-receipts-search" />
         <NameFilters filters={filters} testId="receipts" />
       </div>
 
@@ -77,7 +85,7 @@ export default function Receipts() {
         )}
         <DataState isLoading={list.isLoading} isError={list.isError} refetch={() => void list.refetch()} empty={!!data && data.items.length === 0}>
           {table}
-          {data && <Pager page={data.page} pageSize={data.pageSize} total={data.total} shown={data.items.length} onPage={setPage} />}
+          {data && <Pager page={data.page} pageSize={data.pageSize} total={data.total} shown={data.items.length} onPage={setPage} onPrepare={prepare} />}
         </DataState>
       </section>
       <OperationDialog id={opened} onClose={() => setOpened(null)} />

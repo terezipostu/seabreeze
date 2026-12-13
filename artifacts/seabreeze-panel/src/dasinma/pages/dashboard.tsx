@@ -1,7 +1,8 @@
+import { useQueryClient } from "@tanstack/react-query";
 import { useDashboardFigures } from "@/lib/panel-performance";
 import { Link } from "wouter";
 import { ArrowRight, Boxes, Clock3, Container, Truck } from "lucide-react";
-import { getGetHaulingDashboardQueryKey, useGetHaulingDashboard, getGetHaulingFiltersQueryKey, useGetHaulingFilters } from "@workspace/api-client-react";
+import { getGetHaulingDashboardQueryKey, getGetHaulingDashboardQueryOptions, useGetHaulingDashboard, getGetHaulingFiltersQueryKey, useGetHaulingFilters } from "@workspace/api-client-react";
 import { Page, Section, SkeletonRows, ErrorState, EmptyState } from "@/components/sb/ui";
 import { elapsed, fmtNum, fmtTime } from "@/lib/format";
 import { t } from "@/i18n";
@@ -23,6 +24,7 @@ function PointHeading({ label, unit }: { label: string; unit: string }) {
 }
 
 export default function Dashboard() {
+  const qc = useQueryClient();
   const { status } = useHaulingStatus();
   const { session } = useAuth();
   const leadership = isHaulingLeadership(session.user.role);
@@ -66,7 +68,12 @@ export default function Dashboard() {
       </div>
       {leadership && (
         <section className="sb-card mb-4 space-y-3 p-3" data-testid="dashboard-filters">
-          <PeriodPicker period={{ ...period, range: { from, to } }} testId="dashboard-period" />
+          <PeriodPicker period={{ ...period, range: { from, to } }} testId="dashboard-period" onPrepare={key => {
+            const today = bakuYmd();
+            const next = leadershipReportRange(key, periodRange(key, today), today);
+            const input = { ...params, dateFrom: next.from, dateTo: next.to };
+            return qc.prefetchQuery({ ...getGetHaulingDashboardQueryOptions(input), retry: false });
+          }} />
           <div className="grid grid-cols-3 gap-2">
             <div className="min-w-0 space-y-1">
               <span className="sb-label">{t("hl.dash.from")}</span>

@@ -1,8 +1,10 @@
+import { isLive } from "@/lib/live-updates";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useViewState } from "@/lib/view-memory";
 import { useEffect, useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+
 import { useAuth } from "@/lib/auth";
-import { getListHaulingShiftsQueryKey, useListHaulingShifts, type HaulingShiftStatus } from "@workspace/api-client-react";
+import { getListHaulingShiftsQueryKey, getListHaulingShiftsQueryOptions, useListHaulingShifts, type HaulingShiftStatus } from "@workspace/api-client-react";
 import { Page, Pager, Pill } from "@/components/sb/ui";
 import { apiBase, elapsed, fmtDT, fmtNum } from "@/lib/format";
 import { t, type TKey } from "@/i18n";
@@ -32,6 +34,12 @@ function OriginalShifts() {
   const params = { ...base, page, pageSize: PAGE_SIZE };
   const list = useListHaulingShifts(params, { query: { queryKey: getListHaulingShiftsQueryKey(params), placeholderData: (prev) => prev } });
   const data = list.data;
+  const qc = useQueryClient();
+  function prepare(page: number, range = period.range) {
+    if (!isLive() || list.isPlaceholderData) return;
+    const input = { ...params, page, dateFrom: range.from, dateTo: range.to };
+    return qc.prefetchQuery({ ...getListHaulingShiftsQueryOptions(input), retry: false });
+  }
 
   const row = (s: NonNullable<typeof data>["items"][number]) => (
     <tr key={s.id} data-testid={`row-shift-${s.id}`}>
@@ -64,7 +72,7 @@ function OriginalShifts() {
         </section>
       )}
       <div className="mb-3 flex flex-col gap-2">
-        <PeriodPicker period={period} />
+        <PeriodPicker period={period} onPrepare={key => prepare(1, periodRange(key))} />
         <NameFilters filters={filters} testId="shifts" only={["point"]}>
           <Select value={st} onChange={(v) => setSt(v as "" | HaulingShiftStatus)} testId="select-shifts-status" ariaLabel={t("hl.f.status")}>
             <option value="">{t("hl.f.status")}: {t("common.all")}</option>
@@ -76,7 +84,7 @@ function OriginalShifts() {
       <section className="sb-card">
         <DataState isLoading={list.isLoading} isError={list.isError} refetch={() => void list.refetch()} empty={!!data && data.items.length === 0}>
           <Table head={head} right={[5, 6]} testId="table-shifts">{data?.items.map(row)}</Table>
-          {data && <Pager page={data.page} pageSize={data.pageSize} total={data.total} shown={data.items.length} onPage={setPage} />}
+          {data && <Pager page={data.page} pageSize={data.pageSize} total={data.total} shown={data.items.length} onPage={setPage} onPrepare={prepare} />}
         </DataState>
       </section>
     </Page>

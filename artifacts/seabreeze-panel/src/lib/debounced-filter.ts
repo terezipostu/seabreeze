@@ -45,7 +45,12 @@ export function useFilterDraft<T extends SearchFilter>(initial: T, apply: (next:
     if (delay === 0) commit();
     else timer.current = setTimeout(commit, delay);
   };
-  return { draft, change };
+  function flush() {
+    if (timer.current === null) return;
+    cancel();
+    apply(latest.current);
+  }
+  return { draft, change, flush };
 }
 
 /** Only the filter bar owns keystrokes. The list observes a committed filter
@@ -64,12 +69,13 @@ export function usePagedFilter<T extends SearchFilter>(initial: T, scope = "list
 export function useSettledSearch(value: string) {
   const [settled, setSettled] = useState(value);
   useEffect(() => {
+    if (settled === value) return;
     if (!value) {
       setSettled("");
       return;
     }
     const timer = setTimeout(() => setSettled(value), SEARCH_PAUSE_MS);
     return () => clearTimeout(timer);
-  }, [value]);
-  return value ? settled : "";
+  }, [value, settled]);
+  return [value ? settled : "", setSettled] as const;
 }
