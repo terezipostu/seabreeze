@@ -1,4 +1,5 @@
-import { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { t } from "@/i18n";
 
 /**
  * Which department's system the signed-in user is working in. The choice is
@@ -47,7 +48,7 @@ export function clearStoredDepartment() {
 
 type Ctx = {
   department: Department | null;
-  choose: (d: Department) => void;
+  choose: (d: Department, ready: Promise<unknown> | undefined, navigate: () => void) => void;
   /** Back to the department window (the «Şöbələr» menu entry). */
   reset: () => void;
 };
@@ -62,18 +63,42 @@ export function useDepartment(): Ctx {
 
 export function DepartmentProvider({ children }: { children: ReactNode }) {
   const [department, setDepartment] = useState<Department | null>(readStoredDepartment);
-  const choose = useCallback((d: Department) => {
-    try {
-      sessionStorage.setItem(KEY, d);
-    } catch {
-      /* ignore */
-    }
-    setDepartment(d);
+  // The picker popover closes on click. Keep the in-flight choice here so
+  // another click, a reset, or a sign-out can supersede it while code loads.
+  const pending = useRef(0);
+  const [waiting, setWaiting] = useState(false);
+  useLayoutEffect(() => () => { pending.current++; }, []);
+  const choose = useCallback<Ctx["choose"]>((d, ready, navigate) => {
+    const request = ++pending.current;
+    const from = window.location.href;
+    const commit = () => {
+      if (request !== pending.current) return;
+      setWaiting(false);
+      if (from !== window.location.href) return;
+      try {
+        sessionStorage.setItem(KEY, d);
+      } catch {
+        /* storage disabled */
+      }
+      setDepartment(d);
+      navigate();
+    };
+    if (!ready) return commit();
+    setWaiting(true);
+    // On a failed preload, let the destination retry and show its error boundary.
+    void ready.then(commit, commit);
   }, []);
   const reset = useCallback(() => {
+    pending.current++;
+    setWaiting(false);
     clearStoredDepartment();
     setDepartment(null);
   }, []);
   const value = useMemo(() => ({ department, choose, reset }), [department, choose, reset]);
-  return <DepartmentCtx.Provider value={value}>{children}</DepartmentCtx.Provider>;
+  return (
+    <DepartmentCtx.Provider value={value}>
+      {children}
+      {waiting && <div className="sb-dept-progress" role="status" aria-label={t("app.loading")} />}
+    </DepartmentCtx.Provider>
+  );
 }

@@ -6,7 +6,7 @@ import { TooltipProvider } from '@/components/ui/tooltip';
 import { Redirect, Route, Switch, useLocation, Router as WouterRouter } from 'wouter';
 import { AuthProvider, useAuth } from '@/lib/auth';
 import { isLeadershipHiddenSection } from '@/lib/leadership';
-import { DepartmentProvider, readStoredDepartment, useDepartment } from '@/lib/department';
+import { DepartmentProvider, useDepartment } from '@/lib/department';
 import { useOnline } from '@/lib/offline/hooks';
 import { newerVersionReady } from '@/lib/offline/sw-register';
 import { queryClient } from '@/lib/query-client';
@@ -84,18 +84,6 @@ const BotForm = lazy(() => import('@/pages/bot-form'));
 const TransportApp = routePage(() => import('@/neqliyyat/app'), DEPARTMENT_PREFIX.transport);
 const HaulingApp = routePage(() => import('@/dasinma/app'), DEPARTMENT_PREFIX.hauling);
 const WarehouseApp = routePage(() => import('@/anbar/app'), DEPARTMENT_PREFIX.warehouse);
-
-// Overlap restoring a remembered department with fetching its code only.
-const savedDepartment = readStoredDepartment();
-if (savedDepartment) {
-  const path = window.location.pathname.slice(import.meta.env.BASE_URL.replace(/\/$/, '').length);
-  if (savedDepartment === 'scale') {
-    if (path === '/' || path === '/records') preloadRoute(path);
-  } else {
-    const prefix = DEPARTMENT_PREFIX[savedDepartment];
-    if (path === prefix || path.startsWith(prefix + '/')) preloadRoute(prefix);
-  }
-}
 
 // Keep the three offline workflows available even in development without a service worker.
 function OfflinePages() {

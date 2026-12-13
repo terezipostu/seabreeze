@@ -158,7 +158,15 @@ header:has(> .sb-menu-search) > :first-child > b { white-space:nowrap; text-over
 .sb-glass-card .sb-input:focus { border-color:#1e6fd9; background:white; box-shadow:0 0 0 3px #1e6fd91e; }
 .sb-glass-card .sb-input[aria-invalid=true] { border-color:#b04444; }
 .sb-glass-card .sb-label:has(+ div :focus) { color:#155aa8; }
-.sb-department-card { animation: sb-picker-in 190ms cubic-bezier(.2,.75,.25,1); }
+.sb-dept-progress {
+  position:fixed; z-index:85; inset:0 0 auto; height:3px; pointer-events:none;
+  background:#1e6fd9; transform-origin:left;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .sb-dept-progress { animation:sb-dept-wait 1.2s 100ms ease-in-out infinite alternate both; }
+  @keyframes sb-dept-wait { from {transform:scaleX(0);} to {transform:scaleX(.85);} }
+}
+.sb-department-card { animation: sb-picker-in 150ms cubic-bezier(.2,.75,.25,1); }
 @keyframes sb-picker-in {
   from { opacity:.65; transform:translateY(6px) scale(.99); }
   to { opacity:1; transform:none; }

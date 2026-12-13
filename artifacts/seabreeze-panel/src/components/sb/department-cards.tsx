@@ -87,10 +87,11 @@ export function useDepartmentPick() {
   const [location, go] = useLocation();
   return useCallback(
     (d: Department) => {
-      choose(d);
-      if (d === "scale") {
-        if (Object.values(DEPARTMENT_PREFIX).some((p) => location.startsWith(p))) go("/");
-      } else if (!location.startsWith(DEPARTMENT_PREFIX[d])) go(DEPARTMENT_PREFIX[d]);
+      const outsideScale = Object.values(DEPARTMENT_PREFIX).some(p => location.startsWith(p));
+      const target = d === "scale" && !outsideScale ? location : departmentPath(d);
+      choose(d, preloadRoute(target), () => {
+        if (d === "scale" ? outsideScale : !location.startsWith(target)) go(target);
+      });
     },
     [choose, location, go],
   );
