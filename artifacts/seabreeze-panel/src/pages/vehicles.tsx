@@ -1,6 +1,5 @@
 import { WindowedRows } from "@/components/sb/windowed-body";
-import { useSettledSearch } from "@/lib/debounced-filter";
-import { SearchField } from "@/components/sb/search-field";
+import { DirectorySearch } from "@/components/sb/search-field";
 import { useState, type ReactNode } from "react";
 import { Link, useLocation, useParams } from "wouter";
 import { useQueryClient } from "@tanstack/react-query";
@@ -80,10 +79,9 @@ export default function Vehicles() {
   const [, go] = useLocation();
   const [tab, setTab] = useState<"vehicles" | "drivers">("vehicles");
   const [q, setQ] = useState("");
-  const [dq, commitSearch] = useSettledSearch(q);
   const [vEdit, setVEdit] = useState<Vehicle | "new" | null>(null);
   const [dEdit, setDEdit] = useState<Driver | "new" | null>(null);
-  const vp = dq ? { q: dq } : undefined;
+  const vp = q ? { q } : undefined;
   const vehicles = useListVehicles(vp, { query: { enabled: tab === "vehicles", queryKey: getListVehiclesQueryKey(vp) } });
   const drivers = useListDrivers(vp, { query: { enabled: tab === "drivers", queryKey: getListDriversQueryKey(vp) } });
   // Admin manages cards fully; operators add cards and remove unused ones (feedback round 5, 02.11.2026).
@@ -103,7 +101,7 @@ export default function Vehicles() {
       <Tabs value={tab} onChange={(k) => setTab(k as "vehicles" | "drivers")} items={[{ key: "vehicles", label: <><Truck size={14} />{t("veh.tabVehicles")}</> }, { key: "drivers", label: <><UserRound size={14} />{t("veh.tabDrivers")}</> }]} />
       <section className="sb-card overflow-hidden">
         <div className="border-b border-[#e1e9f3] p-3">
-          <SearchField className="w-full sm:w-[280px]" value={q} onChange={setQ} onCommit={commitSearch} placeholder={t("common.search")} testId="input-search-vehicles" />
+          <DirectorySearch className="w-full sm:w-[280px]" onApply={setQ} placeholder={t("common.search")} testId="input-search-vehicles" />
         </div>
         {tab === "vehicles" ? (
           vehicles.isLoading ? <SkeletonRows /> : vehicles.isError ? <ErrorState onRetry={() => vehicles.refetch()} /> : !vehicles.data?.length ? <EmptyState title={t("veh.empty")} icon={<Truck size={20} />} /> : (

@@ -1,6 +1,5 @@
 import { WindowedRows } from "@/components/sb/windowed-body";
-import { useSettledSearch } from "@/lib/debounced-filter";
-import { SearchField } from "@/components/sb/search-field";
+import { DirectorySearch } from "@/components/sb/search-field";
 import { useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { BookOpen, Pencil, Plus, Power, Trash2 } from "lucide-react";
@@ -29,10 +28,10 @@ export default function Catalogs() {
   const [templatesOpen, setTemplatesOpen] = useState(false);
   const [kind, setKind] = useState<Kind>("companies");
   const [q, setQ] = useState("");
+  const [searchKey, setSearchKey] = useState(0);
   const [inactive, setInactive] = useState(false);
-  const [dq, commitSearch] = useSettledSearch(q);
   const [edit, setEdit] = useState<Item | "new" | null>(null);
-  const params = { ...(dq ? { q: dq } : {}), ...(inactive ? { includeInactive: true } : {}) };
+  const params = { ...(q ? { q } : {}), ...(inactive ? { includeInactive: true } : {}) };
 
   const companies = useListCompanies(params, { query: { enabled: kind === "companies", queryKey: getListCompaniesQueryKey(params) } });
   const projects = useListProjects(params, { query: { enabled: kind === "projects", queryKey: getListProjectsQueryKey(params) } });
@@ -76,10 +75,10 @@ export default function Catalogs() {
   return (
     <Page title={t("cat.title")} sub={t("cat.sub")} actions={<>{can("catalogs.manage") && <Btn onClick={() => setTemplatesOpen(true)} testId="button-registration-templates">{t("regTemplates.title")}</Btn>}{can("catalogs.add") && <Btn variant="primary" onClick={() => setEdit("new")} testId="button-add-catalog"><Plus size={13} />{t("common.add")}</Btn>}</>}>
       {templatesOpen && <RegistrationTemplatesDialog onClose={() => setTemplatesOpen(false)} />}
-      <Tabs value={kind} onChange={(k) => { setKind(k); setQ(""); }} items={[{ key: "companies", label: t("cat.companies") }, { key: "projects", label: t("cat.projects") }, { key: "products", label: t("cat.products") }]} />
+      <Tabs value={kind} onChange={(k) => { setKind(k); setQ(""); setSearchKey(i => i + 1); }} items={[{ key: "companies", label: t("cat.companies") }, { key: "projects", label: t("cat.projects") }, { key: "products", label: t("cat.products") }]} />
       <section className="sb-card overflow-hidden">
         <div className="flex flex-wrap items-center gap-3 border-b border-[#e1e9f3] p-3">
-          <SearchField className="w-full sm:w-[280px]" value={q} onChange={setQ} onCommit={commitSearch} placeholder={t("common.search")} testId="input-search-catalog" />
+          <DirectorySearch key={searchKey} className="w-full sm:w-[280px]" onApply={setQ} placeholder={t("common.search")} testId="input-search-catalog" />
           {can("catalogs.manage") && (
             <label className="flex items-center gap-2 text-[12.5px]">
               <input type="checkbox" checked={inactive} onChange={(e) => setInactive(e.target.checked)} className="accent-[#1e6fd9]" data-testid="checkbox-inactive" />

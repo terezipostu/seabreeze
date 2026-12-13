@@ -1,46 +1,87 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { flushSync } from "react-dom";
 
-const GROUP = 24;
+// A small batch keeps the work of mounting buttons and formatting dates
+// under a frame budget. Start with two batches to cover the first screen.
+const GROUP = 12;
 type Range = { size: number; columns: number; render: (index: number) => ReactNode };
 
-function Block({ size, columns, start, render, all }: Range & { start: number; all: boolean }) {
+function tableObserver() {
+  const listeners = new Map<Element, (entry: IntersectionObserverEntry) => void>();
+  let observer: IntersectionObserver | undefined;
+  let measured = false;
+  return (target: HTMLTableSectionElement, listener: (entry: IntersectionObserverEntry) => void) => {
+    observer ??= new IntersectionObserver(entries => {
+      for (const entry of entries) {
+        const body = entry.target as HTMLTableSectionElement;
+        const update = listeners.get(body);
+        if (!update) continue;
+        // Use the first real group to estimate untouched spacers. Each group
+        // retains its own height once visited, including multiline rows.
+        if (!measured && entry.boundingClientRect.height && body.rows.length === GROUP) {
+          body.parentElement?.style.setProperty("--sb-row-height", `${entry.boundingClientRect.height / GROUP}px`);
+          measured = true;
+        }
+        update(entry);
+      }
+    }, { rootMargin: "480px 0px" });
+    listeners.set(target, listener);
+    observer.observe(target);
+    return () => {
+      listeners.delete(target);
+      observer?.unobserve(target);
+      if (!listeners.size) {
+        observer?.disconnect();
+        observer = undefined;
+        measured = false;
+        target.parentElement?.style.removeProperty("--sb-row-height");
+      }
+    };
+  };
+}
+
+function Block({ size, columns, start, render, all, observe }: Range & {
+  start: number; all: boolean; observe: ReturnType<typeof tableObserver>;
+}) {
   const ref = useRef<HTMLTableSectionElement>(null);
-  const [visible, setVisible] = useState(start === 0);
-  const height = useRef(0);
+  const [visible, setVisible] = useState(start < 2 * GROUP);
+  const rowHeight = useRef(0);
   const count = Math.min(GROUP, size - start);
   useLayoutEffect(() => {
     const target = ref.current!;
     let nearby = true;
     const hide = () => {
-      if (nearby || target.contains(document.activeElement)) return;
-      const measured = target.getBoundingClientRect().height;
-      if (measured) height.current = measured;
-      setVisible(false);
+      if (!nearby && !target.contains(document.activeElement)) setVisible(false);
     };
-    const observer = new IntersectionObserver(entries => {
-      const entry = entries.at(-1);
-      if (!entry) return;
-      nearby = entry.isIntersecting;
-      if (nearby) setVisible(true);
-      else hide();
-    }, { rootMargin: "480px 0px" });
-    // A keyboard user can leave a previously focused group off screen.
     const release = () => { if (!nearby) queueMicrotask(hide); };
     target.addEventListener("focusout", release);
-    observer.observe(target);
+    const stop = observe(target, entry => {
+      nearby = entry.isIntersecting;
+      if (nearby) setVisible(true);
+      else {
+        // The observer already measured the group, so scrolling needs no
+        // extra synchronous layout read. Never measure an empty placeholder.
+        if (entry.boundingClientRect.height && target.rows.length && !target.rows[0]!.hasAttribute("aria-hidden")) {
+          rowHeight.current = entry.boundingClientRect.height / target.rows.length;
+        }
+        hide();
+      }
+    });
     return () => {
       nearby = true;
-      observer.disconnect();
+      stop();
       target.removeEventListener("focusout", release);
     };
-  }, []);
+  }, [observe]);
   return <tbody ref={ref}>{visible || all ? Array.from({ length: count }, (_, i) => render(start + i)) :
-    <tr aria-hidden="true"><td colSpan={columns} style={{ height: height.current || count * 43, padding: 0, border: 0 }} /></tr>}
+    <tr aria-hidden="true" style={{ border: 0 }}><td colSpan={columns} style={{
+      height: count * rowHeight.current || `calc(${count} * var(--sb-row-height, 43px))`, padding: 0, border: 0,
+    }} /></tr>}
   </tbody>;
 }
 
 function Groups(props: Range) {
+  const [observe] = useState(tableObserver);
   const [all, setAll] = useState(false);
   useEffect(() => {
     const before = () => flushSync(() => setAll(true));
@@ -53,7 +94,7 @@ function Groups(props: Range) {
     };
   }, []);
   return <>{Array.from({ length: Math.ceil(props.size / GROUP) }, (_, i) =>
-    <Block key={i} {...props} start={i * GROUP} all={all} />
+    <Block key={i} {...props} observe={observe} start={i * GROUP} all={all} />
   )}</>;
 }
 

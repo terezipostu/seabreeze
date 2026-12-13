@@ -1,6 +1,7 @@
 import { useRef, type ComponentPropsWithoutRef, type RefObject } from "react";
 import { Search, X } from "lucide-react";
 import { t } from "@/i18n";
+import { useFilterDraft } from "@/lib/debounced-filter";
 import { cn } from "@/lib/utils";
 
 type Props = Omit<ComponentPropsWithoutRef<"input">, "value" | "onChange" | "size" | "type"> & {
@@ -74,4 +75,13 @@ export function SearchField({
       )}
     </div>
   );
+}
+
+// Keep keystrokes inside the field, away from large directory tables. The
+// owner only receives an applied value and can remount the field to reset it.
+export function DirectorySearch({ onApply, ...props }: Omit<Props, "value" | "onChange" | "onCommit"> & {
+  onApply: (text: string) => void;
+}) {
+  const { draft, change, flush } = useFilterDraft({ search: "" }, next => onApply(next.search));
+  return <SearchField {...props} value={draft.search} onChange={search => change({ search })} onCommit={flush} />;
 }
