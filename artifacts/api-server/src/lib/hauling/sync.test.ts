@@ -1097,13 +1097,17 @@ describe("Birdəfəlik sıfırlamadan sonra", () => {
     await fresh();
     assert.equal((await read())?.status, "ok");
     source.requests.length = 0;
-    assert.equal((await read())?.status, "ok");
+    const previous = await read();
+    assert.equal(previous?.status, "ok");
     assert.equal(shiftRequests()[0]!.query["from"], "2026-03-10");
 
     // The reset empties receipts and shifts.
     await db.delete(haulingReceiptsTable);
     await db.delete(haulingShiftsTable);
-    await db.execute(sql`update settings set initial_reset_at = ${new Date()} where id = 1`);
+    // Put the reset strictly between the two sync starts. On fast databases
+    // using new Date() here can give the next run the same millisecond.
+    const resetAt = new Date(previous!.startedAt.getTime() + 1);
+    await db.execute(sql`update settings set initial_reset_at = ${resetAt} where id = 1`);
     source.requests.length = 0;
     const run = await read();
     assert.equal(run?.status, "ok", run?.error ?? undefined);
