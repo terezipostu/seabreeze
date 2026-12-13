@@ -1,11 +1,11 @@
 # V25 · Report latency and database load
 
-Comparison against V24 at `8a41df8af3c4$. The same API changes apply to the compiled local panel and the [single-VM profile](../../deploy/vm/README.md).
+Comparison against V24 at `8a41df8af3c4`. The same API changes apply to the compiled local panel and the [single-VM profile](../../deploy/vm/README.md).
 
 ## What changes
 
 - After a successful login, preparing a default Tərəzi or Daşınma dashboard now needs one database checkout each, down from four. The first Mərkəzi anbar overview needs one instead of two. In a direct comparison of the default preparation tasks for a user with access to all departments, the two summaries for the department picker took **2 checkouts instead of 8**. This count covers the preparation tasks only. Their decoded results matched. The existing limits on speculative work are unchanged.
-- The snapshot path uses the existing `SEABREEZE_QUERY_SNAPSHOT$ setting and local fallback. Explicit transport-type filters, implicit shift windows and later warehouse pages keep their separate reads. The existing fast path that reads the session and its authorized dashboards together is unchanged. Nəqliyyat uses its existing local state and has no new database reads.
+- The snapshot path uses the existing `SEABREEZE_QUERY_SNAPSHOT` setting and local fallback. Explicit transport-type filters, implicit shift windows and later warehouse pages keep their separate reads. The existing fast path that reads the session and its authorized dashboards together is unchanged. Nəqliyyat uses its existing local state and has no new database reads.
 - Identical overlapping report reads in one API process share the pending computation. Each HTTP request still passes its own session, permission and input checks. Keys separate roles, reports, resolved days, filters and pagination as applicable. The daily digest and wall display schedule only permitted department blocks. The calendar-day hauling digest has a distinct key. Language is applied per response.
 - The pending map drops completed and failed work. Live invalidation clears it. No report result is retained for a later request. Excel exports continue to run separately with their own authorization and audit.
 - Company and project totals use exact decimal subtotals. Operator names are joined after grouping. A material report counts each record's whole weight once alongside the item shares, including repeated lines for the same filtered product. Discrepancies discard clean rows before expanding issue types. Display pages read the necessary fields directly and exports still load the details in bounded chunks.
@@ -56,4 +56,6 @@ The short-delay single-user company and hauling overview medians increased by 4 
 
 On a separate run, Chromium restored a signed session with each of the four departments as the initial view, using desktop and mobile viewports. Each version had 16 opens and 64 department switches including returns, on the 308 ms database profile. All expected figures appeared with one session request and no observed page or API errors. Median time to the first visible figures was 477.5 → 484.5 ms. Median time from choosing another department to its figures was 32 → 33 ms including returns. These measurements do not establish a faster browser opening or transition. This run bypassed password entry and used warmed database connections.
 
-No schema migration, index rebuild, new environment variable or domain change is required. With the existing VS Code launcher, stop the running instance with `stop$, then run `node .\.cache\sb-panel.cjs update` from the project root. The normal subsequent start is `node .\.cache\sb-panel.cjs`.
+No schema migration, index rebuild, new environment variable or domain change is required. With the existing VS Code launcher, stop the running instance with `stop`, then run `node .\.cache\sb-panel.cjs update` from the project root. The normal subsequent start is `node .\.cache\sb-panel.cjs`.
+
+The VS Code launcher was exercised in a separate working copy with six locally edited files. Both update and restart reached a healthy API and a compiled panel, then stopped cleanly. The local edits, environment file and sample local data retained their original checksums.
