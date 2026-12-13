@@ -6,27 +6,27 @@ import { TooltipProvider } from '@/components/ui/tooltip';
 import { Redirect, Route, Switch, useLocation, Router as WouterRouter } from 'wouter';
 import { AuthProvider, useAuth } from '@/lib/auth';
 import { isLeadershipHiddenSection } from '@/lib/leadership';
-import { DepartmentProvider, useDepartment } from '@/lib/department';
+import { DepartmentProvider, readStoredDepartment, useDepartment } from '@/lib/department';
 import { useOnline } from '@/lib/offline/hooks';
 import { newerVersionReady } from '@/lib/offline/sw-register';
 import { queryClient } from '@/lib/query-client';
 import { TV_PATH } from '@/lib/tv';
 import { t, useLang } from '@/i18n';
 import { DepartmentNoAccess } from '@/components/sb/department-no-access';
-import { LeadershipDepartmentsFlyoutProvider } from '@/components/sb/department-cards';
+import { DEPARTMENT_PREFIX, LeadershipDepartmentsFlyoutProvider } from '@/components/sb/department-cards';
 import { OfflineDepartment, OfflinePlaceholder } from '@/components/sb/offline-placeholder';
 import { Shell } from '@/components/sb/shell';
 import { MyShell } from '@/components/sb/my-shell';
 import { preloadRoute, routePage, useRouteIntent } from '@/lib/route-page';
 import NotFound from '@/pages/not-found';
-import Home from '@/pages/home';
-import Records from '@/pages/records';
 import DepartmentPicker from '@/pages/departments';
 import { BrandReveal, LoginSuccessNotice } from '@/components/sb/panel-motion';
 import './panel-motion.css';
 import './choice-motion.css';
 
-// The landing page and records are eager. Other routes load on intent or navigation.
+// Keep the scale tables and dashboard off the login and other departments' startup paths.
+const Home = routePage(() => import('@/pages/home'), '/');
+const Records = routePage(() => import('@/pages/records'), '/records');
 const pageModules = {
   recordNew: () => import('@/pages/record-new'),
   recordDetail: () => import('@/pages/record-detail'),
@@ -81,9 +81,21 @@ const Tv = lazy(() => import('@/pages/tv'));
 // The form behind the link the WhatsApp bot sends: public, outside the session and the departments.
 const BotForm = lazy(() => import('@/pages/bot-form'));
 // Each department has its own bundle, warmed by an enabled card or loaded on entry.
-const TransportApp = routePage(() => import('@/neqliyyat/app'), '/neqliyyat');
-const HaulingApp = routePage(() => import('@/dasinma/app'), '/dasinma');
-const WarehouseApp = routePage(() => import('@/anbar/app'), '/anbar');
+const TransportApp = routePage(() => import('@/neqliyyat/app'), DEPARTMENT_PREFIX.transport);
+const HaulingApp = routePage(() => import('@/dasinma/app'), DEPARTMENT_PREFIX.hauling);
+const WarehouseApp = routePage(() => import('@/anbar/app'), DEPARTMENT_PREFIX.warehouse);
+
+// Overlap restoring a remembered department with fetching its code only.
+const savedDepartment = readStoredDepartment();
+if (savedDepartment) {
+  const path = window.location.pathname.slice(import.meta.env.BASE_URL.replace(/\/$/, '').length);
+  if (savedDepartment === 'scale') {
+    if (path === '/' || path === '/records') preloadRoute(path);
+  } else {
+    const prefix = DEPARTMENT_PREFIX[savedDepartment];
+    if (path === prefix || path.startsWith(prefix + '/')) preloadRoute(prefix);
+  }
+}
 
 // Keep the three offline workflows available even in development without a service worker.
 function OfflinePages() {

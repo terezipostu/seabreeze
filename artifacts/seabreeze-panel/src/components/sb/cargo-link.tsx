@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { useDebouncedFilter } from "@/lib/debounced-filter";
+import { useFilterDraft } from "@/lib/debounced-filter";
 import { SearchField } from "@/components/sb/search-field";
 import { Link } from "wouter";
 import { useQueryClient } from "@tanstack/react-query";
@@ -69,7 +69,8 @@ export function CargoChoiceField({ value, onChange, allowNone = false, online = 
   error?: string | null;
   exclude?: number;
 }) {
-  const { draft, applied, change } = useDebouncedFilter({ search: "" });
+  const [applied, setApplied] = useState({ search: "" });
+  const { draft, change } = useFilterDraft(applied, setApplied);
   const params = applied.search ? applied : undefined;
   const options = useListCargoOptions(params, {
     query: { enabled: online && value.mode === "existing", queryKey: getListCargoOptionsQueryKey(params), staleTime: 15_000 },

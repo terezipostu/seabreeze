@@ -15,6 +15,17 @@ export const BASE = "/dasinma";
 export const isHaulingLeadership = isLeadershipRole;
 export const HAULING_REFRESH_MS = 5_000;
 
+/** A page number belongs to the exact filters it was selected for. An
+ * effect would issue the new query first with the previous page number. */
+export function useListPage(filters: object) {
+  const key = JSON.stringify(filters);
+  const [selection, setSelection] = useState<{ key: string; page: number } | null>(null);
+  const current = selection?.key === key;
+  if (selection && !current) setSelection(null);
+  const setPage = (page: number) => setSelection(page === 1 ? null : { key, page });
+  return [current ? selection.page : 1, setPage] as const;
+}
+
 // ------------------------------------------------------------------ Baku dates & periods
 
 const DAY = 86_400_000;

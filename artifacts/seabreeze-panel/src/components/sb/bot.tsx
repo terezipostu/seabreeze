@@ -1,3 +1,4 @@
+import { useFilterDraft } from "@/lib/debounced-filter";
 import { SearchField } from "@/components/sb/search-field";
 import { useState, type ReactNode } from "react";
 import { Download, Eye, FileText, Image as ImageIcon, Search, X } from "lucide-react";
@@ -87,7 +88,8 @@ export function MediaTile({ media, label }: { media: BotMedia; label?: string })
 
 export type DateFilter = { search: string; dateFrom: string; dateTo: string };
 
-export function FilterBar({ value, onChange, placeholder }: { value: DateFilter; onChange: (v: DateFilter) => void; placeholder: string }) {
+export function FilterBar({ initial, onApply, placeholder }: { initial: DateFilter; onApply: (v: DateFilter) => void; placeholder: string }) {
+  const { draft: value, change: onChange } = useFilterDraft(initial, onApply);
   const empty = !value.search && !value.dateFrom && !value.dateTo;
   return (
     <div className="sb-card mb-3 grid grid-cols-1 gap-3 p-3 sm:grid-cols-[1fr_150px_150px_auto] sm:items-end">

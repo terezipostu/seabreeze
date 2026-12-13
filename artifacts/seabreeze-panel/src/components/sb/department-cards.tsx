@@ -31,7 +31,7 @@ const CARDS: Card[] = [
 ];
 
 /** The address every screen of a department starts with; Tərəzi has none of its own. */
-const PREFIX: Record<Exclude<Department, "scale">, string> = { hauling: "/dasinma", transport: "/neqliyyat", warehouse: "/anbar" };
+export const DEPARTMENT_PREFIX: Record<Exclude<Department, "scale">, string> = { hauling: "/dasinma", transport: "/neqliyyat", warehouse: "/anbar" };
 const RESERVE_CELLS = 4;
 
 /** Chooses a department and moves to its first page when the current address belongs to another one. */
@@ -42,8 +42,8 @@ export function useDepartmentPick() {
     (d: Department) => {
       choose(d);
       if (d === "scale") {
-        if (Object.values(PREFIX).some((p) => location.startsWith(p))) go("/");
-      } else if (!location.startsWith(PREFIX[d])) go(PREFIX[d]);
+        if (Object.values(DEPARTMENT_PREFIX).some((p) => location.startsWith(p))) go("/");
+      } else if (!location.startsWith(DEPARTMENT_PREFIX[d])) go(DEPARTMENT_PREFIX[d]);
     },
     [choose, location, go],
   );
@@ -95,7 +95,7 @@ export function DepartmentCards({ variant, onPicked }: { variant: Variant; onPic
             <button
               type="button"
               onClick={() => { pick(department); onPicked?.(); }}
-              data-panel-route={department === "scale" ? "/" : PREFIX[department]}
+              data-panel-route={department === "scale" ? "/" : DEPARTMENT_PREFIX[department]}
               aria-current={isCurrent ? "true" : undefined}
               data-testid={testId}
               className={cn(

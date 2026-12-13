@@ -109,9 +109,12 @@ export default defineConfig({
     rollupOptions: {
       output: {
         manualChunks: {
-          react: ['react', 'react-dom', 'wouter', '@tanstack/react-query'],
+          react: ['react', 'react-dom', 'react-dom/client', 'wouter', '@tanstack/react-query'],
+          // Stable dictionaries can be cached independently of screen changes.
+          translations: ['src/i18n/az.ts', 'src/i18n/ru/index.ts'].map(file => path.resolve(import.meta.dirname, file)),
           icons: ['lucide-react'],
-          forms: ['react-hook-form', '@hookform/resolvers/zod', 'zod'],
+          // Only the record editor needs the schema validator. Keep it off the login path.
+          forms: ['react-hook-form'],
         },
       },
     },

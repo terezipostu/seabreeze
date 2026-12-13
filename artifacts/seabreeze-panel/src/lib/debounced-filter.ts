@@ -18,9 +18,8 @@ export function filterDelay<T extends SearchFilter>(previous: T, next: T): numbe
  * export URL. Only a committed change resets pagination; timers are cancelled
  * when a newer edit arrives or when the page unmounts.
  */
-export function useDebouncedFilter<T extends SearchFilter>(initial: T, setPage?: (page: number) => void) {
+export function useFilterDraft<T extends SearchFilter>(initial: T, apply: (next: T) => void) {
   const [draft, setDraft] = useState(initial);
-  const [applied, setApplied] = useState(initial);
   const latest = useRef(initial);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -40,13 +39,24 @@ export function useDebouncedFilter<T extends SearchFilter>(initial: T, setPage?:
     cancel();
     const commit = () => {
       timer.current = null;
-      setApplied(next);
-      setPage?.(1);
+      apply(next);
     };
     if (delay === 0) commit();
     else timer.current = setTimeout(commit, delay);
   };
-  return { draft, applied, change };
+  return { draft, change };
+}
+
+/** Only the filter bar owns keystrokes. The list observes a committed filter
+ * and page together, including instant reset on a new date or direction. */
+export function usePagedFilter<T extends SearchFilter>(initial: T) {
+  const [page, setPage] = useState(1);
+  const [filter, setFilter] = useState(initial);
+  function applyFilter(next: T) {
+    setFilter(next);
+    setPage(1);
+  }
+  return { page, setPage, filter, applyFilter };
 }
 
 /** Keep the input responsive, send the settled text once and clear immediately. */

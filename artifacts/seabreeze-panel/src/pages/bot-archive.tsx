@@ -1,21 +1,19 @@
-import { useState } from "react";
 import { Receipt } from "lucide-react";
 import { getListBotArchiveQueryKey, useListBotArchive } from "@workspace/api-client-react";
-import { useDebouncedFilter } from "@/lib/debounced-filter";
+import { usePagedFilter } from "@/lib/debounced-filter";
 import { t } from "@/i18n";
 import { EmptyState, ErrorState, Page, Pager, SkeletonRows } from "@/components/sb/ui";
 import { FilterBar, Info, MediaTile, filterParams, senderName, type DateFilter } from "@/components/sb/bot";
 
 export default function BotArchive() {
-  const [page, setPage] = useState(1);
-  const { draft, applied: filter, change } = useDebouncedFilter<DateFilter>({ search: "", dateFrom: "", dateTo: "" }, setPage);
+  const { page, setPage, filter, applyFilter } = usePagedFilter<DateFilter>({ search: "", dateFrom: "", dateTo: "" });
   const params = filterParams(filter, filter.search, page);
   const q = useListBotArchive(params, { query: { queryKey: getListBotArchiveQueryKey(params), refetchInterval: 30_000 } });
   const items = q.data?.items ?? [];
 
   return (
     <Page title={t("nav.botArchive")} sub={t("bot.arc.sub")}>
-      <FilterBar value={draft} onChange={change} placeholder={t("bot.arc.searchPh")} />
+      <FilterBar initial={filter} onApply={applyFilter} placeholder={t("bot.arc.searchPh")} />
       <section className="sb-card overflow-hidden">
         {q.isLoading ? <SkeletonRows rows={5} /> : !q.data ? <ErrorState onRetry={() => q.refetch()} /> : !items.length ? (
           <EmptyState title={t("bot.arc.empty")} text={t("bot.arc.emptyText")} icon={<Receipt size={20} />} />

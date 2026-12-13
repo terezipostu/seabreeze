@@ -8,7 +8,7 @@ import { t, type TKey } from "@/i18n";
 import { NameFilters, useNameFilters } from "../operations";
 import { PointShiftDetail, type PointShiftDetailSelection } from "../point-shift-detail";
 import { PointShiftAnalytics, type PointAnalyticsRow } from "../point-shift-analytics";
-import { DataState, HAULING_REFRESH_MS, MissingMark, PeriodPicker, Select, StatusBanner, Table, Td, bakuYmd, buildQuery, fmtD, isHaulingLeadership, periodRange, totalsText, useHaulingStatus, usePeriod, type UnitLine } from "../shared";
+import { DataState, HAULING_REFRESH_MS, MissingMark, PeriodPicker, Select, StatusBanner, Table, Td, bakuYmd, buildQuery, fmtD, isHaulingLeadership, periodRange, totalsText, useHaulingStatus, useListPage, usePeriod, type UnitLine } from "../shared";
 
 const PAGE_SIZE = 50;
 
@@ -23,12 +23,12 @@ function OriginalShifts() {
   const filters = useNameFilters();
   const point = filters.state.point;
   const [st, setSt] = useState<"" | HaulingShiftStatus>("");
-  const [page, setPage] = useState(1);
-  useEffect(() => setPage(1), [period.range.from, period.range.to, point, st]);
+  const base = { dateFrom: period.range.from, dateTo: period.range.to, point: point || undefined, status: st || undefined };
+  const [page, setPage] = useListPage(base);
 
   const openParams = { status: "open" as const, pageSize: 50 };
   const open = useListHaulingShifts(openParams, { query: { queryKey: getListHaulingShiftsQueryKey(openParams), refetchInterval: 60_000 } });
-  const params = { dateFrom: period.range.from, dateTo: period.range.to, point: point || undefined, status: st || undefined, page, pageSize: PAGE_SIZE };
+  const params = { ...base, page, pageSize: PAGE_SIZE };
   const list = useListHaulingShifts(params, { query: { queryKey: getListHaulingShiftsQueryKey(params), placeholderData: (prev) => prev } });
   const data = list.data;
 

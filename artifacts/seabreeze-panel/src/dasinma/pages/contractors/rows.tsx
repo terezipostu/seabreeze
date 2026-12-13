@@ -6,7 +6,7 @@ import { getListContractorReportRowsQueryKey, useListContractorReportRows } from
 import { Page, Pager } from "@/components/sb/ui";
 import { fmtNum } from "@/lib/format";
 import { t } from "@/i18n";
-import { DataState, ExportButtons, PrintHeader, Select, Table, Td, buildQuery, fmtD, qty } from "../../shared";
+import { DataState, ExportButtons, PrintHeader, Select, Table, Td, buildQuery, fmtD, qty, useListPage } from "../../shared";
 import { CR_BASE, ReportPeriodPicker, SourceNote, useContractorFilters, useReportPeriod } from "./shared";
 
 const PAGE_SIZE = 50;
@@ -14,8 +14,13 @@ const PAGE_SIZE = 50;
 export default function ContractorRows() {
   // Links from the summary / import screens preselect filters through the query string.
   const search = useSearch();
-  const initial = useMemo(() => new URLSearchParams(search), [search]);
-  const period = useReportPeriod(initial.get("dateFrom") && initial.get("dateTo") ? "custom" : "all");
+  return <FilteredRows key={search} initial={new URLSearchParams(search)} />;
+}
+
+function FilteredRows({ initial }: { initial: URLSearchParams }) {
+  const from = initial.get("dateFrom");
+  const to = initial.get("dateTo");
+  const period = useReportPeriod(from && to ? { from, to } : "all");
   const [contractor, setContractor] = useState(initial.get("contractor") ?? "");
   const [project, setProject] = useState(initial.get("project") ?? "");
   const [category, setCategory] = useState(initial.get("category") ?? "");
@@ -23,22 +28,14 @@ export default function ContractorRows() {
   const [plate, setPlate] = useState("");
   const [q, setQ] = useState("");
   const [debounced, setDebounced] = useState({ plate: "", q: "" });
-  const [page, setPage] = useState(1);
   const filters = useContractorFilters();
 
-  useEffect(() => {
-    const from = initial.get("dateFrom");
-    const to = initial.get("dateTo");
-    if (from && to) period.setCustom({ from, to });
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- only on first render / link change
-  }, [initial]);
   useEffect(() => {
     const next = { plate: plate.trim(), q: q.trim() };
     if (!next.plate && !next.q) { setDebounced(next); return; }
     const id = setTimeout(() => setDebounced(next), 200);
     return () => clearTimeout(id);
   }, [plate, q]);
-  useEffect(() => setPage(1), [debounced, period.range.from, period.range.to, contractor, project, category, fileId]);
 
   const base = {
     dateFrom: period.range.from,
@@ -50,6 +47,7 @@ export default function ContractorRows() {
     plate: debounced.plate || undefined,
     q: debounced.q || undefined,
   };
+  const [page, setPage] = useListPage(base);
   const params = { ...base, page, pageSize: PAGE_SIZE };
   const list = useListContractorReportRows(params, { query: { queryKey: getListContractorReportRowsQueryKey(params), placeholderData: (prev) => prev } });
   const data = list.data;

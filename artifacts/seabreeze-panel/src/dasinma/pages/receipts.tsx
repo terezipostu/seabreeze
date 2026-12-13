@@ -1,12 +1,12 @@
 import { useSettledSearch } from "@/lib/debounced-filter";
 import { SearchField } from "@/components/sb/search-field";
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { getListHaulingReceiptsQueryKey, useListHaulingReceipts } from "@workspace/api-client-react";
 import { Page, Pager } from "@/components/sb/ui";
 import { fmtNum } from "@/lib/format";
 import { t } from "@/i18n";
 import { NameFilters, OperationDialog, SourceMarks, useNameFilters, when } from "../operations";
-import { HAULING_REFRESH_MS, DataState, ExportButtons, MissingMark, PeriodPicker, PrintHeader, StatusBanner, Table, Td, buildQuery, qty, totalsText, unitWord, useHaulingStatus, usePeriod } from "../shared";
+import { HAULING_REFRESH_MS, DataState, ExportButtons, MissingMark, PeriodPicker, PrintHeader, StatusBanner, Table, Td, buildQuery, qty, totalsText, unitWord, useHaulingStatus, useListPage, usePeriod } from "../shared";
 
 const PAGE_SIZE = 50;
 
@@ -16,22 +16,19 @@ export default function Receipts() {
   const [q, setQ] = useState("");
   const debounced = useSettledSearch(q.trim());
   const filters = useNameFilters();
-  const [page, setPage] = useState(1);
   const [opened, setOpened] = useState<number | null>(null);
 
-  useEffect(() => setPage(1), [debounced, period.range.from, period.range.to, filters.key]);
-
-  const params = {
+  const base = {
     q: debounced || undefined,
     dateFrom: period.range.from,
     dateTo: period.range.to,
     ...filters.params,
-    page,
-    pageSize: PAGE_SIZE,
   };
+  const [page, setPage] = useListPage(base);
+  const params = { ...base, page, pageSize: PAGE_SIZE };
   const list = useListHaulingReceipts(params, { query: { queryKey: getListHaulingReceiptsQueryKey(params), refetchInterval: HAULING_REFRESH_MS, staleTime: 0, placeholderData: (prev) => prev } });
   const data = list.data;
-  const exportPath = `/hauling/receipts/export${buildQuery({ q: debounced, dateFrom: period.range.from, dateTo: period.range.to, ...filters.params })}`;
+  const exportPath = `/hauling/receipts/export${buildQuery(base)}`;
 
   // Keep the 50-row grid stable while only the draft search text changes.
   const table = useMemo(() => (

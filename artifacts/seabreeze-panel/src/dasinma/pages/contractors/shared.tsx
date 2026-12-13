@@ -23,9 +23,9 @@ const REPORT_PERIODS: ReportPeriodKey[] = ["all", "month", "lastMonth", "year", 
  * Reports arrive monthly and often months late, so the default is the whole
  * imported history («Bütün dövr») rather than today / this week.
  */
-export function useReportPeriod(initial: ReportPeriodKey = "all") {
-  const [key, setKey] = useState<ReportPeriodKey>(initial);
-  const [custom, setCustom] = useState(() => periodRange("month"));
+export function useReportPeriod(initial: ReportPeriodKey | { from: string; to: string } = "all") {
+  const [key, setKey] = useState<ReportPeriodKey>(typeof initial === "string" ? initial : "custom");
+  const [custom, setCustom] = useState(() => typeof initial === "string" ? periodRange("month") : initial);
   const range = useMemo<{ from?: string; to?: string }>(() => {
     if (key === "all") return {};
     if (key === "custom") return custom;

@@ -1,7 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useForm } from "react-hook-form";
-import { zodResolver } from "@hookform/resolvers/zod";
-import { z } from "zod";
 import { useQueryClient } from "@tanstack/react-query";
 import { ArrowLeft, ArrowRight, BadgeCheck, Check, Eye, EyeOff, Hourglass, Lock, MapPin, ShieldX, User as UserIcon } from "lucide-react";
 import {
@@ -25,13 +23,7 @@ import { announceLoginSuccess } from "@/components/sb/panel-motion";
 
 const logo = `${import.meta.env.BASE_URL}images/seabreeze-logo-alpha.png`;
 
-/** The messages are read when the page is drawn, so they are in the language the page is shown in. */
-const makeSchema = () =>
-  z.object({
-    username: z.string().min(1, t("common.required")),
-    password: z.string().min(1, t("common.required")),
-  });
-type Values = z.infer<ReturnType<typeof makeSchema>>;
+type Values = { username: string; password: string };
 
 /**
  * Changing the language re-creates the page. The profile name already typed
@@ -76,13 +68,12 @@ export default function LoginPage() {
   const [show, setShow] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [wait, setWait] = useState<Wait | null>(readStoredWait);
-  const [schema] = useState(makeSchema);
   const [startUsername] = useState(() => {
     const carried = carriedUsername;
     carriedUsername = "";
     return carried;
   });
-  const form = useForm<Values>({ resolver: zodResolver(schema), defaultValues: { username: startUsername, password: "" } });
+  const form = useForm<Values>({ defaultValues: { username: startUsername, password: "" } });
   const login = useLogin();
   const { online } = useOffline();
   /** Set when the form comes back with the profile name filled in: the cursor belongs in the password field. */
@@ -173,6 +164,7 @@ export default function LoginPage() {
                   <FormField
                     control={form.control}
                     name="username"
+                    rules={{ required: t("common.required") }}
                     render={({ field }) => (
                       <FormItem>
                         <FormLabel className="sb-label block">{t("login.username")}</FormLabel>
@@ -189,6 +181,7 @@ export default function LoginPage() {
                   <FormField
                     control={form.control}
                     name="password"
+                    rules={{ required: t("common.required") }}
                     render={({ field }) => (
                       <FormItem>
                         <FormLabel className="sb-label block">{t("login.password")}</FormLabel>

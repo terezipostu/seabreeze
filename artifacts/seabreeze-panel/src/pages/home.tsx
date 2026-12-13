@@ -2,7 +2,6 @@ import { AnimatedMetric } from "@/components/sb/panel-motion";
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "wouter";
-import { format } from "date-fns";
 import { ArrowRight, BarChart3, CalendarDays, Truck, LogOut as ExitIcon, MonitorPlay, Scale, FileText, Plus, ClipboardCheck, ListChecks } from "lucide-react";
 import {
   getGetDashboardSummaryQueryKey, getGetShiftSummaryQueryKey, useGetDashboardSummary, customFetch,
@@ -116,7 +115,7 @@ function Trend({ d }: { d: DashboardSummary }) {
           </div>
           <div className="mx-4 mb-3 mt-2 flex justify-between text-[10px] text-[#8192a6]">
             {days.map((x, i) => (
-              <span key={x.date} className={cn("flex-1 text-center", i === sel && "font-bold text-[#1e6fd9]")}>{format(new Date(x.date), "dd.MM")}</span>
+              <span key={x.date} className={cn("flex-1 text-center", i === sel && "font-bold text-[#1e6fd9]")}>{fmtD(x.date).slice(0, 5)}</span>
             ))}
           </div>
         </>

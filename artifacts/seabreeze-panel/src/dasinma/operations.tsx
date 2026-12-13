@@ -1,4 +1,4 @@
-import { useMemo, useState, type ReactNode } from "react";
+import { memo, useCallback, useMemo, useState, type ReactNode } from "react";
 import { useSettledSearch } from "@/lib/debounced-filter";
 import { SearchField } from "@/components/sb/search-field";
 import { Link } from "wouter";
@@ -47,8 +47,10 @@ export function useNameFilters() {
     }),
     [plate, state.point, state.transportType, state.project, state.contractor, state.source],
   );
-  const set = <K extends keyof FilterState>(key: K, value: FilterState[K]) => setState((s) => ({ ...s, [key]: value }));
-  return { state, set, params, key: JSON.stringify(params) };
+  const set = useCallback(<K extends keyof FilterState>(key: K, value: FilterState[K]) => {
+    setState((s) => s[key] === value ? s : { ...s, [key]: value });
+  }, []);
+  return { state, set, params };
 }
 
 type NameFilterKey = "point" | "transportType" | "project" | "contractor";
@@ -62,25 +64,46 @@ const NAME_FILTERS: { key: NameFilterKey; list: "points" | "transportTypes" | "p
 export const LEADERSHIP_REPORT_WIDTH = "w-full max-w-[1040px]";
 export const LEADERSHIP_MATERIALS = ["Qum", "Torpaq", "Skala"] as const;
 
+/** A search keystroke or a dashboard refresh should not rebuild hundreds
+ * of unrelated options. Pass the original query arrays and stable setter. */
+export const NameSelect = memo(function NameSelect({ field, label, options, value, set, testId, layout }: {
+  field: NameFilterKey;
+  label: TKey;
+  options?: readonly string[];
+  value: string;
+  set: ReturnType<typeof useNameFilters>["set"];
+  testId: string;
+  layout: "list" | "report" | "dashboard";
+}) {
+  const values = new Set(options);
+  // Keep an existing selection visible when the latest list omits it.
+  if (value) values.add(value);
+  const Control = layout === "list" ? Select : HoverFilterSelect;
+  return (
+    <Control value={value} onChange={v => set(field, v)} testId={`select-${testId}-${field}`} ariaLabel={t(label)}
+      className={layout === "list" ? "max-w-[230px]" : "min-w-0 w-full"}>
+      <option value="">{layout === "dashboard" ? t("common.all") : `${t(label)}: ${t("common.all")}`}</option>
+      {Array.from(values, n => <option key={n} value={n}>{n}</option>)}
+    </Control>
+  );
+});
+
 export function NameFilters({ filters, testId, only, children, leadershipReport = false }: { filters: ReturnType<typeof useNameFilters>; testId: string; only?: NameFilterKey[]; children?: ReactNode; leadershipReport?: boolean }) {
   const names = useGetHaulingFilters({ query: { queryKey: getGetHaulingFiltersQueryKey(), staleTime: 60_000 } });
   const shown = NAME_FILTERS.filter((f) => !only || only.includes(f.key));
+  const nameSelect = (field: NameFilterKey, label: TKey, options?: readonly string[]) => (
+    <NameSelect key={field} field={field} label={label} options={options} value={filters.state[field]}
+      set={filters.set} testId={testId} layout={leadershipReport ? "report" : "list"} />
+  );
   if (leadershipReport) {
-    const nameSelect = (key: NameFilterKey, label: TKey, options: readonly string[]) => (
-      <HoverFilterSelect className="min-w-0 w-full" value={filters.state[key]} onChange={v => filters.set(key, v)} testId={`select-${testId}-${key}`} ariaLabel={t(label)}>
-        <option value="">{t(label)}: {t("common.all")}</option>
-        {options.map(n => <option key={n} value={n}>{n}</option>)}
-      </HoverFilterSelect>
-    );
-    const list = (key: NameFilterKey, values: readonly string[]) => [...new Set([...values, ...(filters.state[key] ? [filters.state[key]] : [])])];
     return (
       <div className={cn(LEADERSHIP_REPORT_WIDTH, "grid grid-cols-2 gap-2 sm:grid-cols-3 min-[1280px]:grid-cols-[minmax(0,1.5fr)_minmax(0,1.1fr)_minmax(0,1.2fr)_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)]")} data-testid="leadership-report-filters">
-        {nameSelect("project", "hl.dash.from", list("project", names.data?.projects ?? []))}
-        {nameSelect("point", "hl.dash.to", list("point", names.data?.points ?? []))}
+        {nameSelect("project", "hl.dash.from", names.data?.projects)}
+        {nameSelect("point", "hl.dash.to", names.data?.points)}
         {nameSelect("transportType", "hl.f.type", LEADERSHIP_MATERIALS)}
         <SearchField compact className="w-full" placeholder={t("hl.f.plate")} value={filters.state.plate}
           onChange={text => filters.set("plate", text)} testId={`input-${testId}-plate`} />
-        {nameSelect("contractor", "hl.f.contractor", list("contractor", names.data?.contractors ?? []))}
+        {nameSelect("contractor", "hl.f.contractor", names.data?.contractors)}
         <HoverFilterSelect className="min-w-0 w-full" value={filters.state.source} onChange={v => filters.set("source", v as "" | HaulingSource)} testId={`select-${testId}-source`} ariaLabel={t("hl.f.source")}>
           <option value="">{t("hl.f.source")}: {t("common.all")}</option>
           {SOURCES.map(s => <option key={s} value={s}>{sourceLabel(s)}</option>)}
@@ -95,15 +118,7 @@ export function NameFilters({ filters, testId, only, children, leadershipReport 
         <SearchField compact className="w-full sm:w-[155px]" placeholder={t("hl.f.plate")} value={filters.state.plate}
           onChange={text => filters.set("plate", text)} testId={`input-${testId}-plate`} />
       )}
-      {shown.map((f) => (
-        <Select key={f.key} value={filters.state[f.key]} onChange={(v) => filters.set(f.key, v)} testId={`select-${testId}-${f.key}`} ariaLabel={t(f.label)} className="max-w-[230px]">
-          <option value="">{t(f.label)}: {t("common.all")}</option>
-          {/* A value chosen before the list changed stays choosable, so the screen never shows a filter it does not name. */}
-          {[...new Set([...(names.data?.[f.list] ?? []), ...(filters.state[f.key] ? [filters.state[f.key]] : [])])].map((n) => (
-            <option key={n} value={n}>{n}</option>
-          ))}
-        </Select>
-      ))}
+      {shown.map(f => nameSelect(f.key, f.label, names.data?.[f.list]))}
       {!only && (
         <Select value={filters.state.source} onChange={(v) => filters.set("source", v as "" | HaulingSource)} testId={`select-${testId}-source`} ariaLabel={t("hl.f.source")}>
           <option value="">{t("hl.f.source")}: {t("common.all")}</option>

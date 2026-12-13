@@ -1,4 +1,4 @@
-import { Children, isValidElement, useEffect, useId, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent, type ReactNode } from "react";
+import { Children, isValidElement, useEffect, useId, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent, type ReactNode } from "react";
 import { ChevronDown, Check } from "lucide-react";
 import { Popover, PopoverAnchor, PopoverContent } from "@/components/ui/popover";
 import { cn } from "@/lib/utils";
@@ -29,7 +29,7 @@ function readOptions(children: ReactNode): Option[] {
  * bridges the gap between the trigger and the portaled list. Keyboard and
  * touch keep their normal click-to-open interaction. */
 export function HoverFilterSelect({ value, onChange, children, className, style, testId, ariaLabel }: Props) {
-  const options = readOptions(children);
+  const options = useMemo(() => readOptions(children), [children]);
   const selected = options.findIndex(option => option.value === value);
   const current = options[selected];
   const longest = options.reduce((best, option) => option.text.length > best.length ? option.text : best, current?.text ?? "");
@@ -139,16 +139,28 @@ export function HoverFilterSelect({ value, onChange, children, className, style,
         onCloseAutoFocus={event => event.preventDefault()}
         onInteractOutside={event => { if (trigger.current?.contains(event.target as Node)) event.preventDefault(); }}
         onEscapeKeyDown={close}>
-        {options.map((option, index) => (
-          <div key={`${option.value}-${index}`} id={`${listId}-${index}`} role="option" aria-selected={option.value === value} aria-disabled={option.disabled || undefined}
-            className={cn("flex min-h-7 cursor-pointer items-center gap-2 rounded px-2 py-1 text-[13px] leading-4 hover:bg-[#eaf2fc]", option.value === value && "font-semibold text-[#1763c5]", mode.current === "manual" && index === active && "bg-[#eaf2fc]", option.disabled && "pointer-events-none opacity-50")}
-            onPointerDown={event => { if (event.pointerType === "mouse") event.preventDefault(); }}
-            onClick={() => pick(index)}>
-            <span className="min-w-0 flex-1 break-words">{option.label}</span>
-            {option.value === value && <Check size={13} className="shrink-0 text-[#1763c5]" aria-hidden="true" />}
-          </div>
-        ))}
+        <OptionList options={options} listId={listId} value={value} pick={pick}
+          active={mode.current === "manual" ? active : -1} />
       </PopoverContent>
     </Popover>
   );
+}
+
+// PopoverContent mounts this subtree only while the list is visible, including its exit animation.
+function OptionList({ options, listId, value, active, pick }: {
+  options: Option[];
+  listId: string;
+  value: string;
+  active: number;
+  pick: (index: number) => void;
+}) {
+  return options.map((option, index) => (
+    <div key={`${option.value}-${index}`} id={`${listId}-${index}`} role="option" aria-selected={option.value === value} aria-disabled={option.disabled || undefined}
+      className={cn("flex min-h-7 cursor-pointer items-center gap-2 rounded px-2 py-1 text-[13px] leading-4 hover:bg-[#eaf2fc]", option.value === value && "font-semibold text-[#1763c5]", index === active && "bg-[#eaf2fc]", option.disabled && "pointer-events-none opacity-50")}
+      onPointerDown={event => { if (event.pointerType === "mouse") event.preventDefault(); }}
+      onClick={() => pick(index)}>
+      <span className="min-w-0 flex-1 break-words">{option.label}</span>
+      {option.value === value && <Check size={13} className="shrink-0 text-[#1763c5]" aria-hidden="true" />}
+    </div>
+  ));
 }
