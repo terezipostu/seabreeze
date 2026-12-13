@@ -2,7 +2,7 @@
 setlocal EnableExtensions DisableDelayedExpansion
 chcp 65001 >nul
 title SeaBreeze - Panel
-echo SeaBreeze Construction - V5
+echo SeaBreeze Construction - V6
 echo.
 
 rem This file can live in Downloads, on the desktop or in the local folder.
@@ -18,7 +18,7 @@ where pnpm >nul 2>&1 || goto no_tools
 
 rem Read Git output directly. Never use a pipe to FINDSTR for branch or conflict checks.
 rem The branch controls only the pinned upgrade. Launch from the available scripts.
-set "SB_FIX=a7adf107779e84a9f0a47f6393422c6350aad56b"
+set "SB_FIX=deee0cbc617e014df557cd1b484c9b508a17f740"
 set "SB_TRIED=0"
 set "SB_CHECK=const fs=require('node:fs'),cp=require('node:child_process');"
 set "SB_CHECK=%SB_CHECK%const git=(...args)=>cp.execFileSync('git',args,{encoding:'utf8',windowsHide:true}).trim();"
@@ -30,7 +30,7 @@ set "SB_CHECK=%SB_CHECK%const run=fs.readFileSync('local/run.mjs','utf8');const 
 set "SB_CHECK=%SB_CHECK%if(['compiled-cache','panel-built','startup-utils','shutdown-utils'].some(k=>run.includes('./'+k+'.mjs')&&!exists(k)))process.exit(15);"
 set "SB_CHECK=%SB_CHECK%const updated=!!process.env.SB_FIX&&cp.spawnSync('git',['merge-base','--is-ancestor',process.env.SB_FIX,'HEAD'],{windowsHide:true}).status===0;"
 set "SB_CHECK=%SB_CHECK%if(branch==='independent-system'&&!updated&&process.env.SB_TRIED==='0')process.exit(12);"
-set "SB_CHECK=%SB_CHECK%if(!updated)console.log('V5 tətbiq edilməyib. Mövcud versiya açılır.');"
+set "SB_CHECK=%SB_CHECK%if(!updated)console.log('V6 tətbiq edilməyib. Mövcud versiya açılır.');"
 set "SB_CHECK=%SB_CHECK%if(has('start','built')&&exists('panel-built'))process.exit(0);"
 set "SB_CHECK=%SB_CHECK%if(has('built','built')&&exists('panel-built'))process.exit(10);"
 set "SB_CHECK=%SB_CHECK%if(has('dev','dev'))process.exit(11);process.exit(13);"
@@ -81,7 +81,7 @@ goto launch
 set "SB_MODE=local:start"
 git merge-base --is-ancestor %SB_FIX% HEAD >nul 2>&1
 if errorlevel 1 goto launch
-echo SeaBreeze V5 yeniləməsi aktivdir.
+echo SeaBreeze V6 yeniləməsi aktivdir.
 rem Preserve explicit environment and local settings. The local file takes precedence.
 if not defined SEABREEZE_HAULING_SKIP_UNCHANGED_RECEIPTS set "SEABREEZE_HAULING_SKIP_UNCHANGED_RECEIPTS=1"
 if not defined SEABREEZE_HAULING_RECEIPT_JSONB set "SEABREEZE_HAULING_RECEIPT_JSONB=1"
