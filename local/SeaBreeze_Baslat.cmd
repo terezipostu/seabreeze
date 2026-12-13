@@ -3,7 +3,7 @@ setlocal EnableExtensions DisableDelayedExpansion
 set "PATH=%SystemRoot%\System32;%PATH%"
 chcp 65001 >nul
 title SeaBreeze - Panel
-echo SeaBreeze Construction - CMD 7.2
+echo SeaBreeze Construction - CMD 7.3
 echo.
 
 rem This file can live in Downloads, on the desktop or in the local folder.
@@ -23,6 +23,7 @@ set "SB_NO_GIT=0"
 set "SB_PNPM="
 set "SB_DIRECT="
 set "SB_COPY="
+set "SB_INDEXES="
 set "SB_COMPAT="
 set "SB_PNPM_JS="
 set "SB_ACTION=built"
@@ -92,7 +93,7 @@ for %%I in (pnpm.exe pnpm.cmd pnpm.bat) do if not defined SB_PNPM set "SB_PNPM=%
 
 rem Read Git output directly. Never use a pipe to FINDSTR for branch or conflict checks.
 rem The branch controls only the pinned upgrade. Launch from the available scripts.
-set "SB_FIX=9e60e0e2ed33ce96d6776ea4b203e8b226e11c56"
+set "SB_FIX=a29ac39655143dfc5b3f9ce1989399550691e7eb"
 set "SB_TRIED=0"
 set "SB_CHECK=const fs=require('node:fs'),cp=require('node:child_process');"
 set "SB_CHECK=%SB_CHECK%const withGit=process.env.SB_NO_GIT!=='1';const git=(...args)=>cp.execFileSync(process.env.SB_GIT||'git',args,{encoding:'utf8',windowsHide:true}).trim();"
@@ -108,7 +109,7 @@ set "SB_CHECK=%SB_CHECK%const run=fs.readFileSync('local/run.mjs','utf8');const 
 set "SB_CHECK=%SB_CHECK%if(['compiled-cache','panel-built','startup-utils','shutdown-utils','timing'].some(k=>run.includes('./'+k+'.mjs')&&!exists(k)))process.exit(15);"
 set "SB_CHECK=%SB_CHECK%const updated=withGit&&!!process.env.SB_FIX&&cp.spawnSync(process.env.SB_GIT||'git',['merge-base','--is-ancestor',process.env.SB_FIX,'HEAD'],{windowsHide:true}).status===0;"
 set "SB_CHECK=%SB_CHECK%if(branch==='independent-system'&&!updated&&process.env.SB_TRIED==='0')process.exit(12);"
-set "SB_CHECK=%SB_CHECK%if(withGit&&!updated)console.log('V7.2 tətbiq edilməyib. Mövcud versiya açılır.');"
+set "SB_CHECK=%SB_CHECK%if(withGit&&!updated)console.log('V7.3 tətbiq edilməyib. Mövcud versiya açılır.');"
 set "SB_CHECK=%SB_CHECK%if(has('start','built')&&exists('panel-built'))process.exit(0);"
 set "SB_CHECK=%SB_CHECK%if(has('built','built')&&exists('panel-built'))process.exit(10);"
 set "SB_CHECK=%SB_CHECK%if(has('dev','dev'))process.exit(11);process.exit(13);"
@@ -149,13 +150,11 @@ git show %SB_FIX%:local/upgrade-9b76709.cjs | node - %SB_FIX%
 if errorlevel 1 goto fallback
 git merge-base --is-ancestor %SB_FIX% HEAD
 if errorlevel 1 goto fallback
-echo Məlumat bazasının oxu indeksləri yoxlanılır...
-"%SB_NODE%" local\run.mjs indexes
-if errorlevel 1 echo İndekslər tam qurulmadı. Sonra node local/run.mjs indexes ilə təkrar yoxlaya bilərsiniz.
+set "SB_INDEXES=--check-indexes"
 goto choose
 
 :fallback
-echo V7.2 hazırlana bilmədi. Əvvəlki versiya avtomatik açılmadı.
+echo V7.3 hazırlana bilmədi. Əvvəlki versiya avtomatik açılmadı.
 goto failed
 
 :release_copy
@@ -167,14 +166,12 @@ if errorlevel 1 goto fallback
 set "SB_COPY=.cache\sb-%SB_FIX:~0,12%"
 if not exist "%SB_COPY%\local\run.mjs" goto fallback
 if exist "%SB_COPY%\artifacts\api-server\dist\.local-api.json" goto copy_ready
-echo Məlumat bazasının oxu indeksləri yoxlanılır...
-"%SB_NODE%" "%SB_COPY%\local\run.mjs" indexes --installed
-if errorlevel 1 echo İndekslər tam qurulmadı. Panelin işə salınması davam edir.
+set "SB_INDEXES=--check-indexes"
 
 :copy_ready
 set "SB_MODE=local:start"
 set "SB_DIRECT=1"
-echo SeaBreeze V7.2 ayrıca nüsxədən açılır.
+echo SeaBreeze V7.3 ayrıca nüsxədən açılır.
 goto options
 
 :built
@@ -194,7 +191,7 @@ if "%SB_NO_GIT%"=="1" goto launch
 git merge-base --is-ancestor %SB_FIX% HEAD >nul 2>&1
 if errorlevel 1 goto launch
 set "SB_DIRECT=1"
-echo SeaBreeze V7.2 yeniləməsi aktivdir.
+echo SeaBreeze V7.3 yeniləməsi aktivdir.
 :options
 if not defined SEABREEZE_LOCAL_TIMING set "SEABREEZE_LOCAL_TIMING=1"
 rem Preserve explicit environment and local settings. The local file takes precedence.
@@ -231,12 +228,12 @@ start "" /b "%SB_NODE%" -e "%SB_OPEN%"
 set "SB_OPEN="
 if not defined SB_DIRECT goto legacy_start
 if defined SB_COPY goto run_copy
-"%SB_NODE%" local\run.mjs %SB_ACTION%
+"%SB_NODE%" local\run.mjs %SB_ACTION% %SB_INDEXES%
 if errorlevel 1 goto failed
 exit /b 0
 
 :run_copy
-"%SB_NODE%" "%SB_COPY%\local\run.mjs" built --installed
+"%SB_NODE%" "%SB_COPY%\local\run.mjs" built --installed %SB_INDEXES%
 if errorlevel 1 goto failed
 exit /b 0
 
@@ -310,7 +307,7 @@ goto failed
 echo Node.js işə düşmədi. Node.js quraşdırılmasını yoxlayın.
 goto failed
 :no_pnpm
-echo Köhnə yerli versiya üçün pnpm tapılmadı. V7.2 yeniləməsi tətbiq olunmayıb.
+echo Köhnə yerli versiya üçün pnpm tapılmadı. V7.3 yeniləməsi tətbiq olunmayıb.
 echo VS Code terminalında pnpm --version və git --version əmrlərini yoxlayın.
 goto failed
 :no_script

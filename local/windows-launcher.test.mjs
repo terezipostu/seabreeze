@@ -122,8 +122,9 @@ test('the pinned install can upgrade and start before any legacy pnpm requiremen
   assert.ok(launcher.includes('%APPDATA%\\npm'));
   const upgrade = launcher.slice(launcher.indexOf('\n:upgrade'), launcher.indexOf('\n:fallback'));
   assert.doesNotMatch(upgrade, /pnpm/i);
-  assert.ok(upgrade.includes('"%SB_NODE%" local\\run.mjs indexes'));
-  assert.ok(launcher.includes('"%SB_NODE%" local\\run.mjs %SB_ACTION%'));
+  assert.ok(launcher.includes('set "SB_INDEXES="'));
+  assert.ok(upgrade.includes('set "SB_INDEXES=--check-indexes"'));
+  assert.ok(launcher.includes('"%SB_NODE%" local\\run.mjs %SB_ACTION% %SB_INDEXES%'));
   assert.ok(launcher.includes('if defined SB_DIRECT goto open_browser'));
   assert.ok(launcher.includes('if not defined SB_NODE goto no_node'));
   for (const line of lines) {
@@ -247,10 +248,11 @@ test('a divergent install launches the separate pinned copy without trying to me
   const copy = section('release_copy', 'built');
   assert.match(copy, /git show %SB_FIX%:local\/release-copy.cjs \| "%SB_NODE%" - %SB_FIX%/);
   assert.ok(copy.includes('set "SB_COPY=.cache\\sb-%SB_FIX:~0,12%"'));
-  assert.ok(copy.includes('indexes --installed'));
+  assert.match(copy, /if exist .*\.local-api\.json" goto copy_ready\r?\nset "SB_INDEXES=--check-indexes"/);
+  assert.doesNotMatch(copy, /run\.mjs" indexes/);
   assert.ok(copy.includes('goto options'));
   assert.doesNotMatch(copy, /git (merge|switch|checkout|reset|clean)\b/);
   assert.ok(section('open_browser', 'run_copy').includes('if defined SB_COPY goto run_copy'));
-  assert.ok(section('run_copy', 'legacy_start').includes('"%SB_NODE%" "%SB_COPY%\\local\\run.mjs" built --installed'));
+  assert.ok(section('run_copy', 'legacy_start').includes('"%SB_NODE%" "%SB_COPY%\\local\\run.mjs" built --installed %SB_INDEXES%'));
   assert.ok(section('fallback', 'release_copy').includes("goto failed"));
 });
