@@ -1,4 +1,4 @@
-import { sharedRead } from "../lib/shared-read";
+import { readSummary } from "../lib/shared-read";
 import { Router, type IRouter, type Response } from "express";
 import {
   ListCargoQueryParams,
@@ -70,6 +70,15 @@ router.get("/cargo", requirePermission(...READ), async (req, res): Promise<void>
   }
 });
 
+export function warehouseSummary(
+  user: Parameters<typeof listWarehouseCargoOverview>[1], query: ReturnType<typeof ListCargoQueryParams.parse>,
+) {
+  const { direction, dateFrom, dateTo, search, page } = query;
+  const { role, botNumberId } = user;
+  const input = { direction, dateFrom, dateTo, search, page };
+  return { key: ["cargo", role, botNumberId, input], run: () => listWarehouseCargoOverview(input, { role, botNumberId }) };
+}
+
 // Static paths before `:id`.
 router.get("/cargo/overview", requirePermission("warehouse.view"), async (req, res): Promise<void> => {
   const query = ListCargoQueryParams.safeParse(req.query);
@@ -78,12 +87,8 @@ router.get("/cargo/overview", requirePermission("warehouse.view"), async (req, r
     return;
   }
   try {
-    const { direction, dateFrom, dateTo, search, page } = query.data;
     res.setHeader("Cache-Control", "private, no-store");
-    const { role, botNumberId } = req.user!;
-    const input = { direction, dateFrom, dateTo, search, page };
-    res.json(await sharedRead(["cargo", role, botNumberId, input], () =>
-      listWarehouseCargoOverview(input, { role, botNumberId })));
+    res.json(await readSummary(req.sessionId, warehouseSummary(req.user!, query.data)));
   } catch (err) {
     sendError(res, err);
   }

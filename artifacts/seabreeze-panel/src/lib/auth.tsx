@@ -12,6 +12,7 @@ import { useToast } from "@/hooks/use-toast";
 import { apiStatus } from "@/lib/format";
 import { LoginPage, SignedIn } from "@/lib/entry-pages";
 import { clearStoredDepartment, readStoredDepartment } from "@/lib/department";
+import { entryRequest } from "@/lib/entry-hint";
 import { offline } from "@/lib/offline/runtime";
 import { useOnline } from "@/lib/offline/hooks";
 import { languageOfSession, languageSignedOut, sendUnsavedLanguage } from "@/lib/language";
@@ -46,6 +47,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
   const { toast } = useToast();
   const me = useGetMe({
+    request: qc.getQueryData(ME) === undefined ? entryRequest(readStoredDepartment()) : undefined,
     query: { queryKey: ME, retry: false, staleTime: 60_000 },
   });
   /** How many of the user's own operations would stay behind on this computer; set while the question is on screen. */

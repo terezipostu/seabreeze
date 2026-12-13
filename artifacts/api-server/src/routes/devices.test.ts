@@ -113,6 +113,7 @@ const adminPc = new Browser("adminPc");
 const bossPc = new Browser("bossPc");
 const rootPc = new Browser("rootPc");
 const A = new Browser("A", {
+  "X-SB-Start": "scale",
   "user-agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36",
 });
 const B = new Browser("B", {
@@ -173,14 +174,51 @@ before(async () => {
   server = app.listen(0, "127.0.0.1");
   await new Promise<void>((resolve) => server.once("listening", resolve));
   base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
-  for (const [browser, key] of [[adminPc, "admin"], [bossPc, "boss"], [rootPc, "root"], [A, "op"]] as const) {
-    assert.equal((await browser.login(key)).status, 200, `sign-in of ${key}`);
+  for (const [browser, key] of [[adminPc, "admin"], [bossPc, "boss"], [rootPc, "root"]] as const) {
+    const signedIn = await browser.login(key);
+    assert.equal(signedIn.status, 200, `sign-in of ${key}`);
+    assert.equal("sessionId" in signedIn.json, false);
   }
 });
 
 after(async () => {
   await new Promise<void>((resolve) => server.close(() => resolve()));
   await pool.end();
+});
+
+test("a successful login hands the operator's summary to the first matching request after POST invalidation", async () => {
+  const { entrySummaries } = await import("./entry-summary");
+  const { readSummary } = await import("../lib/shared-read");
+  const original = process.env.SEABREEZE_ENTRY_READS;
+  process.env.SEABREEZE_ENTRY_READS = "1";
+  try {
+    const signedIn = await A.login("op");
+    assert.equal(signedIn.status, 200);
+    assert.equal("sessionId" in signedIn.json, false);
+    const [session] = await sessionsOf("op");
+    const [task] = entrySummaries(users.op, "scale", new Date());
+    const probe = { key: task!.key, run: async () => null };
+    assert.ok(await readSummary(session!.id, probe));
+    assert.equal(await readSummary(session!.id, probe), null);
+    assert.equal((await A.call("GET", "/dashboard/summary")).status, 403);
+  } finally {
+    if (original === undefined) delete process.env.SEABREEZE_ENTRY_READS;
+    else process.env.SEABREEZE_ENTRY_READS = original;
+  }
+});
+
+test("entry preparation follows real role permissions, operator identity and the Baku day", async () => {
+  const { entrySummaries } = await import("./entry-summary");
+  const now = new Date("2026-12-12T22:00:00Z");
+  const keys = (user: User, hint = "picker") => entrySummaries(user, hint, now).map(t => t.key);
+  assert.deepEqual(keys(users.root).map(k => k[0]), ["hauling", "dashboard"]);
+  assert.deepEqual(keys(users.root, "warehouse").map(k => k[0]), ["cargo"]);
+  assert.deepEqual(keys(users.boss, "scale"), [["dashboard", "manager", "2026-12-13", "2026-12-13"]]);
+  assert.deepEqual(keys(users.op)[0]?.slice(0, 3), ["shift", users.op.id, "op_1c"]);
+  assert.deepEqual(keys(users.op, "hauling"), []);
+  assert.deepEqual(keys(users.op, "warehouse"), []);
+  assert.deepEqual(keys({ ...users.op, role: "project_manager" }), []);
+  assert.deepEqual(keys(users.root, "/api/records"), []);
 });
 
 describe("device approval", () => {

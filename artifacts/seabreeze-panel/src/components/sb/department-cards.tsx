@@ -4,6 +4,7 @@ import { ChevronDown, ChevronRight, Container, Grid2x2, Lock, Scale, Tractor, Wa
 import { Popover, PopoverAnchor, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { useQueryClient } from "@tanstack/react-query";
 import { prepareChoices, startDashboardRead } from "@/lib/department-queries";
+import { limitedNetwork } from "@/lib/entry-hint";
 import { preloadRoute } from "@/lib/route-page";
 import { useAuth } from "@/lib/auth";
 import { useDepartment, type Department } from "@/lib/department";
@@ -39,10 +40,6 @@ const RESERVE_CELLS = 4;
 
 const departmentPath = (d: Department) => d === "scale" ? "/" : DEPARTMENT_PREFIX[d];
 
-function limitedNetwork() {
-  const network = (navigator as Navigator & { connection?: { saveData?: boolean; effectiveType?: string } }).connection;
-  return network?.saveData || network?.effectiveType?.endsWith("2g");
-}
 
 /** Idle loading outside the visible chooser only warms code. */
 export function useWarmDepartments(online: boolean) {

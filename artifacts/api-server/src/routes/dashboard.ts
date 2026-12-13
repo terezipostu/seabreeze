@@ -1,4 +1,4 @@
-import { sharedRead } from "../lib/shared-read";
+import { readSummary } from "../lib/shared-read";
 import { Router, type IRouter } from "express";
 import { and, asc, desc, eq, gte, lt, ne, sql } from "drizzle-orm";
 import { db, recordsTable, recordLinesTable, correctionRequestsTable } from "@workspace/db";
@@ -108,8 +108,12 @@ router.get("/dashboard/summary", requirePermission("dashboard.full"), async (req
     return;
   }
   const { dateFrom, dateTo } = periodOf(q.success ? q.data : {}, new Date());
-  res.json(await sharedRead(["dashboard", req.user!.role, dateFrom, dateTo], () => fullSummary(dateFrom, dateTo)));
+  res.json(await readSummary(req.sessionId, scaleSummary(req.user!.role, dateFrom, dateTo)));
 });
+
+export function scaleSummary(role: string, dateFrom: string, dateTo: string) {
+  return { key: ["dashboard", role, dateFrom, dateTo], run: () => fullSummary(dateFrom, dateTo) };
+}
 
 async function fullSummary(dateFrom: string, dateTo: string) {
   const start = bakuDayStart(dateFrom);
@@ -180,14 +184,26 @@ router.get("/dashboard/shift", requirePermission("dashboard.shift", "dashboard.f
   if (problem) { res.status(400).json({ error: problem }); return; }
   const now = new Date();
   const selected = q.data.date || q.data.dateFrom || q.data.dateTo ? periodOf(q.data, now) : null;
+  res.json(await readSummary(req.sessionId, operatorSummary(user, selected, now)));
+});
+
+export function operatorSummary(user: { id: number; role: string }, selected: { dateFrom: string; dateTo: string } | null, now: Date) {
   const shift = shiftWindow(now);
   // Without dates, preserve the original 08–20 / 20–08 shift endpoint.
   // Explicit period selections refer to Baku calendar days.
   const start = selected ? bakuDayStart(selected.dateFrom) : shift.start;
   const end = selected ? bakuDayEnd(selected.dateTo) : shift.end;
   const label = selected ? `${selected.dateFrom} — ${selected.dateTo}` : shift.label;
+  const userId = user.id;
+  return {
+    key: ["shift", userId, user.role, label, start, end, !!selected],
+    run: () => shiftSummary(userId, start, end, label, !!selected),
+  };
+}
+
+async function shiftSummary(userId: number, start: Date, end: Date, label: string, selected: boolean) {
   // Only what the person made in the panel; no imported or other-user records.
-  const own = and(eq(recordsTable.createdById, user.id), madeInPanel);
+  const own = and(eq(recordsTable.createdById, userId), madeInPanel);
   const mine = and(own, gte(recordsTable.createdAt, start), lt(recordsTable.createdAt, end));
   // Independent reads under the existing authenticated operator scope.
   const [[t], [open], recent] = await Promise.all([
@@ -199,22 +215,20 @@ router.get("/dashboard/shift", requirePermission("dashboard.shift", "dashboard.f
     }).from(recordsTable).where(mine),
     db.select({ n: sql<number>`count(*)::int` })
       .from(recordsTable)
-      .where(and(eq(recordsTable.createdById, user.id), onSiteCondition)),
+      .where(and(eq(recordsTable.createdById, userId), onSiteCondition)),
     recordPage(selected ? mine : own, [desc(recordsTable.createdAt), desc(recordsTable.id)], 10),
   ]);
-  res.json(
-    GetShiftSummaryResponse.parse({
-      shiftLabel: label,
-      shiftStart: start,
-      shiftEnd: end,
-      recordsCount: t?.recordsCount ?? 0,
-      entries: t?.entries ?? 0,
-      exits: t?.exits ?? 0,
-      netKg: t?.netKg ?? 0,
-      openTrips: open?.n ?? 0,
-      recentRecords: recent,
-    }),
-  );
-});
+  return GetShiftSummaryResponse.parse({
+    shiftLabel: label,
+    shiftStart: start,
+    shiftEnd: end,
+    recordsCount: t?.recordsCount ?? 0,
+    entries: t?.entries ?? 0,
+    exits: t?.exits ?? 0,
+    netKg: t?.netKg ?? 0,
+    openTrips: open?.n ?? 0,
+    recentRecords: recent,
+  });
+}
 
 export default router;

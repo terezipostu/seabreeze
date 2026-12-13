@@ -23,6 +23,7 @@ import {
 } from "../lib/auth";
 import { permissionsFor, visibleOperationTypes } from "../lib/permissions";
 import { logFromRequest } from "../lib/activity";
+import { prepareEntry } from "./entry-summary";
 import { getSettings } from "../lib/settings";
 import { clientAddress } from "../lib/client-ip";
 import {
@@ -104,7 +105,11 @@ router.post("/auth/login", async (req, res): Promise<void> => {
   }
   req.user = user;
   const payload = await sessionPayload(user, verified, signedIn.journalHidden);
-  res.json(LoginResponse.parse(payload));
+  const response = LoginResponse.parse(payload);
+  // notifyWrites drops earlier results on POST completion. Start this
+  // session's read after that invalidation, never on a rejected login.
+  res.once("finish", () => prepareEntry(user, signedIn.sessionId, req.get("X-SB-Start")));
+  res.json(response);
 });
 
 // ---------------------------------------------------------------- the waiting screen (no session)
@@ -155,6 +160,7 @@ router.post("/auth/logout", requireAuth, async (req, res): Promise<void> => {
 router.get("/auth/me", requireAuth, async (req, res): Promise<void> => {
   renewDeviceCookie(req, res);
   res.json(GetMeResponse.parse(await sessionPayload(req.user!, req.deviceVerified === true, req.sessionJournalHidden)));
+  prepareEntry(req.user!, req.sessionId, req.get("X-SB-Start"));
 });
 
 router.post("/auth/password", requireAuth, async (req, res): Promise<void> => {

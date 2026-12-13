@@ -1,0 +1,25 @@
+import type { Department } from "./department";
+
+export function limitedNetwork() {
+  const network = (navigator as Navigator & { connection?: { saveData?: boolean; effectiveType?: string } }).connection;
+  return network?.saveData || network?.effectiveType?.endsWith("2g");
+}
+
+export function canPrepareRead() {
+  return navigator.onLine && !document.hidden && !limitedNetwork();
+}
+
+export function entryHint(department: Department | null, path: string) {
+  if (department === null) return "picker";
+  const home = { scale: "/", hauling: "/dasinma", warehouse: "/anbar", transport: null }[department];
+  if (home && (path.replace(/\/$/, "") || "/") === home) return department;
+  return undefined;
+}
+
+export function entryRequest(department: Department | null) {
+  if (!canPrepareRead()) return;
+  const path = location.pathname.slice(import.meta.env.BASE_URL.replace(/\/$/, "").length) || "/";
+  const hint = entryHint(department, path);
+  if (hint) return { headers: { "X-SB-Start": hint } };
+  return undefined;
+}

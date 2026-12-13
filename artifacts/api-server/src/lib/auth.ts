@@ -81,7 +81,7 @@ export async function finishLogin(res: Response, user: User, deviceId: string, v
   if (!row) return;
   res.cookie(SESSION_COOKIE, id, cookieOptions());
   pruneSessions();
-  return { journalHidden: row.hidden ?? undefined };
+  return { journalHidden: row.hidden ?? undefined, sessionId: id };
 }
 
 export async function destroySession(req: Request, res: Response): Promise<void> {
