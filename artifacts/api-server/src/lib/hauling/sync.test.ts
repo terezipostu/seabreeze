@@ -669,6 +669,73 @@ describe("Uğursuz, natamam və boş cavab saxlanmış məlumatı əvəz etmir",
     }
   });
 
+  test("without ETags a committed proof skips repeats, handles changes and detects mirror drift", async () => {
+    const flags = ["SEABREEZE_HAULING_SKIP_UNCHANGED_RECEIPTS", "SEABREEZE_HAULING_RECEIPT_JSONB",
+      "SEABREEZE_HAULING_RECEIPT_PREFILTER", "SEABREEZE_HAULING_SNAPSHOT", "SEABREEZE_HAULING_SYNC_TIMING"];
+    const original = flags.map(key => process.env[key]);
+    flags.forEach(key => { process.env[key] = "1"; });
+    const hasStage = (id: number, stage: string) => sink.lines.some(line =>
+      line.fields.runId === id && line.fields.stage === "receipts." + stage);
+    try {
+      await fresh();
+      const all = source.data.receipts;
+      assert.equal((await read())?.status, "ok");
+      const repeat = (await read())!;
+      assert.equal(repeat.status, "ok");
+      assert.equal(repeat.resources.receipts?.rows, 24);
+      assert.equal(repeat.resources.receipts?.requests, 1);
+      assert.equal(hasStage(repeat.id, "map"), false);
+      src(all, 10_005)["note"] = "updated";
+      const single = (await read())!;
+      assert.equal(single.status, "ok");
+      assert.equal(hasStage(single.id, "prefilter.read"), false);
+      assert.equal(hasStage(single.id, "markMissing"), false);
+      assert.equal(sink.lines.find(l => l.fields.runId === single.id &&
+        l.fields.event === "hauling.sync.receipt_prefilter")?.fields.upsertRows, 1);
+      assert.equal((await receipt("10005")).note, "updated");
+      await db.delete(haulingReceiptsTable).where(eq(haulingReceiptsTable.extId, "10005"));
+      const repair = (await read())!;
+      assert.equal(hasStage(repair.id, "prefilter.read"), true);
+      assert.equal((await receipt("10005")).note, "updated");
+      const appended = { ...all[0], id: 99988 };
+      source.data.receipts = [...all, appended];
+      const extra = (await read())!;
+      assert.equal(extra.resources.receipts?.rows, 25);
+      assert.equal(hasStage(extra.id, "markMissing"), false);
+      assert.ok(await receipt("99988"));
+      source.data.receipts = all;
+      assert.equal((await read())?.resources.receipts?.missing, 1);
+      assert.ok((await receipt("99988")).missingSince);
+      // A changed response can also arrive after an independent mirror edit.
+      await db.delete(haulingReceiptsTable).where(eq(haulingReceiptsTable.extId, "10006"));
+      src(all, 10_005)["note"] = "updated again";
+      const concurrent = (await read())!;
+      assert.ok(hasStage(concurrent.id, "prefilter.read"));
+      assert.equal((await receipt("10005")).note, "updated again");
+      assert.ok(await receipt("10006"));
+      source.data.receipts = without(all, 10_024);
+      assert.equal((await read())?.resources.receipts?.missing, 1);
+      assert.ok((await receipt("10024")).missingSince);
+      source.data.receipts = all;
+      assert.equal((await read())?.status, "ok");
+      assert.equal((await receipt("10024")).missingSince, null);
+      source.data.receipts = without(all, 10_024);
+      src(all, 10_005)["quantity"] = "invalid";
+      assert.equal((await read())?.resources.receipts?.rejected, 1);
+      assert.equal((await read())?.resources.receipts?.rejected, 1);
+      assert.equal((await receipt("10024")).missingSince, null);
+      source.data.receipts = [];
+      assert.equal((await read())?.status, "error");
+      assert.equal(await count("hauling_receipts"), 25);
+      assertNoSecrets(await everythingWritten());
+    } finally {
+      flags.forEach((key, i) => {
+        if (original[i] === undefined) delete process.env[key];
+        else process.env[key] = original[i];
+      });
+    }
+  });
+
   test("optional receipt prefilter skips identical rows and checks the current database", async () => {
     const flags = ["SEABREEZE_HAULING_SKIP_UNCHANGED_RECEIPTS", "SEABREEZE_HAULING_RECEIPT_JSONB", "SEABREEZE_HAULING_RECEIPT_PREFILTER", "SEABREEZE_HAULING_SYNC_TIMING"] as const;
     const previous = flags.map((key) => process.env[key]);

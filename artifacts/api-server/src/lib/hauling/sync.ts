@@ -43,7 +43,7 @@ import {
   type HaulingSyncRunRow,
   type HaulingSyncTrigger,
 } from "@workspace/db";
-import { createHash } from "node:crypto";
+import { createHash, webcrypto } from "node:crypto";
 import { changed } from "../live-updates";
 import { logger } from "../logger";
 import { logActivity } from "../activity";
@@ -51,7 +51,6 @@ import type { Tx } from "../readings";
 import { addDays, bakuDateString } from "../time";
 import {
   ContractError,
-  RowError,
   SHIFT_PAGE_SIZE,
   SOURCE_PATHS,
   asList,
@@ -68,6 +67,8 @@ import {
 } from "./mapping";
 import { refreshLiveChanges } from "./operations/resolve";
 import { receiptBatchSize, receiptChangeFilter } from "./receipt-change-filter";
+import { mapRows } from "./map-rows";
+import { prepareSnapshot } from "./receipt-snapshot";
 import { prefilterReceiptRows } from "./receipt-prefilter";
 
 export const SOURCE_KEY_ENV = "DASINMA_API_KEY";
@@ -186,7 +187,7 @@ function readConfig(): SourceConfig {
 
 // ---------------------------------------------------------------- transport
 
-export type SourceResponse = { status: number; etag?: string | null; json: () => Promise<unknown>; discard?: () => void };
+export type SourceResponse = { status: number; etag?: string | null; json: () => Promise<unknown>; bytes?: () => Promise<ArrayBuffer>; discard?: () => void };
 export type Transport = (url: URL, headers: Record<string, string>, signal: AbortSignal) => Promise<SourceResponse>;
 export type SyncLog = (level: "info" | "warn" | "error", fields: Record<string, unknown>, message: string) => void;
 /** Replaced only by the tests: where requests go and where log lines go. */
@@ -201,7 +202,7 @@ export type SyncDeps = { transport?: Transport; log?: SyncLog };
 const httpsTransport: Transport = async (url, headers, signal) => {
   if (url.protocol !== "https:") throw new SourceError("not_https");
   const res = await fetch(url, { method: "GET", headers, signal, redirect: "manual" });
-  return { status: res.status, etag: res.headers.get("etag"), json: () => res.json(), discard: () => void res.body?.cancel().catch(() => {}) };
+  return { status: res.status, etag: res.headers.get("etag"), json: () => res.json(), bytes: () => res.arrayBuffer(), discard: () => void res.body?.cancel().catch(() => {}) };
 };
 
 const pinoLog: SyncLog = (level, fields, message) => logger[level](fields, message);
@@ -239,7 +240,7 @@ type RunContext = {
 
 const notModified = Symbol("receipt collection not modified");
 
-async function getJson(ctx: RunContext, resource: HaulingResource, query: Record<string, string> = {}, tag?: string): Promise<unknown> {
+async function getJson(ctx: RunContext, resource: HaulingResource, query: Record<string, string> = {}, tag?: string, raw = false): Promise<unknown> {
   if (ctx.deadline.aborted) throw new SourceError("deadline");
   const url = new URL(ctx.cfg.prefix + SOURCE_PATHS[resource], ctx.cfg.origin);
   for (const [k, v] of Object.entries(query)) url.searchParams.set(k, v);
@@ -276,7 +277,7 @@ async function getJson(ctx: RunContext, resource: HaulingResource, query: Record
       throw new SourceError("http_error", String(res.status));
     }
     try {
-      return await res.json();
+      return raw && res.bytes ? await res.bytes() : await res.json();
     } catch {
       throw failure(() => new SourceError("not_json"));
     }
@@ -291,24 +292,6 @@ type Executor = typeof db | Tx;
 type Mapped = { extId: string };
 /** Every mirrored table has `ext_id`, `synced_at` and `missing_since`; the points table stands in for all of them. */
 type MirrorTable = typeof haulingPointsTable;
-
-function mapRows<T extends Mapped>(raw: unknown[], map: (row: unknown) => T): { rows: T[]; rejected: number; reasons: string[] } {
-  // Ids are unique: when the same id comes twice, the later row stands.
-  const byId = new Map<string, T>();
-  const reasons = new Set<string>();
-  let rejected = 0;
-  for (const row of raw) {
-    try {
-      const mapped = map(row);
-      byId.set(mapped.extId, mapped);
-    } catch (err) {
-      if (!(err instanceof RowError)) throw err;
-      rejected++;
-      reasons.add(err.message);
-    }
-  }
-  return { rows: [...byId.values()], rejected, reasons: [...reasons] };
-}
 
 function rejectedError(rejected: number, reasons: string[]): SourceError {
   return new SourceError("rows_rejected", `${rejected}: ${reasons.join(", ")}`);
@@ -440,10 +423,18 @@ async function readCatalog<T extends Mapped>(ctx: RunContext, resource: HaulingR
 
 // Only a committed, complete read can supply a validator. Never cache source
 // rows, keys or addresses. A local reset, edit or deletion must force repair.
-let previous: { scope: string; tag: string; version: string; rows: number; expires: number } | undefined;
+type ReceiptProof = {
+  scope: string; tag?: string; version: string; rows: number; expires: number;
+  digest?: string; ids?: string; signatures?: Set<string>;
+};
+let previous: ReceiptProof | undefined;
 
 async function mirrorVersion(tx: Tx) {
   await tx.execute(sql`lock table hauling_receipts in share row exclusive mode`);
+  return lockedVersion(tx);
+}
+
+async function lockedVersion(tx: Tx) {
   const snapshot = await tx.execute<{ stamp: string }>(sql`
     select encode(sha256(convert_to(coalesce(string_agg(id::text || '/' || xmin::text, ',' order by id), ''), 'UTF8')), 'hex') as stamp
     from hauling_receipts`);
@@ -455,59 +446,106 @@ async function readReceipts(ctx: RunContext): Promise<void> {
   const result = ctx.results.receipts;
   const scope = createHash("sha256").update(JSON.stringify([ctx.cfg.origin, ctx.cfg.prefix, ctx.cfg.apiKey])).digest("hex");
   const conditional = process.env.SEABREEZE_HAULING_SKIP_UNCHANGED_RECEIPTS === "1";
+  const jsonbFilter = process.env.SEABREEZE_HAULING_RECEIPT_JSONB === "1"
+    ? receiptChangeFilter(process.env.SEABREEZE_HAULING_SKIP_UNCHANGED_RECEIPTS)
+    : undefined;
+  const prefilter = process.env.SEABREEZE_HAULING_RECEIPT_PREFILTER === "1";
+  const snapshot = !!jsonbFilter && prefilter && process.env.SEABREEZE_HAULING_SNAPSHOT === "1";
   const prior = conditional && previous?.scope === scope && previous.expires > Date.now() &&
     ctx.before.resources?.receipts?.lastSuccessAt ? previous : undefined;
   previous = undefined;
-  const list = await timed(ctx.timing, "receipts.fetch", async () => {
-    const body = await getJson(ctx, "receipts", {}, prior?.tag);
-    if (body !== notModified) return asList(body);
-    if (prior && await db.transaction(mirrorVersion) === prior.version) {
-      result.rows = prior.rows;
-      ctx.receiptChanges = 0;
-      previous = prior;
-      return null;
+  let digest: string | undefined;
+  let drift = false;
+  const body = await timed(ctx.timing, "receipts.fetch", async () => {
+    let input = await getJson(ctx, "receipts", {}, prior?.tag, snapshot);
+    if (snapshot && input instanceof ArrayBuffer) {
+      digest = Buffer.from(await webcrypto.subtle.digest("SHA-256", input)).toString("hex");
     }
-    return asList(await getJson(ctx, "receipts"));
+    if (prior && (input === notModified || (digest && digest === prior.digest))) {
+      if (await db.transaction(mirrorVersion) === prior.version) {
+        result.rows = prior.rows;
+        ctx.receiptChanges = 0;
+        previous = prior;
+        return notModified;
+      }
+      drift = true;
+      if (input === notModified) input = await getJson(ctx, "receipts", {}, undefined, snapshot);
+    }
+    return input;
   });
-  if (list === null) return;
+  if (body === notModified) return;
   let version: string | undefined;
-  const { rows, rejected, reasons } = await timed(ctx.timing, "receipts.map", async () => mapRows(list, mapReceipt));
+  const { rows, rejected, reasons, empty, ids, signatures, sparse, count } = await timed(ctx.timing, "receipts.map", async () => {
+    if (snapshot && body instanceof ArrayBuffer) {
+      try { return await prepareSnapshot(body, drift ? undefined : { ids: prior?.ids, signatures: prior?.signatures, rows: prior?.rows }); }
+      catch (err) {
+        if (err instanceof SyntaxError) throw new SourceError("not_json");
+        throw err;
+      }
+    }
+    const list = asList(body);
+    const mapped = mapRows(list, mapReceipt);
+    return { ...mapped, empty: list.length === 0, ids: undefined, signatures: undefined, sparse: false, count: mapped.rows.length };
+  });
+  let complete = rows;
+  let reused = false;
   result.rejected = rejected;
   // Storing and marking go together: a failure in between leaves the table as it was.
   await timed(ctx.timing, "receipts.transaction", () => db.transaction(async (tx) => {
-    if (list.length === 0 && (await heldCount(haulingReceiptsTable, tx)) > 0) throw new SourceError("empty_answer");
-    const jsonbFilter = process.env.SEABREEZE_HAULING_RECEIPT_JSONB === "1"
-      ? receiptChangeFilter(process.env.SEABREEZE_HAULING_SKIP_UNCHANGED_RECEIPTS)
-      : undefined;
+    if (empty && (await heldCount(haulingReceiptsTable, tx)) > 0) throw new SourceError("empty_answer");
     result.rows = await timed(ctx.timing, "receipts.upsert", async () => {
       if (!jsonbFilter) return upsert(haulingReceiptsTable, rows, ctx.now, tx);
-      if (process.env.SEABREEZE_HAULING_RECEIPT_PREFILTER !== "1") {
+      if (!prefilter) {
         return upsertReceiptsJsonb(rows, ctx.now, tx, jsonbFilter);
       }
       // Keep the inclusive upsert duration comparable with the previous runs.
-      const candidates = await timed(ctx.timing, "receipts.prefilter", () => prefilterReceiptRows(
-        tx, rows, ctx.timing ? (stage, work) => timed(ctx.timing, stage, work) : undefined,
-      ));
+      const candidates = await timed(ctx.timing, "receipts.prefilter", async () => {
+        // Every fingerprint includes the source ID. Compare locally only
+        // while the exact committed mirror is still locked against writers.
+        if (!drift && prior?.signatures && signatures && await mirrorVersion(tx) === prior.version) {
+          const known = prior.signatures;
+          reused = true;
+          if (sparse) return rows;
+          return rows.filter((_, i) => !signatures[i] || !known.has(signatures[i]!));
+        }
+        // A concurrent edit/reset invalidates the sparse result. Rebuild
+        // from the same response, never issue a second unvalidated request.
+        if (sparse) complete = (await prepareSnapshot(body as ArrayBuffer)).rows;
+        return prefilterReceiptRows(tx, complete,
+          ctx.timing ? (stage, work) => timed(ctx.timing, stage, work) : undefined, signatures);
+      });
       ctx.receiptChanges = candidates.length;
       if (ctx.timing) {
         try {
           ctx.timing.log("info", {
             event: "hauling.sync.receipt_prefilter", runId: ctx.timing.runId,
-            sourceRows: rows.length, upsertRows: candidates.length,
-            skippedRows: rows.length - candidates.length,
+            sourceRows: count, upsertRows: candidates.length,
+            skippedRows: count - candidates.length,
           }, "hauling receipt prefilter counts");
         } catch { /* Diagnostics must not change sync results. */ }
       }
       await timed(ctx.timing, "receipts.upsertCandidates", () => upsertReceiptsJsonb(candidates, ctx.now, tx, jsonbFilter));
       // rows means valid source rows read, not actual writes (as before).
-      return rows.length;
+      return count;
     });
-    if (rejected === 0) result.missing = await timed(ctx.timing, "receipts.markMissing", () => markMissing(haulingReceiptsTable, rows.map((r) => r.extId), ctx.now, tx));
-    if (!rejected && conditional && ctx.receiptTag) version = await mirrorVersion(tx);
+    if (!rejected && !(reused && sparse)) {
+      result.missing = await timed(ctx.timing, "receipts.markMissing", () =>
+        markMissing(haulingReceiptsTable, complete.map((r) => r.extId), ctx.now, tx));
+    }
+    if (!rejected && conditional && (ctx.receiptTag || signatures)) {
+      // A valid, nonempty prepared batch already acquired the writer lock
+      // during prefiltering. Empty lists and tag-only reads still need it.
+      if (reused && !ctx.receiptChanges && !result.missing) version = prior!.version;
+      else version = reused || (signatures && count) ? await lockedVersion(tx) : await mirrorVersion(tx);
+    }
   }));
   if (rejected > 0) throw rejectedError(rejected, reasons);
-  if (conditional && ctx.receiptTag && version) {
-    previous = { scope, version, tag: ctx.receiptTag, rows: result.rows, expires: Date.now() + 15 * 60_000 };
+  if (version) {
+    previous = {
+      scope, version, tag: ctx.receiptTag, rows: result.rows, expires: reused ? prior!.expires : Date.now() + 15 * 60_000,
+      digest: signatures ? digest : undefined, ids,
+      signatures: signatures ? new Set(signatures.filter((s): s is string => !!s)) : undefined,
+    };
   }
 }
 

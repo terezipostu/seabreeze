@@ -51,7 +51,8 @@ export function canonical(value: unknown, kind: Kind): string | null | undefined
     case "text":
       if (typeof value !== "string" || value.includes("\0")) return undefined;
       // Do not skip malformed UTF-16; keep the existing transport behaviour.
-      return Buffer.from(value, "utf8").toString("utf8") === value ? value : undefined;
+      // In Unicode mode valid pairs are matched as a single non-surrogate code point.
+      return /[\uD800-\uDFFF]/u.test(value) ? undefined : value;
     case "timestamp":
       if (!(value instanceof Date) || !Number.isFinite(value.getTime()) ||
           value.getUTCFullYear() < 1 || value.getUTCFullYear() > 9999) return undefined;

@@ -29,7 +29,7 @@ const direct: PrefilterMeasure = (_stage, work) => work();
  * the original upsert + markMissing transaction; ordinary SELECTs still work.
  * No table/extension/column is created. Hashes and payloads are never logged.
  */
-export async function prefilterReceiptRows(tx: Tx, rows: MappedReceipt[], measure: PrefilterMeasure = direct): Promise<MappedReceipt[]> {
+export async function prefilterReceiptRows(tx: Tx, rows: MappedReceipt[], measure: PrefilterMeasure = direct, prepared?: (string | undefined)[]): Promise<MappedReceipt[]> {
   if (!rows.length) return rows;
   // Two malformed ids could normalise to one database id. Do not alter the
   // original batch/duplicate behaviour for such a source response.
@@ -38,7 +38,7 @@ export async function prefilterReceiptRows(tx: Tx, rows: MappedReceipt[], measur
   await measure("receipts.prefilter.lock", async () => {
     await tx.execute(sql`lock table ${table} in share row exclusive mode`);
   });
-  const [fingerprints, stored] = await Promise.all([receiptBatch(rows), measure("receipts.prefilter.read", async () =>
+  const [fingerprints, stored] = await Promise.all([prepared ?? receiptBatch(rows), measure("receipts.prefilter.read", async () =>
     tx.select({ extId: table.extId, fingerprint: storedFingerprint() })
       .from(table).where(isNull(table.missingSince)))]);
   return measure("receipts.prefilter.compare", async () => {
