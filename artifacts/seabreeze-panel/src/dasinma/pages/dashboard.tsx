@@ -34,8 +34,8 @@ export default function Dashboard() {
   const periodLabel = period.key === "today" ? t("hl.dash.periodToday") : period.key === "yesterday" ? t("hl.dash.periodYesterday") : from === to ? fmtD(from) : `${fmtD(from)} — ${fmtD(to)}`;
   const selected = periodLabel.charAt(0).toLocaleUpperCase("az-AZ") + periodLabel.slice(1);
   const params = leadership ? { dateFrom: from, dateTo: to, project: filters.params.project, point: filters.params.point, transportType: filters.params.transportType } : {};
-  const names = useGetHaulingFilters({ query: { queryKey: getGetHaulingFiltersQueryKey(), enabled: leadership, staleTime: 0, refetchInterval: 30_000 } });
-  const q = useGetHaulingDashboard(params, { query: { queryKey: getGetHaulingDashboardQueryKey(params), staleTime: 0, refetchOnMount: "always", refetchInterval: HAULING_REFRESH_MS } });
+  const names = useGetHaulingFilters({ query: { queryKey: getGetHaulingFiltersQueryKey(), enabled: leadership, staleTime: 15_000, refetchInterval: 30_000 } });
+  const q = useGetHaulingDashboard(params, { query: { queryKey: getGetHaulingDashboardQueryKey(params), refetchInterval: HAULING_REFRESH_MS } });
   const d = q.isError ? undefined : q.data;
   const openShifts = leadership ? d?.currentOpenShifts ?? 0 : d?.points.filter((p) => p.openShiftNo !== null).length ?? 0;
   const pointCount = leadership ? d?.currentPointCount ?? 0 : d?.points.length ?? 0;

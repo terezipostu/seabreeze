@@ -12,3 +12,21 @@ export const queryClient = new QueryClient({
     mutations: { networkMode: 'always' },
   },
 });
+
+// Reopening a view reuses its exact period, direction and page. TanStack
+// revalidates stale data in the background and explicit invalidation always
+// wins. Do not extend freshness for session, approval, record or edit reads.
+for (const endpoint of [
+  '/api/dashboard/summary',
+  '/api/dashboard/shift',
+  '/api/hauling/dashboard',
+  '/api/cargo/overview',
+]) {
+  queryClient.setQueryDefaults([endpoint], {
+    staleTime: 2_000,
+    refetchOnWindowFocus: true,
+    refetchOnMount: true,
+  });
+}
+// The notice is mounted on login, the picker and all four department shells.
+queryClient.setQueryDefaults(['/api/notices/current'], { staleTime: 5_000 });
