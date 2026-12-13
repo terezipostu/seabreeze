@@ -232,6 +232,10 @@ export async function listWarehouseCargoOverview(input: Omit<CargoFilters, "list
   return { summary, total, page, pageSize: CARGO_PAGE_SIZE, items: [...items.values()] };
 }
 
+export function pendingCargoQuery() {
+  return db.select({ pending: count() }).from(warehouseCargoTable).where(listCondition("pending"));
+}
+
 export async function countCargo() {
   const rows = await db
     .select({ origin: warehouseCargoTable.origin, status: warehouseCargoTable.status, n: count() })

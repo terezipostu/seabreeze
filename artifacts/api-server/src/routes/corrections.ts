@@ -16,7 +16,7 @@ import {
 import { requirePermission, can } from "../lib/auth";
 import { logFromRequest } from "../lib/activity";
 import { HttpError, snapshot, getRecordRow, canSeeRecord } from "../lib/records";
-import { serializeCorrectionRequests, applyCorrection, checkCorrectionRequest } from "../lib/corrections";
+import { pendingCorrectionsQuery, serializeCorrectionRequests, applyCorrection, checkCorrectionRequest } from "../lib/corrections";
 import { CORRECTABLE_FIELDS, fieldLabel } from "../lib/meta";
 
 const router: IRouter = Router();
@@ -35,26 +35,18 @@ router.get("/correction-requests", requirePermission("records.view"), async (req
   if (q.data.status) conds.push(eq(correctionRequestsTable.status, q.data.status));
   if (q.data.recordId) conds.push(eq(correctionRequestsTable.recordId, q.data.recordId));
   const where = conds.length ? and(...conds) : undefined;
-  const [{ total }] = await db
-    .select({ total: sql<number>`count(*)::int` })
-    .from(correctionRequestsTable)
-    .where(where);
-  const rows = await db
-    .select()
-    .from(correctionRequestsTable)
-    .where(where)
-    .orderBy(desc(correctionRequestsTable.id))
-    .limit(q.data.pageSize)
-    .offset((q.data.page - 1) * q.data.pageSize);
-  const [{ pendingCount }] = await db
-    .select({ pendingCount: sql<number>`count(*)::int` })
-    .from(correctionRequestsTable)
-    .where(
-      and(
-        eq(correctionRequestsTable.status, "pending"),
-        reviewer ? undefined : eq(correctionRequestsTable.requestedById, user.id),
-      ),
-    );
+  // A tab may filter by record or status. The badge still counts every
+  // pending request in the caller's scope, even on an empty page.
+  const [[{ total, pendingCount }], rows] = await Promise.all([
+    db.select({
+      total: sql<number>`count(*)::int`,
+      pendingCount: sql<number>`(${pendingCorrectionsQuery(user.id, reviewer)})`,
+    }).from(correctionRequestsTable).where(where),
+    db.select().from(correctionRequestsTable).where(where)
+      .orderBy(desc(correctionRequestsTable.id))
+      .limit(q.data.pageSize)
+      .offset((q.data.page - 1) * q.data.pageSize),
+  ]);
   res.json(
     ListCorrectionRequestsResponse.parse({
       items: await serializeCorrectionRequests(rows),

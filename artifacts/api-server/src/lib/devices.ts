@@ -360,12 +360,16 @@ export async function listDevices(status: DeviceStatus): Promise<DeviceEntry[]> 
   return rows.map(serializeDevice);
 }
 
-export async function countPendingDevices(): Promise<number> {
-  const [row] = await db
+export function pendingDevicesQuery() {
+  return db
     .select({ n: count() })
     .from(userDevicesTable)
     .innerJoin(usersTable, eq(usersTable.id, userDevicesTable.userId))
     .where(and(eq(userDevicesTable.status, "pending"), ne(usersTable.role, "super_admin")));
+}
+
+export async function countPendingDevices(): Promise<number> {
+  const [row] = await pendingDevicesQuery();
   return row?.n ?? 0;
 }
 

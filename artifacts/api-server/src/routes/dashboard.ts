@@ -7,19 +7,28 @@ import {
   GetDashboardSummaryResponse,
   GetShiftSummaryResponse,
 } from "@workspace/api-zod";
-import { requirePermission } from "../lib/auth";
+import { can, requirePermission } from "../lib/auth";
+import { pendingCorrectionsQuery } from "../lib/corrections";
+import { pendingDevicesQuery } from "../lib/devices";
+import { pendingBotRequestsQuery } from "../lib/bot-records";
+import { pendingCargoQuery } from "../lib/cargo";
 import { onSiteCondition, effectiveAt, recordPage } from "../lib/records";
 import { listPeriodTotalsOverlapping } from "../lib/imports";
 import { OPERATION_TYPE_LABELS } from "../lib/meta";
 import { bakuDayStart, bakuDayEnd, addDays, shiftWindow, dateProblem } from "../lib/time";
-import { exitsByDay, figuresBetween, madeInPanel, notCancelled, periodOf } from "../lib/record-measures";
+import { bakuDayOf, exitedBetween, figuresQuery, madeInPanel, notCancelled, periodOf, placedBetween, type RecordFigures } from "../lib/record-measures";
 
 const router: IRouter = Router();
 
 const weightExpr = sql<number>`coalesce(${recordsTable.netKg}, ${recordsTable.documentWeightKg}, 0)`;
 
 type Rank = { key: string; count: number; netKg: number };
-type Rankings = {
+type SummaryStats = {
+  figures: RecordFigures;
+  on_site: number;
+  pending: number;
+  days: { day: string; records: number; entries: number; netKg: number }[];
+  exits: { day: string; exits: number }[];
   companies: Rank[];
   projects: Rank[];
   types: (Rank & { key: keyof typeof OPERATION_TYPE_LABELS })[];
@@ -27,12 +36,12 @@ type Rankings = {
   pairs: { projectName: string; productName: string; count: number; netKg: number }[];
 };
 
-/** Five small rankings in one round trip. Keep the original ordering, limits,
- * document-weight precedence and the different filters of the material lists. */
-async function rankings(start: Date, end: Date) {
+/** The cards, seven fixed calendar days and rankings share one snapshot.
+ * Exits use their own time, even if the vehicle entered before the window. */
+async function summaryStats(start: Date, end: Date, weekStart: Date) {
   const r = recordsTable;
   const l = recordLinesTable;
-  const inDay = and(notCancelled, gte(effectiveAt, start), lt(effectiveAt, end));
+  const inDay = and(notCancelled, placedBetween(start, end));
   const top = (key: typeof r.senderCompanyName | typeof r.projectName | typeof r.operationType, byType = false) => sql`
     (select coalesce(json_agg(g), '[]'::json) from (
       select ${key} as key, count(*)::int as count, coalesce(sum(${weightExpr}), 0)::float as "netKg"
@@ -41,8 +50,22 @@ async function rankings(start: Date, end: Date) {
     ) g)`;
   const kg = sql`sum(coalesce(${l.documentWeightKg}, ${r.netKg}, ${r.documentWeightKg}, 0))`;
   const joined = sql`from ${l} inner join ${r} on ${l.recordId} = ${r.id} where ${inDay}`;
-  const { rows } = await db.execute<Rankings>(sql`
-    select ${top(r.senderCompanyName)} as companies,
+  const { rows } = await db.execute<SummaryStats>(sql`
+    select (select row_to_json(f) from (${figuresQuery(start, end)}) f) as figures,
+           (select count(*)::int from ${r} where ${onSiteCondition}) as on_site,
+           (select count(*)::int from ${correctionRequestsTable}
+              where ${eq(correctionRequestsTable.status, "pending")}) as pending,
+           (select coalesce(json_agg(g), '[]'::json) from (
+             select ${bakuDayOf(effectiveAt)} as day, count(*)::int as records,
+                    count(*) filter (where ${r.entryAt} is not null)::int as entries,
+                    coalesce(sum(${weightExpr}), 0)::float as "netKg"
+             from ${r} where ${and(notCancelled, placedBetween(weekStart, end))} group by 1
+           ) g) as days,
+           (select coalesce(json_agg(g), '[]'::json) from (
+             select ${bakuDayOf(r.exitAt)} as day, count(*)::int as exits
+             from ${r} where ${exitedBetween(weekStart, end)} group by 1
+           ) g) as exits,
+           ${top(r.senderCompanyName)} as companies,
            ${top(r.projectName)} as projects,
            ${top(r.operationType, true)} as types,
            (select coalesce(json_agg(g), '[]'::json) from (
@@ -59,6 +82,23 @@ async function rankings(start: Date, end: Date) {
   `);
   return rows[0]!;
 }
+
+// The scale shell needs four numbers only. Do not execute a subquery for
+// a counter this account cannot see. Operators see only their own corrections.
+router.get("/dashboard/navigation", requirePermission("records.view"), async (req, res): Promise<void> => {
+  const user = req.user!;
+  const review = can(user, "corrections.review");
+  const none = sql`null::int`;
+  const { rows } = await db.execute<{
+    corrections: number | null; devices: number | null; requests: number | null; cargo: number | null;
+  }>(sql`select
+    ${review || can(user, "corrections.create") ? sql`(${pendingCorrectionsQuery(user.id, review)})` : none} as corrections,
+    ${can(user, "devices.review") ? sql`(${pendingDevicesQuery()})::int` : none} as devices,
+    ${can(user, "bot.requests.view") ? sql`(${pendingBotRequestsQuery()})::int` : none} as requests,
+    ${can(user, "cargo.view") ? sql`(${pendingCargoQuery()})::int` : none} as cargo`);
+  res.setHeader("Cache-Control", "private, no-store");
+  res.json(rows[0]);
+});
 
 router.get("/dashboard/summary", requirePermission("dashboard.full"), async (req, res): Promise<void> => {
   const q = GetDashboardSummaryQueryParams.safeParse(req.query);
@@ -77,36 +117,16 @@ async function fullSummary(dateFrom: string, dateTo: string) {
   const weekStartStr = addDays(dateTo, -6);
   const weekStart = bakuDayStart(weekStartStr);
 
-  // Two waves of four statements at most, keeping pool capacity for other departments.
-  const [counts, onSiteVehicles, recentRecords, periodTotals] = await Promise.all([
-    db.execute<{ on_site: number; pending: number }>(sql`
-      select
-        (select count(*)::int from ${recordsTable} where ${onSiteCondition}) as on_site,
-        (select count(*)::int from ${correctionRequestsTable}
-          where ${eq(correctionRequestsTable.status, "pending")}) as pending
-    `),
+  // Keep the same peak of four concurrent reads. All start after access checks.
+  const [ranked, onSiteVehicles, recentRecords, periodTotals] = await Promise.all([
+    summaryStats(start, end, weekStart),
     recordPage(onSiteCondition, [asc(sql`coalesce(${recordsTable.entryAt}, ${recordsTable.createdAt})`)], 12),
     recordPage(lt(effectiveAt, end), [desc(effectiveAt), desc(recordsTable.id)], 10),
     listPeriodTotalsOverlapping(dateFrom, dateTo),
   ]);
 
-  const [totals, ranked, dayRows, dayExits] = await Promise.all([
-    figuresBetween(start, end),
-    rankings(start, end),
-    db
-      .select({
-        day: sql<string>`to_char((${effectiveAt}) at time zone 'Asia/Baku', 'YYYY-MM-DD')`,
-        records: sql<number>`count(*)::int`,
-        // The same count as the period's «giriş» card: records whose entry time falls on the day
-        // (a record with an entry time is placed on that day). A historical row names no direction.
-        entries: sql<number>`count(*) filter (where ${recordsTable.entryAt} is not null)::int`,
-        netKg: sql<number>`coalesce(sum(${weightExpr}), 0)::float`,
-      })
-      .from(recordsTable)
-      .where(and(notCancelled, gte(effectiveAt, weekStart), lt(effectiveAt, end)))
-      .groupBy(sql`1`),
-    exitsByDay(weekStart, end),
-  ]);
+  const { figures: totals, days: dayRows } = ranked;
+  const dayExits = new Map(ranked.exits.map(r => [r.day, r.exits]));
   const label = (r: Rank) => ({ ...r, label: r.key });
   const byCompany = ranked.companies.map(label);
   const byProject = ranked.projects.map(label);
@@ -136,8 +156,8 @@ async function fullSummary(dateFrom: string, dateTo: string) {
     documentNetKgToday: totals.documentKg,
     historicalKgToday: totals.historicalKg,
     historicalRecordsToday: totals.historicalRecords,
-    vehiclesOnSite: counts.rows[0]?.on_site ?? 0,
-    pendingCorrectionRequests: counts.rows[0]?.pending ?? 0,
+    vehiclesOnSite: ranked.on_site,
+    pendingCorrectionRequests: ranked.pending,
     onSiteVehicles,
     recentRecords,
     byCompany,

@@ -268,12 +268,16 @@ export async function listMyRequests(actor: User, input: Filters & { type?: MyRe
   // The delivery details of the managers' notices are no business of the requester.
   return { stats, items: rows.map((r) => serializeRequest(r, media.get(r.id) ?? [], [], actor)), total: total!.n, page, pageSize };
 }
-export async function countBotRequests(sourceKind?: "warehouse") {
-  const [row] = await db.select({ pending: count() }).from(botRequestsTable)
+export function pendingBotRequestsQuery(sourceKind?: "warehouse") {
+  return db.select({ pending: count() }).from(botRequestsTable)
     .where(and(
       sourceKind === "warehouse" ? warehouseCreatedActsScope() : eq(botRequestsTable.approvalStage, "final"),
       eq(botRequestsTable.status, "pending"),
     ));
+}
+
+export async function countBotRequests(sourceKind?: "warehouse") {
+  const [row] = await pendingBotRequestsQuery(sourceKind);
   return row!;
 }
 export async function decideBotRequest(id: number, status: "approved" | "cancelled", actor: User) {

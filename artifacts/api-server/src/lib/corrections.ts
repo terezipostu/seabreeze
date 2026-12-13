@@ -1,6 +1,6 @@
-import { inArray } from "drizzle-orm";
+import { and, eq, inArray, sql } from "drizzle-orm";
 import {
-  db,
+  db, correctionRequestsTable,
   recordsTable,
   type CorrectionRequestRow,
   type User,
@@ -11,20 +11,24 @@ import { loadUserNames, updateRecord, HttpError, getRecordRow, loadLines, requir
 import { fieldLabel, CORRECTABLE_FIELDS, DIRECTION_LABELS, UNIT_LABELS } from "./meta";
 import { parseBakuDateTime } from "./time";
 
+export function pendingCorrectionsQuery(userId: number, reviewer: boolean) {
+  const c = correctionRequestsTable;
+  return db.select({ pending: sql<number>`count(*)::int` }).from(c)
+    .where(and(eq(c.status, "pending"), reviewer ? undefined : eq(c.requestedById, userId)));
+}
+
 export async function serializeCorrectionRequests(rows: CorrectionRequestRow[]) {
   const recordIds = [...new Set(rows.map((r) => r.recordId))];
-  const records = recordIds.length
-    ? await db
-        .select({
-          id: recordsTable.id,
-          plateNumber: recordsTable.plateNumber,
-          operationType: recordsTable.operationType,
-        })
-        .from(recordsTable)
-        .where(inArray(recordsTable.id, recordIds))
-    : [];
+  if (!recordIds.length) return [];
+  const [records, users] = await Promise.all([
+    db.select({
+      id: recordsTable.id,
+      plateNumber: recordsTable.plateNumber,
+      operationType: recordsTable.operationType,
+    }).from(recordsTable).where(inArray(recordsTable.id, recordIds)),
+    loadUserNames(rows.flatMap((r) => [r.requestedById, r.reviewedById])),
+  ]);
   const rMap = new Map(records.map((r) => [r.id, r]));
-  const users = await loadUserNames(rows.flatMap((r) => [r.requestedById, r.reviewedById]));
   return rows.map((r) => {
     const rec = rMap.get(r.recordId);
     return {

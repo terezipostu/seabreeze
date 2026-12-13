@@ -89,20 +89,30 @@ export function exitedBetween(start: Date, end: Date): SQL {
  * The figures of the records placed in [start, end), with the exits of that
  * same window. `conds` narrows the records — never by time.
  */
-export async function figuresBetween(start: Date, end: Date, conds: Array<SQL | undefined> = []): Promise<RecordFigures> {
+export function figuresQuery(start: Date, end: Date, conds: Array<SQL | undefined> = []) {
   // Keep the independent time predicates, including exits of records placed
   // before the period. Two scans, one database round trip and snapshot.
   const exitQuery = db
     .select({ exits: sql<number>`count(*)::int` })
     .from(T)
     .where(and(exitedBetween(start, end), ...conds));
-  const [figures] = await db
+  return db
     .select({
-      ...RECORD_MEASURES,
-      exits: sql<number>`(${exitQuery})`,
+      records: RECORD_MEASURES.records.as("records"),
+      entries: RECORD_MEASURES.entries.as("entries"),
+      scaleKg: RECORD_MEASURES.scaleKg.as("scaleKg"),
+      documentKg: RECORD_MEASURES.documentKg.as("documentKg"),
+      historicalKg: RECORD_MEASURES.historicalKg.as("historicalKg"),
+      historicalRecords: RECORD_MEASURES.historicalRecords.as("historicalRecords"),
+      cancelled: RECORD_MEASURES.cancelled.as("cancelled"),
+      exits: sql<number>`(${exitQuery})`.as("exits"),
     })
     .from(T)
     .where(and(placedBetween(start, end), ...conds));
+}
+
+export async function figuresBetween(start: Date, end: Date, conds: Array<SQL | undefined> = []): Promise<RecordFigures> {
+  const [figures] = await figuresQuery(start, end, conds);
   return { ...NO_FIGURES, ...figures };
 }
 

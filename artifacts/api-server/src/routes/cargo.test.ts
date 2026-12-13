@@ -199,6 +199,23 @@ test("cargo opened by the earlier invoice flow keeps its pages, directions and o
   assert.equal((await db.select({ n: count() }).from(warehouseCargoTable))[0]!.n, 2);
 });
 
+test("scale navigation only returns permitted counters, matching the full endpoints", async () => {
+  assert.equal((await api("/dashboard/navigation", "anonymous")).status, 401);
+  assert.equal((await api("/dashboard/navigation", "warehouse")).status, 403);
+  for (const account of ["admin", "root", "manager", "scale", "doc"]) {
+    const nav = await ok("/dashboard/navigation", account);
+    const permissions = (await ok("/auth/me", account)).permissions;
+    const correction = permissions.includes("corrections.create") || permissions.includes("corrections.review");
+    assert.deepEqual(nav, {
+      devices: permissions.includes("devices.review") ? (await ok("/devices/count", account)).pending : null,
+      corrections: correction ? (await ok("/correction-requests?pageSize=1", account)).pendingCount : null,
+      requests: (await ok("/bot/requests/count", account)).pending,
+      cargo: (await ok("/cargo/count", account)).pending,
+    });
+    assert.equal(nav.cargo, 2);
+  }
+});
+
 test("receipt and invoice are read from linked records, never copied", async () => {
   await ok("/scale/connection/confirm", "admin", { rawHex: stableGrossHex(25000), weightKg: 25000 });
   const created = await ok("/records", "scale", { ...scale("cargo-scale"), cargo: { cargoId: incoming } }, undefined, 201);
