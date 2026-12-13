@@ -184,6 +184,18 @@ after(async () => {
 });
 
 describe("device approval", () => {
+  test("login commits one journal entry per ordinary account and none for Super Admin", async () => {
+    const entries = await journal("auth.login");
+    assert.deepEqual(entries.map(row => row.actorId), [users.admin.id, users.boss.id, users.op.id]);
+    for (const row of entries) {
+      assert.equal(row.entityId, row.actorId);
+      assert.equal(row.entityType, "user");
+      assert.equal(row.summary, `${row.actorName} sistemə daxil oldu`);
+    }
+    const [account] = await db.select().from(usersTable).where(eq(usersTable.id, users.admin.id));
+    assert.ok(account?.lastLoginAt);
+  });
+
   test("only Admin and Super Admin hold the two new rights", () => {
     for (const role of Object.keys(ROLE_PERMISSIONS) as Role[]) {
       const expected = role === "admin" || role === "super_admin";

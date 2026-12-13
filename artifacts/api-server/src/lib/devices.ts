@@ -134,6 +134,21 @@ export async function passDeviceGate(req: Request, user: User, deviceId: string)
   if (!gateApplies(user)) return { outcome: "open" };
   const attempt = await describeAttempt(req);
   const now = new Date();
+  // Returning approved browsers can update the existing row in a single
+  // statement. Lock the active account first, just as the binding path does.
+  // An unrecognised, pending or blocked browser always follows the full gate.
+  if (readDeviceId(req) === deviceId) {
+    const [approved] = await db.update(userDevicesTable)
+      .set({ ...attempt, lastSeenAt: now })
+      .where(and(
+        eq(userDevicesTable.deviceId, deviceId),
+        eq(userDevicesTable.status, "approved"),
+        eq(userDevicesTable.userId, user.id),
+        sql`exists (select 1 from ${usersTable}
+          where id = ${user.id} and is_active and device_approval and role = ${user.role} for update)`,
+      )).returning();
+    if (approved) return { outcome: "approved", bound: false, device: approved };
+  }
   const result = await db.transaction(async (tx): Promise<GateResult> => {
     const [fresh] = await tx.select().from(usersTable).where(eq(usersTable.id, user.id)).for("update");
     if (!fresh || !fresh.isActive) return { outcome: "gone" };

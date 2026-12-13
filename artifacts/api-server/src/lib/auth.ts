@@ -1,7 +1,7 @@
 import { randomBytes } from "node:crypto";
 import type { Request, Response, NextFunction, RequestHandler } from "express";
 import { and, eq, gt, lt, sql } from "drizzle-orm";
-import { db, sessionsTable, settingsTable, userDevicesTable, usersTable, type User } from "@workspace/db";
+import { activityLogTable, db, sessionsTable, settingsTable, userDevicesTable, usersTable, type User } from "@workspace/db";
 import { hasPermission, type Permission } from "./permissions";
 import { gateApplies, readDeviceId } from "./devices";
 
@@ -21,15 +21,67 @@ export function cookieOptions() {
   };
 }
 
+// Coalesce opportunistic cleanup across successful logins in this process.
+// Expiry is checked by attachUser regardless of physical cleanup.
+let nextPrune = 0;
+function pruneSessions() {
+  const now = Date.now();
+  if (now < nextPrune) return;
+  nextPrune = now + 60 * 60_000;
+  void db.delete(sessionsTable).where(lt(sessionsTable.expiresAt, new Date(now))).execute()
+    .catch(() => { nextPrune = 0; });
+}
+
 /** Opens a session that belongs to one browser (`deviceId` — the value of its device cookie). */
 export async function createSession(res: Response, userId: number, deviceId: string): Promise<string> {
   const id = randomBytes(32).toString("hex");
   const expiresAt = new Date(Date.now() + SESSION_TTL_MS);
   await db.insert(sessionsTable).values({ id, userId, deviceId, expiresAt });
   res.cookie(SESSION_COOKIE, id, cookieOptions());
-  // opportunistic cleanup of expired sessions
-  void db.delete(sessionsTable).where(lt(sessionsTable.expiresAt, new Date()));
+  pruneSessions();
   return id;
+}
+
+/**
+ * One database round trip after the password and device checks. Recheck
+ * access on the updated account, so a concurrent disable, credential change
+ * or revocation cannot result in a signed cookie. The journal and session
+ * commit together. No session or authorization is cached between requests.
+ */
+export async function finishLogin(res: Response, user: User, deviceId: string, verified: boolean) {
+  if (verified !== gateApplies(user)) return;
+  const id = randomBytes(32).toString("hex");
+  const now = new Date();
+  const expires = new Date(now.getTime() + SESSION_TTL_MS);
+  const device = verified ? sql`and exists (
+    select 1 from ${userDevicesTable} where user_id = ${user.id} and device_id = ${deviceId}
+    and status = 'approved'
+  )` : sql``;
+  const result = await db.execute<{ hidden: boolean | null }>(sql`
+    with account as (
+      update ${usersTable} set last_login_at = ${now}, updated_at = ${now}
+      where id = ${user.id} and is_active and username = ${user.username}
+        and password_hash = ${user.passwordHash} and role = ${user.role}
+        and device_approval = ${user.deviceApproval} ${device}
+      returning id, full_name, role
+    ), opened as (
+      insert into ${sessionsTable} (id, user_id, device_id, expires_at)
+      select ${id}, id, ${deviceId}, ${expires}::timestamptz from account returning user_id
+    ), journal as (
+      insert into ${activityLogTable} (actor_id, actor_name, actor_role, action, entity_type, entity_id, summary)
+      select id, full_name, role::text, 'auth.login', 'user', id, full_name || ' sistemə daxil oldu'
+      from account where role <> 'super_admin'
+    )
+    select (select journal_hidden from ${settingsTable} where id = 1) as hidden from opened
+  `).catch(() => {
+    // The underlying driver error can contain bound credentials.
+    throw new Error("Unable to commit sign-in");
+  });
+  const row = result.rows[0];
+  if (!row) return;
+  res.cookie(SESSION_COOKIE, id, cookieOptions());
+  pruneSessions();
+  return { journalHidden: row.hidden ?? undefined };
 }
 
 export async function destroySession(req: Request, res: Response): Promise<void> {

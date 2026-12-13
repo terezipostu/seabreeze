@@ -13,7 +13,7 @@ import {
   ShareDeviceLocationBody,
 } from "@workspace/api-zod";
 import {
-  createSession,
+  finishLogin,
   destroySession,
   requireAuth,
   serializeUser,
@@ -96,18 +96,14 @@ router.post("/auth/login", async (req, res): Promise<void> => {
     return;
   }
 
-  await createSession(res, user.id, deviceId);
-  const [, payload] = await Promise.all([
-    db.update(usersTable).set({ lastLoginAt: new Date() }).where(eq(usersTable.id, user.id)),
-    sessionPayload(user, gate.outcome === "approved"),
-  ]);
+  const verified = gate.outcome === "approved";
+  const signedIn = await finishLogin(res, user, deviceId, verified);
+  if (!signedIn) {
+    res.status(401).json({ error: "İstifadəçi adı və ya şifrə yanlışdır" });
+    return;
+  }
   req.user = user;
-  await logFromRequest(req, {
-    action: "auth.login",
-    entityType: "user",
-    entityId: user.id,
-    summary: `${user.fullName} sistemə daxil oldu`,
-  });
+  const payload = await sessionPayload(user, verified, signedIn.journalHidden);
   res.json(LoginResponse.parse(payload));
 });
 
