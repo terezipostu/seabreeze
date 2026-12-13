@@ -1,3 +1,4 @@
+import logo from "@/assets/seabreeze-logo-alpha.png";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { getGetCurrentNoticeQueryKey, getListNoticesQueryKey, useGetCurrentNotice } from "@workspace/api-client-react";
@@ -5,8 +6,6 @@ import { fmtDT } from "@/lib/format";
 import { serverNowMs, stripViewAt, timerDelayMs } from "@/lib/notice";
 import { t } from "@/i18n";
 import { cn } from "@/lib/utils";
-
-const logo = `${import.meta.env.BASE_URL}images/seabreeze-logo-alpha.png`;
 
 /** How often the server is asked whether a notice was sent, withdrawn or ended by hand. */
 const ASK_EVERY_MS = 30_000;

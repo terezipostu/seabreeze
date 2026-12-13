@@ -1,3 +1,4 @@
+import logo from "@/assets/seabreeze-logo-alpha.png";
 import { useBreakpoint } from "@/hooks/use-breakpoint";
 import { liveInterval } from "@/lib/live-updates";
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
@@ -20,8 +21,6 @@ import { MenuSearch } from "@/components/sb/menu-search";
 import { NoticeStrip } from "./notice-strip";
 import { OfflineStrip } from "./offline-strip";
 import { OwnProfileBlock } from "./profile";
-
-const logo = `${import.meta.env.BASE_URL}images/seabreeze-logo-alpha.png`;
 
 type BadgeName = "onSite" | "devices" | "corrections" | "requests";
 const Counts = createContext<Partial<Record<BadgeName, number | null>>>({});

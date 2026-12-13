@@ -1,6 +1,6 @@
+import logo from "@/assets/seabreeze-logo-alpha.png";
 import { useEntryReady } from "@/components/sb/splash";
-import { useCallback, useEffect, useRef, useState } from "react";
-import { useForm } from "react-hook-form";
+import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { ArrowLeft, ArrowRight, BadgeCheck, Check, Eye, EyeOff, Hourglass, Lock, MapPin, ShieldX, User as UserIcon } from "lucide-react";
 import {
@@ -10,7 +10,6 @@ import {
   useLogin,
   useShareDeviceLocation,
 } from "@workspace/api-client-react";
-import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
 import { NoticeStrip } from "@/components/sb/notice-strip";
 import { LanguagePicker } from "@/components/sb/language-picker";
 import { getLang, t, type TKey } from "@/i18n";
@@ -23,10 +22,6 @@ import { SignedIn } from "@/lib/entry-pages";
 import { languageSignedIn } from "@/lib/language";
 import { cn } from "@/lib/utils";
 import { announceLoginSuccess } from "@/components/sb/panel-motion";
-
-const logo = `${import.meta.env.BASE_URL}images/seabreeze-logo-alpha.png`;
-
-type Values = { username: string; password: string };
 
 /**
  * Changing the language re-creates the page. The profile name already typed
@@ -72,18 +67,34 @@ export default function LoginPage() {
   const [show, setShow] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [wait, setWait] = useState<Wait | null>(readStoredWait);
-  const [startUsername] = useState(() => {
+  const [startUsername, setStartUsername] = useState(() => {
     const carried = carriedUsername;
     carriedUsername = "";
     return carried;
   });
-  const form = useForm<Values>({ defaultValues: { username: startUsername, password: "" } });
+  // Keep the two inputs native so opening the panel does not pull in the
+  // full data-entry form library. Read autofilled values on submit.
+  const usernameInput = useRef<HTMLInputElement>(null);
+  const passwordInput = useRef<HTMLInputElement>(null);
+  const [missingUser, setMissingUser] = useState(false);
+  const [missingPassword, setMissingPassword] = useState(false);
   const login = useLogin({ request: entryRequest(null) });
   const { online } = useOffline();
   /** Set when the form comes back with the profile name filled in: the cursor belongs in the password field. */
   const toPassword = useRef(false);
 
-  const onSubmit = (v: Values) => {
+  const onSubmit = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const user = usernameInput.current;
+    const password = passwordInput.current;
+    if (!user || !password || login.isPending || !online) return;
+    setMissingUser(!user.value);
+    setMissingPassword(!password.value);
+    if (!user.value || !password.value) {
+      (user.value ? password : user).focus();
+      return;
+    }
+    const v = { username: user.value, password: password.value };
     void SignedIn.preload();
     setError(null);
     login.mutate(
@@ -107,7 +118,8 @@ export default function LoginPage() {
             // An answer kept from an earlier wait for the same profile must not show for a moment.
             qc.removeQueries({ queryKey: getGetDeviceStatusQueryKey({ username }) });
             storeWait(username);
-            form.setValue("password", "");
+            password.value = "";
+            setStartUsername(username);
             setShow(false);
             setWait({ username, status: code === "device_pending" ? "pending" : "blocked", deviceCode: e.data?.deviceCode ?? null });
             return;
@@ -125,7 +137,7 @@ export default function LoginPage() {
 
   const signInAfterApproval = () => {
     if (!wait) return;
-    form.reset({ username: wait.username, password: "" });
+    setStartUsername(wait.username);
     toPassword.current = true;
     leaveWait();
   };
@@ -134,8 +146,8 @@ export default function LoginPage() {
   useEffect(() => {
     if (!formShown || !toPassword.current) return;
     toPassword.current = false;
-    form.setFocus("password");
-  }, [formShown, form]);
+    passwordInput.current?.focus();
+  }, [formShown]);
 
   return (
     <div className="sb-glassy-login flex min-h-[100dvh] flex-col bg-[#F3F7FC] text-[#0B1F3A]">
@@ -154,7 +166,7 @@ export default function LoginPage() {
 
         <div className="sb-login-stage relative flex min-w-0 items-center justify-center px-5 py-16">
           <div className="sb-login-orbs" aria-hidden="true"><i /><i /><i /></div>
-          <LanguagePicker className="absolute right-4 top-4 z-10" onBeforeChange={() => { carriedUsername = wait ? "" : form.getValues("username"); }} />
+          <LanguagePicker className="absolute right-4 top-4 z-10" onBeforeChange={() => { carriedUsername = usernameInput.current?.value ?? ""; }} />
           {wait ? (
             <DeviceWait key={wait.username} wait={wait} onLeave={leaveWait} onSignIn={signInAfterApproval} />
           ) : (
@@ -164,69 +176,61 @@ export default function LoginPage() {
               </div>
               <h1 className="text-[25px] leading-tight font-bold tracking-[-.8px] sm:text-[29px]">{t("login.title")}</h1>
               <p className="mt-1.5 text-[13px] leading-5 font-medium text-[#3e5876] lg:hidden">{t("app.name")}</p>
-              <Form {...form}>
-                <form onSubmit={form.handleSubmit(onSubmit)} className="mt-7 space-y-4">
-                  <FormField
-                    control={form.control}
-                    name="username"
-                    rules={{ required: t("common.required") }}
-                    render={({ field }) => (
-                      <FormItem>
-                        <FormLabel className="sb-label block">{t("login.username")}</FormLabel>
-                        <div className="relative">
-                          <UserIcon size={15} className="absolute left-3 top-3 text-[#8396ac]" />
-                          <FormControl>
-                            <input {...field} autoFocus autoComplete="username" className="sb-input !h-10 !pl-9 !text-[14.5px]" data-testid="input-username" />
-                          </FormControl>
-                        </div>
-                        <FormMessage className="text-[11.5px]" />
-                      </FormItem>
-                    )}
-                  />
-                  <FormField
-                    control={form.control}
-                    name="password"
-                    rules={{ required: t("common.required") }}
-                    render={({ field }) => (
-                      <FormItem>
-                        <FormLabel className="sb-label block">{t("login.password")}</FormLabel>
-                        <div className="relative">
-                          <Lock size={15} className="absolute left-3 top-3 text-[#8396ac]" />
-                          <FormControl>
-                            <input {...field} type={show ? "text" : "password"} autoComplete="current-password" className="sb-input !h-10 !pl-9 !pr-9 !text-[14.5px]" data-testid="input-password" />
-                          </FormControl>
-                          <button type="button" onClick={() => setShow((s) => !s)} className="absolute right-0 top-0 grid h-10 w-10 place-items-center rounded-lg text-[#526982] hover:text-[#165abd]" aria-label={show ? (getLang() === "ru" ? "Скрыть пароль" : "Parolu gizlət") : (getLang() === "ru" ? "Показать пароль" : "Parolu göstər")} aria-pressed={show} data-testid="button-toggle-password">
-                            {show ? <EyeOff size={15} /> : <Eye size={15} />}
-                          </button>
-                        </div>
-                        <FormMessage className="text-[11.5px]" />
-                      </FormItem>
-                    )}
-                  />
-                  {!online ? (
-                    <div className="rounded-md border border-[#ecd9a8] bg-[#fff6dd] px-3 py-2 text-[12.5px] text-[#7a5410]" data-testid="text-login-offline">
-                      {t("off.login")}
-                    </div>
-                  ) : error && (
-                    <div className="rounded-md border border-[#f0d6d3] bg-[#fdf3f2] px-3 py-2 text-[12.5px] text-[#a4413a]" role="alert" data-testid="text-login-error">
-                      {error}
-                    </div>
-                  )}
-                  <div className="sb-login-button-slot">
-                    <button
-                      type="submit"
-                      disabled={login.isPending || !online}
-                      aria-busy={login.isPending}
-                      aria-label={login.isPending ? t("app.loading") : t("login.submit")}
-                      data-pending={login.isPending}
-                      data-testid="button-login"
-                      className="sb-login-button"
-                    >
-                      {login.isPending ? <span className="sb-login-spinner" aria-hidden="true" /> : <>{t("login.submit")} <ArrowRight size={15} /></>}
+              <form noValidate onSubmit={onSubmit} className="mt-7 space-y-4">
+                <div className="space-y-2">
+                  <label htmlFor="login-username" className={cn("sb-label block text-sm font-medium leading-none", missingUser && "text-destructive")}>{t("login.username")}</label>
+                  <div className="relative">
+                    <UserIcon size={15} className="absolute left-3 top-3 text-[#8396ac]" />
+                    <input
+                      ref={usernameInput} id="login-username" name="username" defaultValue={startUsername}
+                      autoFocus autoComplete="username" required aria-invalid={missingUser}
+                      aria-describedby={missingUser ? "login-username-error" : undefined}
+                      onInput={() => { if (missingUser) setMissingUser(false); }}
+                      className="sb-input !h-10 !pl-9 !text-[14.5px]" data-testid="input-username"
+                    />
+                  </div>
+                  {missingUser && <p id="login-username-error" role="alert" className="text-[11.5px] font-medium text-destructive">{t("common.required")}</p>}
+                </div>
+                <div className="space-y-2">
+                  <label htmlFor="login-password" className={cn("sb-label block text-sm font-medium leading-none", missingPassword && "text-destructive")}>{t("login.password")}</label>
+                  <div className="relative">
+                    <Lock size={15} className="absolute left-3 top-3 text-[#8396ac]" />
+                    <input
+                      ref={passwordInput} id="login-password" name="password" type={show ? "text" : "password"}
+                      autoComplete="current-password" required aria-invalid={missingPassword}
+                      aria-describedby={missingPassword ? "login-password-error" : undefined}
+                      onInput={() => { if (missingPassword) setMissingPassword(false); }}
+                      className="sb-input !h-10 !pl-9 !pr-9 !text-[14.5px]" data-testid="input-password"
+                    />
+                    <button type="button" onClick={() => setShow((s) => !s)} className="absolute right-0 top-0 grid h-10 w-10 place-items-center rounded-lg text-[#526982] hover:text-[#165abd]" aria-label={show ? (getLang() === "ru" ? "Скрыть пароль" : "Parolu gizlət") : (getLang() === "ru" ? "Показать пароль" : "Parolu göstər")} aria-pressed={show} data-testid="button-toggle-password">
+                      {show ? <EyeOff size={15} /> : <Eye size={15} />}
                     </button>
                   </div>
-                </form>
-              </Form>
+                  {missingPassword && <p id="login-password-error" role="alert" className="text-[11.5px] font-medium text-destructive">{t("common.required")}</p>}
+                </div>
+                {!online ? (
+                  <div className="rounded-md border border-[#ecd9a8] bg-[#fff6dd] px-3 py-2 text-[12.5px] text-[#7a5410]" data-testid="text-login-offline">
+                    {t("off.login")}
+                  </div>
+                ) : error && (
+                  <div className="rounded-md border border-[#f0d6d3] bg-[#fdf3f2] px-3 py-2 text-[12.5px] text-[#a4413a]" role="alert" data-testid="text-login-error">
+                    {error}
+                  </div>
+                )}
+                <div className="sb-login-button-slot">
+                  <button
+                    type="submit"
+                    disabled={login.isPending || !online}
+                    aria-busy={login.isPending}
+                    aria-label={login.isPending ? t("app.loading") : t("login.submit")}
+                    data-pending={login.isPending}
+                    data-testid="button-login"
+                    className="sb-login-button"
+                  >
+                    {login.isPending ? <span className="sb-login-spinner" aria-hidden="true" /> : <>{t("login.submit")} <ArrowRight size={15} /></>}
+                  </button>
+                </div>
+              </form>
             </div>
           )}
         </div>

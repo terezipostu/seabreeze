@@ -1,8 +1,7 @@
+import logo from "@/assets/seabreeze-logo-alpha.png";
 import type { ReactNode } from "react";
 import { t } from "@/i18n";
 import { OwnProfileBlock } from "./profile";
-
-const logo = `${import.meta.env.BASE_URL}images/seabreeze-logo-alpha.png`;
 
 /**
  * The frame of the three field roles (Layihə Rəhbəri, Sahə Rəisi, Sahə Anbardarı): the logo, their own name with the menu for the

@@ -18,6 +18,7 @@ import {
 import { t } from "@/i18n";
 import { scaleLink } from "@/lib/scale";
 import { net } from "./net";
+import { firstScreenHint } from "../early-session";
 import { CHANNEL, SESSION_CHANGED } from "./session-channel";
 import { forgetQueries, keepQueries, restorePanel } from "./persist";
 import { LOW_WATER } from "./pool";
@@ -240,7 +241,7 @@ class OfflineRuntime {
     });
 
     this.patch({ ready: true, online: net.isOnline() });
-    net.start(`${import.meta.env.BASE_URL}api/healthz`);
+    net.start(`${import.meta.env.BASE_URL}api/healthz`, firstScreenHint()?.then(screen => screen === "panel"));
   }
 
   /** Who this screen shows as signed in. Only this user's operations are sent, and only while the server agrees that it is them. */

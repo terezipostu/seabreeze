@@ -1,3 +1,4 @@
+import logo from "@/assets/seabreeze-logo-alpha.png";
 import { useState, type ReactNode } from "react";
 import { Link, useParams } from "wouter";
 import { ArrowLeft, Printer } from "lucide-react";
@@ -11,8 +12,6 @@ import { t } from "@/i18n";
 import { tAz, tkAz } from "@/i18n/printed";
 import { cn } from "@/lib/utils";
 import { Btn, ErrorState, FormError, SkeletonBlock } from "@/components/sb/ui";
-
-const logo = `${import.meta.env.BASE_URL}images/seabreeze-logo-alpha.png`;
 
 /**
  * The sheet itself. It is a document of the company and is always printed in

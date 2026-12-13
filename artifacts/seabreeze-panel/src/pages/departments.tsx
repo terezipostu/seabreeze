@@ -1,3 +1,4 @@
+import logo from "@/assets/seabreeze-logo-alpha.png";
 import { LogOut } from "lucide-react";
 import { useAuth } from "@/lib/auth";
 import { DepartmentCards } from "@/components/sb/department-cards";
@@ -5,8 +6,6 @@ import { LanguagePicker } from "@/components/sb/language-picker";
 import { NoticeStrip } from "@/components/sb/notice-strip";
 import { OwnProfileBlock } from "@/components/sb/profile";
 import { t } from "@/i18n";
-
-const logo = `${import.meta.env.BASE_URL}images/seabreeze-logo-alpha.png`;
 
 /**
  * The «Şöbəni seçin» window shown right after login and whenever the account

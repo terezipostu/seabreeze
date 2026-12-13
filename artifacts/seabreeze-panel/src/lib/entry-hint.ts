@@ -18,7 +18,7 @@ export function entryHint(department: Department | null, path: string) {
   return undefined;
 }
 
-// Only a local, early session restore can ask for the department choices.
+// Only an early session restore can ask for the department choices.
 // A deep link (including one with no remembered department) stays ordinary.
 export function overviewHint(department: Department | null, path: string) {
   const home = path.replace(/\/$/, "") || "/";

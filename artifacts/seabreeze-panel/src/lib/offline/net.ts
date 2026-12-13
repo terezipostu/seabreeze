@@ -14,6 +14,7 @@ const PROBE_TIMEOUT_MS = 5_000;
 const RETRY_OFFLINE_MS = 5_000;
 const RECHECK_ONLINE_MS = 20_000;
 const RETRY_ONCE_MS = 800;
+const FIRST_RESPONSE_MS = 450;
 
 export class NetWatch {
   private online = typeof navigator === "undefined" ? true : navigator.onLine !== false;
@@ -30,7 +31,7 @@ export class NetWatch {
   };
 
   /** Starts watching. `url` is a request the server answers without a session. */
-  start(url: string): void {
+  start(url: string, sessionAnswered?: Promise<boolean>): void {
     if (this.url) return;
     this.url = url;
     window.addEventListener("online", () => void this.check());
@@ -38,7 +39,21 @@ export class NetWatch {
     document.addEventListener("visibilitychange", () => {
       if (!document.hidden) void this.check();
     });
-    void this.check();
+    // An early authenticated read can prove connectivity on its own. The
+    // fallback is independent of rendering, session validation and sync.
+    if (!sessionAnswered || !this.online || navigator.onLine === false) {
+      void this.check();
+      return;
+    }
+    const fallback = setTimeout(() => void this.check(), FIRST_RESPONSE_MS);
+    this.timer = fallback;
+    const finish = (ok: boolean) => {
+      // A later failure, offline event or explicit check takes precedence.
+      if (this.timer !== fallback) return;
+      if (ok) this.schedule();
+      else void this.check();
+    };
+    void sessionAnswered.then(finish, () => finish(false));
   }
 
   /** A request got no answer at all: find out whether the server is gone. */
@@ -60,6 +75,8 @@ export class NetWatch {
   check(): Promise<boolean> {
     const url = this.url;
     if (!url) return Promise.resolve(this.online);
+    if (this.timer) clearTimeout(this.timer);
+    this.timer = null;
     this.probing ??= (async () => {
       let ok = await this.probe(url);
       if (!ok && this.online && navigator.onLine !== false) {

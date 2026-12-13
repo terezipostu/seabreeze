@@ -1,3 +1,4 @@
+import logo from "@/assets/seabreeze-logo-alpha.png";
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { useParams } from "wouter";
 import { CheckCircle2, Loader2, TriangleAlert } from "lucide-react";
@@ -112,7 +113,7 @@ export default function BotForm() {
   const shell = (children: ReactNode) => (
     <main className="min-h-[100dvh] bg-[#F3F7FC] px-3 py-6 sm:py-10">
       <div className="mx-auto w-full max-w-[760px]">
-        <img src={`${import.meta.env.BASE_URL}images/seabreeze-logo-alpha.png`} alt="SeaBreeze Construction" className="mx-auto mb-5 h-12 w-auto" />
+        <img src={logo} alt="SeaBreeze Construction" className="mx-auto mb-5 h-12 w-auto" />
         {children}
       </div>
     </main>

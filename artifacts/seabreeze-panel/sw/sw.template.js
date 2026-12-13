@@ -18,25 +18,58 @@ const urlOf = (file) => new URL(file, SCOPE).href;
 const INDEX = urlOf("index.html");
 const KNOWN = new Set(FILES.map(urlOf));
 
-self.addEventListener("install", (event) => {
-  event.waitUntil(
-    (async () => {
-      const cache = await caches.open(CACHE);
-      // All of the version or none of it: a half-fetched version must never answer.
-      await Promise.all(
-        FILES.map(async (file) => {
-          const res = await fetch(urlOf(file), { cache: "reload", credentials: "same-origin" });
-          if (!res.ok) throw new Error("precache " + file + ": " + res.status);
-          // Stored as a plain answer of its own: one that came through a redirect cannot answer a page load,
-          // and the server's caching headers have no say over what is kept here.
-          const type = res.headers.get("content-type") || "application/octet-stream";
-          await cache.put(urlOf(file), new Response(await res.blob(), { status: 200, headers: { "content-type": type } }));
-        }),
-      );
-      await self.skipWaiting();
-    })(),
-  );
-});
+// A busy first load still needs sockets for the user's login and first screen.
+// Only Vite content-addressed assets are identical across releases.
+const IMMUTABLE = /^assets\/[^/]+-[a-zA-Z0-9_-]{8,}\.(?:css|js|woff2?|png|svg|webp)$/;
+const MAX_DOWNLOADS = 3;
+
+async function previousCache() {
+  const name = (await caches.keys()).filter((key) => key.startsWith(PREFIX) && key < CACHE).sort().pop();
+  return name ? caches.open(name) : null;
+}
+
+async function storeFile(cache, previous, file) {
+  const url = urlOf(file);
+  const immutable = IMMUTABLE.test(file);
+  const hit = immutable && previous && await previous.match(url);
+  if (hit) return cache.put(url, hit);
+  const res = await fetch(url, {
+    cache: immutable ? "default" : "reload", credentials: "same-origin", priority: "low",
+  });
+  if (!res.ok) throw new Error("precache " + file + ": " + res.status);
+  // A redirect response cannot answer a navigation. Store a plain response.
+  const type = res.headers.get("content-type") || "application/octet-stream";
+  if (immutable && type.toLowerCase().startsWith("text/html")) {
+    throw new Error("HTML returned for " + file);
+  }
+  await cache.put(url, new Response(await res.blob(), { headers: { "content-type": type } }));
+}
+
+async function install() {
+  const previous = await previousCache();
+  const cache = await caches.open(CACHE);
+  let next = 0;
+  let failure;
+  async function download() {
+    while (!failure && next < FILES.length) {
+      const file = FILES[next++];
+      try {
+        await storeFile(cache, previous, file);
+      } catch (error) {
+        failure = error || new Error("precache " + file);
+      }
+    }
+  }
+  // Wait for outstanding writes before removing an incomplete version.
+  await Promise.all(Array.from({ length: MAX_DOWNLOADS }, download));
+  if (failure) {
+    await caches.delete(CACHE);
+    throw failure;
+  }
+  await self.skipWaiting();
+}
+
+self.addEventListener("install", (event) => event.waitUntil(install()));
 
 self.addEventListener("activate", (event) => {
   event.waitUntil(
@@ -70,6 +103,13 @@ self.addEventListener("fetch", (event) => {
 /** The kept copy first — of this version, then of the one before — and the network only for what is not kept. */
 async function fromCache(key, req) {
   const current = await caches.open(CACHE);
-  const hit = (await current.match(key)) || (await caches.match(key));
-  return hit || fetch(req);
+  const hit = await current.match(key);
+  if (hit) return hit;
+  // Never read from an unrelated cache or from a newer install in progress.
+  if (!KNOWN.has(key)) {
+    const previous = await previousCache();
+    const old = previous && await previous.match(key);
+    if (old) return old;
+  }
+  return fetch(req);
 }

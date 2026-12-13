@@ -33,6 +33,7 @@ if (!basePath) {
 
 // The local trial keeps a separate output directory and does not install a new service worker.
 const localBuilt = process.env.VITE_SEABREEZE_LOCAL_BUILT === '1';
+const earlySession = localBuilt || process.env.VITE_SEABREEZE_EARLY_SESSION === '1';
 const outDir = path.resolve(import.meta.dirname, localBuilt ? 'dist/local-built' : 'dist/public');
 
 export default defineConfig({
@@ -120,7 +121,7 @@ export default defineConfig({
     rollupOptions: {
       output: {
         manualChunks: {
-          ...(localBuilt ? {
+          ...(earlySession ? {
             'early-session': [path.resolve(import.meta.dirname, 'src/lib/early-session.ts')],
           } : {}),
           react: ['react', 'react-dom', 'react-dom/client', 'wouter', '@tanstack/react-query'],

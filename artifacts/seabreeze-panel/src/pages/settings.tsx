@@ -1,3 +1,4 @@
+import logo from "@/assets/seabreeze-logo-alpha.png";
 import { useEffect, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { KeyRound } from "lucide-react";
@@ -7,8 +8,6 @@ import { apiErrorMessage, fmtDT } from "@/lib/format";
 import { t } from "@/i18n";
 import { Btn, ErrorState, Field, FormError, Input, Page, Section, SkeletonBlock } from "@/components/sb/ui";
 import { ChangePasswordDialog } from "@/components/sb/change-password";
-
-const logo = `${import.meta.env.BASE_URL}images/seabreeze-logo-alpha.png`;
 
 export default function SettingsPage() {
   const qc = useQueryClient();

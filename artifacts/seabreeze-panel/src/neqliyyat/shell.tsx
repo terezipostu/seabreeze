@@ -1,3 +1,4 @@
+import logo from "@/assets/seabreeze-logo-alpha.png";
 import { useBreakpoint } from "@/hooks/use-breakpoint";
 import { MenuSearch } from "@/components/sb/menu-search";
 import { useEffect, useState, type ReactNode } from "react";
@@ -11,7 +12,6 @@ import { cn } from "@/lib/utils";
 import { useAuth } from "@/lib/auth";
 import { isLeadershipRole } from "@/lib/leadership";
 
-const logo = `${import.meta.env.BASE_URL}images/seabreeze-logo-alpha.png`;
 export const BASE = "/neqliyyat";
 
 type NavItem = { href: string; label: TKey; icon: typeof LayoutGrid };

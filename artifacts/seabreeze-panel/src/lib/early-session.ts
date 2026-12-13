@@ -4,7 +4,7 @@ import { canPrepareRead, entryRequest, overviewHint, screenHint } from "./entry-
 import { readStoredDepartment } from "./stored-department";
 import { CHANNEL, SESSION_CHANGED } from "./offline/session-channel";
 
-// This small local-build module can run before React and IndexedDB finish.
+// This small entry module can run before React and IndexedDB finish.
 // It only starts the normal current-session GET. React Query owns the result
 // and all subsequent reads. No additional session store or global response.
 function begin() {
@@ -78,7 +78,8 @@ function begin() {
 }
 
 let claim: ReturnType<typeof begin>;
-if (import.meta.env.VITE_SEABREEZE_LOCAL_BUILT === "1") {
+if (import.meta.env.VITE_SEABREEZE_LOCAL_BUILT === "1" ||
+    (import.meta.env.PROD && import.meta.env.VITE_SEABREEZE_EARLY_SESSION === "1")) {
   try { claim = begin(); } catch { /* use the ordinary request if startup is restricted */ }
 }
 

@@ -17,9 +17,16 @@ export function prepareEntry() {
   const department = readStoredDepartment();
   const current = () => canPrepareRead() && location.pathname === path && readStoredDepartment() === department;
   if (!department) {
-    // A new tab can already have a session. Avoid fetching the login form
-    // and form library on the way to the department picker.
-    void firstScreenHint()?.then(screen => {
+    const hint = firstScreenHint();
+    if (!hint) return;
+    // A guest normally gets a quick 401. If the root session check is still
+    // waiting on the database, overlap only the picker's code with that wait.
+    // Importing SignedIn never mounts a screen or asks for department data.
+    const timer = route === "/" ? window.setTimeout(() => {
+      if (current()) void SignedIn.preload();
+    }, 180) : undefined;
+    void hint.then(screen => {
+      window.clearTimeout(timer);
       if (screen && current()) void (screen === "login" ? LoginPage : SignedIn).preload();
     });
     return;

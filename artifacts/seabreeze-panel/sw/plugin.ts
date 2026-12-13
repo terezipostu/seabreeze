@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import type { Plugin } from 'vite';
 
@@ -52,7 +52,7 @@ export function serviceWorker(options: { outDir: string; template: string; artif
       if (!existsSync(path.join(outDir, 'index.html'))) return;
       const files = walk(outDir)
         .filter((file) => file !== 'sw.js' && !/\.(map|br|gz)$/.test(file))
-        .filter((file) => readFileSync(path.join(outDir, file)).byteLength <= MAX_FILE_BYTES)
+        .filter((file) => statSync(path.join(outDir, file)).size <= MAX_FILE_BYTES)
         .sort();
       const hash = createHash('sha256');
       for (const file of files) hash.update(file).update(readFileSync(path.join(outDir, file)));

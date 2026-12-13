@@ -1,3 +1,4 @@
+import logo from "@/assets/seabreeze-logo-alpha.png";
 import { useBreakpoint } from "@/hooks/use-breakpoint";
 import { isLive } from "@/lib/live-updates";
 import { MenuSearch } from "@/components/sb/menu-search";
@@ -17,8 +18,6 @@ import { cn } from "@/lib/utils";
 import { refreshOnOpen, remainingChecks } from "./open-refresh";
 import { BASE, isHaulingLeadership } from "./shared";
 import { isLeadershipHiddenSection } from "@/lib/leadership";
-
-const logo = `${import.meta.env.BASE_URL}images/seabreeze-logo-alpha.png`;
 
 type NavItem = { href: string; label: TKey; icon: typeof LayoutGrid; manage?: boolean };
 type NavGroup = { title: TKey; items: NavItem[] };

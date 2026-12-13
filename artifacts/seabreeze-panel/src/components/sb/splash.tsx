@@ -1,7 +1,6 @@
+import logo from "@/assets/seabreeze-logo-alpha.png";
 import { useLayoutEffect } from "react";
 import { t } from "@/i18n";
-
-const logo = `${import.meta.env.BASE_URL}images/seabreeze-logo-alpha.png`;
 
 // The session decision can arrive before the route module. Dismiss the
 // brand layer when the destination (or a retry screen) actually mounts.

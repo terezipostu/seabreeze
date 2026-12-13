@@ -1,3 +1,4 @@
+import logo from "@/assets/seabreeze-logo-alpha.png";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { useLocation } from "wouter";
 import { useQueryClient } from "@tanstack/react-query";
@@ -12,8 +13,6 @@ import type { TvOrigin } from "@/lib/tv";
 import { t } from "@/i18n";
 import { cn } from "@/lib/utils";
 import { fmtD, qty, totalsText, unitName } from "@/dasinma/shared";
-
-const logo = `${import.meta.env.BASE_URL}images/seabreeze-logo-alpha.png`;
 
 /** How long one page stays before the next one takes its place. */
 const PAGE_MS = 12_000;
