@@ -23,7 +23,7 @@ function digest(root, names) {
   return hash.digest("hex");
 }
 
-export function ensureCompiled(root, kind, build) {
+export async function ensureCompiled(root, kind, build) {
   const panel = kind === "panel";
   const dir = panel ? "artifacts/seabreeze-panel" : "artifacts/api-server";
   const out = dir + (panel ? "/dist/local-built" : "/dist");
@@ -49,7 +49,7 @@ export function ensureCompiled(root, kind, build) {
     } catch { /* Interrupted write or unreadable output. Rebuild. */ }
   }
   rmSync(stamp, { force: true });
-  build();
+  await build();
   if (!existsSync(entry) || before !== inputs()) throw new Error("Yığım tamamlanmadı və ya kod dəyişdi. Yenidən başladın.");
   writeFileSync(stamp, JSON.stringify({ inputs: before, outputs: outputs() }));
   return "built";

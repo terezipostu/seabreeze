@@ -38,6 +38,8 @@ const labels = new Map([
   ["/api/records", "Qeydlər"], ["/api/records/on-site", "Ərazidə"],
   ["/api/hauling/dashboard", "Daşınma"], ["/api/hauling/receipts", "Çeklər"],
   ["/api/cargo/overview", "Mərkəzi Anbar"],
+  ["/api/reports/daily", "Gündəlik icmal"], ["/api/reports/scale", "Tərəzi hesabatı"],
+  ["/api/reports/tv", "TV ekranı"], ["/api/bot/signatories", "İmza siyahısı"],
 ]);
 
 export function localTimings(write = console.log) {

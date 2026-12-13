@@ -51,3 +51,37 @@ test("local builds use installed Node tools with no pnpm on PATH", t => {
   assert.match(result.stdout, /api built/);
   assert.match(result.stdout, /panel built/);
 });
+
+test("both compilers can run together and a failed build cannot start either server", t => {
+  const { write, run } = fixture(t);
+  write("artifacts/api-server/node_modules/esbuild/index.js", "");
+  write("artifacts/seabreeze-panel/node_modules/vite/package.json", "{}");
+  // Each builder must see its peer before it can finish.
+  const barrier = `
+    const fs = await import('node:fs');
+    fs.writeFileSync('started', '');
+    for (let i = 0; i < 200 && !fs.existsSync(other); ++i)
+      await new Promise(resolve => setTimeout(resolve, 20));
+    if (!fs.existsSync(other)) throw new Error('peer unavailable');
+  `;
+  write("artifacts/api-server/build.mjs", `
+    const other = '../seabreeze-panel/started';
+    ${barrier}
+    await new Promise(resolve => setTimeout(resolve, 120));
+    fs.mkdirSync('dist');
+    fs.writeFileSync('dist/index.mjs', 'console.log("unexpected API start")');
+    console.log('API finished');
+  `);
+  write("artifacts/seabreeze-panel/node_modules/vite/bin/vite.js", `
+    (async () => {
+      const other = '../api-server/started';
+      ${barrier}
+      process.exit(7);
+    })();
+  `);
+  const result = run("built");
+  assert.equal(result.status, 1);
+  assert.match(result.stdout, /API finished/);
+  assert.match(result.stderr, /Panel yığılmadı \(7\)/);
+  assert.doesNotMatch(result.stdout, /unexpected API start|Panel ünvanı/);
+});

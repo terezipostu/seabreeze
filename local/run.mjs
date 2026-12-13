@@ -6,6 +6,7 @@
 // Settings come from the `.env` file in the project root (copy `.env.local.example` to `.env`).
 import { readFileSync, existsSync, realpathSync } from "node:fs";
 import { spawn, spawnSync } from "node:child_process";
+import { once } from "node:events";
 import { createRequire } from "node:module";
 import { createInterface } from "node:readline";
 import { ensureCompiled } from "./compiled-cache.mjs";
@@ -107,23 +108,31 @@ function toolPaths() {
   }
 }
 const { vite } = toolPaths();
-function compile(kind, cwd, args, options) {
+async function compile(kind, cwd, args, options) {
   const name = kind === "api" ? "API serveri" : "Panel";
-  const build = () => {
+  const build = async () => {
     console.log(`${name} yığılır...`);
-    const result = spawnSync(process.execPath, args, {
-      cwd, stdio: "inherit", shell: false, env: { ...env, ...options },
+    const child = spawn(process.execPath, args, {
+      cwd, stdio: ["ignore", "inherit", "inherit"], shell: false, env: { ...env, ...options },
     });
-    if (result.error) console.error(name, result.error.message);
-    if (result.status !== 0) process.exit(1);
+    const [code, signal] = await once(child, "close");
+    if (code !== 0) throw new Error(`${name} yığılmadı (${signal ?? code}).`);
   };
   if (!built) return build();
-  if (ensureCompiled(root, kind, build) === "reused") console.log(`${name} hazırdır.`);
+  if (await ensureCompiled(root, kind, build) === "reused") console.log(`${name} hazırdır.`);
 }
-compile("api", apiDir, ["./build.mjs"], apiEnv);
-if (built) compile("panel", panelDir, [vite, "build", "--config", "vite.config.ts"], {
+
+// Outputs are in separate trees. Wait for both builders even on failure so a
+// retry cannot race a still-running compiler or serve a partial build.
+const builds = [compile("api", apiDir, ["./build.mjs"], apiEnv)];
+if (built) builds.push(compile("panel", panelDir, [vite, "build", "--config", "vite.config.ts"], {
   ...panelEnv, NODE_ENV: "production", VITE_SEABREEZE_LOCAL_BUILT: "1",
-});
+}));
+const failures = (await Promise.allSettled(builds)).filter(result => result.status === "rejected");
+if (failures.length) {
+  for (const failure of failures) console.error(failure.reason.message);
+  process.exit(1);
+}
 
 // The API is a direct Node child, not a pnpm/cmd wrapper. IPC provides a
 // cooperative stop on Windows too; do not signal/kill it in the normal path.
