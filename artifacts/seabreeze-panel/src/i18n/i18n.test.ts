@@ -11,7 +11,8 @@ import { part2 } from "./ru/part2";
 import { part3 } from "./ru/part3";
 import { part4 } from "./ru/part4";
 import { part5 } from "./ru/part5";
-import { DEFAULT_LANG, LANGS, setLang, t, tAz, tk, tkAz } from ".";
+import { DEFAULT_LANG, LANGS, setLang, t, tk } from ".";
+import { tAz, tkAz } from "./printed";
 
 const vars = (s: string) => [...new Set([...s.matchAll(/\{(\w+)(?:\|[^{}]*)?\}/g)].map((m) => m[1]))].sort();
 test("AZ and RU have the same complete keys without duplicates, empty text or forbidden names", () => {
@@ -31,11 +32,11 @@ test("AZ and RU have the same complete keys without duplicates, empty text or fo
     for (const s of [text, az[key]]) assert.ok(!/tərəzi postu|весовой пост|\bADS\b|\bАДС\b|1[CС]/iu.test(s), key);
   }
 });
-test("a language change applies immediately; company documents always remain Azerbaijani", () => {
+test("a language change loads the requested dictionary and keeps printed documents in Azerbaijani", async () => {
   assert.equal(DEFAULT_LANG, "az");
   assert.deepEqual(LANGS, ["az", "ru"]);
   try {
-    setLang("ru");
+    await setLang("ru");
     assert.equal(t("month.11"), "Ноябрь");
     assert.equal(tAz("month.11"), "Noyabr");
     assert.equal(tk("month", "11"), "Ноябрь");
@@ -43,10 +44,10 @@ test("a language change applies immediately; company documents always remain Aze
     for (const [n, expected] of [[1, "1 день"], [2, "2 дня"], [5, "5 дней"], [11, "11 дней"], [21, "21 день"], [1.5, "1.5 дня"]] as const) {
       assert.equal(t("tr.c.days", { n }), expected);
     }
-    setLang("az");
+    await setLang("az");
     assert.equal(t("month.11"), "Noyabr");
   } finally {
-    setLang("az");
+    await setLang("az");
   }
 });
 

@@ -1,5 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { brotliCompressSync, gzipSync } from "node:zlib";
 import http from "node:http";
 import os from "node:os";
 import path from "node:path";
@@ -21,6 +22,8 @@ async function fixture(t) {
   await writeFile(path.join(root, "index.html"), "<html>panel</html>");
   await writeFile(path.join(root, "assets", "app.js"), "export const value = 1;");
   await writeFile(path.join(root, "assets", "index-A8_df8K4.js"), "export default 3;");
+  await writeFile(path.join(root, "assets", "app.js.br"), brotliCompressSync("export const value = 1;"));
+  await writeFile(path.join(root, "assets", "app.js.gz"), gzipSync("export const value = 1;"));
   await writeFile(path.join(root, ".env"), "secret");
   await writeFile(path.join(root, "sw.js"), "worker");
   await writeFile(path.join(root, "assets", "app.js.map"), "map");
@@ -49,7 +52,7 @@ test("built files, navigation, HEAD and safe cache headers", async t => {
   assert.equal(js.headers.get("content-type"), "text/javascript; charset=utf-8");
   assert.equal(js.headers.get("cache-control"), "no-store");
   assert.equal(await js.text(), "export const value = 1;");
-  const head = await fetch(base + "/assets/app.js", { method: "HEAD" });
+  const head = await fetch(base + "/assets/app.js", { method: "HEAD", headers: { "accept-encoding": "identity" } });
   assert.equal(head.headers.get("content-length"), "23");
   assert.equal(await head.text(), "");
 });
@@ -79,4 +82,17 @@ test("API unavailable is 502, never the panel HTML", async t => {
   const res = await fetch(base + "/api/healthz");
   assert.equal(res.status, 502);
   assert.equal(await res.text(), "API unavailable");
+});
+
+test("static assets negotiate precompressed bytes, cache variants and preserve content type", async t => {
+  const { base } = await fixture(t);
+  for (const [accept, expected] of [["br, gzip", "br"], ["br;q=0,gzip", "gzip"], ["identity", null], ["gzip;q=0.4,br;q=0.1,identity;q=0", "gzip"]]) {
+    const r = await fetch(base + "/assets/app.js", { headers: { "accept-encoding": accept } });
+    assert.equal(r.headers.get("content-encoding"), expected);
+    assert.equal(r.headers.get("vary"), "Accept-Encoding");
+    assert.match(r.headers.get("content-type"), /javascript/);
+    assert.equal(await r.text(), "export const value = 1;");
+  }
+  assert.equal((await fetch(base + "/assets/app.js.br")).status, 404);
+  assert.equal((await fetch(base + "/assets/app.js", { headers: { "accept-encoding": "*;q=0" } })).status, 406);
 });

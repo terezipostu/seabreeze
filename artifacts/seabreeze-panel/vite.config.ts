@@ -5,6 +5,7 @@ import { defineConfig } from 'vite';
 
 import runtimeErrorOverlay from '@replit/vite-plugin-runtime-error-modal';
 
+import { compressAssets } from './sw/compress';
 import { serviceWorker } from './sw/plugin';
 
 const rawPort = process.env.PORT;
@@ -38,6 +39,7 @@ export default defineConfig({
   plugins: [
     react(),
     tailwindcss(),
+    compressAssets(outDir),
     ...(localBuilt ? [] : [runtimeErrorOverlay()]),
     // Existing production builds keep their service worker; the local trial does not install one.
     ...(localBuilt ? [] : [serviceWorker({
@@ -115,7 +117,8 @@ export default defineConfig({
         manualChunks: {
           react: ['react', 'react-dom', 'react-dom/client', 'wouter', '@tanstack/react-query'],
           // Stable dictionaries can be cached independently of screen changes.
-          translations: ['src/i18n/az.ts', 'src/i18n/ru/index.ts'].map(file => path.resolve(import.meta.dirname, file)),
+          'lang-az': [path.resolve(import.meta.dirname, 'src/i18n/az.ts')],
+          'lang-ru': [path.resolve(import.meta.dirname, 'src/i18n/ru/index.ts')],
           icons: ['lucide-react'],
           // Only the record editor needs the schema validator. Keep it off the login path.
           forms: ['react-hook-form'],

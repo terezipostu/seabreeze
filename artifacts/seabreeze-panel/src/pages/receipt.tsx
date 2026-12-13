@@ -7,7 +7,8 @@ import {
   type ReceiptPrint, type RecordDetail, type Settings, type TripRecord,
 } from "@workspace/api-client-react";
 import { apiErrorMessage, fmtD, fmtDT, fmtKg, fmtNum } from "@/lib/format";
-import { t, tAz, tkAz } from "@/i18n";
+import { t } from "@/i18n";
+import { tAz, tkAz } from "@/i18n/printed";
 import { cn } from "@/lib/utils";
 import { Btn, ErrorState, FormError, SkeletonBlock } from "@/components/sb/ui";
 

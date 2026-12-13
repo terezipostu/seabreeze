@@ -51,7 +51,7 @@ export function serviceWorker(options: { outDir: string; template: string; artif
       // A failed build leaves nothing to list.
       if (!existsSync(path.join(outDir, 'index.html'))) return;
       const files = walk(outDir)
-        .filter((file) => file !== 'sw.js' && !file.endsWith('.map'))
+        .filter((file) => file !== 'sw.js' && !/\.(map|br|gz)$/.test(file))
         .filter((file) => readFileSync(path.join(outDir, file)).byteLength <= MAX_FILE_BYTES)
         .sort();
       const hash = createHash('sha256');

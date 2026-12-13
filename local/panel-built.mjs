@@ -67,6 +67,28 @@ async function fileMap(root, prefix = "") {
   return map;
 }
 
+function representation(files, pathname, header) {
+  const weights = new Map();
+  for (const item of (header || "").toLowerCase().split(",")) {
+    const [name, ...params] = item.trim().split(/\s*;\s*/);
+    const q = params.find(v => v.startsWith("q="));
+    const weight = q === undefined ? 1 : Number(q.slice(2));
+    weights.set(name, weight >= 0 && weight <= 1 ? weight : 0);
+  }
+  let match = null;
+  let best = 0;
+  for (const [name, suffix] of [["br", ".br"], ["gzip", ".gz"], ["identity", ""]]) {
+    const asset = files.get(pathname + suffix);
+    const fallback = name === "identity" ? (weights.get("*") === 0 ? 0 : 1) : weights.get("*") ?? 0;
+    const weight = weights.get(name) ?? fallback;
+    if (asset && weight > best) {
+      best = weight;
+      match = { asset, encoding: suffix ? name : null };
+    }
+  }
+  return match;
+}
+
 export async function createBuiltPanel({ root, apiPort }) {
   const files = await fileMap(root);
   const index = files.get("/index.html");
@@ -88,12 +110,17 @@ export async function createBuiltPanel({ root, apiPort }) {
       !path.posix.extname(pathname) && !pathname.startsWith("/assets/") &&
       !pathname.startsWith("/src/") && !pathname.startsWith("/node_modules/") &&
       !pathname.split("/").some(s => s.startsWith(".")));
-    const asset = files.get(pathname) ?? (nav ? index : undefined);
-    if (!asset) return end(res, 404, "Not found");
+    const original = files.get(pathname) ?? (nav ? index : undefined);
+    if (!original || /\.(br|gz)$/i.test(pathname)) return end(res, 404, "Not found");
+    const text = /^\/assets\/[^/]+\.(css|js)$/.test(pathname);
+    const selected = text ? representation(files, pathname, req.headers["accept-encoding"]) : { asset: original, encoding: null };
+    if (!selected) return end(res, 406, "No acceptable encoding");
+    const { asset, encoding } = selected;
     // Only content-addressed Vite assets survive a reload. HTML and API
     // responses never inherit this policy.
     const immutable = /^\/assets\/[^/]+-[a-zA-Z0-9_-]{8,}\.(?:css|js|woff2?|png|svg|webp)$/.test(pathname);
-    res.writeHead(200, { "content-type": MIME[path.extname(asset.file).toLowerCase()] ?? "application/octet-stream",
+    res.writeHead(200, { ...(text ? { vary: "Accept-Encoding" } : {}), ...(encoding ? { "content-encoding": encoding } : {}),
+      "content-type": MIME[path.extname(original.file).toLowerCase()] ?? "application/octet-stream",
       "content-length": asset.size, "cache-control": immutable ? "private, max-age=31536000, immutable" : "no-store", "x-content-type-options": "nosniff" });
     if (req.method === "HEAD") return res.end();
     const stream = createReadStream(asset.file);

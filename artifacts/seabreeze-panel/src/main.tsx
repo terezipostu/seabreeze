@@ -6,7 +6,7 @@ import { ErrorBoundary } from '@/components/error-boundary';
 import { offline } from '@/lib/offline/runtime';
 import { registerServiceWorker } from '@/lib/offline/sw-register';
 import { queryClient } from '@/lib/query-client';
-import { getLang } from '@/i18n';
+import { getLang, prepareLanguage } from '@/i18n';
 
 import '@fontsource-variable/inter';
 import './index.css';
@@ -35,7 +35,14 @@ function render() {
   );
 }
 
-void Promise.race([
+void Promise.all([prepareLanguage(), Promise.race([
   offline.start(queryClient).catch(() => undefined),
   new Promise((resolve) => setTimeout(resolve, START_WAIT_MS)),
-]).then(render);
+])]).then(render).catch(() => {
+  const root = document.getElementById('root')!;
+  root.textContent = 'Panel yüklənmədi. İnternet bağlantısını yoxlayın. ';
+  const button = document.createElement('button');
+  button.textContent = 'Yenidən yüklə';
+  button.onclick = () => location.reload();
+  root.append(button);
+});

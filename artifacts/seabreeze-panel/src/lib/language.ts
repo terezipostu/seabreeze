@@ -11,7 +11,7 @@
  * reasons — is asked for again in the new language.
  */
 import { getGetMeQueryKey, setLanguage, type AuthSession } from "@workspace/api-client-react";
-import { getLang, isLang, setLang, type Lang } from "@/i18n";
+import { getLang, isLang, setLang, cancelPendingLanguage, type Lang } from "@/i18n";
 import { queryClient } from "@/lib/query-client";
 import { languageAtSignIn, languageOfOpenSession, readUnsaved, writeUnsaved, type Decision, type Picked, type Unsaved } from "@/lib/language-rules";
 
@@ -97,16 +97,14 @@ function askAgain(): void {
 }
 
 function apply(decision: Decision, userId: number): void {
-  if (decision.save) {
-    keepUnsaved({ userId, lang: decision.show });
-  } else if (unsaved()?.userId === userId) {
-    keepUnsaved(null);
-  }
   const changed = decision.show !== getLang();
-  setLang(decision.show);
-  remember(userId, decision.show);
-  if (changed) askAgain();
-  if (decision.save) void send();
+  void setLang(decision.show).then(applied => {
+    if (!applied || account !== userId) return;
+    keepUnsaved(decision.save ? { userId, lang: decision.show } : null);
+    remember(userId, decision.show);
+    if (changed) askAgain();
+    if (decision.save) void send();
+  });
 }
 
 /**
@@ -142,6 +140,7 @@ export function languageOfSession(session: AuthSession, answeredAt: number): voi
 
 /** Nobody is signed in any more. The sign-in page stays in the language the panel was in. */
 export function languageSignedOut(): void {
+  cancelPendingLanguage();
   account = null;
   settled = false;
 }
@@ -157,10 +156,10 @@ export function sendUnsavedLanguage(): void {
  * within the next minutes and becomes their account's language.
  */
 export function chooseLanguage(lang: Lang): void {
-  if (lang === getLang()) return;
+  if (lang === getLang()) { cancelPendingLanguage(); return; }
   if (account === null) {
     picked = { lang, at: Date.now() };
-    setLang(lang);
+    void setLang(lang);
     return;
   }
   // A choice made here is final for this page: no answer that was on its way undoes it.
