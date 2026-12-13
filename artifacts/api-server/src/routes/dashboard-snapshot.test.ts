@@ -280,6 +280,40 @@ test("an early chooser shares one statement and returns only the live account's 
   } finally { delete process.env.SEABREEZE_SESSION_CHOICES; }
 });
 
+test("fleet and catalog lists keep scope, filters, inactive rows, dates and usage counts in one trip", async () => {
+  await pool.query(`
+    insert into companies(name,is_active) values ('Demo',true),('Hidden',false);
+    insert into products(name,is_active) values ('Qum',true),('Hidden',false);
+    insert into projects(name,is_active) values ('Project',true),('Hidden',false);
+    insert into drivers(full_name,phone) values ('Driver 1','demo111'),('Driver 2','demo222');
+    insert into vehicles(plate_number,owner_company_id,last_driver_id)
+      select '90XX123',c.id,d.id from companies c,drivers d where c.name = 'Demo' and d.phone = 'demo111';
+    update records set vehicle_id = (select id from vehicles where plate_number = '90XX123'),
+      driver_id = (select id from drivers where phone = 'demo111'), project_id = (select id from projects where name='Project'),
+      sender_company_id = (select id from companies where name = 'Demo') where plate_number='TEST0';
+    update record_lines set product_id = (select id from products where name = 'Qum') where product_name = 'Qum';
+  `);
+  for (const [path, filter] of [
+    ["/vehicles", "90-XX-123"], ["/drivers", "111"], ["/companies", "Demo"],
+    ["/products", "Qum"], ["/projects", "Project"],
+  ] as const) {
+    await compare(path, "root");
+    const matches = await compare(path + "?q=" + filter, "first") as Record<string, unknown>[];
+    assert.equal(matches.length, 1, path);
+    if (path === "/drivers" || path === "/vehicles") {
+      assert.equal(matches[0]!.tripCount, 1);
+      assert.ok(matches[0]!.lastTripAt);
+    } else {
+      assert.equal(matches[0]!.usageCount, 1);
+      const inactive = await compare(path + "?q=Hidden&includeInactive=true", "root") as unknown[];
+      assert.equal(inactive.length, 1);
+    }
+    assert.deepEqual(await compare(path + "?q=no-match-123456", "root"), []);
+    assert.equal((await get(path, cookies.get("store")!)).status, 403);
+    assert.equal((await get(path, "")).status, 401);
+  }
+});
+
 test("the next read respects role, bot link, device, active flag and expiration changes", async () => {
   for (const path of [scale, cargo, "/hauling/dashboard"]) {
     assert.equal((await get(path, "")).status, 401);

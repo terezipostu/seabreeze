@@ -56,19 +56,25 @@ async function recentRecordsWhere(cond: ReturnType<typeof eq>, user: User) {
 
 // ------------------------------------------------------------ drivers
 
-router.get("/drivers", requirePermission("vehicles.view"), async (req, res): Promise<void> => {
-  const q = ListDriversQueryParams.safeParse(req.query);
-  if (!q.success) {
-    res.status(400).json({ error: "Yanlış sorğu parametrləri" });
-    return;
-  }
+export function driversQuery(input: unknown) {
+  const q = ListDriversQueryParams.safeParse(input);
+  if (!q.success) return;
   const where = and(
     eq(driversTable.isActive, true),
     q.data.q
       ? or(ilike(driversTable.fullName, `%${q.data.q}%`), ilike(driversTable.phone, `%${q.data.q}%`))
       : undefined,
   );
-  res.json(ListDriversResponse.parse(await listDrivers(where)));
+  return listDrivers(where);
+}
+
+router.get("/drivers", requirePermission("vehicles.view"), async (req, res): Promise<void> => {
+  const query = driversQuery(req.query);
+  if (!query) {
+    res.status(400).json({ error: "Yanlış sorğu parametrləri" });
+    return;
+  }
+  res.json(ListDriversResponse.parse(res.locals.summary?.() ?? await query.run()));
 });
 
 router.post("/drivers", requirePermission("catalogs.add", "vehicles.manage"), async (req, res): Promise<void> => {
@@ -215,12 +221,9 @@ router.delete("/drivers/:id", requirePermission("catalogs.delete", "vehicles.man
 
 // ------------------------------------------------------------ vehicles
 
-router.get("/vehicles", requirePermission("vehicles.view"), async (req, res): Promise<void> => {
-  const q = ListVehiclesQueryParams.safeParse(req.query);
-  if (!q.success) {
-    res.status(400).json({ error: "Yanlış sorğu parametrləri" });
-    return;
-  }
+export function vehiclesQuery(input: unknown) {
+  const q = ListVehiclesQueryParams.safeParse(input);
+  if (!q.success) return;
   const term = q.data.q ? normalizePlate(q.data.q) : "";
   const where = and(
     eq(vehiclesTable.isActive, true),
@@ -231,7 +234,16 @@ router.get("/vehicles", requirePermission("vehicles.view"), async (req, res): Pr
         )
       : undefined,
   );
-  res.json(ListVehiclesResponse.parse(await listVehicles(where)));
+  return listVehicles(where);
+}
+
+router.get("/vehicles", requirePermission("vehicles.view"), async (req, res): Promise<void> => {
+  const query = vehiclesQuery(req.query);
+  if (!query) {
+    res.status(400).json({ error: "Yanlış sorğu parametrləri" });
+    return;
+  }
+  res.json(ListVehiclesResponse.parse(res.locals.summary?.() ?? await query.run()));
 });
 
 router.post("/vehicles", requirePermission("catalogs.add", "vehicles.manage"), async (req, res): Promise<void> => {

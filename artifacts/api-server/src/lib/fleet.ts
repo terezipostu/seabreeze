@@ -1,3 +1,4 @@
+import { selectedRows } from "./summary-query";
 import { asc, desc, eq, inArray, sql, type SQL } from "drizzle-orm";
 import {
   db,
@@ -24,16 +25,18 @@ export function listVehicles(where: SQL | undefined) {
   const stats = db.$with("vehicle_trips").as(db.select({
     vehicleId: recordsTable.vehicleId, count: tripCount.as("trips"), last: lastTripAt.as("latest"),
   }).from(recordsTable).innerJoin(page, eq(recordsTable.vehicleId, page.id)).groupBy(recordsTable.vehicleId));
-  return db.with(page, stats).select({
+  const fields = {
     id: page.id, plateNumber: page.plateNumber, make: page.make,
     ownerCompanyId: page.ownerCompanyId, ownerCompanyName: companiesTable.name,
     lastDriverId: driversTable.id, lastDriverName: driversTable.fullName, lastDriverPhone: driversTable.phone,
     note: page.note, tripCount: sql<number>`coalesce(${stats.count}, 0)`, lastTripAt: stats.last, createdAt: page.createdAt,
-  }).from(page)
+  };
+  const query = db.with(page, stats).select(fields).from(page)
     .leftJoin(stats, eq(stats.vehicleId, page.id))
     .leftJoin(companiesTable, eq(companiesTable.id, page.ownerCompanyId))
     .leftJoin(driversTable, eq(driversTable.id, page.lastDriverId))
     .orderBy(asc(page.plateNumber));
+  return selectedRows(fields, query);
 }
 
 export function listDrivers(where: SQL | undefined) {
@@ -42,11 +45,13 @@ export function listDrivers(where: SQL | undefined) {
   const stats = db.$with("driver_trips").as(db.select({
     driverId: recordsTable.driverId, count: tripCount.as("trips"), last: lastTripAt.as("latest"),
   }).from(recordsTable).innerJoin(page, eq(recordsTable.driverId, page.id)).groupBy(recordsTable.driverId));
-  return db.with(page, stats).select({
+  const fields = {
     id: page.id, fullName: page.fullName, phone: page.phone, createdAt: page.createdAt,
     tripCount: sql<number>`coalesce(${stats.count}, 0)`, lastTripAt: stats.last,
-  }).from(page).leftJoin(stats, eq(stats.driverId, page.id))
+  };
+  const query = db.with(page, stats).select(fields).from(page).leftJoin(stats, eq(stats.driverId, page.id))
     .orderBy(asc(page.fullName), asc(page.id));
+  return selectedRows(fields, query);
 }
 
 export async function vehicleStats(ids: number[]): Promise<Map<number, Stats>> {

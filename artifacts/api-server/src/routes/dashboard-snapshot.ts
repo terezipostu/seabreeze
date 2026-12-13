@@ -14,6 +14,8 @@ import { haulingQuery } from "../lib/hauling/queries";
 import { warehouseQuery } from "../lib/cargo";
 import { navigationQuery, scaleQuery, shiftQuery } from "./dashboard";
 import { haulingPeriod } from "./hauling";
+import { driversQuery, vehiclesQuery } from "./fleet";
+import { companiesQuery, productsQuery, projectsQuery } from "./catalogs";
 import { onSiteQuery } from "./records";
 import { matchReviewCountQuery } from "../lib/hauling/operations/reviews";
 import { recordScope } from "../lib/records";
@@ -86,6 +88,19 @@ export function dashboardSnapshot(req: Request, sid: string): SessionRead | Sess
   if ((process.env.SEABREEZE_QUERY_SNAPSHOT ?? process.env.SEABREEZE_LOCAL_POOL) !== "1") return;
   switch (req.path) {
     case "/api/auth/me": return firstDashboard(req);
+    case "/api/vehicles":
+    case "/api/drivers": {
+      const query = req.path === "/api/vehicles" ? vehiclesQuery(req.query) : driversQuery(req.query);
+      return query && { permissions: ["vehicles.view"], query };
+    }
+    case "/api/companies":
+    case "/api/projects":
+    case "/api/products": {
+      const prepare = req.path === "/api/companies" ? companiesQuery :
+        req.path === "/api/projects" ? projectsQuery : productsQuery;
+      const query = prepare(req.query);
+      return query && { permissions: ["catalogs.lookup", "catalogs.view"], query };
+    }
     case "/api/dashboard/navigation": return {
       permissions: ["records.view"],
       query: navigationQuery(sql`${sessionsTable.userId}`, p => sessionAccountMatches(u => hasPermission(u, p))),

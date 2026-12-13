@@ -35,6 +35,7 @@ import {
   DeleteProjectParams,
   DeleteProductParams,
 } from "@workspace/api-zod";
+import { selectedRows } from "../lib/summary-query";
 import { requirePermission } from "../lib/auth";
 import { logFromRequest } from "../lib/activity";
 import { cleanName } from "../lib/catalogs";
@@ -83,12 +84,9 @@ async function deleteCatalogRow(
 
 // ------------------------------------------------------------ companies
 
-router.get("/companies", requirePermission("catalogs.lookup", "catalogs.view"), async (req, res): Promise<void> => {
-  const q = ListCompaniesQueryParams.safeParse(req.query);
-  if (!q.success) {
-    res.status(400).json({ error: "Yanlış sorğu parametrləri" });
-    return;
-  }
+export function companiesQuery(input: unknown) {
+  const q = ListCompaniesQueryParams.safeParse(input);
+  if (!q.success) return;
   const conds: SQL[] = [];
   if (q.data.q) conds.push(ilike(companiesTable.name, `%${q.data.q}%`));
   if (!q.data.includeInactive) conds.push(eq(companiesTable.isActive, true));
@@ -100,19 +98,28 @@ router.get("/companies", requirePermission("catalogs.lookup", "catalogs.view"), 
     where r.sender_company_id = ${companiesTable}.id
        or r.receiver_company_id = ${companiesTable}.id
   )`;
-  const rows = await db
-    .select({
-      id: companiesTable.id,
-      name: companiesTable.name,
-      isActive: companiesTable.isActive,
-      createdAt: companiesTable.createdAt,
-      usageCount: usage,
-    })
+  const fields = {
+    id: companiesTable.id,
+    name: companiesTable.name,
+    isActive: companiesTable.isActive,
+    createdAt: companiesTable.createdAt,
+    usageCount: usage,
+  };
+  const query = db.select(fields)
     .from(companiesTable)
     .where(conds.length ? and(...conds) : undefined)
     .orderBy(asc(companiesTable.name))
     .limit(1000);
-  res.json(ListCompaniesResponse.parse(rows));
+  return selectedRows(fields, query);
+}
+
+router.get("/companies", requirePermission("catalogs.lookup", "catalogs.view"), async (req, res): Promise<void> => {
+  const query = companiesQuery(req.query);
+  if (!query) {
+    res.status(400).json({ error: "Yanlış sorğu parametrləri" });
+    return;
+  }
+  res.json(ListCompaniesResponse.parse(res.locals.summary?.() ?? await query.run()));
 });
 
 router.post("/companies", requirePermission("catalogs.add"), async (req, res): Promise<void> => {
@@ -241,28 +248,34 @@ router.delete("/companies/:id", requirePermission("catalogs.delete"), async (req
 
 // ------------------------------------------------------------ projects
 
-router.get("/projects", requirePermission("catalogs.lookup", "catalogs.view"), async (req, res): Promise<void> => {
-  const q = ListProjectsQueryParams.safeParse(req.query);
-  if (!q.success) {
-    res.status(400).json({ error: "Yanlış sorğu parametrləri" });
-    return;
-  }
+export function projectsQuery(input: unknown) {
+  const q = ListProjectsQueryParams.safeParse(input);
+  if (!q.success) return;
   const conds: SQL[] = [];
   if (q.data.q) conds.push(ilike(projectsTable.name, `%${q.data.q}%`));
   if (!q.data.includeInactive) conds.push(eq(projectsTable.isActive, true));
-  const rows = await db
-    .select({
-      id: projectsTable.id,
-      name: projectsTable.name,
-      isActive: projectsTable.isActive,
-      createdAt: projectsTable.createdAt,
-      usageCount: sql<number>`(select count(*)::int from ${recordsTable} r where r.project_id = ${projectsTable}.id)`,
-    })
+  const fields = {
+    id: projectsTable.id,
+    name: projectsTable.name,
+    isActive: projectsTable.isActive,
+    createdAt: projectsTable.createdAt,
+    usageCount: sql<number>`(select count(*)::int from ${recordsTable} r where r.project_id = ${projectsTable}.id)`,
+  };
+  const query = db.select(fields)
     .from(projectsTable)
     .where(conds.length ? and(...conds) : undefined)
     .orderBy(asc(projectsTable.name))
     .limit(1000);
-  res.json(ListProjectsResponse.parse(rows));
+  return selectedRows(fields, query);
+}
+
+router.get("/projects", requirePermission("catalogs.lookup", "catalogs.view"), async (req, res): Promise<void> => {
+  const query = projectsQuery(req.query);
+  if (!query) {
+    res.status(400).json({ error: "Yanlış sorğu parametrləri" });
+    return;
+  }
+  res.json(ListProjectsResponse.parse(res.locals.summary?.() ?? await query.run()));
 });
 
 router.post("/projects", requirePermission("catalogs.add"), async (req, res): Promise<void> => {
@@ -388,29 +401,35 @@ async function productUsage(id: number): Promise<number> {
   return usageCount;
 }
 
-router.get("/products", requirePermission("catalogs.lookup", "catalogs.view"), async (req, res): Promise<void> => {
-  const q = ListProductsQueryParams.safeParse(req.query);
-  if (!q.success) {
-    res.status(400).json({ error: "Yanlış sorğu parametrləri" });
-    return;
-  }
+export function productsQuery(input: unknown) {
+  const q = ListProductsQueryParams.safeParse(input);
+  if (!q.success) return;
   const conds: SQL[] = [];
   if (q.data.q) conds.push(ilike(productsTable.name, `%${q.data.q}%`));
   if (!q.data.includeInactive) conds.push(eq(productsTable.isActive, true));
-  const rows = await db
-    .select({
-      id: productsTable.id,
-      name: productsTable.name,
-      defaultUnit: productsTable.defaultUnit,
-      isActive: productsTable.isActive,
-      createdAt: productsTable.createdAt,
-      usageCount: sql<number>`(select count(*)::int from ${recordLinesTable} rl where rl.product_id = ${productsTable}.id)`,
-    })
+  const fields = {
+    id: productsTable.id,
+    name: productsTable.name,
+    defaultUnit: productsTable.defaultUnit,
+    isActive: productsTable.isActive,
+    createdAt: productsTable.createdAt,
+    usageCount: sql<number>`(select count(*)::int from ${recordLinesTable} rl where rl.product_id = ${productsTable}.id)`,
+  };
+  const query = db.select(fields)
     .from(productsTable)
     .where(conds.length ? and(...conds) : undefined)
     .orderBy(asc(productsTable.name))
     .limit(1000);
-  res.json(ListProductsResponse.parse(rows));
+  return selectedRows(fields, query);
+}
+
+router.get("/products", requirePermission("catalogs.lookup", "catalogs.view"), async (req, res): Promise<void> => {
+  const query = productsQuery(req.query);
+  if (!query) {
+    res.status(400).json({ error: "Yanlış sorğu parametrləri" });
+    return;
+  }
+  res.json(ListProductsResponse.parse(res.locals.summary?.() ?? await query.run()));
 });
 
 router.post("/products", requirePermission("catalogs.add"), async (req, res): Promise<void> => {
