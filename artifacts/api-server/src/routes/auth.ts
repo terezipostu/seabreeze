@@ -36,13 +36,14 @@ import {
 
 const router: IRouter = Router();
 
-async function sessionPayload(user: NonNullable<Express.Request["user"]>, deviceVerified: boolean) {
-  const settings = await getSettings();
+async function sessionPayload(user: NonNullable<Express.Request["user"]>, deviceVerified: boolean, journalHidden?: boolean) {
+  // Preserve initial settings creation on an unconfigured installation.
+  const hidden = journalHidden ?? (await getSettings()).journalHidden;
   return {
     user: serializeUser(user, deviceVerified),
     permissions: permissionsFor(user),
     visibleOperationTypes: visibleOperationTypes(user.role),
-    journalVisible: !settings.journalHidden || user.role === "super_admin",
+    journalVisible: !hidden || user.role === "super_admin",
   };
 }
 
@@ -96,10 +97,10 @@ router.post("/auth/login", async (req, res): Promise<void> => {
   }
 
   await createSession(res, user.id, deviceId);
-  await db
-    .update(usersTable)
-    .set({ lastLoginAt: new Date() })
-    .where(eq(usersTable.id, user.id));
+  const [, payload] = await Promise.all([
+    db.update(usersTable).set({ lastLoginAt: new Date() }).where(eq(usersTable.id, user.id)),
+    sessionPayload(user, gate.outcome === "approved"),
+  ]);
   req.user = user;
   await logFromRequest(req, {
     action: "auth.login",
@@ -107,7 +108,7 @@ router.post("/auth/login", async (req, res): Promise<void> => {
     entityId: user.id,
     summary: `${user.fullName} sistemə daxil oldu`,
   });
-  res.json(LoginResponse.parse(await sessionPayload(user, gate.outcome === "approved")));
+  res.json(LoginResponse.parse(payload));
 });
 
 // ---------------------------------------------------------------- the waiting screen (no session)
@@ -157,7 +158,7 @@ router.post("/auth/logout", requireAuth, async (req, res): Promise<void> => {
 
 router.get("/auth/me", requireAuth, async (req, res): Promise<void> => {
   renewDeviceCookie(req, res);
-  res.json(GetMeResponse.parse(await sessionPayload(req.user!, req.deviceVerified === true)));
+  res.json(GetMeResponse.parse(await sessionPayload(req.user!, req.deviceVerified === true, req.sessionJournalHidden)));
 });
 
 router.post("/auth/password", requireAuth, async (req, res): Promise<void> => {

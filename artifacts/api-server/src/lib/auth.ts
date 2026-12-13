@@ -1,7 +1,7 @@
 import { randomBytes } from "node:crypto";
 import type { Request, Response, NextFunction, RequestHandler } from "express";
-import { and, eq, gt, lt } from "drizzle-orm";
-import { db, sessionsTable, userDevicesTable, usersTable, type User } from "@workspace/db";
+import { and, eq, gt, lt, sql } from "drizzle-orm";
+import { db, sessionsTable, settingsTable, userDevicesTable, usersTable, type User } from "@workspace/db";
 import { hasPermission, type Permission } from "./permissions";
 import { gateApplies, readDeviceId } from "./devices";
 
@@ -52,8 +52,14 @@ export const attachUser: RequestHandler = async (req, _res, next) => {
   const signed = req.signedCookies as Record<string, string | false> | undefined;
   const sid = signed?.[SESSION_COOKIE];
   if (typeof sid === "string" && sid.length > 0) {
+    // Session restore only needs a single display flag. Include it in the
+    // live session read without adding any settings work to normal requests.
+    const restoring = req.method === "GET" && req.path === "/api/auth/me";
     const [row] = await db
-      .select({ user: usersTable, session: sessionsTable, approvedDeviceId: userDevicesTable.id })
+      .select({
+        user: usersTable, session: sessionsTable, approvedDeviceId: userDevicesTable.id,
+        ...(restoring ? { journalHidden: sql<boolean | null>`(select ${settingsTable.journalHidden} from ${settingsTable} where ${settingsTable.id} = 1)` } : {}),
+      })
       .from(sessionsTable)
       .innerJoin(usersTable, eq(usersTable.id, sessionsTable.userId))
       .leftJoin(
@@ -77,6 +83,7 @@ export const attachUser: RequestHandler = async (req, _res, next) => {
         req.user = row.user;
         req.sessionId = row.session.id;
         req.deviceVerified = bound;
+        if (typeof row.journalHidden === "boolean") req.sessionJournalHidden = row.journalHidden;
       }
     }
   }
