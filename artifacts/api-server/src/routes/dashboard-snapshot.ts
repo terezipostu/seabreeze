@@ -11,10 +11,10 @@ import { preparingTopic } from "../lib/shared-read";
 import { periodOf } from "../lib/record-measures";
 import { bakuDayEnd, bakuDayStart, bakuDateString, dateProblem } from "../lib/time";
 import { isConfigured, sourceStateQuery } from "../lib/hauling/sync";
-import { haulingQuery } from "../lib/hauling/queries";
+import { haulingQuery, pointShiftActivityQuery, pointShiftReceiptsQuery } from "../lib/hauling/queries";
 import { warehouseQuery } from "../lib/cargo";
 import { navigationQuery, scaleQuery, shiftQuery } from "./dashboard";
-import { haulingPeriod } from "./hauling";
+import { haulingPeriod, mayReadPointReceipts, pointReceiptParams } from "./hauling";
 import { driversQuery, vehiclesQuery } from "./fleet";
 import { companiesQuery, productsQuery, projectsQuery } from "./catalogs";
 import { onSiteQuery } from "./records";
@@ -135,6 +135,19 @@ export function dashboardSnapshot(req: Request, sid: string): SessionRead | Sess
       return {
         permissions: ["dashboard.shift", "dashboard.full"],
         query: shiftFor(dateFrom, dateTo),
+      };
+    }
+    case "/api/hauling/point-shift-activity": {
+      const q = GetHaulingDashboardQueryParams.safeParse(req.query);
+      if (!q.success || dateProblem(q.data)) return;
+      return { permissions: ["hauling.view"], query: pointShiftActivityQuery(q.data.dateFrom, q.data.dateTo) };
+    }
+    case "/api/hauling/point-shift-receipts": {
+      const params = pointReceiptParams(req.query);
+      if (typeof params === "string") return;
+      return {
+        permissions: ["hauling.view"], matches: mayReadPointReceipts,
+        query: pointShiftReceiptsQuery(params.filter, params.page, params.pageSize),
       };
     }
     case "/api/hauling/dashboard": {

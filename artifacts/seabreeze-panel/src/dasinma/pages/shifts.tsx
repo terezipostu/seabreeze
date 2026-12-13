@@ -1,5 +1,6 @@
-import { isLive } from "@/lib/live-updates";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { isLive, liveFreshness } from "@/lib/live-updates";
+import { keepPreviousData, queryOptions, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useReadIntent } from "@/lib/use-read-intent";
 import { useViewState } from "@/lib/view-memory";
 import { useEffect, useState } from "react";
 
@@ -9,7 +10,8 @@ import { Page, Pager, Pill } from "@/components/sb/ui";
 import { apiBase, elapsed, fmtDT, fmtNum } from "@/lib/format";
 import { t, type TKey } from "@/i18n";
 import { NameFilters, useNameFilters } from "../operations";
-import { PointShiftDetail, type PointShiftDetailSelection } from "../point-shift-detail";
+import { PointShiftDetail, pointReceiptsQuery, type PointShiftDetailSelection } from "../point-shift-detail";
+import { pointShiftPeriod } from "../point-shift-period";
 import { PointShiftAnalytics, type PointAnalyticsRow } from "../point-shift-analytics";
 import { DataState, HAULING_REFRESH_MS, MissingMark, PeriodPicker, Select, StatusBanner, Table, Td, bakuYmd, buildQuery, fmtD, isHaulingLeadership, periodRange, totalsText, useListPage, usePeriod, type UnitLine } from "../shared";
 
@@ -124,6 +126,22 @@ const PARTS: { key: Exclude<ShiftPart, "untimed" | "outside">; title: TKey }[] =
   { key: "total", title: "hl.sh.leadTotal" },
 ];
 
+function activityQuery(range: { from: string; to: string }) {
+  const params = { dateFrom: range.from, dateTo: range.to };
+  return queryOptions({
+    queryKey: ["/api/hauling/point-shift-activity", params],
+    queryFn: async ({ signal }): Promise<ActivityResponse> => {
+      const response = await fetch(apiBase + "/hauling/point-shift-activity" + buildQuery(params), {
+        credentials: "include", signal, cache: "no-store",
+      });
+      if (!response.ok) throw new Error("Point activity: HTTP " + response.status);
+      return await response.json() as ActivityResponse;
+    },
+    refetchInterval: HAULING_REFRESH_MS,
+    staleTime: liveFreshness(),
+  });
+}
+
 function LeadershipShifts() {
   const period = usePeriod("today");
   // Update elapsed time even when the server returns unchanged cached rows.
@@ -139,39 +157,33 @@ function LeadershipShifts() {
   // Both shifts belong to the selected Baku calendar day.
   const workday = bakuYmd(now);
   const range = period.key === "custom" ? period.range : periodRange(period.key, workday);
-  const params = { dateFrom: range.from, dateTo: range.to };
-  const activity = useQuery({
-    queryKey: ["/api/hauling/point-shift-activity", params],
-    queryFn: async ({ signal }): Promise<ActivityResponse> => {
-      const response = await fetch(apiBase + "/hauling/point-shift-activity" + buildQuery(params), {
-        credentials: "include", signal, cache: "no-store",
-      });
-      if (!response.ok) throw new Error("Point activity: HTTP " + response.status);
-      return await response.json() as ActivityResponse;
-    },
-    refetchInterval: HAULING_REFRESH_MS,
-    staleTime: 0,
+  const qc = useQueryClient();
+  const activity = useQuery({ ...activityQuery(range), placeholderData: keepPreviousData });
+  const { choices, report } = pointShiftPeriod(activity.data, range);
+  const points = report?.points ?? [];
+  const intent = useReadIntent<PointShiftDetailSelection>(selection => {
+    if (!isLive()) return;
+    return qc.prefetchQuery({ ...pointReceiptsQuery(selection), retry: false });
   });
-  const points = activity.data?.points ?? [];
-  const openDetail = (point: PointActivity, part: "open" | "day" | "night" | "total") => {
-    if (!activity.data || (part === "open" && !point.open)) return;
-    setDetail({
+  const selectionFor = (point: PointActivity, part: PointShiftDetailSelection["part"]): PointShiftDetailSelection => {
+    const open = part === "open" ? point.open : null;
+    return {
       pointKey: point.key,
       name: point.name ?? "—",
       part,
-      dateFrom: activity.data.dateFrom,
-      dateTo: activity.data.dateTo,
-      startedAt: part === "open" ? point.open!.startedAt : undefined,
-      sourceTrips: part === "open" ? point.open!.unloadCount : undefined,
-      sourceTotals: part === "open" ? point.open!.totals : undefined,
-    });
+      dateFrom: range.from,
+      dateTo: range.to,
+      startedAt: open?.startedAt,
+      sourceTrips: open?.unloadCount,
+      sourceTotals: open?.totals,
+    };
   };
-  const pointLink = (p: PointActivity, part: "open" | "day" | "night" | "total") => (
-    <button type="button" className="text-left font-semibold text-[#1763c5] hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#b4d2fa]" onClick={e => { e.stopPropagation(); openDetail(p, part); }} data-testid={`open-point-detail-${part}-${p.pointNo}`}>
+  const pointLink = (p: PointActivity, part: PointShiftDetailSelection["part"]) => (
+    <button type="button" {...intent(selectionFor(p, part))} className="text-left font-semibold text-[#1763c5] hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#b4d2fa]" onClick={e => { e.stopPropagation(); setDetail(selectionFor(p, part)); }} data-testid={`open-point-detail-${part}-${p.pointNo}`}>
       {p.name ?? "—"}
     </button>
   );
-  const openPoints = points.filter(p => p.open !== null);
+  const openPoints = choices.filter(p => p.open !== null);
   const selected = points.filter(p =>
     (!pointKey || p.key === pointKey) && (!pointStatus || (pointStatus === "open" ? p.open !== null : p.open === null)),
   );
@@ -202,7 +214,7 @@ function LeadershipShifts() {
           <Table head={openHead} right={[5, 6]} testId="table-open-shifts">
             {openPoints.length === 0 && <tr><td colSpan={openHead.length} className="px-3 py-2 text-center text-[#60758e]"><PointTableState loading={activity.isLoading} error={activity.isError} retry={() => void activity.refetch()} /></td></tr>}
             {openPoints.map(p => (
-              <tr key={p.key} className="sb-click" onClick={() => openDetail(p, "open")} data-testid={`row-active-point-${p.pointNo}`}>
+              <tr key={p.key} className="sb-click" onClick={() => setDetail(selectionFor(p, "open"))} data-testid={`row-active-point-${p.pointNo}`}>
                 <Td><b>{p.pointNo}</b></Td>
                 <Td>{pointLink(p, "open")}</Td>
                 <Td>{t("hl.sh.leadOperators")}</Td>
@@ -217,12 +229,15 @@ function LeadershipShifts() {
       </section>
 
       <div className="sb-point-shifts-filters flex shrink-0 flex-col gap-1.5">
-        <PeriodPicker period={{ ...period, range }} />
+        <PeriodPicker period={{ ...period, range }} onPrepare={key => {
+          if (!isLive()) return;
+          return qc.prefetchQuery({ ...activityQuery(periodRange(key, workday)), retry: false });
+        }} />
         <div className="flex flex-wrap items-center gap-2">
           <Select hoverOpen value={pointKey} onChange={setPointKey} testId="select-shifts-point" ariaLabel={t("hl.col.point")}>
             <option value="">{t("hl.col.point")}: {t("common.all")}</option>
-            {pointKey && !points.some(p => p.key === pointKey) && <option value={pointKey}>—</option>}
-            {points.map(p => <option key={p.key} value={p.key}>{p.name ?? "—"}</option>)}
+            {pointKey && !choices.some(p => p.key === pointKey) && <option value={pointKey}>—</option>}
+            {choices.map(p => <option key={p.key} value={p.key}>{p.name ?? "—"}</option>)}
           </Select>
           <Select hoverOpen value={pointStatus} onChange={(value) => setPointStatus(value as "" | "open" | "closed")} testId="select-shifts-status" ariaLabel={t("hl.sh.leadStatus")}>
             <option value="">{t("hl.sh.leadStatus")}: {t("common.all")}</option>
@@ -244,17 +259,17 @@ function LeadershipShifts() {
                 <div className="sb-point-shifts-table-title px-4 py-3"><h2 className="sb-section">{t(part.title)}</h2></div>
                 <Table head={partHead} right={[2, 3]} testId={`table-point-shifts-${part.key}`}>
                   {partPoints.length === 0 && (
-                    <tr><td colSpan={partHead.length} className="px-3 py-2 text-center text-[12.5px] text-[#60758e]"><PointTableState loading={activity.isLoading} error={activity.isError} retry={() => void activity.refetch()} /></td></tr>
+                    <tr><td colSpan={partHead.length} className="px-3 py-2 text-center text-[12.5px] text-[#60758e]"><PointTableState loading={activity.isLoading || activity.isPlaceholderData} error={activity.isError} retry={() => void activity.refetch()} /></td></tr>
                   )}
                   {partPoints.map(p => (
-                    <tr key={p.key} className="sb-click" onClick={() => openDetail(p, part.key)} data-testid={`row-point-shift-${part.key}-${p.pointNo}`}>
+                    <tr key={p.key} className="sb-click" onClick={() => setDetail(selectionFor(p, part.key))} data-testid={`row-point-shift-${part.key}-${p.pointNo}`}>
                       <Td><b>{p.pointNo}</b></Td>
                       <Td>{pointLink(p, part.key)}</Td>
                       <Td right>{fmtNum(p[part.key].trips)}</Td>
                       <Td right><b>{p[part.key].totals.length ? totalsText(p[part.key].totals) : "0"}</b></Td>
                     </tr>
                   ))}
-                  {activity.data && <tr className="sb-point-shifts-total border-t border-[#dce5ef] bg-[#f3f7fc] font-semibold">
+                  {report && <tr className="sb-point-shifts-total border-t border-[#dce5ef] bg-[#f3f7fc] font-semibold">
                     <Td>{""}</Td><Td>{t("hl.sh.leadSum")}</Td>
                     <Td right>{fmtNum(sum.trips)}</Td><Td right>{sum.totals.length ? totalsText(sum.totals) : "0"}</Td>
                   </tr>}
@@ -263,7 +278,7 @@ function LeadershipShifts() {
             );
           })}
         </div>
-        <PointShiftAnalytics points={activity.data && !activity.isError ? points : undefined} selected={selected} now={now} />
+        <PointShiftAnalytics points={activity.isError ? undefined : report?.points} selected={selected} now={now} />
       </div>
       {detail && <PointShiftDetail selection={detail} onClose={() => setDetail(null)} />}
     </div>

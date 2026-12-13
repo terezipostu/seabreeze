@@ -43,6 +43,7 @@ import {
   listShifts,
   pointShiftActivity,
   pointShiftReceipts,
+  type PointShiftReceiptFilter,
   parsePointShiftColumnFilters,
   listPoints,
   listProjects,
@@ -190,34 +191,46 @@ router.get("/hauling/point-shift-activity", view, async (req, res): Promise<void
   const problem = dateProblem(q.data);
   if (problem) return bad(res, problem);
   res.setHeader("Cache-Control", "private, no-store");
-  res.json(await pointShiftActivity(q.data.dateFrom, q.data.dateTo));
+  res.json(res.locals.summary?.() ?? await pointShiftActivity(q.data.dateFrom, q.data.dateTo));
 });
 
-// The leadership drilldown is read-only and does not unlock the receipts menu.
-router.get("/hauling/point-shift-receipts", view, async (req, res): Promise<void> => {
-  if (req.user!.role !== "manager" && req.user!.role !== "top_manager") {
-    res.status(403).json({ error: "Bu əməliyyat üçün icazəniz yoxdur" });
-    return;
-  }
-  const { pointKey, part, dateFrom, dateTo, startedAt } = req.query;
+export const mayReadPointReceipts = (user: { role: string }) => user.role === "manager" || user.role === "top_manager";
+
+// The session projection and the standalone route must accept exactly the same filters.
+export function pointReceiptParams(query: Request["query"]): string | {
+  filter: PointShiftReceiptFilter; page: number; pageSize: number;
+} {
+  const { pointKey, part, dateFrom, dateTo, startedAt } = query;
   if (typeof pointKey !== "string" || !/^(id:.+|name:.*)$/.test(pointKey) ||
       (part !== "day" && part !== "night" && part !== "total" && part !== "open") ||
       typeof dateFrom !== "string" || !dateFrom || typeof dateTo !== "string" || !dateTo) {
-    return bad(res, "Yanlış sorğu parametrləri");
+    return "Yanlış sorğu parametrləri";
   }
   const problem = dateProblem({ dateFrom, dateTo });
-  if (problem) return bad(res, problem);
-  const pageRaw = req.query.page ?? "1";
-  const sizeRaw = req.query.pageSize ?? "50";
-  if (typeof pageRaw !== "string" || typeof sizeRaw !== "string" || !/^\d+$/.test(pageRaw) || !/^\d+$/.test(sizeRaw)) return bad(res, "Yanlış səhifə");
+  if (problem) return problem;
+  const pageRaw = query.page ?? "1";
+  const sizeRaw = query.pageSize ?? "50";
+  if (typeof pageRaw !== "string" || typeof sizeRaw !== "string" || !/^\d+$/.test(pageRaw) || !/^\d+$/.test(sizeRaw)) return "Yanlış səhifə";
   const page = Number(pageRaw);
   const pageSize = Number(sizeRaw);
-  if (!Number.isSafeInteger(page) || page < 1 || page > 1_000_000 || !Number.isSafeInteger(pageSize) || pageSize < 1 || pageSize > 100) return bad(res, "Yanlış səhifə");
+  if (!Number.isSafeInteger(page) || page < 1 || page > 1_000_000 || !Number.isSafeInteger(pageSize) || pageSize < 1 || pageSize > 100) return "Yanlış səhifə";
   const start = typeof startedAt === "string" ? new Date(startedAt) : undefined;
-  if (part === "open" && (!start || !Number.isFinite(start.getTime()))) return bad(res, "Yanlış açılış vaxtı");
-  const columns = parsePointShiftColumnFilters(req.query);
-  if (!columns) return bad(res, "Yanlış filtr parametrləri");
-  const { vehicles, ...list } = await pointShiftReceipts({ pointKey, part, dateFrom, dateTo, startedAt: start, columns }, page, pageSize);
+  if (part === "open" && (!start || !Number.isFinite(start.getTime()))) return "Yanlış açılış vaxtı";
+  const columns = parsePointShiftColumnFilters(query);
+  if (!columns) return "Yanlış filtr parametrləri";
+  return { filter: { pointKey, part, dateFrom, dateTo, startedAt: start, columns }, page, pageSize };
+}
+
+// The leadership drilldown is read-only and does not unlock the receipts menu.
+router.get("/hauling/point-shift-receipts", view, async (req, res): Promise<void> => {
+  if (!mayReadPointReceipts(req.user!)) {
+    res.status(403).json({ error: "Bu əməliyyat üçün icazəniz yoxdur" });
+    return;
+  }
+  const params = pointReceiptParams(req.query);
+  if (typeof params === "string") return bad(res, params);
+  const { vehicles, ...list } = res.locals.summary?.() ??
+    await pointShiftReceipts(params.filter, params.page, params.pageSize);
   res.setHeader("Cache-Control", "private, no-store");
   res.json({ ...ListHaulingReceiptsResponse.parse(list), vehicles });
 });

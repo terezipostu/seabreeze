@@ -27,7 +27,7 @@ const shift = `/dashboard/shift?${range}`;
 const scale = `/dashboard/summary?${range}`;
 const cargo = `/cargo/overview?${range}&page=1`;
 const identities = {
-  root: "super_admin", boss: "manager", excel: "op_excel", first: "op_1c", second: "op_1c", store: "site_storekeeper",
+  root: "super_admin", boss: "manager", director: "top_manager", excel: "op_excel", first: "op_1c", second: "op_1c", store: "site_storekeeper",
 } as const;
 type Account = keyof typeof identities;
 const cookies = new Map<Account, string>();
@@ -104,6 +104,51 @@ test("one live session read returns the same complete dashboards and linked reco
   await compare(`/hauling/dashboard?${range}`, "root");
   await compare(cargo, "root");
   await compare(cargo + "&direction=incoming", "store");
+});
+
+test("annual point shifts and paged receipts share one authorized read, including ambiguous imports", async () => {
+  const year = "dateFrom=2025-01-01&dateTo=2025-12-31";
+  const activity = `/hauling/point-shift-activity?${year}`;
+  const details = `/hauling/point-shift-receipts?${year}&part=total&pointKey=`;
+  await pool.query(`
+    insert into hauling_points(ext_id,name) values ('a','Ada'),('x','Twin'),('y','Twin');
+    insert into hauling_operations(primary_kind,primary_id,day,unloaded_at,point_ext_id,point_name,
+      plate_number,plate_normalized,unit_name,quantity,trips,has_excel)
+    values
+      ('excel',2,'2025-01-01','2025-01-01 08:00+04','a',null,'A-1','A1','m3',1.25,2,true),
+      ('excel',3,'2025-12-31','2025-12-31 18:00+04',null,'Ada','A1','A1',null,3,1,true),
+      ('excel',4,'2025-12-31','2025-12-31 23:59+04',null,'Twin','B','B','t',4,5,true),
+      ('excel',5,'2025-12-31','2025-12-31 23:59+04',null,null,'C','C','t',2,1,true),
+      ('excel',6,'2025-12-31',null,null,'Ada','D','D','t',6,2,true)`);
+  try {
+    const data = await compare(activity, "boss") as { points: { key: string; total: { trips: number } }[] };
+    assert.equal(data.points.find(p => p.key === "id:a")!.total.trips, 3);
+    for (const account of ["boss", "director"] as const) {
+      const result = await compare(details + "id:a&pageSize=1&filterPoint=Ada", account) as {
+        total: number; trips: number; vehicles: number; items: { unloadedAt: string }[];
+      };
+      assert.deepEqual([result.total, result.trips, result.vehicles], [2, 3, 1]);
+      assert.equal(result.items[0]!.unloadedAt, "2025-12-31T14:00:00.000Z");
+      const last = await compare(details + "id:a&page=3&pageSize=1", account);
+      assert.deepEqual(last, { ...result, page: 3, items: [] });
+    }
+    for (const [key, trips] of [["id:x",0],["name:Twin",5],["name:Ada",0],["name:",1]] as const) {
+      assert.equal((await compare(details + key, "boss") as { trips: number }).trips, trips);
+    }
+    const cookie = cookies.get("boss")!;
+    for (const suffix of ["&page=0", "&filterTime=24:00", "&pageSize=101", "&part=open"]) {
+      const invalid = await get(details + "id:a" + suffix, cookie);
+      assert.equal(invalid.status, 400);
+      assert.equal(invalid.queries, 1);
+    }
+    assert.match((await get(details + "id:a", cookie)).cache ?? "", /private, no-store/);
+    assert.equal((await get(details + "id:a", "")).status, 401);
+    assert.equal((await get(details + "id:a", cookies.get("root")!)).status, 403);
+    assert.equal((await get(activity, cookies.get("store")!)).status, 403);
+  } finally {
+    await pool.query("delete from hauling_operations where primary_kind='excel' and primary_id between 2 and 6");
+    await pool.query("delete from hauling_points where ext_id in ('a','x','y')");
+  }
 });
 
 test("each operator sees just their own shift, including device-bound sessions", async () => {

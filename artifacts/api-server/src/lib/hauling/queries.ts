@@ -17,7 +17,7 @@
  * Rows the source no longer lists stay counted and carry `missingInSource`.
  * Nothing here writes.
  */
-import { combine, rawRows, runDashboard, runSnapshot, selectedRows } from "../summary-query";
+import { combine, rawRows, runDashboard, runSnapshot, selectedRows, type SummaryQuery } from "../summary-query";
 import { getTableColumns, and, arrayContains, asc, desc, eq, gte, ilike, inArray, isNotNull, isNull, lt, lte, or, sql, type SQL } from "drizzle-orm";
 import type { AnyPgColumn } from "drizzle-orm/pg-core";
 import {
@@ -145,8 +145,9 @@ export type HaulingOperationView = HaulingOperationRow & {
   lastPrintedAt: Date | null;
 };
 
-const VIEW = { op: R, extId: L.extId, tripNo: L.tripNo, driverPhone: L.driverPhone, createdAtExt: L.createdAtExt, lastPrintedAt: L.lastPrintedAt };
-const views = () => db.select(VIEW).from(R).leftJoin(L, and(eq(R.primaryKind, "live"), eq(L.id, R.primaryId)));
+const receiptFields = { extId: L.extId, tripNo: L.tripNo, driverPhone: L.driverPhone, createdAtExt: L.createdAtExt, lastPrintedAt: L.lastPrintedAt };
+const operationFields = { ...getTableColumns(R), ...receiptFields };
+const views = () => db.select({ op: R, ...receiptFields }).from(R).leftJoin(L, and(eq(R.primaryKind, "live"), eq(L.id, R.primaryId)));
 type ViewRow = Awaited<ReturnType<typeof views>>[number];
 const flat = (v: ViewRow): HaulingOperationView => ({ ...v.op, extId: v.extId, tripNo: v.tripNo, driverPhone: v.driverPhone, createdAtExt: v.createdAtExt, lastPrintedAt: v.lastPrintedAt });
 
@@ -357,9 +358,13 @@ async function listReceiptsWhere(where: SQL, page: number, pageSize: number) {
       .orderBy(MOST_TRIPS, sql`${R.unitName} asc nulls last`),
     views().where(where).orderBy(...LATEST_FIRST).limit(pageSize).offset((page - 1) * pageSize),
   ]);
+  return receiptPage(groups, rows.map(flat), page, pageSize);
+}
+
+function receiptPage(groups: (UnitTotal & { rows: number })[], rows: HaulingOperationView[], page: number, pageSize: number) {
   const totals = groups.map(({ unit, quantity, trips }) => ({ unit, quantity, trips }));
   return {
-    items: rows.map((v) => serializeReceipt(flat(v))),
+    items: rows.map(serializeReceipt),
     total: groups.reduce((n, g) => n + g.rows, 0),
     trips: totals.reduce((n, u) => n + u.trips, 0),
     page,
@@ -637,8 +642,7 @@ export function haulingQuery(dateParam?: string | PeriodFilter, options: { leade
   const S = haulingShiftsTable;
   const point = { extId: P.extId, name: P.name };
   const shift = { pointExtId: S.pointExtId, shiftNo: S.shiftNo, startedAt: S.startedAt, operatorName: S.operatorName };
-  const { op, ...receipt } = VIEW;
-  const operation = { ...getTableColumns(op), ...receipt };
+  const operation = operationFields;
   // A filtered dashboard has no recent-operations block. Its projection is
   // a constant so it cannot scan the operations table a second time.
   const recentRows = selectedRows(operation, db.select(operation).from(R)
@@ -721,7 +725,6 @@ type PointActivityRow = {
 const emptyPointTotals = (): PointPeriodTotals => ({ trips: 0, totals: [] });
 
 const activityHour = sql`extract(hour from (${R.unloadedAt} at time zone 'Asia/Baku'))`;
-const activityBucket = sql<"day" | "night" | "untimed" | "outside">`case when ${R.unloadedAt} is null then 'untimed' when ${activityHour} < 8 then 'outside' when ${activityHour} < 18 then 'day' else 'night' end`;
 
 type ActivityCatalogPoint = { extId: string; name: string | null };
 function activityCatalogNames(catalog: readonly ActivityCatalogPoint[]) {
@@ -738,17 +741,19 @@ function activityPointKey(id: string | null, name: string | null, names: Map<str
 
 /** The inverse of the grouping in pointShiftActivity. A name-only import is
  * assigned to a catalog point only when that exact name is unique. */
-function activityPointWhere(key: string, names: Map<string, string | null>): SQL {
+function activityPointWhere(key: string): SQL {
+  const P = haulingPointsTable;
   if (key.startsWith("id:")) {
     const extId = key.slice(3);
-    const looseNames = [...names].filter(([, mapped]) => mapped === key).map(([name]) => name);
-    return looseNames.length
-      ? or(eq(R.pointExtId, extId), and(isNull(R.pointExtId), inArray(R.pointName, looseNames)))!
-      : eq(R.pointExtId, extId);
+    // Resolve a unique name once in this snapshot, including inactive catalog entries.
+    const unique = sql`(select ${P.name} from ${P} group by ${P.name}
+      having count(*) = 1 and min(${P.extId}) = ${extId})`;
+    return or(eq(R.pointExtId, extId), and(isNull(R.pointExtId), eq(R.pointName, unique)))!;
   }
   if (!key.startsWith("name:")) return sql`false`;
   const name = key.slice(5);
-  const byName = names.get(name) ? sql`false` : eq(R.pointName, name);
+  const unmapped = sql`(select count(*) from ${P} where ${P.name} = ${name}) <> 1`;
+  const byName = and(eq(R.pointName, name), unmapped);
   return and(isNull(R.pointExtId), name === "" ? or(isNull(R.pointName), byName) : byName)!;
 }
 
@@ -808,7 +813,7 @@ function pointShiftContains(column: AnyPgColumn | SQL, value: string): SQL {
   return sql`strpos(lower(coalesce((${column})::text, '')), lower(${value})) > 0`;
 }
 
-function pointShiftColumnWhere(f: PointShiftColumnFilters, pointLabel: string | null): SQL[] {
+function pointShiftColumnWhere(f: PointShiftColumnFilters, pointLabel: SQL | string | null): SQL[] {
   const conditions: SQL[] = [];
   const fields: [string | undefined, AnyPgColumn | SQL][] = [
     [f.filterReceiptNo, R.receiptNo],
@@ -854,8 +859,11 @@ export type PointShiftReceiptFilter = {
  * The open-shift source counter is not an operation list: its drilldown instead
  * shows timed operations at the point from its actual opening until now. */
 export async function pointShiftReceipts(f: PointShiftReceiptFilter, page: number, pageSize: number, now = new Date()) {
-  const catalog = await db.select({ extId: haulingPointsTable.extId, name: haulingPointsTable.name }).from(haulingPointsTable);
-  const point = activityPointWhere(f.pointKey, activityCatalogNames(catalog));
+  return runSnapshot(pointShiftReceiptsQuery(f, page, pageSize, now));
+}
+
+export function pointShiftReceiptsQuery(f: PointShiftReceiptFilter, page: number, pageSize: number, now = new Date()) {
+  const point = activityPointWhere(f.pointKey);
   let time: SQL;
   if (f.part === "open") {
     time = f.startedAt && Number.isFinite(f.startedAt.getTime())
@@ -864,18 +872,39 @@ export async function pointShiftReceipts(f: PointShiftReceiptFilter, page: numbe
   } else {
     const from = bakuDayStart(f.dateFrom);
     const to = bakuDayEnd(f.dateTo);
-    const hours = f.part === "day" ? eq(activityBucket, "day") : f.part === "night" ? eq(activityBucket, "night") : inArray(activityBucket, ["day", "night"]);
+    const hours = f.part === "day" ? sql`${activityHour} >= 8 and ${activityHour} < 18`
+      : f.part === "night" ? sql`${activityHour} >= 18` : sql`${activityHour} >= 8`;
     time = and(gte(R.unloadedAt, from), lt(R.unloadedAt, to), hours)!;
   }
+  const P = haulingPointsTable;
   const pointLabel = f.pointKey.startsWith("id:")
-    ? catalog.find(p => p.extId === f.pointKey.slice(3))?.name ?? null
+    ? sql`(select ${P.name} from ${P} where ${P.extId} = ${f.pointKey.slice(3)})`
     : f.pointKey.slice(5) || null;
   const where = and(point, time, ...pointShiftColumnWhere(f.columns ?? {}, pointLabel))!;
-  const [list, count] = await Promise.all([
-    listReceiptsWhere(where, page, pageSize),
-    db.select({ vehicles: VEHICLES }).from(R).where(where),
-  ]);
-  return { ...list, vehicles: count[0]?.vehicles ?? 0 };
+
+  // Evaluate the annual filter once. Keep only the fields needed for totals
+  // and stable paging, then fetch full operation and receipt fields for this page.
+  const matches = sql`select ${R.id}, ${R.day}, ${R.unloadedAt}, ${R.unitName} as unit,
+      ${R.quantity}, ${R.trips}, ${VEHICLE_KEY} as vehicle
+    from ${R} where ${where}`;
+  const groups = rawRows<UnitTotal & { rows: number }>(sql`
+    select unit, coalesce(sum(quantity),0)::float as quantity, sum(trips)::int as trips, count(*)::int as rows
+    from matches group by unit order by sum(trips) desc, unit asc nulls last`);
+  const count = rawRows<{ vehicles: number }>(sql`select count(distinct vehicle)::int as vehicles from matches`);
+  const ids = sql`(select id from matches order by day desc, unloaded_at desc nulls last, id desc
+    limit ${pageSize} offset ${(page - 1) * pageSize})`;
+  const rows = selectedRows(operationFields, db.select(operationFields).from(R)
+    .leftJoin(L, and(eq(R.primaryKind, "live"), eq(L.id, R.primaryId)))
+    .where(inArray(R.id, ids)).orderBy(...LATEST_FIRST));
+  const result = combine([groups, count, rows], (units, counts, items) => ({
+    ...receiptPage(units, items, page, pageSize), vehicles: counts[0]!.vehicles,
+  }));
+  const plan: SummaryQuery<ReturnType<typeof result.decode>> = {
+    expression: sql`(with matches as (${matches}) select ${result.expression})`,
+    decode: result.decode,
+    run: () => runSnapshot(plan),
+  };
+  return plan;
 }
 
 function addPointLine(target: PointPeriodTotals, line: UnitTotal) {
@@ -894,70 +923,80 @@ function addPointLine(target: PointPeriodTotals, line: UnitTotal) {
  * separately, outside the two-shift total.
  */
 export async function pointShiftActivity(dateFromParam?: string, dateToParam?: string, now = new Date()) {
+  return runSnapshot(pointShiftActivityQuery(dateFromParam, dateToParam, now));
+}
+
+export function pointShiftActivityQuery(dateFromParam?: string, dateToParam?: string, now = new Date()) {
   const today = bakuDateString(now);
   let dateFrom = isValidDateString(dateFromParam) ? dateFromParam : today;
   let dateTo = isValidDateString(dateToParam) ? dateToParam : dateFrom;
   if (dateFrom > dateTo) [dateFrom, dateTo] = [dateTo, dateFrom];
   const start = bakuDayStart(dateFrom);
   const end = bakuDayEnd(dateTo);
-  const bucket = activityBucket;
   const looseName = sql`case when ${R.pointExtId} is null then ${R.pointName} end`;
   const where = or(
     and(gte(R.unloadedAt, start), lt(R.unloadedAt, end)),
     and(isNull(R.unloadedAt), gte(R.day, dateFrom), lte(R.day, dateTo)),
   );
-  const [catalog, openShifts, lines] = await Promise.all([
-    db.select().from(haulingPointsTable).orderBy(asc(haulingPointsTable.name), asc(haulingPointsTable.id)),
-    db.select().from(haulingShiftsTable).where(and(eq(haulingShiftsTable.status, "open"), isNull(haulingShiftsTable.missingSince)))
-      .orderBy(desc(haulingShiftsTable.startedAt), desc(haulingShiftsTable.id)),
-    db.select({
-      extId: R.pointExtId, name: sql<string | null>`max(${R.pointName})`, bucket, unit: R.unitName, quantity: QTY, trips: TRIPS,
-      hour: sql<number | null>`extract(hour from (${R.unloadedAt} at time zone 'Asia/Baku'))::int`,
-      latest: sql<string | null>`to_char(max(${R.unloadedAt}) at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')`,
-    }).from(R).where(where).groupBy(R.pointExtId, looseName, bucket, R.unitName, activityHour)
-      .orderBy(asc(R.pointExtId), sql`${looseName} asc nulls last`, asc(R.unitName)),
-  ]);
-  const rows = new Map<string, PointActivityRow>();
-  const catalogNames = activityCatalogNames(catalog);
-  const make = (key: string, name: string | null, active: boolean): PointActivityRow => ({
-    key, name, active, pointNo: 0, open: null, day: emptyPointTotals(), night: emptyPointTotals(),
-    untimed: emptyPointTotals(), outside: emptyPointTotals(), total: emptyPointTotals(),
-    hourlyTrips: Array.from({ length: 24 }, () => 0), lastRegistrationAt: null,
-  });
-  for (const point of catalog) {
-    const key = "id:" + point.extId;
-    rows.set(key, make(key, point.name, point.missingSince === null && point.isActive !== false));
-  }
-  const findPoint = (id: string | null, name: string | null) => {
-    const key = activityPointKey(id, name, catalogNames);
-    let row = rows.get(key);
-    if (!row) { row = make(key, name, false); rows.set(key, row); }
-    return row;
+  const P = haulingPointsTable;
+  const S = haulingShiftsTable;
+  const point = { extId: P.extId, name: P.name, isActive: P.isActive, missingSince: P.missingSince };
+  const shift = { pointExtId: S.pointExtId, pointName: S.pointName, startedAt: S.startedAt, unloadCount: S.unloadCount, totals: S.totals };
+  const line = {
+    extId: R.pointExtId, name: sql<string | null>`max(${R.pointName})`, unit: R.unitName, quantity: QTY, trips: TRIPS,
+    hour: sql<number | null>`${activityHour}::int`,
+    latest: sql<string | null>`to_char(max(${R.unloadedAt}) at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')`,
   };
-  for (const shift of openShifts) {
-    const point = findPoint(shift.pointExtId, shift.pointName);
-    if (!point.open) point.open = {
-      startedAt: shift.startedAt.toISOString(),
-      unloadCount: shift.unloadCount,
-      totals: shift.totals,
-    };
-  }
-  for (const line of lines) {
-    const point = findPoint(line.extId, line.name);
-    addPointLine(point[line.bucket], line);
-    if (line.bucket === "day" || line.bucket === "night") {
-      addPointLine(point.total, line);
-      if (line.hour !== null && line.hour >= 8 && line.hour < 24) {
-        point.hourlyTrips[line.hour] = (point.hourlyTrips[line.hour] ?? 0) + line.trips;
-      }
-      if (line.latest && (!point.lastRegistrationAt || line.latest > point.lastRegistrationAt)) point.lastRegistrationAt = line.latest;
+  return combine([
+    selectedRows(point, db.select(point).from(P).orderBy(asc(P.name), asc(P.id))),
+    selectedRows(shift, db.select(shift).from(S).where(and(eq(S.status, "open"), isNull(S.missingSince)))
+      .orderBy(desc(S.startedAt), desc(S.id))),
+    selectedRows(line, db.select(line).from(R).where(where).groupBy(R.pointExtId, looseName, R.unitName, activityHour)
+      .orderBy(asc(R.pointExtId), sql`${looseName} asc nulls last`, asc(R.unitName))),
+  ], (catalog, openShifts, lines) => {
+    const rows = new Map<string, PointActivityRow>();
+    const catalogNames = activityCatalogNames(catalog);
+    const make = (key: string, name: string | null, active: boolean): PointActivityRow => ({
+      key, name, active, pointNo: 0, open: null, day: emptyPointTotals(), night: emptyPointTotals(),
+      untimed: emptyPointTotals(), outside: emptyPointTotals(), total: emptyPointTotals(),
+      hourlyTrips: Array.from({ length: 24 }, () => 0), lastRegistrationAt: null,
+    });
+    for (const point of catalog) {
+      const key = "id:" + point.extId;
+      rows.set(key, make(key, point.name, point.missingSince === null && point.isActive !== false));
     }
-  }
-  const points = [...rows.values()]
-    .filter(row => row.active || row.open !== null || row.total.trips > 0 || row.untimed.trips > 0 || row.outside.trips > 0)
-    .sort((x,y) => Number(y.active) - Number(x.active) || namedFirst(x.name,y.name) || x.key.localeCompare(y.key));
-  points.forEach((row, i) => { row.pointNo = i + 1; });
-  return { dateFrom, dateTo, points };
+    const findPoint = (id: string | null, name: string | null) => {
+      const key = activityPointKey(id, name, catalogNames);
+      let row = rows.get(key);
+      if (!row) { row = make(key, name, false); rows.set(key, row); }
+      return row;
+    };
+    for (const shift of openShifts) {
+      const point = findPoint(shift.pointExtId, shift.pointName);
+      if (!point.open) point.open = {
+        startedAt: shift.startedAt.toISOString(),
+        unloadCount: shift.unloadCount,
+        totals: shift.totals,
+      };
+    }
+    for (const line of lines) {
+      const point = findPoint(line.extId, line.name);
+      const bucket = line.hour === null ? "untimed" : line.hour < 8 ? "outside" : line.hour < 18 ? "day" : "night";
+      addPointLine(point[bucket], line);
+      if (bucket === "day" || bucket === "night") {
+        addPointLine(point.total, line);
+        if (line.hour !== null && line.hour >= 8 && line.hour < 24) {
+          point.hourlyTrips[line.hour] = (point.hourlyTrips[line.hour] ?? 0) + line.trips;
+        }
+        if (line.latest && (!point.lastRegistrationAt || line.latest > point.lastRegistrationAt)) point.lastRegistrationAt = line.latest;
+      }
+    }
+    const points = [...rows.values()]
+      .filter(row => row.active || row.open !== null || row.total.trips > 0 || row.untimed.trips > 0 || row.outside.trips > 0)
+      .sort((x,y) => Number(y.active) - Number(x.active) || namedFirst(x.name,y.name) || x.key.localeCompare(y.key));
+    points.forEach((row, i) => { row.pointNo = i + 1; });
+    return { dateFrom, dateTo, points };
+  });
 }
 
 // ---------------------------------------------------------------- reports

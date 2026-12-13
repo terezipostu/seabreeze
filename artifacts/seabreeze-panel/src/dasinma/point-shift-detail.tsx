@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { SearchField } from "@/components/sb/search-field";
-import { useQuery } from "@tanstack/react-query";
+import { queryOptions, useQuery } from "@tanstack/react-query";
+import { liveFreshness } from "@/lib/live-updates";
 import type { HaulingReceiptList } from "@workspace/api-client-react";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Btn, Pager } from "@/components/sb/ui";
@@ -41,6 +42,22 @@ function sameTotals(a: readonly UnitLine[], b: readonly UnitLine[]): boolean {
   return [...new Set([...x.keys(), ...y.keys()])].every(unit => Math.abs((x.get(unit) ?? 0) - (y.get(unit) ?? 0)) < 0.005);
 }
 
+export function pointReceiptsQuery(selection: PointShiftDetailSelection, page = 1, applied: ColumnFilters = {}) {
+  const { pointKey, part, dateFrom, dateTo, startedAt } = selection;
+  const params = { pointKey, part, dateFrom, dateTo, startedAt, ...applied, page, pageSize: PAGE_SIZE };
+  return queryOptions({
+    queryKey: ["/api/hauling/point-shift-receipts", params],
+    queryFn: async ({ signal }): Promise<DetailResponse> => {
+      const response = await fetch(apiBase + "/hauling/point-shift-receipts" + buildQuery(params), { credentials: "include", signal, cache: "no-store" });
+      if (!response.ok) throw new Error("Point shift receipts: HTTP " + response.status);
+      return await response.json() as DetailResponse;
+    },
+    refetchInterval: HAULING_REFRESH_MS,
+    staleTime: liveFreshness(),
+    gcTime: 90_000,
+  });
+}
+
 /** A receipt-style read-only list; the selected point and period are captured
  * at the click, independently of the parent screen's subsequent live refresh. */
 export function PointShiftDetail({ selection, onClose }: { selection: PointShiftDetailSelection; onClose: () => void }) {
@@ -59,18 +76,8 @@ export function PointShiftDetail({ selection, onClose }: { selection: PointShift
     setApplied(empty);
     setPage(1);
   };
-  const { pointKey, part, dateFrom, dateTo, startedAt } = selection;
-  const params = { pointKey, part, dateFrom, dateTo, startedAt, ...applied, page, pageSize: PAGE_SIZE };
-  const query = useQuery({
-    queryKey: ["/api/hauling/point-shift-receipts", params],
-    queryFn: async ({ signal }): Promise<DetailResponse> => {
-      const response = await fetch(apiBase + "/hauling/point-shift-receipts" + buildQuery(params), { credentials: "include", signal, cache: "no-store" });
-      if (!response.ok) throw new Error("Point shift receipts: HTTP " + response.status);
-      return await response.json() as DetailResponse;
-    },
-    refetchInterval: HAULING_REFRESH_MS,
-    staleTime: 0,
-  });
+  const { part, dateFrom, dateTo, startedAt } = selection;
+  const query = useQuery(pointReceiptsQuery(selection, page, applied));
   const data = query.isError ? undefined : query.data;
   const periodText = dateFrom === dateTo ? fmtD(dateFrom) : `${fmtD(dateFrom)} — ${fmtD(dateTo)}`;
   const description = part === "open"
