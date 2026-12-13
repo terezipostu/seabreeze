@@ -2,7 +2,6 @@ import { lazy, Suspense, useEffect, useRef, type ReactNode } from 'react';
 import { QueryClientProvider } from '@tanstack/react-query';
 import { ErrorBoundary } from '@/components/error-boundary';
 import { Toaster } from '@/components/ui/toaster';
-import { TooltipProvider } from '@/components/ui/tooltip';
 import { Redirect, Route, Switch, useLocation, Router as WouterRouter } from 'wouter';
 import { AuthProvider, useAuth } from '@/lib/auth';
 import { isLeadershipHiddenSection } from '@/lib/leadership';
@@ -323,26 +322,24 @@ function App() {
   const lang = useLang();
   return (
     <QueryClientProvider client={queryClient}>
-      <TooltipProvider>
-        <WouterRouter base={import.meta.env.BASE_URL.replace(/\/$/, '')}>
-          <Switch>
-            <Route path="/bot-form/:token">
-              <Suspense fallback={<div className="min-h-[100dvh] bg-[#F3F7FC]" />}>
-                <BotForm />
-              </Suspense>
-            </Route>
-            <Route>
-              <LoginSuccessNotice />
-              <AuthProvider key={lang}>
-                <DepartmentProvider>
-                  <Root />
-                </DepartmentProvider>
-              </AuthProvider>
-            </Route>
-          </Switch>
-        </WouterRouter>
-        <Toaster />
-      </TooltipProvider>
+      <WouterRouter base={import.meta.env.BASE_URL.replace(/\/$/, '')}>
+        <Switch>
+          <Route path="/bot-form/:token">
+            <Suspense fallback={<div className="min-h-[100dvh] bg-[#F3F7FC]" />}>
+              <BotForm />
+            </Suspense>
+          </Route>
+          <Route>
+            <LoginSuccessNotice />
+            <AuthProvider key={lang}>
+              <DepartmentProvider>
+                <Root />
+              </DepartmentProvider>
+            </AuthProvider>
+          </Route>
+        </Switch>
+      </WouterRouter>
+      <Toaster />
     </QueryClientProvider>
   );
 }

@@ -6,6 +6,7 @@ import { defineConfig } from 'vite';
 import runtimeErrorOverlay from '@replit/vite-plugin-runtime-error-modal';
 
 import { compressAssets } from './sw/compress';
+import { languagePreload } from './sw/language-preload';
 import { serviceWorker } from './sw/plugin';
 
 const rawPort = process.env.PORT;
@@ -39,6 +40,7 @@ export default defineConfig({
   plugins: [
     react(),
     tailwindcss(),
+    languagePreload(),
     compressAssets(outDir),
     ...(localBuilt ? [] : [runtimeErrorOverlay()]),
     // Existing production builds keep their service worker; the local trial does not install one.
