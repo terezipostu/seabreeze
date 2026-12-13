@@ -1,3 +1,4 @@
+import { WindowedRows } from "@/components/sb/windowed-body";
 import { useState } from "react";
 import { useLocation } from "wouter";
 import { CloudOff, LogOut as ExitIcon, Truck } from "lucide-react";
@@ -49,8 +50,8 @@ export default function OnSite() {
                   {[t("rec.plate"), t("rec.type"), t("rec.sender"), t("rec.product"), t("rec.entryAt"), t("onsite.elapsed"), ""].map((h, i) => <th key={i} className="px-4 py-2.5">{h}</th>)}
                 </tr>
               </thead>
-              <tbody>
-                {items.map((row) => {
+              <WindowedRows columns={7} items={items}>
+                {(row) => {
                   const r = row.record;
                   const h = hours(r);
                   const href = hrefOf(row);
@@ -73,8 +74,8 @@ export default function OnSite() {
                       </td>
                     </tr>
                   );
-                })}
-              </tbody>
+                }}
+              </WindowedRows>
             </table>
           </div>
         ) : q.isLoading ? <SkeletonRows rows={6} /> : q.data ? (

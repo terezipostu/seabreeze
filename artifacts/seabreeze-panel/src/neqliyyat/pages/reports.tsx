@@ -1,11 +1,11 @@
 import { useViewState } from "@/lib/view-memory";
 import { useMemo } from "react";
-import { eachDayOfInterval, endOfMonth, format, isSameMonth, isWeekend, startOfMonth, subMonths } from "date-fns";
+import { format, startOfMonth, subMonths } from "date-fns";
 import { fmtNum } from "@/lib/format";
 import { t, tk } from "@/i18n";
 import { cn } from "@/lib/utils";
 import { Page, Section, Tabs } from "@/components/sb/ui";
-import { orderAmountInMonth } from "../data";
+import { monthlyReport } from "../monthly-report";
 import { useTransport } from "../store";
 import { Select, Table, azn, hrs, typeLabel } from "../shared";
 
@@ -20,40 +20,8 @@ export default function ReportsPage() {
   const [view, setView] = useViewState<View>("view", "project");
   const month = months.find((m) => format(m, "yyyy-MM") === monthKey) ?? months[0];
 
-  const r = useMemo(() => {
-    const hours = state.hours.filter((h) => isSameMonth(new Date(h.date), month));
-    const workDays = eachDayOfInterval({ start: startOfMonth(month), end: endOfMonth(month) }).filter((d) => !isWeekend(d)).length;
-    const orders = state.orders.filter((o) => o.status !== "cancelled");
-
-    const byProject = state.projects.map((p) => {
-      const rows = hours.filter((h) => h.projectId === p.id);
-      const machines = new Set(rows.map((h) => h.machineId));
-      const cost = orders.filter((o) => o.direction === "in" && o.projectId === p.id).reduce((s, o) => s + orderAmountInMonth(o, month), 0);
-      return { id: p.id, name: p.name, location: p.location, machines: machines.size, normal: rows.reduce((s, h) => s + h.normalHours, 0), overtime: rows.reduce((s, h) => s + h.overtimeHours, 0), cost };
-    }).filter((x) => x.normal + x.overtime + x.cost > 0);
-
-    const byMachine = state.machines.map((m) => {
-      const rows = hours.filter((h) => h.machineId === m.id);
-      const normal = rows.reduce((s, h) => s + h.normalHours, 0);
-      const overtime = rows.reduce((s, h) => s + h.overtimeHours, 0);
-      const days = new Set(rows.map((h) => h.date)).size;
-      const own = orders.filter((o) => o.machineId === m.id);
-      const cost = own.filter((o) => o.direction === "in").reduce((s, o) => s + orderAmountInMonth(o, month), 0);
-      const income = own.filter((o) => o.direction === "out").reduce((s, o) => s + orderAmountInMonth(o, month), 0);
-      return { m, normal, overtime, days, utilization: workDays ? Math.round((days / workDays) * 100) : 0, cost, income };
-    }).filter((x) => x.normal + x.overtime + x.cost + x.income > 0).sort((a, b) => b.normal + b.overtime - (a.normal + a.overtime));
-
-    const income = orders.filter((o) => o.direction === "out").reduce((s, o) => s + orderAmountInMonth(o, month), 0);
-    const totals = {
-      normal: hours.reduce((s, h) => s + h.normalHours, 0),
-      overtime: hours.reduce((s, h) => s + h.overtimeHours, 0),
-      cost: byProject.reduce((s, x) => s + x.cost, 0) + orders.filter((o) => o.direction === "in" && !o.projectId).reduce((s, o) => s + orderAmountInMonth(o, month), 0),
-      income,
-    };
-    return { workDays, byProject, byMachine, totals };
-  }, [state, month]);
-
-  const maxP = Math.max(1, ...r.byProject.map((x) => x.normal + x.overtime));
+  const r = useMemo(() => monthlyReport(state, month), [state, month]);
+  const maxP = r.byProject.reduce((max, x) => Math.max(max, x.normal + x.overtime), 1);
 
   return (
     <Page

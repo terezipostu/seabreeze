@@ -7,10 +7,17 @@ const scopes = {
   hauling: /^\/api\/(hauling\/(?!contractor-reports)|reports\/daily)/,
 };
 type Topic = keyof typeof scopes;
-let live = false;
+let connectedAt: number | undefined;
+export function readFreshness(updatedAt: number, since: number | undefined, fallback: number) {
+  // A response predating the stream may have missed a change. A disconnected
+  // tab falls back immediately. Explicit invalidation always beats staleTime.
+  return since !== undefined && updatedAt >= since ? 15_000 : fallback;
+}
+export const liveFreshness = (fallback = 0) => (query: { state: { dataUpdatedAt: number } }) =>
+  readFreshness(query.state.dataUpdatedAt, connectedAt, fallback);
 
-export const isLive = () => live;
-export const liveInterval = (fallbackMs: number) => () => live ? Math.max(60_000, fallbackMs) : fallbackMs;
+export const isLive = () => connectedAt !== undefined;
+export const liveInterval = (fallbackMs: number) => () => isLive() ? Math.max(60_000, fallbackMs) : fallbackMs;
 
 export function affected(key: unknown, topics: string[]) {
   return typeof key === "string" && topics.some(t =>
@@ -74,10 +81,10 @@ export function useLiveUpdates(enabled: boolean) {
       clearTimeout(timer);
       source?.close();
       source = undefined;
-      live = false;
+      connectedAt = undefined;
     };
     const failed = () => {
-      const wasLive = live;
+      const wasLive = isLive();
       close();
       if (wasLive) {
         outage = true;
@@ -97,7 +104,7 @@ export function useLiveUpdates(enabled: boolean) {
         if (source !== channel) return;
         clearTimeout(timer);
         timer = setTimeout(failed, 45_000);
-        if (data === "ready") { live = true; retries = 0; }
+        if (data === "ready") { connectedAt = Date.now(); retries = 0; }
         else if (data !== "ping") refresh(data.split(","));
       };
     }

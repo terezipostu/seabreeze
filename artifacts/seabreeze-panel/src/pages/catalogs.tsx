@@ -1,3 +1,4 @@
+import { WindowedRows } from "@/components/sb/windowed-body";
 import { useSettledSearch } from "@/lib/debounced-filter";
 import { SearchField } from "@/components/sb/search-field";
 import { useState } from "react";
@@ -99,8 +100,8 @@ export default function Catalogs() {
                   <th className="px-4" />
                 </tr>
               </thead>
-              <tbody>
-                {items.map((it) => (
+              <WindowedRows columns={kind === "products" ? 6 : 5} items={items}>
+                {(it) => (
                   <tr key={it.id} className={cn(!it.isActive && "opacity-60")} data-testid={`row-catalog-${it.id}`}>
                     <td className="px-4 py-2.5 font-semibold">{it.name}</td>
                     {kind === "products" && <td className="px-4">{it.defaultUnit ? L.unit(it.defaultUnit) : "—"}</td>}
@@ -130,8 +131,8 @@ export default function Catalogs() {
                       </div>
                     </td>
                   </tr>
-                ))}
-              </tbody>
+                )}
+              </WindowedRows>
             </table>
           </div>
         )}

@@ -1,3 +1,4 @@
+import { WindowedRows } from "@/components/sb/windowed-body";
 import { refreshNavigation } from "@/lib/scale-navigation";
 import { useRef, useState, type ChangeEvent } from "react";
 import { useQueryClient } from "@tanstack/react-query";
@@ -64,8 +65,8 @@ export default function Users() {
           <div className="overflow-x-auto">
             <table className="sb-table w-full">
               <thead><tr>{[t("usr.fullName"), t("usr.username"), t("usr.role"), t("usr.device"), t("common.status"), t("usr.lastLogin"), ""].map((h, i) => <th key={i} className="px-4 py-2.5">{h}</th>)}</tr></thead>
-              <tbody>
-                {q.data.map((u) => (
+              <WindowedRows columns={7} items={q.data}>
+                {(u) => (
                   <tr key={u.id} className={cn(!u.isActive && "opacity-60")} data-testid={`row-user-${u.id}`}>
                     <td className="px-4 py-2">
                       <div className="flex min-w-[170px] items-center gap-2.5">
@@ -103,8 +104,8 @@ export default function Users() {
                       </div>
                     </td>
                   </tr>
-                ))}
-              </tbody>
+                )}
+              </WindowedRows>
             </table>
           </div>
         )}

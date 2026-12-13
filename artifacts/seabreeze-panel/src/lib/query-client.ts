@@ -1,3 +1,4 @@
+import { liveFreshness } from './live-updates';
 import { QueryClient } from '@tanstack/react-query';
 
 /**
@@ -23,7 +24,7 @@ for (const endpoint of [
   '/api/cargo/overview',
 ]) {
   queryClient.setQueryDefaults([endpoint], {
-    staleTime: 2_000,
+    staleTime: liveFreshness(2_000),
     refetchOnWindowFocus: true,
     refetchOnMount: true,
   });
@@ -43,4 +44,9 @@ for (const endpoint of [
   '/api/warehouse/requests', '/api/bot/requests', '/api/cargo',
 ]) {
   queryClient.setQueryDefaults([endpoint], { gcTime: 90_000 });
+}
+
+// Lists without a live stream keep their previous immediate refetch policy.
+for (const endpoint of ['/api/hauling/receipts', '/api/hauling/shifts', '/api/records/on-site']) {
+  queryClient.setQueryDefaults([endpoint], { staleTime: liveFreshness() });
 }

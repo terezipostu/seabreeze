@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { QueryClient, QueryObserver } from "@tanstack/react-query";
-import { affected, createLiveRefresh, liveInterval } from "./live-updates";
+import { readFreshness, affected, createLiveRefresh, liveInterval } from "./live-updates";
 
 test("live hints select only their read models and fail back to polling", () => {
   assert.equal(liveInterval(5000)(), 5000);
@@ -78,4 +78,11 @@ test("a pending refresh cannot restart a read after logout or a switch of depart
   await tick();
   assert.equal(newList.reads.length, 1);
   newList.unsubscribe(); client.clear();
+});
+
+test("only summaries or lists fetched under the current connection receive longer reuse", () => {
+  assert.equal(readFreshness(100, 99, 2000), 15000);
+  assert.equal(readFreshness(100, 101, 2000), 2000);
+  assert.equal(readFreshness(100, undefined, 0), 0);
+  assert.equal(readFreshness(100, 99, 0), 15000);
 });

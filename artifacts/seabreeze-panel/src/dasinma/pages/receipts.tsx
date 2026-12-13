@@ -27,7 +27,7 @@ export default function Receipts() {
   };
   const [page, setPage] = useListPage(base);
   const params = { ...base, page, pageSize: PAGE_SIZE };
-  const list = useListHaulingReceipts(params, { query: { queryKey: getListHaulingReceiptsQueryKey(params), refetchInterval: HAULING_REFRESH_MS, staleTime: 0, placeholderData: (prev) => prev } });
+  const list = useListHaulingReceipts(params, { query: { queryKey: getListHaulingReceiptsQueryKey(params), refetchInterval: HAULING_REFRESH_MS, placeholderData: (prev) => prev } });
   const data = list.data;
   const exportPath = `/hauling/receipts/export${buildQuery(base)}`;
 

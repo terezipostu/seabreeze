@@ -1,6 +1,6 @@
 import { refreshNavigation } from "@/lib/scale-navigation";
 import { overviewQuery } from "@/lib/department-queries";
-import { WindowedBody } from "@/components/sb/windowed-body";
+import { WindowedRows } from "@/components/sb/windowed-body";
 import { useViewState } from "@/lib/view-memory";
 import { liveInterval } from "@/lib/live-updates";
 import { useState, type ReactNode } from "react";
@@ -207,8 +207,8 @@ function WarehouseOverviewContent({ direction, onDirection, period, query, onPag
                 <th key={h} className={cn("px-4 py-2.5", i === 5 && "text-right")}>{t(h)}</th>
               )}
             </tr></thead>
-            <WindowedBody columns={6}>
-              {data?.items.map(c => (
+            <WindowedRows columns={6} items={data?.items ?? []}>
+              {c => (
                 <tr key={c.id} className="sb-click" onClick={() => onOpen(c.id)} data-testid={`row-cargo-${c.id}`}>
                   <td className="px-4 py-2.5">
                     <button type="button" className="font-bold text-[#1763c5] hover:underline" onClick={e => { e.stopPropagation(); onOpen(c.id); }} data-testid={`text-cargo-number-${c.id}`}>{c.number}</button>
@@ -227,8 +227,8 @@ function WarehouseOverviewContent({ direction, onDirection, period, query, onPag
                     )) : "—"}
                   </td>
                 </tr>
-              ))}
-            </WindowedBody>
+              )}
+            </WindowedRows>
           </table>
         </div>
         {query.isLoading ? <SkeletonRows rows={5} /> : !data ? (
@@ -362,8 +362,8 @@ export function CargoBoard({ variant, title, sub, canDecide = false, canExport =
                   <th className="px-4 py-2 text-right">{recordsLabel}</th>
                   <th className="px-4 py-2" />
                 </tr></thead>
-                <WindowedBody columns={6 + Number(decided) + Number(!panel)}>
-                  {items.map((c) => (
+                <WindowedRows columns={6 + Number(decided) + Number(!panel)} items={items}>
+                  {(c) => (
                     <tr key={c.id} className="sb-click" onClick={() => setOpenId(c.id)} data-testid={`row-cargo-${c.id}`}>
                       <td className="px-4 py-2.5 font-bold" data-testid={`text-cargo-number-${c.id}`}>{c.number}</td>
                       <td className="px-4 py-2.5"><CargoDirectionTag direction={c.direction} /></td>
@@ -374,8 +374,8 @@ export function CargoBoard({ variant, title, sub, canDecide = false, canExport =
                       <td className="px-4 py-2.5 text-right font-semibold tabular-nums" data-testid={`text-cargo-records-${c.id}`}>{c.recordCount}</td>
                       <td className="px-4 py-2.5 text-[#8a99aa]"><ChevronRight size={14} /></td>
                     </tr>
-                  ))}
-                </WindowedBody>
+                  )}
+                </WindowedRows>
               </table>
             </div>
             <div className="divide-y divide-[#e7edf4] md:hidden">
@@ -521,8 +521,8 @@ function LinkedRecords({ records, variant }: { records: CargoRecord[]; variant: 
             <th className="px-3 py-2 text-right">{t("rec.net")}</th>
             <th className="px-3 py-2">{t("wh.card.time")}</th>
           </tr></thead>
-          <WindowedBody columns={7}>
-            {records.map((r) => (
+          <WindowedRows columns={7} items={records}>
+            {(r) => (
               <tr key={r.recordId} data-testid={`row-cargo-record-${r.recordId}`}>
                 <td className="px-3 py-2">{name(r)}{about(r)}</td>
                 <td className="px-3 py-2 font-mono font-semibold">{r.plateNumber}</td>
@@ -532,8 +532,8 @@ function LinkedRecords({ records, variant }: { records: CargoRecord[]; variant: 
                 <td className="px-3 py-2 text-right font-bold tabular-nums" data-testid={`text-cargo-net-${r.recordId}`}>{fmtKg(r.netKg)}</td>
                 <td className="px-3 py-2">{fmtDT(r.at)}</td>
               </tr>
-            ))}
-          </WindowedBody>
+            )}
+          </WindowedRows>
         </table>
       </div>
       <div className="space-y-2 sm:hidden">

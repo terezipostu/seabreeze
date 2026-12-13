@@ -1,3 +1,4 @@
+import { WindowedRows } from "@/components/sb/windowed-body";
 import { DateTimeField } from "@/components/sb/date-time-field";
 import { Fragment, useState } from "react";
 import { SearchField } from "@/components/sb/search-field";
@@ -111,8 +112,8 @@ export default function Journal() {
           <div className="overflow-x-auto">
             <table className="sb-table w-full">
               <thead><tr><th className="w-6 px-3 py-2.5" /><th className="px-3">{t("jr.time")}</th><th className="px-3">{t("jr.actor")}</th><th className="px-3">{t("jr.action")}</th><th className="px-3">{t("jr.summary")}</th><th className="px-3">{t("jr.record")}</th>{manage && <th className="px-3" />}</tr></thead>
-              <tbody>
-                {d.items.map((a) => (
+              <WindowedRows columns={6 + Number(manage)} items={d.items}>
+                {(a) => (
                   <Fragment key={a.id}>
                     <tr className="sb-click" onClick={() => setOpen(open === a.id ? null : a.id)} data-testid={`row-activity-${a.id}`}>
                       <td className="px-3 py-2 text-[#8396ac]">{open === a.id ? <ChevronDown size={13} /> : <ChevronRight size={13} />}</td>
@@ -152,8 +153,8 @@ export default function Journal() {
                       </tr>
                     )}
                   </Fragment>
-                ))}
-              </tbody>
+                )}
+              </WindowedRows>
             </table>
           </div>
         )}

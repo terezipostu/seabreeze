@@ -1,3 +1,4 @@
+import { WindowedRows } from "@/components/sb/windowed-body";
 import { useEffect, useState } from "react";
 import { Link, useLocation, useParams } from "wouter";
 import { ArrowLeft, CheckCircle2, Hourglass, LogOut as ExitIcon, XCircle } from "lucide-react";
@@ -64,8 +65,8 @@ export default function Waiting() {
                   {[t("off.w.receipt"), t("rec.plate"), t("off.w.what"), t("off.w.when"), t("rec.operator"), t("off.w.state")].map((h, i) => <th key={i} className="px-4 py-2.5">{h}</th>)}
                 </tr>
               </thead>
-              <tbody>
-                {rows.map((trip) => {
+              <WindowedRows columns={6} items={rows}>
+                {(trip) => {
                   const notes = tripNotes(trip, session.user.id);
                   return (
                     <tr key={trip.key} className="sb-click align-top" onClick={() => go(`/waiting/${trip.key}`)} data-testid={`row-waiting-${trip.key}`} data-state={trip.state}>
@@ -80,8 +81,8 @@ export default function Waiting() {
                       </td>
                     </tr>
                   );
-                })}
-              </tbody>
+                }}
+              </WindowedRows>
             </table>
           </div>
         )}

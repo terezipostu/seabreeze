@@ -1,3 +1,4 @@
+import { WindowedRows } from "@/components/sb/windowed-body";
 import { useSettledSearch } from "@/lib/debounced-filter";
 import { SearchField } from "@/components/sb/search-field";
 import { useState, type ReactNode } from "react";
@@ -109,8 +110,8 @@ export default function Vehicles() {
             <div className="overflow-x-auto">
               <table className="sb-table w-full">
                 <thead><tr>{[t("rec.plate"), t("rec.make"), t("veh.owner"), t("veh.lastDriver"), t("veh.tripCount"), t("veh.lastTrip"), ""].map((h, i) => <th key={i} className="px-4 py-2.5">{h}</th>)}</tr></thead>
-                <tbody>
-                  {vehicles.data.map((v) => (
+                <WindowedRows columns={7} items={vehicles.data}>
+                  {(v) => (
                     <tr key={v.id} className="sb-click" onClick={() => go(`/vehicles/${v.id}`)} data-testid={`row-vehicle-${v.id}`}>
                       <td className="px-4 py-2.5 font-semibold tracking-[.3px]">{v.plateNumber}</td>
                       <td className="px-4">{v.make ?? "—"}</td>
@@ -125,8 +126,8 @@ export default function Vehicles() {
                         </div>
                       </td>
                     </tr>
-                  ))}
-                </tbody>
+                  )}
+                </WindowedRows>
               </table>
             </div>
           )
@@ -134,8 +135,8 @@ export default function Vehicles() {
           <div className="overflow-x-auto">
             <table className="sb-table w-full">
               <thead><tr>{[t("veh.fullName"), t("veh.phone"), t("veh.tripCount"), t("veh.lastTrip"), ""].map((h, i) => <th key={i} className="px-4 py-2.5">{h}</th>)}</tr></thead>
-              <tbody>
-                {drivers.data.map((d) => (
+              <WindowedRows columns={5} items={drivers.data}>
+                {(d) => (
                   <tr key={d.id} className="sb-click" onClick={() => go(`/drivers/${d.id}`)} data-testid={`row-driver-${d.id}`}>
                     <td className="px-4 py-2.5 font-semibold">{d.fullName}</td>
                     <td className="px-4">{d.phone ?? "—"}</td>
@@ -148,8 +149,8 @@ export default function Vehicles() {
                       </div>
                     </td>
                   </tr>
-                ))}
-              </tbody>
+                )}
+              </WindowedRows>
             </table>
           </div>
         )}
