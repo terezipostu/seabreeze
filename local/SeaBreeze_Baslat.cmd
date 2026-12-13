@@ -3,11 +3,13 @@ setlocal EnableExtensions DisableDelayedExpansion
 set "PATH=%SystemRoot%\System32;%PATH%"
 chcp 65001 >nul
 title SeaBreeze - Panel
-echo SeaBreeze Construction - V6.1
+echo SeaBreeze Construction - CMD 6.2
 echo.
 
 rem This file can live in Downloads, on the desktop or in the local folder.
 set "SB_ROOT=%USERPROFILE%\Desktop\seabreeze-main"
+if not exist "%SB_ROOT%\local\run.mjs" if defined OneDrive if exist "%OneDrive%\Desktop\seabreeze-main\local\run.mjs" set "SB_ROOT=%OneDrive%\Desktop\seabreeze-main"
+if exist "%~dp0local\run.mjs" if exist "%~dp0.git" set "SB_ROOT=%~dp0."
 if exist "%~dp0..\local\run.mjs" if exist "%~dp0..\.git" set "SB_ROOT=%~dp0.."
 if not exist "%SB_ROOT%\local\run.mjs" goto no_project
 cd /d "%SB_ROOT%" || goto no_project
@@ -20,6 +22,7 @@ set "SB_GIT="
 set "SB_NO_GIT=0"
 set "SB_PNPM="
 set "SB_DIRECT="
+set "SB_COMPAT="
 set "SB_PNPM_JS="
 set "SB_ACTION=built"
 for %%I in (node.exe) do set "SB_NODE=%%~$PATH:I"
@@ -34,6 +37,38 @@ for %%I in ("%SB_NODE%") do set "PATH=%%~dpI;%PATH%"
 echo Node.js yoxlanılır...
 "%SB_NODE%" --version
 if errorlevel 1 goto bad_node
+
+rem Check the UI and its proxied API before fetching or changing a working tree.
+set "SB_OPEN=const env=require('node:fs').readFileSync('.env','utf8');"
+set "SB_OPEN=%SB_OPEN%const m=env.match(/^\s*PANEL_PORT\s*=\s*['\x22]?(\d+)['\x22]?\s*$/m);"
+set "SB_OPEN=%SB_OPEN%const p=Number(m?.[1]||process.env.PANEL_PORT||5173);"
+set "SB_OPEN=%SB_OPEN%if(!Number.isInteger(p)||p<1||p>65535)process.exit(1);"
+set "SB_OPEN=%SB_OPEN%const once=process.argv[1]==='reopen';"
+set "SB_OPEN=%SB_OPEN%const end=Date.now()+120000;const base='http://127.0.0.1:'+p;"
+set "SB_OPEN=%SB_OPEN%async function get(path){"
+set "SB_OPEN=%SB_OPEN%const r=await fetch(base+path,{signal:AbortSignal.timeout(once?1000:1400),redirect:'error'});"
+set "SB_OPEN=%SB_OPEN%return r.ok?await r.text():'';"
+set "SB_OPEN=%SB_OPEN%}"
+set "SB_OPEN=%SB_OPEN%async function wait(){"
+set "SB_OPEN=%SB_OPEN%let panel=false;"
+set "SB_OPEN=%SB_OPEN%try{"
+set "SB_OPEN=%SB_OPEN%const html=await get('/');"
+set "SB_OPEN=%SB_OPEN%panel=html.includes('SeaBreeze Construction')&&(html.includes('/assets/index-')||html.includes('/src/main.tsx'));"
+set "SB_OPEN=%SB_OPEN%if(panel&&JSON.parse(await get('/api/healthz')).status==='ok'){"
+set "SB_OPEN=%SB_OPEN%if(once)process.exitCode=42;"
+set "SB_OPEN=%SB_OPEN%const url='http://localhost:'+p+'/';console.log(url);"
+set "SB_OPEN=%SB_OPEN%const b=require('node:child_process').spawn('explorer.exe',[url],{stdio:'ignore',detached:true});"
+set "SB_OPEN=%SB_OPEN%b.on('error',()=>console.log(url));b.unref();return;"
+set "SB_OPEN=%SB_OPEN%}"
+set "SB_OPEN=%SB_OPEN%}catch{}"
+set "SB_OPEN=%SB_OPEN%if(once){if(panel)process.exitCode=43;return;}"
+set "SB_OPEN=%SB_OPEN%if(Date.now()<end)setTimeout(wait,900);"
+set "SB_OPEN=%SB_OPEN%}"
+set "SB_OPEN=%SB_OPEN%wait();"
+"%SB_NODE%" -e "%SB_OPEN%" reopen
+set "SB_HEALTH=%errorlevel%"
+if "%SB_HEALTH%"=="42" goto running
+if "%SB_HEALTH%"=="43" goto api_not_ready
 
 for %%I in (git.exe) do set "SB_GIT=%%~$PATH:I"
 for %%D in ("%ProgramFiles%\Git\cmd" "%ProgramW6432%\Git\cmd" "%LOCALAPPDATA%\Programs\Git\cmd" "%USERPROFILE%\scoop\apps\git\current\cmd") do if not defined SB_GIT if exist "%%~D\git.exe" set "SB_GIT=%%~D\git.exe"
@@ -139,18 +174,22 @@ if not errorlevel 1 set "SB_DIRECT=1"
 if defined SB_DIRECT goto open_browser
 if defined SB_PNPM goto open_browser
 for %%D in ("%APPDATA%\npm" "%ProgramFiles%\nodejs" "%SB_ROOT%") do if not defined SB_PNPM_JS if exist "%%~D\node_modules\pnpm\bin\pnpm.cjs" set "SB_PNPM_JS=%%~D\node_modules\pnpm\bin\pnpm.cjs"
-if not defined SB_PNPM_JS goto no_pnpm
+if defined SB_PNPM_JS goto open_browser
+if not "%SB_ACTION%"=="built" goto no_pnpm
+
+rem Check the previous compiled launcher before offering a Node-only fallback.
+rem Unknown/custom launchers still require their original package manager.
+set "SB_OLD=const src=require('node:fs').readFileSync('local/run.mjs','utf8').replace(/\r\n/g,'\n');"
+set "SB_OLD=%SB_OLD%const hash=require('node:crypto').createHash('sha256').update(src).digest('hex');"
+set "SB_OLD=%SB_OLD%const known=['54b2b71e390c99ce1100c763585de2872eeb575c021d6c1a669c7846bac7bb7b','f196f338a0930d464ee5e27d705f29d118a37af25ca2f43c5a4b48206b08e51a','0d7c2b97261ac3e4cc3500243b3912854bcbc6b1ce9a2bc982125434f792e771'];"
+set "SB_OLD=%SB_OLD%if(!known.includes(hash))process.exit(1);"
+"%SB_NODE%" -e "%SB_OLD%"
+if errorlevel 1 goto no_pnpm
+set "SB_COMPAT=1"
 
 :open_browser
 echo İşə salınır - %SB_MODE%
 echo Panel hazır olanda brauzer açılacaq. Bu pəncərəni açıq saxlayın.
-rem Wait for the compiled page or the Vite entry and the API. Only open a local, numeric port.
-set "SB_OPEN=const env=require('node:fs').readFileSync('.env','utf8');const m=env.match(/^\s*PANEL_PORT\s*=\s*['\x22]?(\d+)['\x22]?\s*$/m);const p=Number(m?.[1]||process.env.PANEL_PORT||5173);"
-set "SB_OPEN=%SB_OPEN%if(!Number.isInteger(p)||p<1||p>65535)process.exit(1);const end=Date.now()+120000;const base='http://127.0.0.1:'+p;"
-set "SB_OPEN=%SB_OPEN%async function get(path){const r=await fetch(base+path,{signal:AbortSignal.timeout(1400),redirect:'error'});return r.ok?await r.text():''}"
-set "SB_OPEN=%SB_OPEN%async function wait(){try{const html=await get('/');if((html.includes('/assets/index-')||html.includes('/src/main.tsx'))&&JSON.parse(await get('/api/healthz')).status==='ok'){"
-set "SB_OPEN=%SB_OPEN%const url='http://localhost:'+p+'/';console.log(url);const b=require('node:child_process').spawn('explorer.exe',[url],{stdio:'ignore',detached:true});b.on('error',()=>console.log(url));b.unref();return}}catch{}"
-set "SB_OPEN=%SB_OPEN%if(Date.now()<end)setTimeout(wait,900)}wait()"
 start "" /b "%SB_NODE%" -e "%SB_OPEN%"
 set "SB_OPEN="
 if not defined SB_DIRECT goto legacy_start
@@ -159,6 +198,7 @@ if errorlevel 1 goto failed
 exit /b 0
 
 :legacy_start
+if defined SB_COMPAT goto legacy_node
 echo Köhnə versiya üçün pnpm istifadə edilir.
 if defined SB_PNPM goto legacy_shim
 "%SB_NODE%" "%SB_PNPM_JS%" %SB_MODE%
@@ -169,6 +209,49 @@ exit /b 0
 call "%SB_PNPM%" %SB_MODE%
 if errorlevel 1 goto failed
 exit /b 0
+
+:legacy_node
+echo Köhnə panel quraşdırılmış paketlərdən Node.js ilə açılır.
+rem Older run.mjs accepts an npm_execpath entry. Only the two fixed local
+rem builds are supported. No downloads, shell, project edits or global settings.
+set "SB_BUILD=function build(){"
+set "SB_BUILD=%SB_BUILD%const cp=require('node:child_process'),path=require('node:path');"
+set "SB_BUILD=%SB_BUILD%const args=process.argv.slice(2);"
+set "SB_BUILD=%SB_BUILD%if(args.length!==4||args[0]!=='--filter'||args[2]!=='run'||args[3]!=='build')process.exit(2);"
+set "SB_BUILD=%SB_BUILD%const name=args[1];"
+set "SB_BUILD=%SB_BUILD%if(name!=='@workspace/api-server'&&name!=='@workspace/seabreeze-panel')process.exit(2);"
+set "SB_BUILD=%SB_BUILD%const cwd=path.resolve('artifacts',name.slice(11));"
+set "SB_BUILD=%SB_BUILD%let cli=['./build.mjs'];"
+set "SB_BUILD=%SB_BUILD%if(name==='@workspace/seabreeze-panel'){"
+set "SB_BUILD=%SB_BUILD%const local=require('node:module').createRequire(path.join(cwd,'package.json'));"
+set "SB_BUILD=%SB_BUILD%const vite=path.join(path.dirname(local.resolve('vite/package.json')),'bin','vite.js');"
+set "SB_BUILD=%SB_BUILD%cli=[vite,'build','--config','vite.config.ts'];"
+set "SB_BUILD=%SB_BUILD%}"
+set "SB_BUILD=%SB_BUILD%const result=cp.spawnSync(process.execPath,cli,{cwd,stdio:'inherit',shell:false});"
+set "SB_BUILD=%SB_BUILD%if(result.error)console.error(result.error.message);"
+set "SB_BUILD=%SB_BUILD%process.exit(result.status??1);"
+set "SB_BUILD=%SB_BUILD%}"
+set "SB_BUILD=%SB_BUILD%const fs=require('node:fs'),cp=require('node:child_process'),path=require('node:path');"
+set "SB_BUILD=%SB_BUILD%const dir=fs.mkdtempSync(path.join(require('node:os').tmpdir(),'seabreeze-build-'));"
+set "SB_BUILD=%SB_BUILD%const file=path.join(dir,'pnpm.cjs');"
+set "SB_BUILD=%SB_BUILD%try{"
+set "SB_BUILD=%SB_BUILD%fs.writeFileSync(file,'('+build.toString()+')();',{flag:'wx',mode:0o600});"
+set "SB_BUILD=%SB_BUILD%const r=cp.spawnSync(process.execPath,['local/run.mjs','built'],{env:{...process.env,npm_execpath:file},stdio:'inherit',shell:false});"
+set "SB_BUILD=%SB_BUILD%if(r.error)console.error(r.error.message);"
+set "SB_BUILD=%SB_BUILD%process.exitCode=r.status??1;"
+set "SB_BUILD=%SB_BUILD%}finally{fs.rmSync(file,{force:true});fs.rmdirSync(dir);}"
+"%SB_NODE%" -e "%SB_BUILD%"
+if errorlevel 1 goto failed
+exit /b 0
+
+:running
+echo Panel artıq işləyir. Mövcud panel brauzerdə açılır.
+echo Yeniləmək üçün əvvəlki pəncərədə stop yazıb Enter basın və bu faylı yenidən açın.
+exit /b 0
+:api_not_ready
+echo Panel açıqdır, amma API hələ hazır deyil. Əvvəlki pəncərədə serverin vəziyyətini yoxlayın.
+echo İkinci server başladılmadı. Fayllar dəyişdirilmədi.
+goto failed
 
 :no_project
 echo Layihə tapılmadı. Faylı seabreeze-main qovluğunun içindəki local qovluğuna qoyun.

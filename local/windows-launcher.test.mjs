@@ -131,3 +131,74 @@ test('the pinned install can upgrade and start before any legacy pnpm requiremen
     if (jump) assert.ok(lines.includes(':' + jump[1]), line);
   }
 });
+
+test('reopening probes the configured loopback panel before upgrade and never opens unrelated services', async t => {
+  const { createServer } = await import('node:http');
+  const { spawn } = await import('node:child_process');
+  const { once } = await import('node:events');
+  const { cwd } = fixture(t, 'main', ['start']);
+  let html = '<title>SeaBreeze Construction</title><script src="/assets/index-demo.js"></script>';
+  let status = 'ok';
+  const server = createServer((req, res) => {
+    if (req.url === '/api/healthz') res.end(JSON.stringify({ status }));
+    else res.end(html);
+  });
+  server.listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  t.after(() => server.close());
+  const port = server.address().port;
+  writeFileSync(path.join(cwd, '.env'), 'PANEL_PORT="' + port + '"\r\n');
+  async function probe(code, shouldOpen) {
+    const mock = "require('node:child_process').spawn=(exe,args)=>{console.log('OPEN',exe,args[0]);return {on(){},unref(){}}};";
+    const child = spawn(process.execPath, ['-e', mock + embedded('SB_OPEN'), 'reopen'], { cwd, timeout: 5000 });
+    let output = '';
+    for (const stream of [child.stdout, child.stderr]) stream.on('data', b => { output += b; });
+    assert.equal((await once(child, 'close'))[0], code, output);
+    assert.equal(output.includes('OPEN explorer.exe http://localhost:' + port + '/'), shouldOpen, output);
+  }
+  await probe(42, true);
+  status = 'unavailable';
+  await probe(43, false);
+  status = 'ok';
+  html = '<script src="/assets/index-other.js"></script>';
+  await probe(0, false);
+  html = '<title>SeaBreeze Construction</title><script src="/src/main.tsx"></script>';
+  await probe(42, true);
+  assert.ok(launcher.indexOf('"%SB_NODE%" -e "%SB_OPEN%" reopen') < launcher.indexOf('git fetch'));
+});
+
+test('only recognized compiled launchers qualify for the no-pnpm bridge, with either line ending', t => {
+  const { cwd } = fixture(t, 'office-local', ['start']);
+  const original = readFileSync(new URL('./run.mjs', import.meta.url), 'utf8');
+  const checkOld = source => {
+    writeFileSync(path.join(cwd, 'local/run.mjs'), source);
+    return spawnSync(process.execPath, ['-e', embedded('SB_OLD')], { cwd }).status;
+  };
+  assert.equal(checkOld(original.replace(/\r?\n/g, '\r\n')), 0);
+  assert.equal(checkOld(original.replace(/\r\n/g, '\n')), 0);
+  assert.equal(checkOld(original + '\n// modified'), 1);
+});
+
+test('compatibility build runs only the two fixed workspace commands and cleans up on failure', t => {
+  const { cwd } = fixture(t, 'main', ['start']);
+  const temp = path.join(cwd, 'temp & test');
+  mkdirSync(temp);
+  writeFileSync(path.join(cwd, 'local/run.mjs'), [
+    "import { spawnSync } from 'node:child_process';",
+    "import assert from 'node:assert/strict';",
+    "import { writeFileSync } from 'node:fs';",
+    "assert.equal(process.argv[2], 'built');",
+    "const entry = process.env.npm_execpath;",
+    "writeFileSync('entry.txt', entry);",
+    "for(const args of [['--filter','@workspace/db','run','push'],['--filter','@workspace/api-server','run','dev'],['--filter','@workspace/seabreeze-panel','run','build','extra']]) {",
+    "assert.equal(spawnSync(process.execPath, [entry, ...args]).status,2);}",
+    "process.exit(7);",
+  ].join('\n'));
+  const result = spawnSync(process.execPath, ['-e', embedded('SB_BUILD')], {
+    cwd, env: { ...process.env, PATH: '', TMP: temp, TEMP: temp, TMPDIR: temp }, encoding: 'utf8',
+  });
+  assert.equal(result.status, 7, result.stderr);
+  const entry = readFileSync(path.join(cwd, 'entry.txt'), 'utf8');
+  assert.equal(path.dirname(path.dirname(entry)), temp);
+  assert.throws(() => readFileSync(entry), { code: 'ENOENT' });
+});
