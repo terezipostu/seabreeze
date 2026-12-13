@@ -19,6 +19,13 @@ export function useOffline(): OfflineState {
 
 const readOps = () => offline.getState().ops;
 
+// Only the operation states and record identities affect shell counters.
+// Detail screens still resolve local names through useLocalTrips below.
+export function useTripIndicators(): LocalTrip[] {
+  const ops = useSyncExternalStore(offline.subscribe, readOps);
+  return useMemo(() => buildTrips(ops, {}), [ops]);
+}
+
 /**
  * The trips that have something kept on this computer. The lists are only
  * needed to spell the names of a record made here the way the server will, so

@@ -1,7 +1,8 @@
 import { Link } from "wouter";
 import { CloudOff, CloudUpload } from "lucide-react";
 import { useAuth } from "@/lib/auth";
-import { useLocalTrips, useOffline } from "@/lib/offline/hooks";
+import type { LocalTrip } from "@/lib/offline/local-trip";
+import { useOffline } from "@/lib/offline/hooks";
 import { offline } from "@/lib/offline/runtime";
 import { t } from "@/i18n";
 import { cn } from "@/lib/utils";
@@ -12,10 +13,9 @@ import { cn } from "@/lib/utils";
  * computer still wait to be sent. With the server
  * reachable and nothing waiting there is no line at all.
  */
-export function OfflineStrip() {
+export function OfflineStrip({ trips }: { trips: readonly LocalTrip[] }) {
   const { session, tracksTrips } = useAuth();
   const { online, sending, usable } = useOffline();
-  const trips = useLocalTrips();
   const pending = trips.filter((x) => x.state === "pending").length;
   // Only the signed-in user's own records can be sent from this session.
   const canSend = trips.some((x) => x.ops.some((o) => o.state === "pending" && o.userId === session.user.id));

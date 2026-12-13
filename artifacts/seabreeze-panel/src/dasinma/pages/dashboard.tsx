@@ -11,8 +11,8 @@ import { useAuth, useDashboardEnabled } from "@/lib/auth";
 import { DumpingTruckIcon, VolumeMeasurementIcon, HaulingFleetIcon, CheckpointIcon } from "@/components/sb/hauling-metric-icons";
 import { leadershipReportRange } from "../dashboard-period";
 import { dashboardPointFiltersActive, hideTestDashboardPoints, orderDashboardPoints, receiptsBelowFold, visibleDashboardPoints } from "../dashboard-points";
-import { startTransition, useLayoutEffect, useRef, useState, type ReactNode } from "react";
-import { flushSync } from "react-dom";
+import type { ReactNode } from "react";
+import { DashboardTail } from "@/components/sb/dashboard-tail";
 import type { HaulingReceipt } from "@workspace/api-client-react";
 import { LEADERSHIP_MATERIALS, NameSelect, SourceMarks, when, useNameFilters } from "../operations";
 import { BASE, HAULING_REFRESH_MS, isHaulingLeadership, Metric, MissingMark, StatusBanner, Table, Td, PeriodPicker, bakuYmd, fmtD, periodRange, qty, totalsMetric, totalsText, unitWord, usePeriod } from "../shared";
@@ -164,7 +164,12 @@ export default function Dashboard() {
             {d!.recentReceipts.length === 0 ? (
               <EmptyState title={t("hl.noData")} />
             ) : (
-              <RecentReceipts rows={d!.recentReceipts} points={visiblePoints.length} />
+              <DashboardTail
+                belowFold={receiptsBelowFold(visiblePoints.length, window.innerWidth, window.innerHeight)}
+                height={38 + d!.recentReceipts.length * 37}
+              >
+                <RecentReceipts rows={d!.recentReceipts} />
+              </DashboardTail>
             )}
           </Section>}
         </div>
@@ -173,38 +178,7 @@ export default function Dashboard() {
   );
 }
 
-/** Let the browser paint the visible grid first. Fill the lower table
- * during idle time even without scrolling so find-in-page still works.
- * Scrolling near the table or printing promotes it immediately. */
-function RecentReceipts({ rows, points }: { rows: HaulingReceipt[]; points: number }) {
-  const slot = useRef<HTMLDivElement>(null);
-  const [ready, setReady] = useState(() =>
-    typeof IntersectionObserver === "undefined" || typeof window.requestIdleCallback !== "function" ||
-    window.scrollY > 0 || !receiptsBelowFold(points, window.innerWidth, window.innerHeight));
-  useLayoutEffect(() => {
-    if (ready) return;
-    let active = true;
-    let idle: number | undefined;
-    const show = () => flushSync(() => setReady(true));
-    const observer = new IntersectionObserver(([entry]) => {
-      if (!active) return;
-      if (entry?.isIntersecting) setReady(true);
-      else if (idle === undefined) {
-        idle = window.requestIdleCallback(() => startTransition(() => setReady(true)), { timeout: 500 });
-      }
-    }, { rootMargin: "160px 0px" });
-    observer.observe(slot.current!);
-    window.addEventListener("beforeprint", show);
-    return () => {
-      active = false;
-      observer.disconnect();
-      if (idle !== undefined) window.cancelIdleCallback(idle);
-      window.removeEventListener("beforeprint", show);
-    };
-  }, [ready]);
-
-  // Reserve the header and single-line rows to keep scroll restoration stable.
-  if (!ready) return <div ref={slot} aria-busy="true" style={{ height: 38 + rows.length * 37 }} />;
+function RecentReceipts({ rows }: { rows: HaulingReceipt[] }) {
   return (
     <Table head={[t("hl.col.receiptNo"), t("hl.col.date"), t("hl.col.plate"), t("hl.col.driver"), t("hl.col.project"), t("hl.col.type"), t("hl.col.quantity"), t("hl.col.trips"), t("hl.col.point"), t("hl.col.source")]} right={[6, 7]} testId="table-recent">
       {rows.map((r) => (

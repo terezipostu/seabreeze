@@ -224,6 +224,25 @@ describe("the «on site» list", () => {
   const T0 = new Date("2026-11-19T08:00:00.000Z").getTime();
   const ids = (rows: { record: TripRecord }[]) => rows.map((r) => r.record.id);
 
+  test("shell counts and pending owners are unchanged without catalog lookups", () => {
+    const indicators = (ops: OfflineOp[], names: Catalogs) => {
+      const trips = buildTrips(ops, names);
+      return {
+        onSite: ids(mergeOnSite([saved(5), saved(6)], T0, trips)),
+        states: trips.map(t => t.state),
+        pendingOwners: trips.flatMap(t => t.ops.filter(o => o.state === "pending").map(o => o.userId)),
+      };
+    };
+    const scenarios = [
+      [recordOp()],
+      [recordOp(), printOp(), exitOp()],
+      [recordOp({ state: "closed" })],
+      [recordOp(), exitOp({ recordId: 5, recordClientKey: undefined, about: saved(5) })],
+      [recordOp({ state: "applied", settledAt: "2026-11-19T07:59:00.000Z", serverRecordId: 5 })],
+    ];
+    for (const ops of scenarios) assert.deepEqual(indicators(ops, {}), indicators(ops, catalogs));
+  });
+
   test("a truck whose exit is kept here is not on site any more", () => {
     const about = saved(5);
     const trips = buildTrips([exitOp({ recordId: 5, recordClientKey: undefined, about })], catalogs);

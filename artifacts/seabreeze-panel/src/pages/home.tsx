@@ -3,6 +3,8 @@ import { useDashboardFigures } from "@/lib/panel-performance";
 import { shiftQuery } from "@/lib/department-queries";
 import { useViewState } from "@/lib/view-memory";
 import { liveInterval } from "@/lib/live-updates";
+import { DashboardTail } from "@/components/sb/dashboard-tail";
+import { scaleDetailsBelowFold } from "@/lib/scale-layout";
 import { AnimatedMetric } from "@/components/sb/panel-motion";
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -286,18 +288,25 @@ function ManagementDashboard() {
           <div className="grid grid-cols-1 gap-3 lg:grid-cols-[minmax(0,1.7fr)_minmax(0,1fr)]">
             <Trend d={d} />
             <OnSiteWidget d={d} />
-            <Section title={t("dash.recent")} extra={<Link href="/records" className="text-[11.5px] font-semibold text-[#1e6fd9]" data-testid="link-all-records">{t("dash.seeAll")} →</Link>}>
-              {!d.recentRecords.length ? <EmptyState title={t("dash.noData")} /> : (
-                wide ? <RecordsTable items={d.recentRecords.slice(0, 6)} /> : <RecordsCards items={d.recentRecords.slice(0, 5)} />
-              )}
-            </Section>
-            <Breakdown d={d} report={(kind) => reportHref(kind, period)} />
           </div>
-          <Leaders d={d} />
-          <div className="flex items-center justify-between text-[10.5px] text-[#8a9bb0]">
-            <span>{t("dash.footer")}</span>
-            <Link className="text-[#1e6fd9]" href="/records/new">{t("nav.newRecord")} →</Link>
-          </div>
+          <DashboardTail
+            belowFold={scaleDetailsBelowFold(window.innerWidth, window.innerHeight, d.last7Days.length, d.recentRecords.length)}
+            height={wide ? 460 : 1010}
+          >
+            <div className="grid grid-cols-1 gap-3 lg:grid-cols-[minmax(0,1.7fr)_minmax(0,1fr)]">
+              <Section title={t("dash.recent")} extra={<Link href="/records" className="text-[11.5px] font-semibold text-[#1e6fd9]" data-testid="link-all-records">{t("dash.seeAll")} →</Link>}>
+                {!d.recentRecords.length ? <EmptyState title={t("dash.noData")} /> : (
+                  wide ? <RecordsTable items={d.recentRecords.slice(0, 6)} /> : <RecordsCards items={d.recentRecords.slice(0, 5)} />
+                )}
+              </Section>
+              <Breakdown d={d} report={(kind) => reportHref(kind, period)} />
+            </div>
+            <Leaders d={d} />
+            <div className="flex items-center justify-between text-[10.5px] text-[#8a9bb0]">
+              <span>{t("dash.footer")}</span>
+              <Link className="text-[#1e6fd9]" href="/records/new">{t("nav.newRecord")} →</Link>
+            </div>
+          </DashboardTail>
         </div>
       )}
     </Page>
