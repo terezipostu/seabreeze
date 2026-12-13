@@ -722,3 +722,102 @@ describe("device approval", () => {
     assert.deepEqual(rows.map((r) => r.status).sort(), ["approved", "pending", "pending", "pending"]);
   });
 });
+
+test("known browsers reuse the password lookup and commit, with a live decision on every attempt", async () => {
+  const username = "t_returning";
+  const [profile] = await db.insert(usersTable).values({
+    username, fullName: "Təkrar giriş", role: "op_excel",
+    passwordHash: await bcrypt.hash(PASSWORD, 4), deviceApproval: true,
+  }).returning();
+  assert.ok(profile);
+  const main = new Browser("returning", { "x-language": "az" });
+  const waiting = new Browser("pending", { "x-language": "ru" });
+  const login = (browser: Browser) => browser.call("POST", "/auth/login", { username, password: PASSWORD });
+  const sessions = () => db.select().from(sessionsTable).where(eq(sessionsTable.userId, profile.id));
+  const stored = () => db.select().from(userDevicesTable)
+    .where(eq(userDevicesTable.userId, profile.id)).orderBy(asc(userDevicesTable.id));
+  const logins = async () => (await journal("auth.login")).filter(row => row.actorId === profile.id);
+  assert.equal((await login(main)).status, 200);
+  assert.equal((await login(waiting)).json.code, "device_pending");
+  // A browser can retain the signed cookie after its server session is removed.
+  await db.delete(sessionsTable).where(eq(sessionsTable.userId, profile.id));
+  assert.equal((await main.me()).status, 401);
+  let trips = 0;
+  const acquire = () => { trips++; };
+  pool.on("acquire", acquire);
+  try {
+    const response = await login(main);
+    assert.equal(response.status, 200);
+    assert.equal(response.json.user.deviceVerified, true);
+    assert.equal(trips, 2);
+    trips = 0;
+    const denied = await login(waiting);
+    assert.equal(denied.status, 403);
+    assert.equal(denied.json.code, "device_pending");
+    assert.equal(trips, 2);
+    trips = 0;
+    const status = await main.call("GET", "/auth/device-status?username=" + username);
+    assert.equal(status.json.status, "approved");
+    assert.equal(trips, 1);
+  } finally {
+    pool.off("acquire", acquire);
+  }
+
+  const [approved, pending] = await stored();
+  assert.ok(approved && pending);
+  assert.equal(approved.attemptCount, 1);
+  assert.ok(approved.lastSeenAt);
+  assert.equal(pending.attemptCount, 2);
+  assert.equal(pending.lastSeenAt, null);
+  const replies = await Promise.all(Array.from({ length: 3 }, () => login(waiting)));
+  assert.ok(replies.every(r => r.status === 403 && r.json.code === "device_pending"));
+  assert.equal((await stored())[1]?.attemptCount, 5);
+  assert.equal(waiting.cookie("sb_session"), undefined);
+  assert.equal((await sessions()).length, 1);
+  assert.equal((await logins()).length, 2);
+
+  // Device removal or rejection between visits must take effect even when
+  // both signed cookies are still present in the browser.
+  await db.update(userDevicesTable).set({ status: "blocked" }).where(eq(userDevicesTable.id, approved.id));
+  const rejected = await login(main);
+  assert.equal(rejected.status, 403);
+  assert.equal(rejected.json.code, "device_blocked");
+  assert.ok(!rejected.setCookies.some(line => line.startsWith("sb_session=")));
+  assert.equal((await main.me()).status, 401);
+  assert.equal((await stored())[0]?.lastSeenAt?.valueOf(), approved.lastSeenAt.valueOf());
+  assert.equal((await sessions()).length, 1);
+  assert.equal((await logins()).length, 2);
+});
+
+test("a failed session insert rolls back the approved-device refresh and journal", async () => {
+  const username = "t_atomic_login";
+  const [profile] = await db.insert(usersTable).values({
+    username, fullName: "Giriş sınağı", role: "op_excel",
+    passwordHash: await bcrypt.hash(PASSWORD, 4), deviceApproval: true,
+  }).returning();
+  assert.ok(profile);
+  const browser = new Browser("atomic", { "x-language": "az" });
+  const login = () => browser.call("POST", "/auth/login", { username, password: PASSWORD });
+  assert.equal((await login()).status, 200);
+  assert.equal((await browser.call("POST", "/auth/logout")).status, 204);
+  const snapshot = async () => ({
+    account: await db.select().from(usersTable).where(eq(usersTable.id, profile.id)),
+    device: await db.select().from(userDevicesTable).where(eq(userDevicesTable.userId, profile.id)),
+    sessions: await db.select().from(sessionsTable).where(eq(sessionsTable.userId, profile.id)),
+    journal: (await journal("auth.login")).filter(row => row.actorId === profile.id),
+  });
+  const before = await snapshot();
+  assert.equal(before.sessions.length, 0);
+  // This suite owns its disposable database. Force an insert failure on
+  // the second login and remove the test constraint even on assertion errors.
+  await pool.query("alter table sessions add constraint test_reject_insert check (false) not valid");
+  try {
+    const failed = await login();
+    assert.equal(failed.status, 500);
+    assert.equal(browser.cookie("sb_session"), undefined);
+    assert.deepEqual(await snapshot(), before);
+  } finally {
+    await pool.query("alter table sessions drop constraint test_reject_insert");
+  }
+  assert.equal((await login()).status, 200);
+});

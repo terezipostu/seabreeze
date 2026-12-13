@@ -2,10 +2,13 @@ import { randomBytes } from "node:crypto";
 import type { Request, Response, NextFunction, RequestHandler } from "express";
 import { and, eq, gt, inArray, isNotNull, isNull, lt, or, sql } from "drizzle-orm";
 import { activityLogTable, db, sessionsTable, settingsTable, userDevicesTable, usersTable, type Role, type User } from "@workspace/db";
+import { asLang } from "./i18n/translate";
 import { localConnection } from "./first-connection";
 import type { SummaryQuery } from "./summary-query";
 import { hasPermission, ROLE_PERMISSIONS, type Permission } from "./permissions";
-import { gateApplies, readDeviceId } from "./devices";
+import {
+  bindOrRequestDevice, describeAttempt, gateApplies, readDeviceId, type Attempt,
+} from "./devices";
 
 export const SESSION_COOKIE = "sb_session";
 const SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000;
@@ -44,27 +47,75 @@ export async function createSession(res: Response, userId: number, deviceId: str
   return id;
 }
 
+type LoginResult =
+  | { outcome: "signedIn"; verified: boolean; sessionId: string; journalHidden: boolean | undefined }
+  | { outcome: "pending" }
+  | { outcome: "blocked" }
+  | { outcome: "gone" };
+
+/** Called only after successful password verification. No authorization is cached. */
+export async function finishLogin(req: Request, res: Response, user: User, deviceId: string): Promise<LoginResult> {
+  if (!gateApplies(user)) return commitLogin(res, user, deviceId);
+  const attempt = await describeAttempt(req);
+  if (readDeviceId(req) === deviceId) {
+    const result = await commitLogin(res, user, deviceId, attempt);
+    if (result.outcome !== "gone") return result;
+  }
+  // New browser, or a cookie without a row for this account. Keep the
+  // serialized first-binding path, including its activity journal.
+  const gate = await bindOrRequestDevice(user, deviceId, attempt);
+  if (gate.outcome !== "approved") return { outcome: gate.outcome };
+  return commitLogin(res, user, deviceId);
+}
+
 /**
- * One database round trip after the password and device checks. Recheck
- * access on the updated account, so a concurrent disable, credential change
- * or revocation cannot result in a signed cookie. The journal and session
- * commit together. No session or authorization is cached between requests.
+ * Used only inside the sign-in statement, after its account lock. Return the
+ * current decision from the row being updated. A repeat never changes it.
  */
-export async function finishLogin(res: Response, user: User, deviceId: string, verified: boolean) {
-  if (verified !== gateApplies(user)) return;
+function knownDeviceUpdate(deviceId: string, attempt: Attempt, now: Date) {
+  return db.update(userDevicesTable)
+    .set({
+      ...attempt,
+      lastSeenAt: sql`case when status = 'approved' then ${now}::timestamptz else last_seen_at end`,
+      lastAttemptAt: sql`case when status <> 'approved' then ${now}::timestamptz else last_attempt_at end`,
+      attemptCount: sql`attempt_count + case when status = 'approved' then 0 else 1 end`,
+    })
+    .where(and(
+      eq(userDevicesTable.deviceId, deviceId),
+      sql`user_id = (select id from locked_account)`,
+    ))
+    .returning({ status: userDevicesTable.status }).getSQL();
+}
+
+/**
+ * For a previously known browser, lock the account, update the matching
+ * device and use its returned status in the same statement. Neither a
+ * pending nor a blocked attempt can reach the session or journal inserts.
+ * A newly bound device still needs a live recheck after its transaction.
+ */
+async function commitLogin(res: Response, user: User, deviceId: string, attempt?: Attempt): Promise<LoginResult> {
+  const verified = gateApplies(user);
   const id = randomBytes(32).toString("hex");
   const now = new Date();
   const expires = new Date(now.getTime() + SESSION_TTL_MS);
-  const device = verified ? sql`and exists (
-    select 1 from ${userDevicesTable} where user_id = ${user.id} and device_id = ${deviceId}
-    and status = 'approved'
-  )` : sql``;
-  const result = await db.execute<{ hidden: boolean | null }>(sql`
-    with account as (
+  const current = sql`id = ${user.id} and is_active and username = ${user.username}
+    and password_hash = ${user.passwordHash} and role = ${user.role}
+    and device_approval = ${user.deviceApproval}`;
+  const known = attempt ? sql`
+    locked_account as (select id from ${usersTable} where ${current} for update),
+    seen as (${knownDeviceUpdate(deviceId, attempt, now)}),` : sql``;
+  const device = !verified ? sql`` : attempt
+    ? sql`and exists (select 1 from seen where status = 'approved')`
+    : sql`and exists (
+      select 1 from ${userDevicesTable} where user_id = ${user.id} and device_id = ${deviceId}
+      and status = 'approved'
+    )`;
+  const denied = attempt ? sql`union all
+    select status, null::boolean from seen where status in ('pending', 'blocked')` : sql``;
+  const result = await db.execute<{ outcome: string; hidden: boolean | null }>(sql`
+    with ${known} account as (
       update ${usersTable} set last_login_at = ${now}, updated_at = ${now}
-      where id = ${user.id} and is_active and username = ${user.username}
-        and password_hash = ${user.passwordHash} and role = ${user.role}
-        and device_approval = ${user.deviceApproval} ${device}
+      where ${current} ${device}
       returning id, full_name, role
     ), opened as (
       insert into ${sessionsTable} (id, user_id, device_id, expires_at)
@@ -74,16 +125,18 @@ export async function finishLogin(res: Response, user: User, deviceId: string, v
       select id, full_name, role::text, 'auth.login', 'user', id, full_name || ' sistemə daxil oldu'
       from account where role <> 'super_admin'
     )
-    select (select journal_hidden from ${settingsTable} where id = 1) as hidden from opened
+    select 'signedIn'::text as outcome, (select journal_hidden from ${settingsTable} where id = 1) as hidden from opened
+    ${denied}
   `).catch(() => {
     // The underlying driver error can contain bound credentials.
     throw new Error("Unable to commit sign-in");
   });
   const row = result.rows[0];
-  if (!row) return;
+  if (row?.outcome === "pending" || row?.outcome === "blocked") return { outcome: row.outcome };
+  if (row?.outcome !== "signedIn") return { outcome: "gone" };
   res.cookie(SESSION_COOKIE, id, cookieOptions());
   pruneSessions();
-  return { journalHidden: row.hidden ?? undefined, sessionId: id };
+  return { outcome: "signedIn", verified, journalHidden: row.hidden ?? undefined, sessionId: id };
 }
 
 export async function destroySession(req: Request, res: Response): Promise<void> {
@@ -149,6 +202,14 @@ export function attachUser(planFor: Plan): RequestHandler {
     // still send a session cookie on every connectivity check.
     if ((req.method === "GET" || req.method === "HEAD") &&
         (req.path === "/api/healthz" || req.path === "/api/notices/current")) {
+      next();
+      return;
+    }
+    // These public endpoints use the submitted credentials or the signed
+    // device cookie. Only look up an old session if its language is needed.
+    if (((req.method === "POST" && req.path === "/api/auth/login") ||
+         (req.method === "GET" && req.path === "/api/auth/device-status")) &&
+        asLang(req.get("X-Language")?.trim().toLowerCase())) {
       next();
       return;
     }

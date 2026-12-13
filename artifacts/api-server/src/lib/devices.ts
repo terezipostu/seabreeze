@@ -87,12 +87,12 @@ export function gateApplies(user: Pick<User, "deviceApproval" | "role">): boolea
 
 // ---------------------------------------------------------------- what an attempt looked like
 
-type Attempt = Pick<
+export type Attempt = Pick<
   UserDeviceRow,
   "ip" | "geoCountry" | "geoCity" | "userAgent" | "deviceKind" | "deviceModel" | "osName" | "osVersion" | "browserName" | "browserVersion"
 >;
 
-async function describeAttempt(req: Request): Promise<Attempt> {
+export async function describeAttempt(req: Request): Promise<Attempt> {
   const address = clientAddress(req.headers, req.socket.remoteAddress);
   // Only the layout of the proxy chain is logged, never an address.
   req.log?.info({ chain: address.shape }, "device attempt: address chain");
@@ -115,8 +115,6 @@ async function describeAttempt(req: Request): Promise<Attempt> {
 // ---------------------------------------------------------------- the sign-in gate
 
 export type GateResult =
-  /** The account is not bound to devices: sign in as usual. */
-  | { outcome: "open" }
   /** The account was switched off or removed while the password was being checked. */
   | { outcome: "gone" }
   /** This browser may open a session. `bound` — it was bound just now, by the first sign-in. */
@@ -126,38 +124,27 @@ export type GateResult =
   | { outcome: "blocked"; device: UserDeviceRow };
 
 /**
- * Decides what a sign-in with the right password gets from this browser.
- * Runs under a lock on the account row, so two browsers signing in at the
- * same moment cannot both be taken for «the first one».
+ * A new device must see any binding committed while it waited on the
+ * account lock. Read the devices in a separate statement after that lock.
  */
-export async function passDeviceGate(req: Request, user: User, deviceId: string): Promise<GateResult> {
-  if (!gateApplies(user)) return { outcome: "open" };
-  const attempt = await describeAttempt(req);
+export async function bindOrRequestDevice(user: User, deviceId: string, attempt: Attempt): Promise<GateResult> {
   const now = new Date();
-  // Returning approved browsers can update the existing row in a single
-  // statement. Lock the active account first, just as the binding path does.
-  // An unrecognised, pending or blocked browser always follows the full gate.
-  if (readDeviceId(req) === deviceId) {
-    const [approved] = await db.update(userDevicesTable)
-      .set({ ...attempt, lastSeenAt: now })
-      .where(and(
-        eq(userDevicesTable.deviceId, deviceId),
-        eq(userDevicesTable.status, "approved"),
-        eq(userDevicesTable.userId, user.id),
-        sql`exists (select 1 from ${usersTable}
-          where id = ${user.id} and is_active and device_approval and role = ${user.role} for update)`,
-      )).returning();
-    if (approved) return { outcome: "approved", bound: false, device: approved };
-  }
   const result = await db.transaction(async (tx): Promise<GateResult> => {
     const [fresh] = await tx.select().from(usersTable).where(eq(usersTable.id, user.id)).for("update");
-    if (!fresh || !fresh.isActive) return { outcome: "gone" };
-    if (!gateApplies(fresh)) return { outcome: "open" };
+    if (!fresh || !fresh.isActive || !gateApplies(fresh) || fresh.role !== user.role ||
+        fresh.username !== user.username || fresh.passwordHash !== user.passwordHash) return { outcome: "gone" };
 
-    const [known] = await tx
-      .select()
-      .from(userDevicesTable)
-      .where(and(eq(userDevicesTable.userId, user.id), eq(userDevicesTable.deviceId, deviceId)));
+    // Fetch the browser and whether this account has any approved device
+    // together, using a fresh snapshot after the account lock above.
+    const [state] = await tx.select({
+      known: userDevicesTable,
+      hasApproved: sql<boolean>`exists(select 1 from ${userDevicesTable}
+        where user_id = ${user.id} and status = 'approved')`,
+    }).from(usersTable)
+      .leftJoin(userDevicesTable, and(eq(userDevicesTable.userId, usersTable.id), eq(userDevicesTable.deviceId, deviceId)))
+      .where(eq(usersTable.id, user.id));
+    if (!state) return { outcome: "gone" };
+    const known = state.known;
     if (known?.status === "approved") {
       const [device] = await tx
         .update(userDevicesTable)
@@ -178,11 +165,7 @@ export async function passDeviceGate(req: Request, user: User, deviceId: string)
         : { outcome: "pending", created: false, device: device! };
     }
 
-    const [approved] = await tx
-      .select({ n: count() })
-      .from(userDevicesTable)
-      .where(and(eq(userDevicesTable.userId, user.id), eq(userDevicesTable.status, "approved")));
-    const first = (approved?.n ?? 0) === 0;
+    const first = !state.hasApproved;
     const [device] = await tx
       .insert(userDevicesTable)
       .values({

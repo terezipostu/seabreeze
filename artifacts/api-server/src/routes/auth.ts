@@ -30,7 +30,6 @@ import {
   browserDeviceStatus,
   deviceCode,
   ensureDeviceId,
-  passDeviceGate,
   renewDeviceCookie,
   shareLocation,
 } from "../lib/devices";
@@ -75,12 +74,12 @@ router.post("/auth/login", async (req, res): Promise<void> => {
   // The password is right. A profile bound to approved devices opens a session
   // only from one of them; an unknown browser leaves a request and waits.
   const deviceId = ensureDeviceId(req, res);
-  const gate = await passDeviceGate(req, user, deviceId);
-  if (gate.outcome === "gone") {
+  const signedIn = await finishLogin(req, res, user, deviceId);
+  if (signedIn.outcome === "gone") {
     res.status(401).json({ error: "İstifadəçi adı və ya şifrə yanlışdır" });
     return;
   }
-  if (gate.outcome === "pending") {
+  if (signedIn.outcome === "pending") {
     res.status(403).json({
       error: "Bu cihaz təsdiq gözləyir",
       code: "device_pending",
@@ -88,7 +87,7 @@ router.post("/auth/login", async (req, res): Promise<void> => {
     });
     return;
   }
-  if (gate.outcome === "blocked") {
+  if (signedIn.outcome === "blocked") {
     res.status(403).json({
       error: "Bu cihazdan giriş bloklanıb",
       code: "device_blocked",
@@ -97,14 +96,8 @@ router.post("/auth/login", async (req, res): Promise<void> => {
     return;
   }
 
-  const verified = gate.outcome === "approved";
-  const signedIn = await finishLogin(res, user, deviceId, verified);
-  if (!signedIn) {
-    res.status(401).json({ error: "İstifadəçi adı və ya şifrə yanlışdır" });
-    return;
-  }
   req.user = user;
-  const payload = await sessionPayload(user, verified, signedIn.journalHidden);
+  const payload = await sessionPayload(user, signedIn.verified, signedIn.journalHidden);
   const response = LoginResponse.parse(payload);
   // notifyWrites drops earlier results on POST completion. Start this
   // session's read after that invalidation, never on a rejected login.
