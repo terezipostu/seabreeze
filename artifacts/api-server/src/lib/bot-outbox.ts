@@ -11,6 +11,7 @@ import { pdfLine, sendBotReply } from "./bot-send";
 import type { BotServices } from "./bot-intake";
 import { botPdfUrl, botPublicOrigin, botRequestPdfToken } from "./bot-pdf-token";
 import { logger } from "./logger";
+import { shutdownWork } from "./shutdown-work";
 import { sameName } from "./central";
 import { mainPhoneId } from "./bot-phone";
 import { renderDocumentPdf } from "./bot-pdf";
@@ -269,15 +270,19 @@ async function openWithTemplate(
 }
 
 /** Sends the given rows now (right after the commit that wrote them). Never throws. */
-export async function kickBotOutbox(ids: number[], services: Services): Promise<void> {
-  await Promise.allSettled(ids.map((id) => dispatchOne(id, services)));
+export function kickBotOutbox(ids: number[], services: Services): Promise<void> {
+  return shutdownWork.track(Promise.allSettled(ids.map((id) => dispatchOne(id, services))).then(() => undefined));
 }
 
 /**
  * Picks up whatever is due. `waiting` limits it to rows that wait for a person or a setting (used when a number writes
  * or is saved), and then their retry time is ignored.
  */
-export async function dispatchBotOutbox(services: Services, options: { waiting?: boolean } = {}): Promise<number> {
+export function dispatchBotOutbox(services: Services, options: { waiting?: boolean } = {}): Promise<number> {
+  return shutdownWork.track(dispatchDue(services, options));
+}
+
+async function dispatchDue(services: Services, options: { waiting?: boolean }): Promise<number> {
   const now = new Date();
   const due = await db.select({ id: botOutboxTable.id }).from(botOutboxTable).where(and(
     options.waiting ? eq(botOutboxTable.status, "waiting") : inArray(botOutboxTable.status, ["pending", "waiting"]),
@@ -291,11 +296,16 @@ export async function dispatchBotOutbox(services: Services, options: { waiting?:
 let sweeper: NodeJS.Timeout | null = null;
 /** Retries what could not go out and survived a restart. Started once by the server, never in tests. */
 export function startBotOutbox(services: Services) {
-  if (sweeper) return;
+  if (sweeper || shutdownWork.draining) return;
   const sweep = () => dispatchBotOutbox(services).catch((err) => logger.error({ err, event: "bot.outbox.sweep" }, "Outbox sweep failed"));
   sweeper = setInterval(sweep, SWEEP_MS);
   sweeper.unref();
   void sweep();
+}
+
+export function stopBotOutbox(): void {
+  if (sweeper) clearInterval(sweeper);
+  sweeper = null;
 }
 
 // ------------------------------------------------------------------ delivery status notifications

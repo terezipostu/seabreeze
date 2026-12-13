@@ -5,6 +5,7 @@ import { BOT_EXPIRED } from "./bot-messages";
 import type { BotServices } from "./bot-intake";
 import type { Tx } from "./bot-outbox";
 import { logger } from "./logger";
+import { shutdownWork } from "./shutdown-work";
 
 /**
  * A request lives BOT_DRAFT_TTL_MS (20 minutes) from the moment its draft was created. Discarding it removes the
@@ -56,9 +57,14 @@ const SWEEP_MS = 30_000;
 let timer: NodeJS.Timeout | null = null;
 /** Started once by the server (never in tests). A restart loses nothing: the start time is in the database. */
 export function startBotExpiry(services: BotServices) {
-  if (timer) return;
-  const sweep = () => sweepExpiredDrafts(services).catch((err) => logger.error({ err, event: "bot.expiry.sweep" }, "Expiry sweep failed"));
+  if (timer || shutdownWork.draining) return;
+  const sweep = () => shutdownWork.track(sweepExpiredDrafts(services)).catch((err) => logger.error({ err, event: "bot.expiry.sweep" }, "Expiry sweep failed"));
   timer = setInterval(sweep, SWEEP_MS);
   timer.unref();
   void sweep();
+}
+
+export function stopBotExpiry(): void {
+  if (timer) clearInterval(timer);
+  timer = null;
 }
