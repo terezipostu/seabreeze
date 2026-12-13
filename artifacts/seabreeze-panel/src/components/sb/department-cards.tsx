@@ -2,6 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useId, useRef, useSt
 import { useLocation } from "wouter";
 import { ChevronDown, ChevronRight, Container, Grid2x2, Lock, Scale, Tractor, Warehouse } from "lucide-react";
 import { Popover, PopoverAnchor, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { preloadRoute } from "@/lib/route-page";
 import { useAuth } from "@/lib/auth";
 import { useDepartment, type Department } from "@/lib/department";
 import { t, type TKey } from "@/i18n";
@@ -33,6 +34,52 @@ const CARDS: Card[] = [
 /** The address every screen of a department starts with; Tərəzi has none of its own. */
 export const DEPARTMENT_PREFIX: Record<Exclude<Department, "scale">, string> = { hauling: "/dasinma", transport: "/neqliyyat", warehouse: "/anbar" };
 const RESERVE_CELLS = 4;
+
+const departmentPath = (d: Department) => d === "scale" ? "/" : DEPARTMENT_PREFIX[d];
+
+/** Load code only, one authorized department at a time, while the browser
+ * is idle. Data is still requested by the guarded screen on entry. */
+export function useWarmDepartments(online: boolean) {
+  const { session } = useAuth();
+  const { department } = useDepartment();
+  const permissions = session.permissions;
+  useEffect(() => {
+    const network = (navigator as Navigator & { connection?: { saveData?: boolean; effectiveType?: string } }).connection;
+    if (!online || network?.saveData || network?.effectiveType?.endsWith("2g")) return;
+    if (permissions.includes("myrequests.view") && !permissions.includes("records.view")) return;
+    const paths = CARDS.filter(c => c.department !== department && permissions.includes(c.perm))
+      .map(c => departmentPath(c.department));
+    let stopped = false;
+    let loading = false;
+    let timer: number | undefined;
+    let idle: number | undefined;
+    const run = async () => {
+      idle = undefined;
+      if (stopped || document.hidden) return;
+      loading = true;
+      const path = paths.shift();
+      if (path) await preloadRoute(path);
+      loading = false;
+      schedule();
+    };
+    function schedule() {
+      window.clearTimeout(timer);
+      if (stopped || !paths.length || loading || idle !== undefined || document.hidden) return;
+      timer = window.setTimeout(() => {
+        if (window.requestIdleCallback) idle = window.requestIdleCallback(run, { timeout: 1200 });
+        else void run();
+      }, 100);
+    }
+    schedule();
+    document.addEventListener("visibilitychange", schedule);
+    return () => {
+      stopped = true;
+      window.clearTimeout(timer);
+      if (idle !== undefined) window.cancelIdleCallback(idle);
+      document.removeEventListener("visibilitychange", schedule);
+    };
+  }, [online, department, permissions]);
+}
 
 /** Chooses a department and moves to its first page when the current address belongs to another one. */
 export function useDepartmentPick() {
@@ -95,7 +142,7 @@ export function DepartmentCards({ variant, onPicked }: { variant: Variant; onPic
             <button
               type="button"
               onClick={() => { pick(department); onPicked?.(); }}
-              data-panel-route={department === "scale" ? "/" : DEPARTMENT_PREFIX[department]}
+              data-panel-route={departmentPath(department)}
               aria-current={isCurrent ? "true" : undefined}
               data-testid={testId}
               className={cn(

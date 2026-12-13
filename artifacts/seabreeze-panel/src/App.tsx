@@ -13,7 +13,7 @@ import { queryClient } from '@/lib/query-client';
 import { TV_PATH } from '@/lib/tv';
 import { t, useLang } from '@/i18n';
 import { DepartmentNoAccess } from '@/components/sb/department-no-access';
-import { DEPARTMENT_PREFIX, LeadershipDepartmentsFlyoutProvider } from '@/components/sb/department-cards';
+import { DEPARTMENT_PREFIX, LeadershipDepartmentsFlyoutProvider, useWarmDepartments } from '@/components/sb/department-cards';
 import { OfflineDepartment, OfflinePlaceholder } from '@/components/sb/offline-placeholder';
 import { Shell } from '@/components/sb/shell';
 import { MyShell } from '@/components/sb/my-shell';
@@ -282,6 +282,7 @@ function DepartmentGate() {
   useRouteIntent();
   const { department } = useDepartment();
   const online = useOnline();
+  useWarmDepartments(online);
   const { can } = useAuth();
   if (can('myrequests.view') && !can('records.view')) return <FieldRoleApp />;
   if (!department) return <DepartmentPicker />;

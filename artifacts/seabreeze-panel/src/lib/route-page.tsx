@@ -3,7 +3,7 @@ import { SkeletonBlock } from "@/components/sb/ui";
 import { t } from "@/i18n";
 import { routeResource } from "./route-resource";
 
-const routes = new Map<string, () => Promise<unknown>>();
+const routes = new Map<string, () => Promise<unknown> | undefined>();
 
 /**
  * React's Suspense fallback can remain visible for ~300 ms even for cached
@@ -12,7 +12,7 @@ const routes = new Map<string, () => Promise<unknown>>();
  */
 export function routePage(load: () => Promise<{ default: ComponentType }>, path?: string) {
   const resource = routeResource(load);
-  if (path) routes.set(path, resource.load);
+  if (path) routes.set(path, () => resource.current() ? undefined : resource.load());
 
   return function RoutePage() {
     const [module, setModule] = useState(resource.current);
@@ -41,7 +41,7 @@ export function routePage(load: () => Promise<{ default: ComponentType }>, path?
 }
 
 export function preloadRoute(path: string) {
-  void routes.get(path)?.().catch(() => undefined);
+  return routes.get(path)?.()?.catch(() => undefined);
 }
 
 /** Warm only a link the user is about to follow. Avoid sweeping across
