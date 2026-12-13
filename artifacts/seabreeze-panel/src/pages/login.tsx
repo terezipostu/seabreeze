@@ -17,6 +17,7 @@ import { apiStatus, apiErrorMessage } from "@/lib/format";
 import { clearStoredDepartment } from "@/lib/department";
 import { useOffline } from "@/lib/offline/hooks";
 import { offline } from "@/lib/offline/runtime";
+import { SignedIn } from "@/lib/entry-pages";
 import { languageSignedIn } from "@/lib/language";
 import { cn } from "@/lib/utils";
 import { announceLoginSuccess } from "@/components/sb/panel-motion";
@@ -80,6 +81,7 @@ export default function LoginPage() {
   const toPassword = useRef(false);
 
   const onSubmit = (v: Values) => {
+    void SignedIn.preload();
     setError(null);
     login.mutate(
       { data: v },

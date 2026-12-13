@@ -10,11 +10,11 @@ const routes = new Map<string, () => Promise<unknown> | undefined>();
  * imports. Subscribe only the mounted page to its import and show it as soon
  * as it resolves. Route guards still own rendering and all data access.
  */
-export function routePage(load: () => Promise<{ default: ComponentType }>, path?: string) {
+export function routePage(load: () => Promise<{ default: ComponentType }>, path?: string, Loading?: ComponentType) {
   const resource = routeResource(load);
   if (path) routes.set(path, () => resource.current() ? undefined : resource.load());
 
-  return function RoutePage() {
+  function RoutePage() {
     const [module, setModule] = useState(resource.current);
     const [failure, setFailure] = useState<{ error: unknown }>();
     useEffect(() => {
@@ -31,13 +31,15 @@ export function routePage(load: () => Promise<{ default: ComponentType }>, path?
       const Page = module.default;
       return <Page />;
     }
+    if (Loading) return <Loading />;
     return (
       <div className="sb-route-loading space-y-3" data-testid="page-loading" role="status" aria-label={t("app.loading")}>
         <SkeletonBlock className="h-10 w-[min(260px,100%)]" />
         <SkeletonBlock className="h-[320px]" />
       </div>
     );
-  };
+  }
+  return Object.assign(RoutePage, { preload: () => resource.load().catch(() => undefined) });
 }
 
 export function preloadRoute(path: string) {

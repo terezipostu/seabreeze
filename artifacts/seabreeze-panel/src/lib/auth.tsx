@@ -8,10 +8,10 @@ import {
 } from "@workspace/api-client-react";
 import { Splash } from "@/components/sb/splash";
 import { Btn, Modal, ModalFooter } from "@/components/sb/ui";
-import LoginPage from "@/pages/login";
 import { useToast } from "@/hooks/use-toast";
 import { apiStatus } from "@/lib/format";
-import { clearStoredDepartment } from "@/lib/department";
+import { LoginPage, SignedIn } from "@/lib/entry-pages";
+import { clearStoredDepartment, readStoredDepartment } from "@/lib/department";
 import { offline } from "@/lib/offline/runtime";
 import { useOnline } from "@/lib/offline/hooks";
 import { languageOfSession, languageSignedOut, sendUnsavedLanguage } from "@/lib/language";
@@ -40,6 +40,10 @@ const ME = getGetMeQueryKey();
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const qc = useQueryClient();
+  // Returning to a department can overlap the code download with /auth/me.
+  useEffect(() => {
+    void (readStoredDepartment() ? SignedIn : LoginPage).preload();
+  }, []);
   const { toast } = useToast();
   const me = useGetMe({
     query: { queryKey: ME, retry: false, staleTime: 60_000 },
