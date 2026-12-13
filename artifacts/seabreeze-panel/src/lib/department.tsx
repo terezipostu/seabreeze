@@ -98,7 +98,11 @@ export function DepartmentProvider({ children }: { children: ReactNode }) {
       } catch {
         /* storage disabled */
       }
-      if (department !== d) { remember(); switching.current = true; }
+      if (department !== d) {
+        remember();
+        // Avoid forcing a layout of the new screen just to scroll from 0 to 0.
+        switching.current = !!(views.current.get(d)?.top || window.scrollY);
+      }
       setDepartment(d);
       navigate();
     };

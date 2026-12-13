@@ -7,6 +7,7 @@ import { Redirect, Route, Switch, useLocation, Router as WouterRouter } from 'wo
 import { AuthProvider, useAuth } from '@/lib/auth';
 import { isLeadershipHiddenSection } from '@/lib/leadership';
 import { DepartmentProvider, useDepartment } from '@/lib/department';
+import { useLiveUpdates } from '@/lib/live-updates';
 import { useOnline } from '@/lib/offline/hooks';
 import { newerVersionReady } from '@/lib/offline/sw-register';
 import { queryClient } from '@/lib/query-client';
@@ -296,8 +297,6 @@ function DepartmentGate() {
  * It opens for an account that may see the figures of either department; any
  * other account falls through to the usual screens.
  */
-import { useLiveUpdates } from "@/lib/live-updates";
-
 function Root() {
   const [location] = useLocation();
   const { canAny } = useAuth();

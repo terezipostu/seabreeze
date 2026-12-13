@@ -49,7 +49,7 @@ export function useLiveUpdates(enabled: boolean) {
       close();
       if (document.hidden || !navigator.onLine) { outage = true; return; }
       if (outage) { refresh(); outage = false; }
-      const channel = new EventSource("/api/live/changes");
+      const channel = new EventSource(import.meta.env.BASE_URL + "api/live/changes");
       source = channel;
       timer = setTimeout(failed, 8000);
       channel.onerror = () => { if (source === channel) failed(); };
