@@ -7,6 +7,7 @@ import {
 import type { Department } from "./department";
 import { bakuYmd } from "./baku-time";
 import { isLeadershipRole } from "./leadership";
+import { onLiveReady } from "./live-updates";
 
 type Period = { dateFrom: string; dateTo: string };
 
@@ -113,8 +114,9 @@ export function prepareChoices(
   const can = (permission: string) => allowed.has(permission);
   const next = async () => {
     while (!stopped && queue.length && visible() && onlineManager.isOnline()) {
-      const current = client.getQueryData<AuthSession>(getGetMeQueryKey());
-      if (current !== session) return;
+      const current = client.getQueryState<AuthSession>(getGetMeQueryKey());
+      if (current?.data !== session || current.status !== "success" || current.isInvalidated ||
+          current.fetchStatus !== "idle") return;
       const department = queue.shift()!;
       await startDashboardRead(client, department, session.user.role, can);
       // Leave already-started requests alone. A mounted observer can now own
@@ -126,42 +128,54 @@ export function prepareChoices(
   return () => { stopped = true; };
 }
 
-// A direct landing or a fast click can close the chooser before it has
-// started every requested read. Fill only missing entries, serially. Never
-// evict or refresh an existing view during idle time.
+// A fast selection can close the chooser before it has filled the cache.
+// Wait for a verified session, a live stream and foreground work. Sidebar
+// counts may overlap the same two missing reads allowed in the chooser.
 export function prepareFirstVisits(
   client: QueryClient, session: AuthSession, choices: Department[],
   visible: () => boolean, live: () => boolean,
 ) {
-  const queue = [...new Set(choices)];
-  const allowed = new Set(session.permissions);
+  if (!choices.length) return () => {};
   let stopped = false;
-  let attempts = 0;
-  let reads = 0;
   let timer: ReturnType<typeof setTimeout> | undefined;
+  const deadline = setTimeout(stop, 6_000);
+  const offLive = onLiveReady(schedule);
+  const offQuery = client.getQueryCache().subscribe(event => {
+    if (event.type === "removed" || (event.type === "updated" && event.query.state.fetchStatus === "idle")) schedule();
+  });
+  const offMutation = client.getMutationCache().subscribe(event => {
+    if (event.type === "removed" || (event.type === "updated" && event.mutation.state.status !== "pending")) schedule();
+  });
+  function stop() {
+    stopped = true;
+    clearTimeout(timer);
+    clearTimeout(deadline);
+    offLive();
+    offQuery();
+    offMutation();
+  }
   function schedule() {
-    if (!stopped && queue.length && attempts < 20 && reads < 2) {
-      timer = setTimeout(next, 300);
-    }
+    // Coalesce completions and let a newly mounted screen start its reads.
+    if (!stopped && timer === undefined && live()) timer = setTimeout(next, 32);
   }
   function next() {
-    if (stopped || !visible() || !onlineManager.isOnline()) return;
+    timer = undefined;
+    if (stopped || !visible() || !onlineManager.isOnline()) return stop();
     const me = client.getQueryState<AuthSession>(getGetMeQueryKey());
-    if (me?.data !== session || me.status !== "success") return;
-    attempts++;
-    if (!live() || me.isInvalidated || client.isFetching() || client.isMutating()) {
-      schedule();
-      return;
-    }
-    while (queue.length) {
-      const task = startDashboardRead(client, queue.shift()!, session.user.role, p => allowed.has(p), true);
-      if (task) {
-        reads++;
-        void task.then(schedule);
-        return;
-      }
+    if (me?.data !== session || me.status !== "success") return stop();
+    if (!live() || me.isInvalidated || me.fetchStatus !== "idle" || client.isMutating() ||
+        client.isFetching({ predicate: q => !q.meta?.departmentBadge })) return;
+
+    // Unsubscribe before prefetching so our own writes cannot re-arm the queue.
+    stop();
+    const can = (permission: string) => session.permissions.includes(permission);
+    let reads = 0;
+    for (const department of new Set(choices)) {
+      if (!startDashboardRead(client, department, session.user.role, can, true)) continue;
+      reads++;
+      if (reads === 2) break;
     }
   }
   schedule();
-  return () => { stopped = true; clearTimeout(timer); };
+  return stop;
 }

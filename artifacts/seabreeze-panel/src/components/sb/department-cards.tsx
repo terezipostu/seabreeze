@@ -105,7 +105,7 @@ export function useDepartmentPick() {
       const saved = d !== department ? resume(d) : undefined;
       const target = saved ?? (d === "scale" && !outsideScale ? location : departmentPath(d));
       const ready = preloadRoute(target.split("?")[0]!);
-      if (ready && !saved && d !== department && target === departmentPath(d)) {
+      if (!saved && d !== department && target === departmentPath(d)) {
         void startDashboardRead(client, d, role, can);
       }
       choose(d, ready, () => {
@@ -117,6 +117,7 @@ export function useDepartmentPick() {
 }
 
 type Variant = "window" | "panel" | "inline";
+type OpenReason = "hover" | "click";
 
 /**
  * The department cards, shared by the window shown after login and by the
@@ -124,21 +125,28 @@ type Variant = "window" | "panel" | "inline";
  * name; a card the user may not open keeps its place and is marked by the lock
  * sign alone.
  */
-export function DepartmentCards({ variant, onPicked }: { variant: Variant; onPicked?: () => void }) {
+export function DepartmentCards({ variant, onPicked, openedBy = "click" }: {
+  variant: Variant; onPicked?: () => void; openedBy?: OpenReason | null;
+}) {
   const { can, session } = useAuth();
   const leadership = isLeadershipRole(session.user.role);
   const { department: current, resume } = useDepartment();
   const client = useQueryClient();
   useEffect(() => {
-    if (document.hidden || limitedNetwork()) return;
+    // The popover stays mounted during its closing animation.
+    if (!openedBy || !canPrepareRead()) return;
+    // Leave room for the live stream, the confirmed choice and its JS chunk
+    // on a busy HTTP/1.1 connection. Idle preparation resumes independently.
+    if (variant !== "window" && client.isFetching() + client.isMutating() > 2) return;
     const choices = CARDS.map(c => c.department).filter(d => d !== current && !resume(d));
+    const prepare = () => prepareChoices(client, session, choices, canPrepareRead);
+    // A click, tap or keyboard action is deliberate. A pointer merely crossing
+    // the sidebar should not start two database reads.
+    if (openedBy === "click") return prepare();
     let stop: (() => void) | undefined;
-    // Ignore a flyout that opens only as the pointer crosses the sidebar.
-    const timer = window.setTimeout(() => {
-      stop = prepareChoices(client, session, choices, () => !document.hidden && !limitedNetwork());
-    }, variant === "window" ? 0 : 120);
+    const timer = window.setTimeout(() => { stop = prepare(); }, 120);
     return () => { window.clearTimeout(timer); stop?.(); };
-  }, [client, current, resume, session, variant]);
+  }, [client, current, resume, session, openedBy, variant]);
   const pick = useDepartmentPick();
   /** The window shows square cards in a row; the sidebar menu is a vertical list, one department per line. */
   const list = variant !== "window";
@@ -295,7 +303,8 @@ export function LeadershipDepartmentsFlyoutProvider({ children }: { children: Re
   const { session } = useAuth();
   const desktop = useIsDesktop();
   const enabled = desktop && isLeadershipRole(session.user.role);
-  const [open, setOpen] = useState(false);
+  const [openedBy, setOpenedBy] = useState<OpenReason | null>(null);
+  const open = openedBy !== null;
   const [anchor, setAnchor] = useState<AnchorRect | null>(null);
   const contentId = useId();
   const panel = useRef<HTMLDivElement>(null);
@@ -317,7 +326,7 @@ export function LeadershipDepartmentsFlyoutProvider({ children }: { children: Re
     cancelClose();
     pinned.current = false;
     leftAt.current = null;
-    setOpen(false);
+    setOpenedBy(null);
   }, [cancelClose]);
 
   const closeSoon = useCallback(() => {
@@ -329,7 +338,7 @@ export function LeadershipDepartmentsFlyoutProvider({ children }: { children: Re
     if (!enabled) close();
   }, [enabled, close]);
 
-  const openAt = (el: HTMLButtonElement, byMouse: boolean) => {
+  const openAt = (el: HTMLButtonElement, byMouse: boolean, reason: OpenReason) => {
     cancelClose();
     leftAt.current = null;
     restoreFocus.current = false;
@@ -338,7 +347,7 @@ export function LeadershipDepartmentsFlyoutProvider({ children }: { children: Re
     // Do not replace this anchor on a department change. The old shell's
     // button may be absent until the new shell is ready.
     setAnchor(anchorRect(el));
-    setOpen(true);
+    setOpenedBy(reason);
   };
 
   const pointerIn = () => {
@@ -358,7 +367,7 @@ export function LeadershipDepartmentsFlyoutProvider({ children }: { children: Re
     contentId,
     enter: (e) => {
       if (e.pointerType !== "mouse") return;
-      if (!open) openAt(e.currentTarget, true);
+      if (!open) openAt(e.currentTarget, true, "hover");
       else pointerIn();
     },
     leave: pointerOut("panel"),
@@ -366,7 +375,7 @@ export function LeadershipDepartmentsFlyoutProvider({ children }: { children: Re
       if (open) close();
       else {
         const pointerType = (e.nativeEvent as MouseEvent & { pointerType?: string }).pointerType;
-        openAt(e.currentTarget, e.detail !== 0 && (!pointerType || pointerType === "mouse"));
+        openAt(e.currentTarget, e.detail !== 0 && (!pointerType || pointerType === "mouse"), "click");
       }
     },
   };
@@ -444,7 +453,7 @@ export function LeadershipDepartmentsFlyoutProvider({ children }: { children: Re
             className={flyoutPanelClass}
             data-testid="panel-departments"
           >
-            <DepartmentCards variant="panel" onPicked={picked} />
+            <DepartmentCards variant="panel" openedBy={openedBy} onPicked={picked} />
           </PopoverContent>
         </Popover>
       )}
@@ -474,7 +483,8 @@ function LeadershipFlyoutTrigger({ menu }: { menu: LeadershipFlyoutControl }) {
 }
 
 function Flyout() {
-  const [open, setOpen] = useState(false);
+  const [openedBy, setOpenedBy] = useState<OpenReason | null>(null);
+  const open = openedBy !== null;
   /** Opened by a click or the keyboard: the pointer leaving does not close it. */
   const pinned = useRef(false);
   /** Opened by hovering: focus must stay where the user left it. */
@@ -497,7 +507,7 @@ function Flyout() {
     cancelClose();
     pinned.current = false;
     leftAt.current = null;
-    setOpen(false);
+    setOpenedBy(null);
   }, [cancelClose]);
 
   const closeSoon = useCallback(() => {
@@ -511,7 +521,7 @@ function Flyout() {
     leftAt.current = null;
     if (!open) {
       hovered.current = true;
-      setOpen(true);
+      setOpenedBy("hover");
     }
   };
   const pointerOut = (towards: "panel" | "entry") => (e: ReactPointerEvent) => {
@@ -548,7 +558,7 @@ function Flyout() {
             if (open && pinned.current) return close();
             pinned.current = true;
             hovered.current = e.detail !== 0 && open;
-            setOpen(true);
+            setOpenedBy("click");
           }}
           className={cn(itemClass, open && "bg-[#dfe9f5] text-[#30465f]")}
           data-testid="button-departments"
@@ -573,7 +583,7 @@ function Flyout() {
         className={flyoutPanelClass}
         data-testid="panel-departments"
       >
-        <DepartmentCards variant="panel" onPicked={close} />
+        <DepartmentCards variant="panel" openedBy={openedBy} onPicked={close} />
       </PopoverContent>
     </Popover>
   );

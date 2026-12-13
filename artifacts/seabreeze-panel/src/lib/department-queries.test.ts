@@ -144,12 +144,13 @@ test("idle first visits wait for live and foreground work, use the exact key onc
     done();
     await busy;
     t.mock.timers.tick(300);
-    assert.equal(requests.length, 2);
+    assert.equal(requests.length, 3);
     assert.match(requests[1]!, /^\/api\/dashboard\/summary/);
+    assert.match(requests[2]!, /^\/api\/cargo\/overview/);
     await new Promise(resolve => setImmediate(resolve));
     client.clear();
     t.mock.timers.tick(600);
-    assert.equal(requests.length, 2);
+    assert.equal(requests.length, 3);
   } finally { stop(); client.clear(); }
 });
 
@@ -172,6 +173,73 @@ test("idle work skips hidden and cancelled screens, denied roles and unverified 
   t.mock.timers.tick(6100);
   assert.equal(calls, 0);
   client.clear();
+});
+
+test("the first two eligible dashboards can overlap sidebar counts, not a page request", async t => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const client = new QueryClient();
+  const session = client.setQueryData(getGetMeQueryKey(), {
+    user: { id: 4, role: "admin" }, permissions: ["records.view", "dashboard.full", "hauling.view", "warehouse.view"],
+  } as AuthSession)!;
+  const paths: string[] = [];
+  const release: Array<() => void> = [];
+  t.mock.method(globalThis, "fetch", (url: string) => new Promise<Response>(resolve => {
+    paths.push(String(url));
+    release.push(() => resolve(Response.json({ ok: true })));
+  }));
+  const pending = (name: string, sidebar: boolean) => {
+    let finish!: () => void;
+    const request = client.fetchQuery({
+      queryKey: [name], meta: { departmentBadge: sidebar },
+      queryFn: () => new Promise<boolean>(resolve => { finish = () => resolve(true); }),
+    });
+    return () => { finish(); return request; };
+  };
+  const badge = pending("/api/dashboard/navigation", true);
+  const foreground = pending("/api/records", false);
+  const stop = prepareFirstVisits(client, session,
+    ["transport", "hauling", "hauling", "warehouse", "scale"], () => true, () => true);
+  try {
+    t.mock.timers.tick(300);
+    assert.equal(paths.length, 0);
+    await foreground();
+    t.mock.timers.tick(100);
+    assert.deepEqual(paths.map(x => x.split("?")[0]), ["/api/hauling/dashboard", "/api/cargo/overview"]);
+    const click = startDashboardRead(client, "warehouse", "admin", () => true);
+    assert.equal(paths.length, 2);
+    release.forEach(finish => finish());
+    await click;
+    await badge();
+    t.mock.timers.tick(6000);
+    assert.equal(paths.length, 2);
+  } finally { stop(); client.clear(); }
+});
+
+test("a queued first visit cannot cross an account change or outlive the preparation window", async t => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const client = new QueryClient();
+  const key = getGetMeQueryKey();
+  const session = client.setQueryData(key, {
+    user: { id: 1, role: "admin" }, permissions: ["warehouse.view"],
+  } as AuthSession)!;
+  const fetch = t.mock.method(globalThis, "fetch", async () => Response.json({}));
+  let live = true;
+  const stop = prepareFirstVisits(client, session, ["warehouse"], () => true, () => live);
+  try {
+    // A read has already been scheduled but the account changes before it runs.
+    client.setQueryData(key, { ...session, user: { ...session.user, id: 9 } });
+    t.mock.timers.tick(300);
+    assert.equal(fetch.mock.callCount(), 0);
+    const next = client.getQueryData<AuthSession>(key)!;
+    live = false;
+    const cancel = prepareFirstVisits(client, next, ["warehouse"], () => true, () => live);
+    t.mock.timers.tick(6100);
+    live = true;
+    client.setQueryData(["late-completion"], true);
+    t.mock.timers.tick(1000);
+    cancel();
+    assert.equal(fetch.mock.callCount(), 0);
+  } finally { stop(); client.clear(); }
 });
 
 test("a session landing seeds only the same role and today's exact dashboard key", t => {
@@ -252,4 +320,50 @@ test("a reload fills the paused observer once, leaving changed accounts and filt
     unsubscribe();
     qc.clear();
   }
+});
+
+test("mutations postpone first visits and removing the session cancels queued reads", async t => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const client = new QueryClient();
+  const key = getGetMeQueryKey();
+  const session = client.setQueryData(key, {
+    user: { id: 7, role: "admin" }, permissions: ["warehouse.view", "hauling.view"],
+  } as AuthSession)!;
+  const fetch = t.mock.method(globalThis, "fetch", async () => Response.json({}));
+  let resolve!: () => void;
+  const pending = new Promise<void>(done => { resolve = done; });
+  const mutation = client.getMutationCache().build(client, { mutationFn: () => pending }).execute(undefined);
+  const stop = prepareFirstVisits(client, session, ["warehouse"], () => true, () => true);
+  try {
+    t.mock.timers.tick(200);
+    assert.equal(fetch.mock.callCount(), 0);
+    resolve();
+    await mutation;
+    t.mock.timers.tick(100);
+    assert.equal(fetch.mock.callCount(), 1);
+    const cancel = prepareFirstVisits(client, session, ["hauling"], () => true, () => true);
+    client.clear();
+    t.mock.timers.tick(500);
+    assert.equal(fetch.mock.callCount(), 1);
+    cancel();
+  } finally { stop(); client.clear(); }
+});
+
+test("a picker skips an invalidated or still rechecking saved session", async t => {
+  const client = new QueryClient();
+  const key = getGetMeQueryKey();
+  const session = client.setQueryData(key, {
+    user: { id: 7, role: "admin" }, permissions: ["warehouse.view"],
+  } as AuthSession)!;
+  const fetch = t.mock.method(globalThis, "fetch", async () => Response.json({}));
+  let finish!: () => void;
+  const check = client.fetchQuery({ queryKey: key, queryFn: () =>
+    new Promise<AuthSession>(resolve => { finish = () => resolve(session); }) });
+  prepareChoices(client, session, ["warehouse"], () => true);
+  finish();
+  await check;
+  await client.invalidateQueries({ queryKey: key, refetchType: "none" });
+  prepareChoices(client, session, ["warehouse"], () => true);
+  assert.equal(fetch.mock.callCount(), 0);
+  client.clear();
 });

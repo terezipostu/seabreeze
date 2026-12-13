@@ -34,7 +34,10 @@ export function Shell({ children }: { children: ReactNode }) {
 
   const canCorr = canAny("corrections.create", "corrections.review");
   const onSite = useListOnSiteVehicles({
-    query: { queryKey: getListOnSiteVehiclesQueryKey(), refetchInterval: liveInterval(30_000), retry: false, enabled: tracksTrips },
+    query: {
+      queryKey: getListOnSiteVehiclesQueryKey(), refetchInterval: liveInterval(30_000), retry: false, enabled: tracksTrips,
+      meta: { departmentBadge: location === "/" },
+    },
   });
 
   const canDevices = can("devices.review");
@@ -42,6 +45,7 @@ export function Shell({ children }: { children: ReactNode }) {
   const canCargo = can("cargo.view");
   const counters = useQuery({
     queryKey: [...navigationKey, session.user.id, session.user.role],
+    meta: { departmentBadge: true },
     queryFn: ({ signal }) => customFetch<ScaleNavigation>(navigationKey[0], { signal, responseType: "json" }),
     enabled: can("records.view") && (canCorr || canDevices || canBotReq || canCargo),
     staleTime: 2_000,

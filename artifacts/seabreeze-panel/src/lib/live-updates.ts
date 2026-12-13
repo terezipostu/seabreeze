@@ -17,6 +17,13 @@ export const liveFreshness = (fallback = 0) => (query: { state: { dataUpdatedAt:
   readFreshness(query.state.dataUpdatedAt, connectedAt, fallback);
 
 export const isLive = () => connectedAt !== undefined;
+const readyListeners = new Set<() => void>();
+
+export function onLiveReady(listener: () => void) {
+  readyListeners.add(listener);
+  return () => { readyListeners.delete(listener); };
+}
+
 export const liveInterval = (fallbackMs: number) => () => isLive() ? Math.max(60_000, fallbackMs) : fallbackMs;
 
 export function affected(key: unknown, topics: string[]) {
@@ -112,8 +119,11 @@ export function useLiveUpdates(enabled: boolean) {
         if (source !== channel) return;
         clearTimeout(timer);
         timer = setTimeout(failed, 45_000);
-        if (data === "ready") { connectedAt = Date.now(); retries = 0; }
-        else if (data !== "ping") refresh(data.split(","));
+        if (data === "ready") {
+          connectedAt = Date.now();
+          retries = 0;
+          for (const listener of readyListeners) listener();
+        } else if (data !== "ping") refresh(data.split(","));
       };
     }
     connect();

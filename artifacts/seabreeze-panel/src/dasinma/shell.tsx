@@ -104,6 +104,7 @@ export function HaulingShell({ children }: { children: ReactNode }) {
   const waiting = useQuery({
     enabled: manage,
     queryKey: ["/api/hauling/match-reviews/count"] as const,
+    meta: { departmentBadge: true },
     queryFn: ({ queryKey, signal }) => customFetch<{ total: number }>(queryKey[0], { signal, responseType: "json" }),
     staleTime: 30_000,
   }).data?.total ?? 0;
