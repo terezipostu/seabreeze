@@ -30,6 +30,8 @@ export async function measureDatabase(url, create = connectToDatabase, now = () 
 // Print at most three successful samples per screen and process. Use fixed
 // names only. Never include request URLs, filters, account data or cookies.
 const labels = new Map([
+  ["/api/healthz", "Bağlantı"], ["/api/notices/current", "Bildirişlər"],
+  ["/api/hauling/status", "Daşınma statusu"], ["/api/hauling/match-reviews/count", "Yoxlama sayı"],
   ["/api/auth/me", "Sessiya"], ["/api/auth/login", "Giriş"],
   ["/api/dashboard/summary", "Tərəzi"], ["/api/dashboard/shift", "Növbə"],
   ["/api/records", "Qeydlər"], ["/api/records/on-site", "Ərazidə"],

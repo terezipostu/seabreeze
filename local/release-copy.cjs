@@ -1,0 +1,83 @@
+// Executed from the pinned Git object with node - <commit>. Keep this file ASCII.
+// For a divergent installation, leave its branch, index and local work intact.
+// A detached checkout gets its own builds and references the installed packages.
+'use strict';
+const fs = require('node:fs');
+const path = require('node:path');
+const { execFileSync } = require('node:child_process');
+const root = process.cwd();
+const git = (cwd, ...args) => execFileSync(process.env.SB_GIT || 'git', args, {
+  cwd, encoding: 'utf8', windowsHide: true, maxBuffer: 8 * 1024 * 1024,
+}).trimEnd();
+const check = (value, why) => { if (!value) throw Error(why); };
+const stat = file => fs.lstatSync(file, { throwIfNoEntry: false });
+const same = (a, b) => path.relative(fs.realpathSync(a), fs.realpathSync(b)) === '';
+function directory(dir) {
+  if (!stat(dir)) fs.mkdirSync(dir);
+  check(stat(dir).isDirectory() && !stat(dir).isSymbolicLink(), 'Unexpected path: ' + dir);
+}
+
+// Never link the workspace namespace back to the old source tree. Junctions
+// to third-party dependencies work without Windows developer mode or pnpm.
+function link(dest, src) {
+  if (!stat(dest)) fs.symlinkSync(src, dest, process.platform === 'win32' ? 'junction' : 'dir');
+  check(stat(dest).isSymbolicLink() && same(dest, src), 'Existing package link differs: ' + dest);
+}
+function dependencies(copy) {
+  const libraries = ['api-client-react', 'api-zod', 'db', 'scale'];
+  for (const project of ['artifacts/api-server', 'artifacts/seabreeze-panel', ...libraries.map(k => 'lib/' + k)]) {
+    const local = path.join(root, project, 'node_modules');
+    const modules = path.join(copy, project, 'node_modules');
+    directory(modules);
+    if (fs.existsSync(local)) {
+      for (const name of fs.readdirSync(local)) {
+        if (name.startsWith('.') || name === '@workspace') continue;
+        const dep = path.join(local, name);
+        if (fs.statSync(dep).isDirectory()) link(path.join(modules, name), dep);
+      }
+    }
+    if (project.startsWith('artifacts/')) {
+      const space = path.join(modules, '@workspace');
+      directory(space);
+      const pkg = JSON.parse(fs.readFileSync(path.join(copy, project, 'package.json'), 'utf8'));
+      for (const k of libraries) {
+        if (pkg.dependencies?.['@workspace/' + k] || pkg.devDependencies?.['@workspace/' + k]) {
+          link(path.join(space, k), path.join(copy, 'lib', k));
+        }
+      }
+    }
+  }
+}
+
+function prepare(target) {
+  check(/^[0-9a-f]{40}$/.test(target || ''), 'Invalid release ID');
+  check(!process.env.GIT_INDEX_FILE && !process.env.GIT_DIR && !process.env.GIT_WORK_TREE, 'Custom Git environment');
+  check(!git(root, 'rev-parse', '--show-prefix') && git(root, 'branch', '--show-current') === 'independent-system',
+    'Start in the independent-system project root');
+  git(root, 'merge-base', '--is-ancestor', target, 'refs/remotes/origin/independent-system');
+  git(root, 'merge-base', '--is-ancestor', '2d4efc629dfdaddbfd7f455c4a056a09a24a8884', 'HEAD');
+  const states = ['MERGE_HEAD','CHERRY_PICK_HEAD','REVERT_HEAD','rebase-merge','rebase-apply'];
+  const paths = git(root, 'rev-parse', ...states.flatMap(k => ['--git-path', k])).split(/\r?\n/);
+  check(paths.length === states.length && !paths.some(p => fs.existsSync(p)) &&
+    !git(root, 'ls-files', '-u'), 'Unfinished Git operation');
+  check(fs.existsSync(path.join(root, '.env')), 'Missing local configuration');
+
+  const cache = path.join(root, '.cache');
+  directory(cache);
+  const copy = path.join(cache, 'sb-' + target.slice(0, 12));
+  if (!stat(copy)) git(root, 'worktree', 'add', '--quiet', '--detach', copy, target);
+  check(stat(copy).isDirectory() && !stat(copy).isSymbolicLink() && stat(path.join(copy, '.git'))?.isFile(),
+    'Unexpected release directory');
+  check(same(git(copy, 'rev-parse', '--show-toplevel'), copy) &&
+    same(git(copy, 'rev-parse', '--path-format=absolute', '--git-common-dir'),
+      git(root, 'rev-parse', '--path-format=absolute', '--git-common-dir')) &&
+    git(copy, 'rev-parse', 'HEAD') === target && !git(copy, 'branch', '--show-current'),
+    'Release checkout does not match');
+  check(!git(copy, 'status', '--porcelain', '--untracked-files=normal', '--ignore-submodules=none'),
+    'Release copy was edited. Originals preserved.');
+  dependencies(copy);
+  console.log('SeaBreeze release copy OK ' + target.slice(0, 12));
+}
+
+try { prepare(process.argv[2]); }
+catch (err) { console.error('Release copy stopped.', err.message); process.exitCode = 1; }

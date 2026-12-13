@@ -4,7 +4,7 @@
 //   node local/run.mjs dev     -> starts the API server and the panel
 //   node local/run.mjs built   -> starts the API and the compiled local panel
 // Settings come from the `.env` file in the project root (copy `.env.local.example` to `.env`).
-import { readFileSync, existsSync } from "node:fs";
+import { readFileSync, existsSync, realpathSync } from "node:fs";
 import { spawn, spawnSync } from "node:child_process";
 import { createRequire } from "node:module";
 import { createInterface } from "node:readline";
@@ -15,7 +15,15 @@ import { fileURLToPath } from "node:url";
 import { parsePort, checkPort, resolvePnpm } from "./startup-utils.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const envFile = path.join(root, ".env");
+// In a detached release the launcher's original working directory still
+// owns configuration, relative storage paths, and the optional geo database.
+const installed = process.argv[3] === "--installed";
+const installation = installed ? process.cwd() : root;
+if (installed && (!/^sb-[0-9a-f]{12}$/.test(path.basename(root)) ||
+    path.relative(realpathSync(path.dirname(root)), realpathSync(path.join(installation, ".cache"))) !== "")) {
+  throw new Error("Buraxılış qovluğu uyğun gəlmir.");
+}
+const envFile = path.join(installation, ".env");
 if (!existsSync(envFile)) {
   console.error("`.env` faylı tapılmadı. `.env.local.example` faylını kopyalayıb adını `.env` edin və doldurun.");
   process.exit(1);
@@ -179,8 +187,8 @@ process.on("SIGTERM", () => { void stop(0); });
 if (built && !env.NODE_COMPILE_CACHE && !env.NODE_DISABLE_COMPILE_CACHE) {
   apiEnv.NODE_COMPILE_CACHE = path.join(root, ".cache", "api");
 }
-apiChild = spawn(process.execPath, ["--enable-source-maps", "./dist/index.mjs"], {
-  cwd: apiDir,
+apiChild = spawn(process.execPath, ["--enable-source-maps", path.join(apiDir, "dist", "index.mjs")], {
+  cwd: path.join(installation, "artifacts", "api-server"),
   stdio: ["ignore", "inherit", "inherit", "ipc"],
   shell: false, windowsHide: true, env: { ...env, ...apiEnv },
 });
