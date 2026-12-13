@@ -28,6 +28,11 @@ for (const endpoint of [
     refetchOnMount: true,
   });
 }
+// Repeated fast switches can remount the badges several times per second.
+// Only counts share this short freshness window, never lists or decisions.
+for (const endpoint of ['/api/devices/count', '/api/bot/requests/count', '/api/cargo/count']) {
+  queryClient.setQueryDefaults([endpoint], { staleTime: 2_000 });
+}
 // The notice is mounted on login, the picker and all four department shells.
 queryClient.setQueryDefaults(['/api/notices/current'], { staleTime: 5_000 });
 

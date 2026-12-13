@@ -46,3 +46,8 @@ export function fromLocalInput(s: string): string | null {
   const utc = Date.UTC(+y!, +mo! - 1, +d!, +h!, +mi!) - BAKU_OFFSET_MIN * 60000;
   return new Date(utc).toISOString();
 }
+
+/** Baku calendar date (UTC+4, no DST) of a moment, as yyyy-mm-dd. */
+export function bakuYmd(d = new Date()): string {
+  return new Date(d.getTime() + 4 * 3_600_000).toISOString().slice(0, 10);
+}

@@ -1,3 +1,4 @@
+import { shiftQuery } from "@/lib/department-queries";
 import { useViewState } from "@/lib/view-memory";
 import { liveInterval } from "@/lib/live-updates";
 import { AnimatedMetric } from "@/components/sb/panel-motion";
@@ -6,14 +7,14 @@ import { useQuery } from "@tanstack/react-query";
 import { Link } from "wouter";
 import { ArrowRight, BarChart3, CalendarDays, Truck, LogOut as ExitIcon, MonitorPlay, Scale, FileText, Plus, ClipboardCheck, ListChecks } from "lucide-react";
 import {
-  getGetDashboardSummaryQueryKey, getGetShiftSummaryQueryKey, useGetDashboardSummary, customFetch,
-  type DashboardSummary, type GroupStat, type ShiftSummary,
+  getGetDashboardSummaryQueryKey, useGetDashboardSummary,
+  type DashboardSummary, type GroupStat,
 } from "@workspace/api-client-react";
 import { useAuth } from "@/lib/auth";
 import { useLabels } from "@/lib/meta";
 import { elapsed, fmtD, fmtKg, fmtNum, fmtTime, fmtTon } from "@/lib/format";
 import { useOpenTv } from "@/lib/tv";
-import { bakuYmd, buildQuery, PeriodPicker, periodRange, usePeriod } from "@/dasinma/shared";
+import { bakuYmd, PeriodPicker, periodRange, usePeriod } from "@/dasinma/shared";
 import { t } from "@/i18n";
 import { cn } from "@/lib/utils";
 import { Btn, EmptyState, ErrorState, LinkBtn, Page, Section, SkeletonBlock } from "@/components/sb/ui";
@@ -300,8 +301,7 @@ function ShiftHome() {
   // The server keeps the operator's existing own-record scope. The optional
   // dates only change the time window; other callers of the shift API are unchanged.
   const q = useQuery({
-    queryKey: [...getGetShiftSummaryQueryKey(), period],
-    queryFn: ({ signal }) => customFetch<ShiftSummary>("/api/dashboard/shift" + buildQuery(period), { signal }),
+    ...shiftQuery(period),
     refetchInterval: liveInterval(30_000),
   });
   const s = q.data;

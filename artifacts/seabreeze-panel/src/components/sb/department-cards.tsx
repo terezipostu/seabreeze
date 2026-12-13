@@ -2,6 +2,8 @@ import { createContext, useCallback, useContext, useEffect, useId, useRef, useSt
 import { useLocation } from "wouter";
 import { ChevronDown, ChevronRight, Container, Grid2x2, Lock, Scale, Tractor, Warehouse } from "lucide-react";
 import { Popover, PopoverAnchor, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { useQueryClient } from "@tanstack/react-query";
+import { startDashboardRead } from "@/lib/department-queries";
 import { preloadRoute } from "@/lib/route-page";
 import { useAuth } from "@/lib/auth";
 import { useDepartment, type Department } from "@/lib/department";
@@ -83,6 +85,9 @@ export function useWarmDepartments(online: boolean) {
 
 /** Chooses a department and moves to its first page when the current address belongs to another one. */
 export function useDepartmentPick() {
+  const client = useQueryClient();
+  const { can, session } = useAuth();
+  const role = session.user.role;
   const { choose, resume, department } = useDepartment();
   const [location, go] = useLocation();
   return useCallback(
@@ -90,11 +95,15 @@ export function useDepartmentPick() {
       const outsideScale = Object.values(DEPARTMENT_PREFIX).some(p => location.startsWith(p));
       const saved = d !== department ? resume(d) : undefined;
       const target = saved ?? (d === "scale" && !outsideScale ? location : departmentPath(d));
-      choose(d, preloadRoute(target.split("?")[0]!), () => {
+      const ready = preloadRoute(target.split("?")[0]!);
+      if (ready && !saved && d !== department && target === departmentPath(d)) {
+        void startDashboardRead(client, d, role, can);
+      }
+      choose(d, ready, () => {
         if (saved || (d === "scale" ? outsideScale : !location.startsWith(target))) go(target);
       });
     },
-    [choose, location, go, department, resume],
+    [choose, location, go, department, resume, client, role, can],
   );
 }
 

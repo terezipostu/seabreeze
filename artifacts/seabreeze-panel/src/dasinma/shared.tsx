@@ -1,3 +1,4 @@
+import { bakuYmd } from "@/lib/baku-time";
 import { WindowedBody } from "@/components/sb/windowed-body";
 import { useViewState } from "@/lib/view-memory";
 import { liveInterval } from "@/lib/live-updates";
@@ -14,6 +15,7 @@ import { cn } from "@/lib/utils";
 import { isLeadershipRole } from "@/lib/leadership";
 import { HoverFilterSelect } from "@/components/sb/hover-filter-select";
 
+export { bakuYmd };
 export const BASE = "/dasinma";
 export const isHaulingLeadership = isLeadershipRole;
 export const HAULING_REFRESH_MS = liveInterval(5_000);
@@ -32,10 +34,6 @@ export function useListPage(filters: object) {
 // ------------------------------------------------------------------ Baku dates & periods
 
 const DAY = 86_400_000;
-/** Baku calendar date (UTC+4, no DST) of a moment, as yyyy-mm-dd. */
-export function bakuYmd(d = new Date()): string {
-  return new Date(d.getTime() + 4 * 3_600_000).toISOString().slice(0, 10);
-}
 function shift(ymd: string, days: number): string {
   return new Date(Date.parse(`${ymd}T00:00:00Z`) + days * DAY).toISOString().slice(0, 10);
 }

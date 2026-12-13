@@ -33,3 +33,22 @@ test("stale numbers stay visible during refresh, never across a session clear", 
     assert.equal(queryClient.getQueryDefaults([endpoint]).staleTime, undefined);
   }
 });
+
+test("badge counts reuse a rapid remount but explicit updates and expiry still win", async () => {
+  try {
+    for (const endpoint of ["/api/bot/requests/count", "/api/cargo/count", "/api/devices/count"]) {
+      const queryKey = [endpoint];
+      let count = 0;
+      const load = () => queryClient.fetchQuery({ queryKey, queryFn: async () => ++count });
+      assert.equal(await load(), 1);
+      assert.equal(await load(), 1);
+      await queryClient.invalidateQueries({ queryKey });
+      assert.equal(await load(), 2);
+      queryClient.setQueryData(queryKey, 2, { updatedAt: Date.now() - 2100 });
+      assert.equal(await load(), 3);
+      assert.equal(queryClient.getQueryDefaults([endpoint.replace("/count", "")]).staleTime, undefined);
+    }
+  } finally {
+    queryClient.clear();
+  }
+});

@@ -1,3 +1,4 @@
+import { overviewQuery } from "@/lib/department-queries";
 import { WindowedBody } from "@/components/sb/windowed-body";
 import { useViewState } from "@/lib/view-memory";
 import { liveInterval } from "@/lib/live-updates";
@@ -7,7 +8,7 @@ import { Link, useLocation, useSearch } from "wouter";
 import { useQuery, useQueryClient, type QueryClient, type UseQueryResult } from "@tanstack/react-query";
 import { ArrowDownToLine, ArrowUpFromLine, ChevronRight, FileSpreadsheet, Package, X } from "lucide-react";
 import {
-  customFetch, getCountCargoQueryKey, getGetCargoQueryKey, getListCargoQueryKey,
+  getCountCargoQueryKey, getGetCargoQueryKey, getListCargoQueryKey,
   useCountCargo, useDecideCargo, useGetCargo, useListCargo,
   type Cargo, type CargoDecisionInputAction, type CargoDetail, type CargoDirection, type CargoList, type CargoRecord, type ListCargoParams,
 } from "@workspace/api-client-react";
@@ -270,10 +271,8 @@ export function CargoBoard({ variant, title, sub, canDecide = false, canExport =
   if (warehouseDirection !== "all") warehouseParams.set("direction", warehouseDirection);
   const warehouseExportQuery = warehouseParams.toString();
   warehouseParams.set("page", String(page));
-  const overviewQuery = warehouseParams.toString();
   const overview = useQuery({
-    queryKey: ["/api/cargo/overview", overviewQuery],
-    queryFn: ({ signal }) => customFetch<WarehouseOverview>(`/api/cargo/overview?${overviewQuery}`, { signal, responseType: "json" }),
+    ...overviewQuery<WarehouseOverview>(warehouseParams.toString()),
     enabled: warehouse, refetchInterval: liveInterval(30_000),
   });
   const warehousePeriod: PeriodControl = {
