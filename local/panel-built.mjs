@@ -1,3 +1,4 @@
+import { localTimings } from "./timing.mjs";
 import http from "node:http";
 import path from "node:path";
 import { createReadStream } from "node:fs";
@@ -89,7 +90,7 @@ function representation(files, pathname, header) {
   return match;
 }
 
-export async function createBuiltPanel({ root, apiPort }) {
+export async function createBuiltPanel({ root, apiPort, measure }) {
   const files = await fileMap(root);
   const index = files.get("/index.html");
   if (!index) throw new Error("Compiled panel index.html missing");
@@ -97,7 +98,10 @@ export async function createBuiltPanel({ root, apiPort }) {
     const raw = req.url ?? "";
     if (!raw.startsWith("/") || raw.startsWith("//")) return end(res, 400, "Invalid path");
     const rawPath = raw.split("?", 1)[0];
-    if (rawPath === "/api" || rawPath.startsWith("/api/")) return proxy(req, res, apiPort);
+    if (rawPath === "/api" || rawPath.startsWith("/api/")) {
+      measure?.(rawPath, res);
+      return proxy(req, res, apiPort);
+    }
     // Encoded path separators, dot segments and control characters are never file names.
     let pathname;
     try { pathname = decodeURIComponent(rawPath); }
@@ -133,7 +137,8 @@ export async function createBuiltPanel({ root, apiPort }) {
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const [root, panelPort, apiPort] = process.argv.slice(2);
   try {
-    const server = await createBuiltPanel({ root, apiPort: Number(apiPort) });
+    const measure = process.env.SEABREEZE_LOCAL_TIMING === "1" ? localTimings() : undefined;
+    const server = await createBuiltPanel({ root, apiPort: Number(apiPort), measure });
     server.on("error", err => { console.error("Built panel failed:", err.code ?? "unknown"); process.exitCode = 1; });
     server.listen(Number(panelPort), "0.0.0.0", () => console.log("Compiled panel listening on " + panelPort));
   } catch { console.error("Compiled panel could not start"); process.exitCode = 1; }

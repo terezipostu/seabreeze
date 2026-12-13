@@ -173,24 +173,44 @@ function watch(name, child) {
 process.on("SIGINT", () => { void stop(0); });
 process.on("SIGTERM", () => { void stop(0); });
 
+// On supporting Node releases reuse compiled JavaScript on later starts.
+// This only applies to the local API after build validation. Older runtimes
+// ignore the option. Preserve the operator's cache location or opt-out.
+if (built && !env.NODE_COMPILE_CACHE && !env.NODE_DISABLE_COMPILE_CACHE) {
+  apiEnv.NODE_COMPILE_CACHE = path.join(root, ".cache", "api");
+}
 apiChild = spawn(process.execPath, ["--enable-source-maps", "./dist/index.mjs"], {
   cwd: apiDir,
   stdio: ["ignore", "inherit", "inherit", "ipc"],
   shell: false, windowsHide: true, env: { ...env, ...apiEnv },
 });
 watch("API serveri", apiChild);
+const timings = built && env.SEABREEZE_LOCAL_TIMING === "1";
 panelChild = built
   ? spawn(process.execPath, [path.join(root, "local", "panel-built.mjs"),
       path.join(root, "artifacts", "seabreeze-panel", "dist", "local-built"), String(panelPort), String(apiPort)], {
       cwd: root, stdio: ["ignore", "inherit", "inherit"], shell: false, windowsHide: true,
       // The static child has no need for the project's database or bot credentials.
-      env: process.env,
+      env: { ...process.env, SEABREEZE_LOCAL_TIMING: timings ? "1" : "0" },
     })
   : spawn(process.execPath, [vite, "--config", "vite.config.ts", "--host", "0.0.0.0"], {
       cwd: panelDir, stdio: ["ignore", "inherit", "inherit"], shell: false,
       env: { ...env, ...panelEnv, VITE_SEABREEZE_LOCAL_BUILT: "0" },
     });
 watch("Panel", panelChild);
+
+if (timings) {
+  setTimeout(async () => {
+    if (stopping) return;
+    try {
+      const { measureDatabase } = await import("./timing.mjs");
+      const ms = await measureDatabase(env.DATABASE_URL);
+      if (!stopping) console.log(`[Sürət] Baza — ${ms} ms (3 sadə sorğunun medianı)`);
+    } catch {
+      if (!stopping) console.log("[Sürət] Baza vaxtını ölçmək alınmadı.");
+    }
+  }, 1800).unref();
+}
 
 // Do not use Ctrl+C as the recommended Windows path: the enclosing pnpm
 // command/batch shell and other console children may also receive that signal.
