@@ -23,16 +23,21 @@ export class CatalogCache {
   vehicles = new Map<string, { id: number; make: string | null }>();
 
   async load(): Promise<void> {
-    for (const c of await db.select().from(companiesTable))
-      this.companies.set(c.name.toLowerCase(), { id: c.id, name: c.name });
-    for (const p of await db.select().from(projectsTable))
-      this.projects.set(p.name.toLowerCase(), { id: p.id, name: p.name });
-    for (const p of await db.select().from(productsTable))
-      this.products.set(p.name.toLowerCase(), { id: p.id, name: p.name });
-    for (const d of await db.select().from(driversTable))
-      this.drivers.set(d.fullName.toLowerCase(), { id: d.id, name: d.fullName });
-    for (const v of await db.select().from(vehiclesTable))
-      this.vehicles.set(v.plateNumber, { id: v.id, make: v.make });
+    // Only fetch fields used during import. Limit concurrent scans to three.
+    const [companies, projects, products] = await Promise.all([
+      db.select({ id: companiesTable.id, name: companiesTable.name }).from(companiesTable),
+      db.select({ id: projectsTable.id, name: projectsTable.name }).from(projectsTable),
+      db.select({ id: productsTable.id, name: productsTable.name }).from(productsTable),
+    ]);
+    for (const c of companies) this.companies.set(c.name.toLowerCase(), c);
+    for (const p of projects) this.projects.set(p.name.toLowerCase(), p);
+    for (const p of products) this.products.set(p.name.toLowerCase(), p);
+    const [drivers, vehicles] = await Promise.all([
+      db.select({ id: driversTable.id, name: driversTable.fullName }).from(driversTable),
+      db.select({ id: vehiclesTable.id, plate: vehiclesTable.plateNumber, make: vehiclesTable.make }).from(vehiclesTable),
+    ]);
+    for (const d of drivers) this.drivers.set(d.name.toLowerCase(), d);
+    for (const v of vehicles) this.vehicles.set(v.plate, { id: v.id, make: v.make });
   }
 }
 
@@ -54,10 +59,12 @@ export async function resolveCompany(
   const key = n.toLowerCase();
   const cached = cache?.companies.get(key);
   if (cached) return cached;
+  // Both operands must use PostgreSQL's case rules. JS may lowercase Ç or
+  // İ differently, causing an exact duplicate to be missed on a C database.
   const [existing] = await db
     .select()
     .from(companiesTable)
-    .where(sql`lower(${companiesTable.name}) = ${key}`);
+    .where(sql`lower(${companiesTable.name}) = lower(${n})`).limit(1);
   if (existing) {
     const r = { id: existing.id, name: existing.name };
     cache?.companies.set(key, r);
@@ -70,7 +77,7 @@ export async function resolveCompany(
     .onConflictDoNothing()
     .returning();
   const created =
-    inserted ?? (await db.select().from(companiesTable).where(sql`lower(${companiesTable.name}) = ${key}`))[0];
+    inserted ?? (await db.select().from(companiesTable).where(eq(companiesTable.name, n)))[0];
   const r = { id: created!.id, name: created!.name };
   cache?.companies.set(key, r);
   return r;
@@ -97,7 +104,7 @@ export async function resolveProject(
   const [existing] = await db
     .select()
     .from(projectsTable)
-    .where(sql`lower(${projectsTable.name}) = ${key}`);
+    .where(sql`lower(${projectsTable.name}) = lower(${n})`).limit(1);
   if (existing) {
     const r = { id: existing.id, name: existing.name };
     cache?.projects.set(key, r);
@@ -109,7 +116,7 @@ export async function resolveProject(
     .onConflictDoNothing()
     .returning();
   const created =
-    inserted ?? (await db.select().from(projectsTable).where(sql`lower(${projectsTable.name}) = ${key}`))[0];
+    inserted ?? (await db.select().from(projectsTable).where(eq(projectsTable.name, n)))[0];
   const r = { id: created!.id, name: created!.name };
   cache?.projects.set(key, r);
   return r;
@@ -137,7 +144,7 @@ export async function resolveProduct(
   const [existing] = await db
     .select()
     .from(productsTable)
-    .where(sql`lower(${productsTable.name}) = ${key}`);
+    .where(sql`lower(${productsTable.name}) = lower(${n})`).limit(1);
   if (existing) {
     const r = { id: existing.id, name: existing.name };
     cache?.products.set(key, r);
@@ -149,7 +156,7 @@ export async function resolveProduct(
     .onConflictDoNothing()
     .returning();
   const created =
-    inserted ?? (await db.select().from(productsTable).where(sql`lower(${productsTable.name}) = ${key}`))[0];
+    inserted ?? (await db.select().from(productsTable).where(eq(productsTable.name, n)))[0];
   const r = { id: created!.id, name: created!.name };
   cache?.products.set(key, r);
   return r;
@@ -187,7 +194,7 @@ export async function resolveDriver(
   const [existing] = await db
     .select()
     .from(driversTable)
-    .where(sql`lower(${driversTable.fullName}) = ${key}`);
+    .where(sql`lower(${driversTable.fullName}) = lower(${n})`).limit(1);
   if (existing) {
     if (p && p !== existing.phone) {
       await db

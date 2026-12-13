@@ -21,7 +21,7 @@ export function registrationTemplateRows(input: unknown): TemplateRow[] {
       if (value.length > (kind === "plates" ? 30 : 150) || /[\u0000-\u001f\u007f-\u009f]/u.test(value)) throw new Error("Şablonda yararsız simvol və ya uzun ad var");
       // Do not let the record's plate normalizer silently remove non-plate
       // characters. Foreign alphanumeric plates remain supported.
-      if (kind === "plates" && !/^[A-Z0-9ƏÖÜĞIİŞÇ][A-Z0-9ƏÖÜĞIİŞÇ ._-]*$/u.test(value.toUpperCase())) throw new Error("Maşın nömrəsində yararsız simvol var: " + value);
+      if (kind === "plates" && !/^[A-Z0-9ƏÖÜĞIİŞÇ][A-Z0-9ƏÖÜĞIİŞÇ ._-]*$/u.test(value.toUpperCase())) throw new Error(`Maşın nömrəsində yararsız simvol var: ${value}`);
       const matchKey = kind === "plates"
         ? value.toUpperCase().replace(/[\s\-_.]/g, "").replace(/İ/g, "I")
         : value.replace(/\s+/g, " ").toLocaleLowerCase("az");

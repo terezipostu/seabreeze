@@ -128,9 +128,9 @@ router.post("/companies", requirePermission("catalogs.add"), async (req, res): P
     return;
   }
   const [exists] = await db
-    .select()
+    .select({ id: companiesTable.id })
     .from(companiesTable)
-    .where(sql`lower(${companiesTable.name}) = ${name.toLowerCase()}`);
+    .where(sql`lower(${companiesTable.name}) = lower(${name})`).limit(1);
   if (exists) {
     res.status(409).json({ error: "Bu adda şirkət artıq mövcuddur" });
     return;
@@ -138,7 +138,12 @@ router.post("/companies", requirePermission("catalogs.add"), async (req, res): P
   const [row] = await db
     .insert(companiesTable)
     .values({ name, createdById: req.user!.id })
+    .onConflictDoNothing()
     .returning();
+  if (!row) {
+    res.status(409).json({ error: "Bu adda şirkət artıq mövcuddur" });
+    return;
+  }
   await logFromRequest(req, {
     action: "catalog.create",
     entityType: "company",
@@ -273,9 +278,9 @@ router.post("/projects", requirePermission("catalogs.add"), async (req, res): Pr
     return;
   }
   const [exists] = await db
-    .select()
+    .select({ id: projectsTable.id })
     .from(projectsTable)
-    .where(sql`lower(${projectsTable.name}) = ${name.toLowerCase()}`);
+    .where(sql`lower(${projectsTable.name}) = lower(${name})`).limit(1);
   if (exists) {
     res.status(409).json({ error: "Bu adda layihə artıq mövcuddur" });
     return;
@@ -283,7 +288,12 @@ router.post("/projects", requirePermission("catalogs.add"), async (req, res): Pr
   const [row] = await db
     .insert(projectsTable)
     .values({ name, createdById: req.user!.id })
+    .onConflictDoNothing()
     .returning();
+  if (!row) {
+    res.status(409).json({ error: "Bu adda layihə artıq mövcuddur" });
+    return;
+  }
   await logFromRequest(req, {
     action: "catalog.create",
     entityType: "project",
@@ -416,9 +426,9 @@ router.post("/products", requirePermission("catalogs.add"), async (req, res): Pr
     return;
   }
   const [exists] = await db
-    .select()
+    .select({ id: productsTable.id })
     .from(productsTable)
-    .where(sql`lower(${productsTable.name}) = ${name.toLowerCase()}`);
+    .where(sql`lower(${productsTable.name}) = lower(${name})`).limit(1);
   if (exists) {
     res.status(409).json({ error: "Bu adda mal artıq mövcuddur" });
     return;
@@ -426,7 +436,12 @@ router.post("/products", requirePermission("catalogs.add"), async (req, res): Pr
   const [row] = await db
     .insert(productsTable)
     .values({ name, defaultUnit: parsed.data.defaultUnit ?? null, createdById: req.user!.id })
+    .onConflictDoNothing()
     .returning();
+  if (!row) {
+    res.status(409).json({ error: "Bu adda mal artıq mövcuddur" });
+    return;
+  }
   await logFromRequest(req, {
     action: "catalog.create",
     entityType: "product",
