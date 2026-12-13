@@ -17,7 +17,8 @@
  *
  * Nothing here writes.
  */
-import { and, eq, inArray, sql, type SQL } from "drizzle-orm";
+import { sharedRead } from "../shared-read";
+import { and, desc, eq, inArray, or, sql, type SQL } from "drizzle-orm";
 import type { AnyPgColumn } from "drizzle-orm/pg-core";
 import {
   db,
@@ -36,6 +37,7 @@ import {
 } from "@workspace/db";
 import { buildRecordConditions, LINE_UNIT_KEY, writtenName, type RecordFilters, type WithoutKey } from "../record-filters";
 import {
+  RECORD_KG_SUBTOTALS,
   RECORD_MEASURES,
   bakuDayOf,
   bucketFigures,
@@ -309,13 +311,7 @@ async function periodReport(c: Context): Promise<Built> {
 // ---------------------------------------------------------------- by a name the record writes
 
 type Group = Weights & { records: number; cancelled: number };
-const GROUP_MEASURES = { records: M.records, scaleKg: M.scaleKg, documentKg: M.documentKg, historicalKg: M.historicalKg, cancelled: M.cancelled };
 const GROUP_COLUMNS: ReportColumn[] = [C.records, ...WEIGHTS, C.cancelled];
-
-async function groupTotals(c: Context): Promise<Record<string, ReportCell>> {
-  const totals = await figuresBetween(c.start, c.end, c.conds);
-  return { records: totals.records, ...weightsOf(totals), cancelled: totals.cancelled };
-}
 
 const groupCells = (g: Group): Record<string, ReportCell> => ({ records: g.records, ...weightsOf(g), cancelled: g.cancelled });
 
@@ -323,14 +319,23 @@ const groupCells = (g: Group): Record<string, ReportCell> => ({ records: g.recor
 const busiestFirst = <G extends Group & { label: string }>(a: G, b: G): number => b.records - a.records || b.cancelled - a.cancelled || byName(a.label, b.label);
 
 async function nameReport(c: Context, column: AnyPgColumn, heading: string, by: { name: "senderCompanyName" | "projectName"; without: WithoutKey }): Promise<Built> {
-  const [groups, totals] = await Promise.all([
-    db
-      .select({ name: writtenName(column), ...GROUP_MEASURES })
-      .from(T)
-      .where(inScope(c))
-      .groupBy(sql`1`),
-    groupTotals(c),
-  ]);
+  // Aggregate once per name. Compute the grand total over the much smaller
+  // set of exact decimal subtotals, preserving the real "unnamed" group.
+  const grouped = db.select({
+    name: writtenName(column).as("name"),
+    records: M.records.as("records"), cancelled: M.cancelled.as("cancelled"),
+    scaleKg: RECORD_KG_SUBTOTALS.scaleKg.as("scale_kg"),
+    documentKg: RECORD_KG_SUBTOTALS.documentKg.as("document_kg"),
+    historicalKg: RECORD_KG_SUBTOTALS.historicalKg.as("historical_kg"),
+  }).from(T).where(inScope(c)).groupBy(sql`1`).as("by_name");
+  const sum = (value: SQL.Aliased) => sql<number>`coalesce(sum(${value}), 0)::float`;
+  const result = await db.select({
+    name: grouped.name, grand: sql<number>`grouping(${grouped.name})`,
+    records: sum(grouped.records), cancelled: sum(grouped.cancelled),
+    scaleKg: sum(grouped.scaleKg), documentKg: sum(grouped.documentKg), historicalKg: sum(grouped.historicalKg),
+  }).from(grouped).groupBy(sql`grouping sets ((1), ())`);
+  const groups = result.filter(g => !g.grand);
+  const totals = groupCells(result.find(g => g.grand)!);
   const scope = periodScope(c);
   const named = groups.filter((g) => g.name !== null).map((g) => ({ ...g, label: g.name! }));
   const rows = [...named.sort(busiestFirst), ...groups.filter((g) => g.name === null).map((g) => ({ ...g, label: NOT_GIVEN }))].map((g): ReportRow => {
@@ -350,22 +355,25 @@ async function nameReport(c: Context, column: AnyPgColumn, heading: string, by: 
 async function operatorReport(c: Context): Promise<Built> {
   // a historical row was made by an import, whoever ran it — all of them are one row
   const creator = sql<number | null>`case when ${historical} then null else ${T.createdById} end`;
-  const [groups, totals] = await Promise.all([
-    db
-      .select({ origin: T.origin, creator, ...GROUP_MEASURES })
-      .from(T)
-      .where(inScope(c))
-      .groupBy(sql`1`, sql`2`),
-    groupTotals(c),
-  ]);
-  const ids = groups.flatMap((g) => (g.origin === "panel" && g.creator !== null ? [g.creator] : []));
-  const users = ids.length ? await db.select({ id: usersTable.id, fullName: usersTable.fullName }).from(usersTable).where(inArray(usersTable.id, ids)) : [];
-  const nameOf = new Map(users.map((u) => [u.id, u.fullName]));
+  // Resolve names only for the grouped creators, not every source record.
+  const perCreator = db.select({
+    origin: T.origin, creator: creator.as("creator"), grand: sql<number>`grouping(${T.origin})`.as("grand"),
+    records: M.records.as("records"), scaleKg: M.scaleKg.as("scale_kg"),
+    documentKg: M.documentKg.as("document_kg"), historicalKg: M.historicalKg.as("historical_kg"),
+    cancelled: M.cancelled.as("cancelled"),
+  }).from(T).where(inScope(c)).groupBy(sql`grouping sets ((1, 2), ())`).as("per_creator");
+  const result = await db.select({
+    origin: perCreator.origin, creator: perCreator.creator, grand: perCreator.grand,
+    records: perCreator.records, scaleKg: perCreator.scaleKg, documentKg: perCreator.documentKg,
+    historicalKg: perCreator.historicalKg, cancelled: perCreator.cancelled, fullName: usersTable.fullName,
+  }).from(perCreator).leftJoin(usersTable, eq(usersTable.id, perCreator.creator));
+  const groups = result.filter(g => !g.grand);
+  const totals = groupCells(result.find(g => g.grand)!);
   const scope = periodScope(c);
 
   const people = groups
     .filter((g) => g.origin === "panel" && g.creator !== null)
-    .map((g) => ({ ...g, label: nameOf.get(g.creator!) ?? NOT_GIVEN, own: { ...scope, origin: "panel", createdById: String(g.creator) } }))
+    .map((g) => ({ ...g, label: g.fullName ?? NOT_GIVEN, own: { ...scope, origin: "panel", createdById: String(g.creator) } }))
     .sort(busiestFirst);
   const unnamed = groups.filter((g) => g.origin === "panel" && g.creator === null).map((g) => ({ ...g, label: NOT_GIVEN, own: { ...scope, origin: "panel", without: "creator" } }));
   const imported = groups.filter((g) => g.origin !== "panel").map((g) => ({ ...g, label: ORIGIN_LABELS[g.origin], own: { ...scope, origin: g.origin } }));
@@ -405,6 +413,7 @@ function materialLines(c: Context): SQL {
       ${LINE_UNIT_KEY} as unit_key,
       ${L.quantity} as quantity,
       ${L.documentWeightKg} as line_kg,
+      row_number() over (partition by ${T.id} ${c.params.productId ? sql`, ${L.productId}` : sql``}) as line_number,
       count(*) over w as lines,
       count(${L.documentWeightKg}) over w as weighed_lines,
       sum(${L.documentWeightKg}::numeric) over w as lines_kg,
@@ -442,11 +451,17 @@ type MaterialRow = {
   scale_kg: number;
   document_kg: number;
   historical_kg: number;
+  whole_scale: number;
+  whole_document: number;
+  whole_historical: number;
 };
 
 async function materialReport(c: Context): Promise<Built> {
   // the product filter picks lines here: a record's other goods are not rows of the report
   const lineFilter = c.params.productId ? sql`where product_id = ${c.params.productId}` : sql``;
+  // Count each record's whole weight once, even for repeated lines of
+  // the selected product. Line shares still use ALL lines of the record.
+  const whole = (kg: SQL) => sql`coalesce(sum(${kg}::numeric) filter (where live and line_number = 1), 0)::float`;
   const found = (
     await db.execute<MaterialRow>(sql`
       with x as (${materialLines(c)})
@@ -459,25 +474,13 @@ async function materialReport(c: Context): Promise<Built> {
         (sum(quantity::numeric) filter (where live))::float as quantity,
         ${shareSum(SCALE_SHARE)} as scale_kg,
         ${shareSum(DOCUMENT_SHARE)} as document_kg,
-        ${shareSum(HISTORICAL_SHARE)} as historical_kg
+        ${shareSum(HISTORICAL_SHARE)} as historical_kg,
+        ${whole(sql`scale_kg`)} as whole_scale,
+        ${whole(sql`document_kg`)} as whole_document,
+        ${whole(sql`historical_kg`)} as whole_historical
       from x ${lineFilter}
       group by grouping sets ((name, unit_key), (unit_key), ())`)
   ).rows;
-  // what the same records weigh as whole records — to say how much went to no row
-  const whole = (
-    await db.execute<{ scale_kg: number; document_kg: number; historical_kg: number }>(sql`
-      with x as (${materialLines(c)})
-      select
-        coalesce(sum(scale_kg::numeric) filter (where live), 0)::float as scale_kg,
-        coalesce(sum(document_kg::numeric) filter (where live), 0)::float as document_kg,
-        coalesce(sum(historical_kg::numeric) filter (where live), 0)::float as historical_kg
-      from (
-        select record_id, bool_and(live) as live, max(scale_kg) as scale_kg, max(document_kg) as document_kg, max(historical_kg) as historical_kg
-        from x ${lineFilter}
-        group by record_id
-      ) r`)
-  ).rows[0]!;
-
   const total = found.find((r) => r.level === 3)!;
   const scope = periodScope(c);
   const materials = found
@@ -504,9 +507,9 @@ async function materialReport(c: Context): Promise<Built> {
     .map(({ unit, quantity }) => ({ unit, quantity }));
 
   const left = [
-    { label: "tərəzi çəkisindən", kg: round3(whole.scale_kg - total.scale_kg) },
-    { label: "sənəd üzrə çəkidən", kg: round3(whole.document_kg - total.document_kg) },
-    { label: "tarixi Excel çəkisindən", kg: round3(whole.historical_kg - total.historical_kg) },
+    { label: "tərəzi çəkisindən", kg: round3(total.whole_scale - total.scale_kg) },
+    { label: "sənəd üzrə çəkidən", kg: round3(total.whole_document - total.document_kg) },
+    { label: "tarixi Excel çəkisindən", kg: round3(total.whole_historical - total.historical_kg) },
   ].filter((w) => w.kg > 0);
   const notes = [NOTE.weights];
   if (left.length)
@@ -628,7 +631,14 @@ const ISSUE: Record<ReportIssue, SQL> = {
   )})`,
 };
 
-function issueDetail(issue: ReportIssue, r: RecordRow, missing: string): string {
+const issueFields = {
+  id: T.id, operationType: T.operationType, entryAt: T.entryAt, exitAt: T.exitAt, operationDate: T.operationDate,
+  createdAt: T.createdAt, plateNumber: T.plateNumber, senderCompanyName: T.senderCompanyName,
+  grossKg: T.grossKg, tareKg: T.tareKg, netKg: T.netKg,
+};
+type IssueRecord = Pick<RecordRow, keyof typeof issueFields>;
+
+function issueDetail(issue: ReportIssue, r: IssueRecord, missing: string): string {
   if (issue === "open_entry") return r.entryAt ? `Giriş: ${formatBakuDateTime(r.entryAt)}` : "";
   if (issue === "net_mismatch") {
     const computed = round3((r.grossKg ?? 0) - (r.tareKg ?? 0));
@@ -662,55 +672,38 @@ async function discrepancyReport(c: Context): Promise<Built> {
   const issues = REPORT_ISSUES.map((key) => ({ key, label: REPORT_ISSUE_LABELS[key], count: Number(counts[key] ?? 0) }));
   const picked = c.params.issue;
 
-  /** One row per record and kind of discrepancy, the latest record first. */
-  const findings = async (offset: number, limit: number | null): Promise<Finding[]> =>
-    (
-      await db.execute<Finding>(sql`
-        select
-          ${T.id} as id,
-          i.issue as issue,
-          concat_ws(',', ${sql.join(
-            MISSING.map((m) => sql`case when ${m.missing} then ${sql.raw(`'${m.key}'`)} end`),
-            sql`, `,
-          )}) as missing
-        from ${T}
-        cross join lateral (values
-          (1, 'open_entry', ${ISSUE.open_entry}),
-          (2, 'net_mismatch', ${ISSUE.net_mismatch}),
-          (3, 'missing_field', ${ISSUE.missing_field})
-        ) as i(ord, issue, found)
-        where ${where} and i.found ${picked ? sql`and i.issue = ${picked}` : sql``}
-        order by ${effectiveAt} desc, ${T.id} desc, i.ord
-        ${limit === null ? sql`` : sql`limit ${limit}`} offset ${offset}`)
-    ).rows;
-
-  const rowsOf = async (found: Finding[]): Promise<ReportRow[]> => {
-    if (!found.length) return [];
-    const records = await db
-      .select()
-      .from(T)
-      .where(inArray(T.id, [...new Set(found.map((f) => f.id))]));
-    const byId = new Map(records.map((r) => [r.id, r]));
-    return found.flatMap((f): ReportRow[] => {
-      const r = byId.get(f.id);
-      if (!r) return [];
-      return [
-        {
-          cells: {
-            issue: REPORT_ISSUE_LABELS[f.issue],
-            date: bakuDateString(r.entryAt ?? r.exitAt ?? r.operationDate ?? r.createdAt),
-            type: OPERATION_TYPE_LABELS[r.operationType],
-            plate: r.plateNumber,
-            company: r.senderCompanyName,
-            detail: issueDetail(f.issue, r, f.missing),
-          },
-          filter: null,
-          cancelledFilter: null,
-          recordId: r.id,
-        },
-      ];
-    });
+  // Exclude clean records before expanding the possible issues. A page
+  // carries its own display fields. Exports keep the compact ID list and
+  // hydrate just one chunk at a time.
+  const matches = picked ? ISSUE[picked] : or(...REPORT_ISSUES.map(key => ISSUE[key]));
+  const findingFields = {
+    id: T.id,
+    issue: sql<ReportIssue>`i.issue`,
+    missing: sql<string>`concat_ws(',', ${sql.join(
+      MISSING.map(m => sql`case when ${m.missing} then ${sql.raw(`'${m.key}'`)} end`), sql`, `,
+    )})`,
   };
+  const issuesForRecord = sql`lateral (values
+    (1, 'open_entry', ${ISSUE.open_entry}),
+    (2, 'net_mismatch', ${ISSUE.net_mismatch}),
+    (3, 'missing_field', ${ISSUE.missing_field})
+  ) as i(ord, issue, found)`;
+  const condition = and(where, matches, picked ? sql`i.issue = ${picked}` : undefined);
+  const order = [desc(effectiveAt), desc(T.id), sql`i.ord`];
+
+  const rowOf = (f: Finding, r: IssueRecord): ReportRow => ({
+    cells: {
+      issue: REPORT_ISSUE_LABELS[f.issue],
+      date: bakuDateString(r.entryAt ?? r.exitAt ?? r.operationDate ?? r.createdAt),
+      type: OPERATION_TYPE_LABELS[r.operationType],
+      plate: r.plateNumber,
+      company: r.senderCompanyName,
+      detail: issueDetail(f.issue, r, f.missing),
+    },
+    filter: null,
+    cancelledFilter: null,
+    recordId: r.id,
+  });
 
   const notes = [NOTE.openEntry, NOTE.netMismatch, NOTE.missingField];
   const fields = MISSING.map((m, i) => ({ label: m.label, count: Number(counts[`f${i}`] ?? 0) }))
@@ -732,11 +725,24 @@ async function discrepancyReport(c: Context): Promise<Built> {
     notes,
     issues,
     total: picked ? (issues.find((i) => i.key === picked)?.count ?? 0) : issues.reduce((n, i) => n + i.count, 0),
-    rows: async (offset, limit) => rowsOf(await findings(offset, limit)),
-    // The export asks for the findings once and reads the records behind them in chunks.
+    rows: async (offset, limit) => {
+      const q = db.select({ ...issueFields, ...findingFields }).from(T)
+        .innerJoin(issuesForRecord, sql`i.found`).where(condition).orderBy(...order).offset(offset);
+      const page = await (limit === null ? q : q.limit(limit));
+      return page.map(row => rowOf(row, row));
+    },
     each: async (emit) => {
-      const all = await findings(0, null);
-      for (let i = 0; i < all.length; i += EXPORT_CHUNK) for (const row of await rowsOf(all.slice(i, i + EXPORT_CHUNK))) emit(row);
+      const all = await db.select(findingFields).from(T)
+        .innerJoin(issuesForRecord, sql`i.found`).where(condition).orderBy(...order);
+      for (let i = 0; i < all.length; i += EXPORT_CHUNK) {
+        const chunk = all.slice(i, i + EXPORT_CHUNK);
+        const records = await db.select(issueFields).from(T).where(inArray(T.id, [...new Set(chunk.map(f => f.id))]));
+        const byId = new Map(records.map(r => [r.id, r]));
+        for (const f of chunk) {
+          const record = byId.get(f.id);
+          if (record) emit(rowOf(f, record));
+        }
+      }
     },
   };
 }
@@ -783,8 +789,12 @@ function head(c: Context, built: Built): Omit<ScaleReport, "rows" | "page" | "pa
 /** One page of a report with the totals of the whole report. */
 export async function scaleReport(params: ScaleReportParams, user: Pick<User, "role">, now: Date, page: number, pageSize: number): Promise<ScaleReport> {
   const c = contextOf(params, user, now);
-  const built = await build(c);
-  return { ...head(c, built), rows: await built.rows((page - 1) * pageSize, pageSize), page, pageSize };
+  // Only overlap identical authorized pages. Include resolved dates for
+  // requests spanning midnight. Exports keep their own cursor and audit.
+  return sharedRead(["scale-report", user.role, c.dateFrom, c.dateTo, params, page, pageSize], async () => {
+    const built = await build(c);
+    return { ...head(c, built), rows: await built.rows((page - 1) * pageSize, pageSize), page, pageSize };
+  });
 }
 
 export type ScaleReportExport = {

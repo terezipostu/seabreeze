@@ -15,7 +15,7 @@ import { pendingBotRequestsQuery } from "../lib/bot-records";
 import { pendingCargoQuery } from "../lib/cargo";
 import { onSiteCondition, effectiveAt, recordPageQuery } from "../lib/records";
 import { overlappingQuery } from "../lib/imports/sessions";
-import { combine, rawRows, selectedRows } from "../lib/summary-query";
+import { combine, rawRows, runDashboard, selectedRows } from "../lib/summary-query";
 import { OPERATION_TYPE_LABELS } from "../lib/meta";
 import { bakuDayStart, bakuDayEnd, addDays, shiftWindow, dateProblem } from "../lib/time";
 import { exitedBetween, figuresQuery, madeInPanel, notCancelled, periodOf, placedBetween, type RecordFigures } from "../lib/record-measures";
@@ -128,7 +128,7 @@ router.get("/dashboard/summary", requirePermission("dashboard.full"), async (req
 });
 
 export function scaleSummary(role: string, dateFrom: string, dateTo: string) {
-  return { key: ["dashboard", role, dateFrom, dateTo], run: () => scaleQuery(dateFrom, dateTo).run() };
+  return { key: ["dashboard", role, dateFrom, dateTo], run: () => runDashboard(scaleQuery(dateFrom, dateTo)) };
 }
 
 export function scaleQuery(dateFrom: string, dateTo: string) {
@@ -212,7 +212,10 @@ export function operatorSummary(user: { id: number; role: string }, selected: { 
   const userId = user.id;
   return {
     key: ["shift", userId, user.role, label, start, end, !!selected],
-    run: () => shiftQuery(userId, start, end, label, !!selected).run(),
+    run: () => {
+      const query = shiftQuery(userId, start, end, label, !!selected);
+      return selected ? runDashboard(query) : query.run();
+    },
   };
 }
 

@@ -9,6 +9,18 @@ export type SummaryQuery<T> = {
   run: () => Promise<T>;
 };
 
+// Execute a bounded summary as a single statement, using the same decoding
+// as a session snapshot. Avoid taking a pool slot for every component.
+export async function runSnapshot<T>(query: SummaryQuery<T>): Promise<T> {
+  const { rows } = await db.execute<{ value: unknown }>(sql`select ${query.expression} as value`);
+  return query.decode(rows[0]!.value);
+}
+
+export function runDashboard<T>(query: SummaryQuery<T>): Promise<T> {
+  const enabled = process.env.SEABREEZE_QUERY_SNAPSHOT ?? process.env.SEABREEZE_LOCAL_POOL;
+  return enabled === "1" ? runSnapshot(query) : query.run();
+}
+
 export function rawRows<Row extends Record<string, unknown>>(statement: SQL): SummaryQuery<Row[]> {
   return {
     expression: sql`(select coalesce(json_agg(part), '[]'::json) from (${statement}) as part)`,

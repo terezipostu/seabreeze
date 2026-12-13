@@ -31,7 +31,8 @@ export function entrySummaries(user: User, hint: string, now: Date): Summary[] {
 export function prepareEntry(user: User, session: string | undefined, hint: string | undefined) {
   const enabled = process.env.SEABREEZE_ENTRY_READS ?? process.env.SEABREEZE_LOCAL_POOL;
   if (!session || !hint || enabled !== "1" || pool.waitingCount) return;
-  // Each summary takes at most four connections. Leave room for real requests.
+  // Keep the same conservative budget even for single-statement dashboards.
+  // The fallback can still take up to four connections per summary.
   const capacity = Math.floor((8 - (pool.totalCount - pool.idleCount)) / 4);
   if (capacity < 1) return;
   try {

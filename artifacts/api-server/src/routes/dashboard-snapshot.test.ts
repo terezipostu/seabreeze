@@ -118,6 +118,31 @@ test("each operator sees just their own shift, including device-bound sessions",
   }
 });
 
+test("each prepared entry dashboard uses one checkout and matches the independent reads", async () => {
+  const { entrySummaries } = await import("./entry-summary");
+  const original = process.env.SEABREEZE_QUERY_SNAPSHOT;
+  try {
+    for (const [account, hint] of [
+      ["root", "picker"], ["boss", "hauling"], ["first", "scale"], ["second", "scale"], ["store", "warehouse"],
+    ] as const) {
+      const [user] = await db.select().from(usersTable).where(eq(usersTable.id, ids.get(account)!));
+      const tasks = entrySummaries(user!, hint, new Date());
+      assert.ok(tasks.length, account);
+      for (const task of tasks) {
+        process.env.SEABREEZE_QUERY_SNAPSHOT = "0";
+        const expected = await task.run();
+        process.env.SEABREEZE_QUERY_SNAPSHOT = "1";
+        const start = reads;
+        assert.deepEqual(await task.run(), expected, account);
+        assert.equal(reads - start, 1, account);
+      }
+    }
+  } finally {
+    if (original === undefined) delete process.env.SEABREEZE_QUERY_SNAPSHOT;
+    else process.env.SEABREEZE_QUERY_SNAPSHOT = original;
+  }
+});
+
 test("later pages, transport filters and implicit shifts keep their regular reads", async () => {
   await compare(`/cargo/overview?${range}&page=2`, "root", false);
   await compare(`/hauling/dashboard?${range}&transportType=Qum`, "root", false);

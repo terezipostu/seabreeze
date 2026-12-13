@@ -23,6 +23,7 @@
  * department. Both functions take the moment that counts as now, and nothing
  * here writes.
  */
+import { sharedRead } from "../shared-read";
 import { and, asc, eq, gte, isNull, lt, lte, or, sql, type SQL } from "drizzle-orm";
 import { db, recordsTable, correctionRequestsTable, haulingOperationsTable, OPERATION_TYPES, type OperationType, type User } from "@workspace/db";
 import { RECORD_MEASURES, bucketFigures, exitedBetween, lastSevenDays } from "../record-measures";
@@ -203,8 +204,8 @@ export async function dailyDigest(date: string | undefined, user: Pick<User, "ro
   const currentDate = haulingOnly ? bakuDateString(now) : operationalDayOf(now);
   const w = operationalWindow(isValidDateString(date) ? date : currentDate);
   const [scale, hauling] = await Promise.all([
-    access.scale && !haulingOnly ? scaleDigest(w, user) : null,
-    access.hauling ? haulingDigest(w, haulingOnly) : null,
+    access.scale && !haulingOnly ? sharedRead(["daily-scale", user.role, w.date], () => scaleDigest(w, user)) : null,
+    access.hauling ? sharedRead(["daily-hauling", user.role, w.date, haulingOnly], () => haulingDigest(w, haulingOnly)) : null,
   ]);
   return { date: w.date, currentDate, scale, hauling };
 }
@@ -261,8 +262,8 @@ export async function tvBoard(user: Pick<User, "role">, access: DigestAccess, no
   const date = bakuDateString(now);
   const days = lastSevenDays(date);
   const [scale, hauling] = await Promise.all([
-    access.scale ? scaleBoard(date, days, user) : null,
-    access.hauling ? haulingBoard(date, days) : null,
+    access.scale ? sharedRead(["tv-scale", user.role, date], () => scaleBoard(date, days, user)) : null,
+    access.hauling ? sharedRead(["tv-hauling", user.role, date], () => haulingBoard(date, days)) : null,
   ]);
   return { date, scale, hauling };
 }

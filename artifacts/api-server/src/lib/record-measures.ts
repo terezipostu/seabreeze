@@ -38,18 +38,29 @@ export const historicalWeight: SQL = sql`coalesce(${T.netKg}, ${T.documentWeight
  * Kilograms added up as decimals: such a sum does not depend on the order of
  * the rows, so a total and the sum of its parts are the same number.
  */
-export function kgSum(value: SQL | AnyPgColumn, when: SQL): SQL<number> {
-  return sql<number>`coalesce(sum((${value})::numeric) filter (where ${when}), 0)::float`;
+function decimalKgSum(value: SQL | AnyPgColumn, when: SQL) {
+  return sql`coalesce(sum((${value})::numeric) filter (where ${when}), 0)`;
 }
+
+export function kgSum(value: SQL | AnyPgColumn, when: SQL): SQL<number> {
+  return sql<number>`${decimalKgSum(value, when)}::float`;
+}
+
+// Keep exact decimal subtotals inside SQL until the final projection.
+export const RECORD_KG_SUBTOTALS = {
+  scaleKg: decimalKgSum(T.netKg, sql`${notCancelled} and ${weighedInPanel}`),
+  documentKg: decimalKgSum(T.documentWeightKg, sql`${notCancelled} and ${weightByDocument}`),
+  historicalKg: decimalKgSum(historicalWeight, sql`${notCancelled} and ${historical}`),
+};
 
 /** Aggregates over any set of records. Each leaves cancelled records out by itself; `cancelled` counts only them. */
 export const RECORD_MEASURES = {
   records: sql<number>`(count(*) filter (where ${notCancelled}))::int`,
   /** Records with an entry time; such a record is placed by that time. */
   entries: sql<number>`(count(*) filter (where ${notCancelled} and ${T.entryAt} is not null))::int`,
-  scaleKg: kgSum(T.netKg, sql`${notCancelled} and ${weighedInPanel}`),
-  documentKg: kgSum(T.documentWeightKg, sql`${notCancelled} and ${weightByDocument}`),
-  historicalKg: kgSum(historicalWeight, sql`${notCancelled} and ${historical}`),
+  scaleKg: sql<number>`${RECORD_KG_SUBTOTALS.scaleKg}::float`,
+  documentKg: sql<number>`${RECORD_KG_SUBTOTALS.documentKg}::float`,
+  historicalKg: sql<number>`${RECORD_KG_SUBTOTALS.historicalKg}::float`,
   historicalRecords: sql<number>`(count(*) filter (where ${notCancelled} and ${historical}))::int`,
   cancelled: sql<number>`(count(*) filter (where ${isCancelled}))::int`,
 };

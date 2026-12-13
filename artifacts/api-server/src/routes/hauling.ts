@@ -1,4 +1,4 @@
-import { readSummary } from "../lib/shared-read";
+import { readSummary, sharedRead } from "../lib/shared-read";
 import { Router, type IRouter, type Request, type Response } from "express";
 import {
   GetHaulingStatusResponse,
@@ -262,7 +262,8 @@ router.get("/hauling/peredoks", view, async (_req, res): Promise<void> => {
 router.get("/hauling/reports/overview", view, async (req, res): Promise<void> => {
   const q = GetHaulingOverviewQueryParams.safeParse(req.query);
   if (!q.success) return bad(res, "Yanlış sorğu parametrləri");
-  res.json(GetHaulingOverviewResponse.parse(await overview(q.data)));
+  const key = ["hauling-overview", req.user!.role, bakuDateString(new Date()), q.data];
+  res.json(await sharedRead(key, async () => GetHaulingOverviewResponse.parse(await overview(q.data))));
 });
 
 router.get("/hauling/reports/detail", view, async (req, res): Promise<void> => {
@@ -271,7 +272,8 @@ router.get("/hauling/reports/detail", view, async (req, res): Promise<void> => {
   try {
     const { kind, ...filters } = q.data;
     const leadership = req.user!.role === "manager" || req.user!.role === "top_manager";
-    res.json(GetHaulingReportResponse.parse(await report(kind, filters, { leadership })));
+    const key = ["hauling-report", req.user!.role, bakuDateString(new Date()), q.data];
+    res.json(await sharedRead(key, async () => GetHaulingReportResponse.parse(await report(kind, filters, { leadership }))));
   } catch (err) {
     if (!sendError(res, err)) throw err;
   }

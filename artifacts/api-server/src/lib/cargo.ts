@@ -1,4 +1,4 @@
-import { combine, selectedRows } from "./summary-query";
+import { combine, runDashboard, selectedRows } from "./summary-query";
 import { and, asc, count, desc, eq, gte, inArray, lt, ne, or, isNull, sql, type SQL } from "drizzle-orm";
 import {
   db,
@@ -165,7 +165,7 @@ export async function listCargo(input: CargoFilters & { page?: number }, reader:
  */
 export async function listWarehouseCargoOverview(input: Omit<CargoFilters, "list"> & { page?: number }, reader: Pick<User, "role" | "botNumberId">) {
   if (!hasPermission(reader, "warehouse.view")) throw new HttpError(403, "Bu əməliyyat üçün icazəniz yoxdur");
-  if ((input.page ?? 1) === 1) return warehouseQuery(input).run();
+  if ((input.page ?? 1) === 1) return runDashboard(warehouseQuery(input));
   const { grouped, readPage } = warehouseParts(input);
   const counts = warehouseCounts(input, await grouped.run());
   const rows = await readPage(counts.page).run();

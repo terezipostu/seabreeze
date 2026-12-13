@@ -51,7 +51,7 @@ process.env["DASINMA_API_BASE_URL"] = SOURCE_TEST_ADDRESS;
 process.env["LOG_LEVEL"] ??= "silent";
 process.env["SESSION_SECRET"] ??= randomBytes(24).toString("hex");
 
-const { db, pool, usersTable, recordsTable, companiesTable, projectsTable, productsTable, activityLogTable, haulingOperationsTable } = await import("@workspace/db");
+const { db, pool, usersTable, recordsTable, recordLinesTable, companiesTable, projectsTable, productsTable, activityLogTable, haulingOperationsTable } = await import("@workspace/db");
 const { count, desc, eq } = await import("drizzle-orm");
 const { default: app } = await import("../../app");
 const records = await import("../records");
@@ -631,6 +631,20 @@ describe("weighbridge reports", () => {
     );
   });
 
+  test("two selected lines on one mixed invoice count its unallocated weight only once", async () => {
+    const productId = await catalogId(productsTable, "Armatur");
+    const [extra] = await db.insert(recordLinesTable).values({
+      recordId: id["D2"]!, productId, productName: "Armatur", quantity: 1, unit: "ton", sortOrder: 3,
+    }).returning({ id: recordLinesTable.id });
+    try {
+      const r = await report({ kind: "material", productId });
+      assert.deepEqual(table(r, MATERIAL_KEYS), [["Armatur", "ton", 3, 5.25, 0, 2500, 750, 1]]);
+      assert.ok(r.notes.some(n => (plain(n) as string).includes("1 500 kq")));
+    } finally {
+      await db.delete(recordLinesTable).where(eq(recordLinesTable.id, extra!.id));
+    }
+  });
+
   test("duplicate invoice numbers: letter case is ignored, cancelled records are not counted", async () => {
     const r = await report({ kind: "duplicate_invoices" });
     assert.deepEqual(
@@ -682,6 +696,10 @@ describe("weighbridge reports", () => {
       r.notes.join("\n"),
     );
 
+    const file = await scaleReportExport({ kind: "discrepancies", ...PERIOD }, users.admin, NOW);
+    const exported: ScaleReport["rows"] = [];
+    await file.eachRow(row => { exported.push(row); });
+    assert.deepEqual(exported, r.rows);
     const onlyEmpty = await report({ kind: "discrepancies", issue: "missing_field" });
     assert.deepEqual([onlyEmpty.total, onlyEmpty.rows.map((row) => row.recordId)], [2, [id["H3"], id["H2"]]]);
     const second = await report({ kind: "discrepancies" }, 2, 3);
@@ -705,6 +723,39 @@ describe("weighbridge reports", () => {
 
     const onePlate = await report({ kind: "company", plate: plate["D1"]! });
     assert.deepEqual(table(onePlate, GROUP_KEYS), [["Metal Təchizat MMC", 1, 0, 2600, 0, 0]]);
+  });
+
+  test("overlapping report pages share only identical role, date, filter and pagination", async () => {
+    let reads = 0;
+    const onAcquire = () => { reads++; };
+    pool.on("acquire", onAcquire);
+    try {
+      for (const kind of ["company", "project", "operator", "material", "discrepancies"] as const) {
+        reads = 0;
+        const pages = await Promise.all(Array.from({ length: 6 }, () => report({ kind })));
+        assert.equal(reads, kind === "discrepancies" ? 2 : 1, kind);
+        for (const page of pages) assert.deepEqual(page, pages[0]);
+        await report({ kind });
+        assert.equal(reads, kind === "discrepancies" ? 4 : 2, "the next request reads again");
+      }
+      const page = { ...PERIOD, kind: "company" } as const;
+      reads = 0;
+      const [first, second, wide, empty] = await Promise.all([
+        scaleReport(page, users.admin, NOW, 1, 2),
+        scaleReport(page, users.admin, NOW, 2, 2),
+        scaleReport(page, users.admin, NOW, 1, 4),
+        scaleReport({ ...page, plate: "absent-in-fixture" }, users.admin, NOW, 1, 2),
+        scaleReport(page, users.boss, NOW, 1, 2),
+        scaleReport({ kind: "company" }, users.admin, NOW, 1, 2),
+        scaleReport({ kind: "company" }, users.admin, baku("13.03.2026 09:00"), 1, 2),
+      ]);
+      assert.equal(reads, 7);
+      assert.deepEqual([...first.rows, ...second.rows], wide.rows);
+      assert.deepEqual(empty.rows, []);
+      assert.equal(empty.totals.records, 0);
+    } finally {
+      pool.off("acquire", onAcquire);
+    }
   });
 
   test("a page is a slice of the same rows under the same totals", async () => {
@@ -1008,6 +1059,26 @@ describe("the daily digest", () => {
         }
       }
     }
+  });
+
+  test("daily and TV reads overlap without sharing access to another department", async () => {
+    const date = "2026-03-10";
+    const both = { scale: true, hauling: true };
+    const single = { scale: false, hauling: true };
+    const [full, limited, calendar, board, haulingBoard] = await Promise.all([
+      dailyDigest(date, users.admin, both, NOW),
+      dailyDigest(date, users.admin, single, NOW),
+      dailyDigest(date, users.admin, single, NOW, true),
+      tvBoard(users.admin, both, NOW),
+      tvBoard(users.admin, single, NOW),
+    ]);
+    assert.ok(full.scale && board.scale);
+    assert.equal(limited.scale, null);
+    assert.equal(haulingBoard.scale, null);
+    assert.deepEqual(full.hauling, limited.hauling);
+    assert.deepEqual(board.hauling, haulingBoard.hauling);
+    assert.deepEqual(calendar, await dailyDigest(date, users.admin, single, NOW, true));
+    assert.notDeepEqual(limited.hauling, calendar.hauling);
   });
 
   test("a calendar-day hauling report skips shifts and retains all named and unnamed groups", async () => {

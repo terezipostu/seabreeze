@@ -17,7 +17,7 @@
  * Rows the source no longer lists stay counted and carry `missingInSource`.
  * Nothing here writes.
  */
-import { combine, rawRows, selectedRows } from "../summary-query";
+import { combine, rawRows, runDashboard, runSnapshot, selectedRows } from "../summary-query";
 import { getTableColumns, and, arrayContains, asc, desc, eq, gte, ilike, inArray, isNotNull, isNull, lt, lte, or, sql, type SQL } from "drizzle-orm";
 import type { AnyPgColumn } from "drizzle-orm/pg-core";
 import {
@@ -624,7 +624,8 @@ function dashboardTotals(where: SQL) {
 }
 
 export async function dashboard(dateParam?: string | PeriodFilter, options: { leadership?: boolean } = {}) {
-  return haulingQuery(dateParam, options).run();
+  const query = haulingQuery(dateParam, options);
+  return typeof dateParam === "object" && dateParam?.transportType ? query.run() : runDashboard(query);
 }
 
 export function haulingQuery(dateParam?: string | PeriodFilter, options: { leadership?: boolean } = {}) {
@@ -968,23 +969,23 @@ type StatRow = { key: string; label: string; sub?: string; trips: number; vehicl
  * main unit, then by name. `group` is what makes a row — a name exactly as
  * written, or the normalised number of a vehicle; `label` is how it is shown.
  */
-async function groupStat(where: SQL, units: UnitTotal[], group: SQL | AnyPgColumn, label: SQL | AnyPgColumn, limit: number | null, sub?: SQL): Promise<StatRow[]> {
+function groupStat(where: SQL, units: UnitTotal[], group: SQL | AnyPgColumn, label: SQL | AnyPgColumn, limit: number | null, sub?: SQL) {
   const shown = sql`max(${label})`;
-  const q = db
-    .select({
-      key: sql<string | null>`${group}::text`,
-      label: sql<string | null>`${shown}::text`,
-      sub: sub ? sql<string | null>`${sub}::text` : sql<string | null>`null`,
-      trips: TRIPS,
-      vehicles: VEHICLES,
-      ...unitAggregates(units),
-    } as never)
+  const fields = {
+    key: sql<string | null>`${group}::text`,
+    label: sql<string | null>`${shown}::text`,
+    sub: sub ? sql<string | null>`${sub}::text` : sql<string | null>`null`,
+    trips: TRIPS,
+    vehicles: VEHICLES,
+    ...unitAggregates(units),
+  };
+  const q = db.select(fields)
     .from(R)
     .where(where)
     .groupBy(group)
     .orderBy(MOST_TRIPS, ...(units[0] ? [desc(unitQty(units[0].unit))] : []), sql`${shown} asc nulls last`, sql`${group} asc nulls last`);
-  const rows = (await (limit ? q.limit(limit) : q)) as Array<Record<string, unknown>>;
-  return rows.map((r) => {
+  const rows = selectedRows(fields, limit ? q.limit(limit) : q);
+  return combine([rows], (values): StatRow[] => values.map((r) => {
     const label = typeof r["label"] === "string" && r["label"].trim() ? r["label"] : "—";
     const sub = typeof r["sub"] === "string" && r["sub"] ? r["sub"] : null;
     return {
@@ -995,7 +996,7 @@ async function groupStat(where: SQL, units: UnitTotal[], group: SQL | AnyPgColum
       vehicles: Number(r["vehicles"] ?? 0),
       totals: unitLines(r, units),
     };
-  });
+  }));
 }
 
 /**
@@ -1046,8 +1047,8 @@ export async function overview(f: PeriodFilter) {
   const { dateFrom, dateTo, where } = await resolveReceiptFilter(f);
   const S = haulingShiftsTable;
   const V = haulingMatchReviewsTable;
-  // At most four simultaneous reads in a wave; no cache or new pool limit.
-  const [units, [tot], [longOpen], [pending]] = await Promise.all([
+  // Start the independent period details as soon as the filter is known.
+  const [units, [tot], [status], periodTotals] = await Promise.all([
     unitTotals(where),
     db.select({
       trips: TRIPS,
@@ -1056,26 +1057,28 @@ export async function overview(f: PeriodFilter) {
       unprinted: sql<number>`(count(*) filter (where ${R.printCount} = 0))::int`,
       missing: sql<number>`(count(*) filter (where ${R.missingSince} is not null))::int`,
     }).from(R).where(where),
-    db.select({ n: sql<number>`count(*)::int` }).from(S)
-      .where(and(eq(S.status, "open"), isNull(S.missingSince), lt(S.startedAt, new Date(Date.now() - 24 * 3600_000)))),
-    db.select({ n: sql<number>`count(*)::int` }).from(V)
-      .where(and(gte(V.day, dateFrom), lte(V.day, dateTo))),
-  ]);
-  // These queries need the unit order; historical period details do not
-  // inherit the selected material/point filters (same as the previous code).
-  const [dayRows, byType, byPoint, periodTotals] = await Promise.all([
-    db.select({ date: sql<string>`${LOCAL_DAY}`, trips: TRIPS, ...unitAggregates(units) } as never)
-      .from(R).where(where).groupBy(R.day).orderBy(R.day),
-    groupStat(where, units, R.transportTypeName, R.transportTypeName, null),
-    groupStat(where, units, R.pointName, R.pointName, null),
+    db.select({
+      longOpen: sql<number>`(select count(*)::int from ${S} where ${S.status} = 'open'
+        and ${S.missingSince} is null and ${S.startedAt} < ${new Date(Date.now() - 24 * 3600_000).toISOString()}::timestamptz)`,
+      pending: sql<number>`count(*)::int`,
+    }).from(V).where(and(gte(V.day, dateFrom), lte(V.day, dateTo))),
+    // Historical details intentionally do not inherit point/material filters.
     periodTotalsWithDetail(dateFrom, dateTo),
   ]);
-  const days = dayRows as Array<Record<string, unknown>>;
-  const [topVehicles, topDrivers, topProjects] = await Promise.all([
-    groupStat(where, units, VEHICLE_KEY, R.plateNumber, 10, sql`max(${R.driverName})`),
-    groupStat(where, units, R.driverName, R.driverName, 10, sql`max(${R.plateNumber})`),
-    groupStat(where, units, R.projectName, R.projectName, 10, sql`max(${R.transportTypeName})`),
+  // All groupings depend only on the unit order. The three top lists
+  // together return at most 30 rows and occupy just one pool slot.
+  const [dayRows, byType, byPoint, [topVehicles, topDrivers, topProjects]] = await Promise.all([
+    db.select({ date: sql<string>`${LOCAL_DAY}`, trips: TRIPS, ...unitAggregates(units) } as never)
+      .from(R).where(where).groupBy(R.day).orderBy(R.day),
+    groupStat(where, units, R.transportTypeName, R.transportTypeName, null).run(),
+    groupStat(where, units, R.pointName, R.pointName, null).run(),
+    runSnapshot(combine([
+      groupStat(where, units, VEHICLE_KEY, R.plateNumber, 10, sql`max(${R.driverName})`),
+      groupStat(where, units, R.driverName, R.driverName, 10, sql`max(${R.plateNumber})`),
+      groupStat(where, units, R.projectName, R.projectName, 10, sql`max(${R.transportTypeName})`),
+    ], (vehicles, drivers, projects) => [vehicles, drivers, projects] as const)),
   ]);
+  const days = dayRows as Array<Record<string, unknown>>;
   const trips = tot?.trips ?? 0;
   return {
     dateFrom,
@@ -1087,14 +1090,14 @@ export async function overview(f: PeriodFilter) {
     cardlessShare: pct(tot?.cardless ?? 0, trips),
     unprintedReceipts: tot?.unprinted ?? 0,
     missingReceipts: tot?.missing ?? 0,
-    longOpenShifts: longOpen?.n ?? 0,
+    longOpenShifts: status?.longOpen ?? 0,
     byTransportType: byType,
     byPoint,
     topVehicles,
     topDrivers,
     topProjects,
     byDay: days.map((d) => ({ date: String(d["date"]), trips: Number(d["trips"] ?? 0), totals: plain(unitLines(d, units)) })),
-    pendingReviews: pending?.n ?? 0,
+    pendingReviews: status?.pending ?? 0,
     periodTotals,
   };
 }
