@@ -3,6 +3,8 @@ import { ErrorBoundary } from '@/components/error-boundary';
 import { Redirect, Route, Switch, useLocation } from 'wouter';
 import { useAuth } from '@/lib/auth';
 import { isLeadershipHiddenSection } from '@/lib/leadership';
+import { useQueryClient } from '@tanstack/react-query';
+import { retainShellReads } from '@/lib/shell-reads';
 import { useDepartment } from '@/lib/department';
 import { observePanel } from '@/lib/panel-performance';
 import { useLiveUpdates } from '@/lib/live-updates';
@@ -264,13 +266,18 @@ function DepartmentGate() {
   const { department } = useDepartment();
   const online = useOnline();
   useWarmDepartments(online);
-  const { can } = useAuth();
-  if (can('myrequests.view') && !can('records.view')) return <FieldRoleApp />;
+  const { can, session, tracksTrips } = useAuth();
+  const client = useQueryClient();
+  const { id, role } = session.user;
+  const scaleAccess = can('records.view');
+  useEffect(() => scaleAccess ? retainShellReads(client, id, role, tracksTrips) : undefined,
+    [client, id, role, scaleAccess, tracksTrips]);
+  if (can('myrequests.view') && !scaleAccess) return <FieldRoleApp />;
   if (!department) return <DepartmentPicker />;
   // Everything outside the scale department comes from the server.
   if (department !== 'scale' && !online) return <OfflineDepartment />;
   // Tərəzi is closed to the one role that has nothing in it («Anbar müdiri»); the server refuses its every request the same way.
-  if (department === 'scale' && !can('records.view')) return <DepartmentNoAccess title={t('wh.scaleNoAccess')} text={t('wh.scaleNoAccessText')} testId="screen-scale-no-access" />;
+  if (department === 'scale' && !scaleAccess) return <DepartmentNoAccess title={t('wh.scaleNoAccess')} text={t('wh.scaleNoAccessText')} testId="screen-scale-no-access" />;
   return (
     <LeadershipDepartmentsFlyoutProvider>
       {department === 'scale' ? <Router /> : (

@@ -42,7 +42,8 @@ export async function restorePanel(s: OfflineStorage, qc: QueryClient, makeKey: 
   ]));
   for (const [key, row] of rows) {
     // A kept answer must not be dropped from memory just because no screen shows it at the moment.
-    qc.setQueryDefaults([key], { gcTime: Infinity });
+    // TanStack replaces defaults at this key. Preserve the live freshness policy.
+    qc.setQueryDefaults([key], { ...qc.getQueryDefaults([key]), gcTime: Infinity });
     if (row && qc.getQueryData([key]) === undefined) qc.setQueryData([key], row.data, { updatedAt: row.at });
   }
   await qc.invalidateQueries({ predicate: (q) => isKept(q.queryKey), refetchType: "none" });

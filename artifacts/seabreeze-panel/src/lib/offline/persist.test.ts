@@ -41,3 +41,25 @@ test("failed local transactions never publish a partially restored session", asy
   assert.equal(qc.getQueryData(["/api/auth/me"]), undefined);
   qc.clear();
 });
+
+test("offline restore preserves on-site freshness while rechecking the saved list", async () => {
+  const store = memoryStorage();
+  const qc = new QueryClient();
+  const queryKey = ["/api/records/on-site"];
+  let live = true;
+  const staleTime = () => live ? 15_000 : 0;
+  qc.setQueryDefaults(queryKey, { staleTime });
+  await store.tx(tx => tx.kvSet("rq:/api/records/on-site", { data: [5], at: Date.now() }));
+  try {
+    await restorePanel(store, qc, () => "device-test");
+    assert.equal(qc.getQueryDefaults(queryKey).gcTime, Infinity);
+    let reads = 0;
+    const read = () => qc.fetchQuery({ queryKey, queryFn: async () => [++reads] });
+    assert.deepEqual(await read(), [1]);
+    assert.deepEqual(await read(), [1]);
+    await qc.invalidateQueries({ queryKey });
+    assert.deepEqual(await read(), [2]);
+    live = false;
+    assert.deepEqual(await read(), [3]);
+  } finally { qc.clear(); }
+});
