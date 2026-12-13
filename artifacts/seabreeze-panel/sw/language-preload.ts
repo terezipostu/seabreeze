@@ -15,6 +15,8 @@ export function languagePreload(): Plugin {
         const files: Record<string, string> = {};
         for (const file of Object.values(bundle ?? {})) {
           if (file.type !== 'chunk') continue;
+          if (file.name === 'SignedIn') files.shell = base + file.fileName;
+          if (file.name === 'language-picker') files.picker = base + file.fileName;
           if (file.name === 'early-session') session = base + file.fileName;
           if (file.name === 'lang-az') files.az = base + file.fileName;
           if (file.name === 'lang-ru') files.ru = base + file.fileName;
@@ -32,11 +34,24 @@ export function languagePreload(): Plugin {
             const urls = ${urls};
             let lang = "az";
             try { if (localStorage.getItem("sb.lang") === "ru") lang = "ru"; } catch {}
-            const link = document.createElement("link");
-            link.rel = "modulepreload";
-            link.crossOrigin = "anonymous";
-            link.href = urls[lang];
-            document.head.append(link);
+            const preload = (href) => {
+              if (!href) return;
+              const link = document.createElement("link");
+              link.rel = "modulepreload";
+              link.crossOrigin = "anonymous";
+              link.href = href;
+              document.head.append(link);
+            };
+            preload(urls[lang]);
+            try {
+              if (sessionStorage.getItem("sb.preloadPicker") !== "1") return;
+              sessionStorage.removeItem("sb.preloadPicker");
+              const connection = navigator.connection;
+              if (location.pathname !== ${JSON.stringify(base).replaceAll('<', '\\u003c')} || document.hidden ||
+                  !navigator.onLine || connection?.saveData || connection?.effectiveType?.endsWith("2g")) return;
+              preload(urls.shell);
+              preload(urls.picker);
+            } catch {}
           })();`,
         }];
       },

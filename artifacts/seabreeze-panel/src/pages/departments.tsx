@@ -1,4 +1,5 @@
 import logo from "@/assets/seabreeze-logo-alpha.png";
+import { useEffect } from "react";
 import { LogOut } from "lucide-react";
 import { useAuth } from "@/lib/auth";
 import { DepartmentCards } from "@/components/sb/department-cards";
@@ -16,6 +17,15 @@ import { t } from "@/i18n";
  */
 export default function DepartmentPicker() {
   const { logout } = useAuth();
+  // One-use hint for the HTML module preload on a full reload. This stores
+  // no account data and has no effect on routing or access decisions.
+  useEffect(() => {
+    const rememberScreen = () => {
+      try { sessionStorage.setItem("sb.preloadPicker", "1"); } catch { /* optional */ }
+    };
+    window.addEventListener("pagehide", rememberScreen);
+    return () => window.removeEventListener("pagehide", rememberScreen);
+  }, []);
 
   return (
     <div className="flex min-h-[100dvh] flex-col bg-[#eaf0f8] text-[#0B1F3A]" data-testid="screen-departments">
