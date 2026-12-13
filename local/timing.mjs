@@ -33,6 +33,7 @@ const labels = new Map([
   ["/api/healthz", "Bağlantı"], ["/api/notices/current", "Bildirişlər"],
   ["/api/hauling/status", "Daşınma statusu"], ["/api/hauling/match-reviews/count", "Yoxlama sayı"],
   ["/api/auth/me", "Sessiya"], ["/api/auth/login", "Giriş"],
+  ["/api/dashboard/navigation", "Tərəzi menyusu"], ["/api/correction-requests", "Düzəlişlər"],
   ["/api/dashboard/summary", "Tərəzi"], ["/api/dashboard/shift", "Növbə"],
   ["/api/records", "Qeydlər"], ["/api/records/on-site", "Ərazidə"],
   ["/api/hauling/dashboard", "Daşınma"], ["/api/hauling/receipts", "Çeklər"],

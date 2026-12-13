@@ -88,7 +88,7 @@ try {
   process.exit(1);
 }
 
-const apiEnv = { PORT: String(apiPort), NODE_ENV: "development", PUBLIC_APP_URL: env.PUBLIC_APP_URL || `http://localhost:${panelPort}`, CORS_ALLOWED_ORIGINS: env.CORS_ALLOWED_ORIGINS || `http://localhost:${panelPort}` };
+const apiEnv = { ...(built ? { SEABREEZE_LOCAL_POOL: env.SEABREEZE_LOCAL_POOL ?? "1" } : {}), PORT: String(apiPort), NODE_ENV: "development", PUBLIC_APP_URL: env.PUBLIC_APP_URL || `http://localhost:${panelPort}`, CORS_ALLOWED_ORIGINS: env.CORS_ALLOWED_ORIGINS || `http://localhost:${panelPort}` };
 const panelEnv = { PORT: String(panelPort), BASE_PATH: "/", API_PROXY_TARGET: `http://127.0.0.1:${apiPort}` };
 // Use the installed workspace tools, even when Explorer did not inherit the
 // terminal's pnpm shim. No shell, global Vite, package download or PATH edit.
