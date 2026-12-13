@@ -149,12 +149,13 @@ test("2. a finished request goes once to every active person who may decide it, 
 
 test("3. the first decision stands; the other person hears who decided; repeated and opposite presses change nothing", async () => {
   const first = (await db.select().from(botRequestsTable))[0]!;
+  const deciderMessages = to(T).length;
   await decide(first.id, "approved", T, "t-1");
   const decided = await statusOf(first.id);
   assert.deepEqual([decided.status, decided.decidedVia, decided.decidedByName, decided.decidedByPhone], ["approved", "whatsapp", "Texnik Adminov", `+${T}`]);
   assert.equal(decided.decidedByNumberId, (await number(T)).id);
   assert.ok(decided.decidedAt);
-  assert.equal(texts(T).at(-1), "№1 müraciəti təsdiqləndi. Müraciət edənə bildiriş göndərilir.");
+  assert.equal(to(T).length, deciderMessages, "the deciding number gets no confirmation");
   assert.equal(texts(M).at(-1), "№1 müraciət Texnik Adminov tərəfindən təsdiqləndi.");
   assert.equal(texts(A).at(-1), "1 nömrəli müraciətiniz təsdiqləndi.");
   // The decider is not told about his own decision a second time.
@@ -166,9 +167,8 @@ test("3. the first decision stands; the other person hears who decided; repeated
   await decide(first.id, "cancelled", M);
   await decide(first.id, "approved", M);
   assert.equal((await statusOf(first.id)).status, "approved");
-  assert.equal(texts(M).at(-1), "№1 müraciəti üzrə qərar artıq verilib: Təsdiqləndi (Texnik Adminov).");
-  assert.equal(texts(T).at(-1), "№1 müraciəti üzrə qərar artıq verilib: Təsdiqləndi (Texnik Adminov).");
-  assert.equal(fake.replies.length - sentBefore, 3, "only the three answers to real presses, no notices");
+  assert.equal(fake.replies.length, sentBefore, "repeat, opposite and replayed presses stay silent");
+  assert.deepEqual(await statusOf(first.id), decided);
   assert.equal((await rowsOf(first.id, "requester_decision")).length, 1);
   assert.equal((await rowsOf(first.id, "manager_decision")).length, 1);
   assert.equal(texts(A).filter((t) => t.includes("1 nömrəli müraciətiniz")).length, 1);
@@ -201,8 +201,9 @@ test("5. a decision in the panel closes the buttons of both and tells both who d
   assert.ok(decided.decidedByUserId);
   for (const who of [M, T]) assert.equal(texts(who).at(-1), `№${third.number} müraciət Panel Admin tərəfindən ləğv edildi.`);
   assert.equal(texts(A).at(-1), `${third.number} nömrəli müraciətiniz ləğv edildi.`);
+  const beforeRepeat = fake.replies.length;
   await decide(third.id, "approved", M);
-  assert.equal(texts(M).at(-1), `№${third.number} müraciəti üzrə qərar artıq verilib: Ləğv edildi (paneldə, Panel Admin).`);
+  assert.equal(fake.replies.length, beforeRepeat);
   assert.equal((await statusOf(third.id)).status, "cancelled");
   assert.equal((await api(`/bot/requests/${third.id}/decision`, { status: "approved" })).status, 409);
   assert.equal((await rowsOf(third.id, "manager_decision")).length, 2);
@@ -247,7 +248,7 @@ test("7. a failing provider keeps the request, retries every recipient later and
   assert.equal((await statusOf(fifth.id)).status, "pending");
 });
 
-test("8. a person who is both sender and approver gets one result message, not two; deciding his own request is only confirmed", async () => {
+test("8. a sender who can decide gets one notice for another person’s decision and none for his own", async () => {
   const sixth = await request(T);
   assert.equal(requestMessages(T, sixth.id).length, 1); // he may decide it as well, so it reaches him too
   assert.equal(requestMessages(M, sixth.id).length, 1);
@@ -255,13 +256,13 @@ test("8. a person who is both sender and approver gets one result message, not t
   assert.equal(texts(T).filter((t) => t.includes(`${sixth.number} nömrəli müraciətiniz`)).length, 1);
   assert.equal(texts(T).at(-1), `${sixth.number} nömrəli müraciətiniz təsdiqləndi.`);
   assert.equal((await rowsOf(sixth.id, "manager_decision")).filter((r) => r.recipientPhone === `+${T}`).length, 0);
-  // Deciding his own request: he is answered on the spot and gets no second message about the same result.
+  // The self-decision is recorded without a reply to the same number.
   await send(text("Salam"), T);
   const seventh = await request(T);
   const told = texts(T).length;
   await decide(seventh.id, "cancelled", T);
-  assert.equal(texts(T).length - told, 1);
-  assert.equal(texts(T).at(-1), `№${seventh.number} müraciəti ləğv edildi. Müraciət edənə bildiriş göndərilir.`);
+  assert.equal(texts(T).length, told);
+  assert.equal((await statusOf(seventh.id)).status, "cancelled");
   assert.equal((await rowsOf(seventh.id, "requester_decision")).length, 0);
   assert.equal(texts(M).at(-1), `№${seventh.number} müraciət Texnik Adminov tərəfindən ləğv edildi.`);
 });

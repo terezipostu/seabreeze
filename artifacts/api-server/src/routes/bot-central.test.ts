@@ -20,7 +20,7 @@ const { eq, and } = await import("drizzle-orm");
 const { botServices } = await import("../lib/bot-intake");
 const { dispatchBotOutbox } = await import("../lib/bot-outbox");
 const { ensureCentralStaff } = await import("../lib/central");
-const { managerButtonId, approverButtonId, centralApprovedText, centralCancelledText, APPROVER_NOT_YOURS, APPROVER_ALREADY_ANSWERED } = await import("../lib/bot-messages");
+const { managerButtonId, approverButtonId, centralApprovedText, centralCancelledText, APPROVER_NOT_YOURS } = await import("../lib/bot-messages");
 const { default: app } = await import("../app");
 const fake = new WhatsAppTestServer();
 let server: Server, base = "", n = 0;
@@ -193,9 +193,12 @@ test("one of the seven, Buraxılış aktı: area, chief and handover fixed; only
   // Somebody else cannot decide it.
   await press(sent.id, "approved", OTHER);
   assert.equal(bodyOf(to(OTHER).at(-1)), APPROVER_NOT_YOURS);
+  const beforePress = to(BEHMEN).length;
   await press(sent.id, "approved", BEHMEN);
-  await press(sent.id, "approved", BEHMEN); // a double click changes nothing
-  assert.equal(bodyOf(to(BEHMEN).at(-1)).includes("artıq"), true);
+  const afterPress = fake.replies.length;
+  await press(sent.id, "approved", BEHMEN);
+  assert.equal(to(BEHMEN).length, beforePress);
+  assert.equal(fake.replies.length, afterPress);
   const done = await rowOf(sent.id);
   assert.deepEqual([done.status, done.approvalStage, done.decidedByName, done.decidedVia], ["approved", "final", "Bəhmən Əliyev", "whatsapp"]);
   for (const who of [M, T]) assert.equal(finalAsked(who, sent.id).length, 0, "Texniki Admin / Departament Müdiri are never asked");
@@ -244,13 +247,20 @@ test("one of the seven, Rəhbərliyin act: Bəhmən first, only after his approv
   assert.equal(asked(BEHMEN, sent.id).length, 1);
   assert.equal(asked(MIRZEYEV, sent.id).length, 0, "sequential: he is not asked yet");
   assert.equal((await call(whCookie, "/warehouse/requests?status=pending")).json.items.find((i: any) => i.id === sent.id).waitingFor, "chief");
-  // His button does nothing before Bəhmən has approved (he was not asked: the request is not routed to him yet).
+  // Guessing a later button cannot skip the first step.
+  const beforeChief = imagesIn(await pdfOf(sent.id));
+  await press(sent.id, "approved", MIRZEYEV);
+  assert.deepEqual((await rowOf(sent.id)).approvals, sent.approvals);
+  assert.equal(asked(MIRZEYEV, sent.id).length, 0);
   await press(sent.id, "approved", BEHMEN);
   assert.equal(asked(MIRZEYEV, sent.id).length, 1, "now he is asked");
   assert.deepEqual([(await rowOf(sent.id)).status, (await rowOf(sent.id)).approvalStage], ["pending", "preliminary"]);
   assert.equal((await call(whCookie, "/warehouse/requests?status=pending")).json.items.find((i: any) => i.id === sent.id).waitingFor, "leadership");
-  assert.equal(imagesIn(await pdfOf(sent.id)), imagesIn(await pdfOf(sent.id)));
-  const unstamped = imagesIn(await pdfOf(sent.id));
+  const chiefSigned = imagesIn(await pdfOf(sent.id));
+  assert.ok(chiefSigned > beforeChief, "the chief stamps the first step");
+  const finalMessage = asked(MIRZEYEV, sent.id)[0]!;
+  assert.equal(finalMessage.interactive.header.type, "image");
+  assert.doesNotMatch(bodyOf(finalMessage), /https?:/);
   assert.equal(to(ZAUR).filter((r) => bodyOf(r).startsWith(centralApprovedText(sent.number))).length, 0, "not told before the final decision");
   await press(sent.id, "approved", MIRZEYEV);
   const done = await rowOf(sent.id);
@@ -260,7 +270,7 @@ test("one of the seven, Rəhbərliyin act: Bəhmən first, only after his approv
   assert.equal(notices.length, 1);
   assert.match(bodyOf(notices[0]), /\/api\/bot\/pdf\//);
   const pdf = await pdfOf(sent.id);
-  assert.ok(imagesIn(pdf) > unstamped, "stamped after the final approval");
+  assert.equal(imagesIn(pdf), chiefSigned, "the last step does not add a duplicate stamp");
   assert.ok(!pdf.toString("latin1").includes("Mirzəyev"));
   for (const who of [M, T, BEHMEN, ZAUR]) assert.ok(!to(who).some((r) => /Mirzəyev|Tural|994500000104/.test(JSON.stringify(r))), who);
   const listed = await call(whCookie, "/warehouse/requests?status=approved");
@@ -303,8 +313,14 @@ test("any other creator: area «Mərkəzi Anbar» → Bəhmən's preliminary app
   assert.deepEqual([central.approvalStage, central.centralRelated, central.document!.area, central.document!.chief!.name, central.document!.handover!.name], ["preliminary", true, "Mərkəzi Anbar", "Bəhmən Əliyev", "Kənar Adam"]);
   assert.equal(asked(BEHMEN, central.id).length, 1);
   assert.ok(!(await call(whCookie, "/warehouse/requests?status=pending")).json.items.some((i: any) => i.id === central.id));
-  await press(central.id, "approved", BEHMEN);
   await decideFinal(central.id, "approved", M);
+  assert.equal((await rowOf(central.id)).status, "pending");
+  assert.equal(finalAsked(M, central.id).length, 0);
+  await press(central.id, "approved", BEHMEN);
+  assert.equal(finalAsked(M, central.id).length, 1);
+  assert.equal((await rowOf(central.id)).approvalStage, "final");
+  await decideFinal(central.id, "approved", M);
+  assert.equal((await rowOf(central.id)).status, "approved");
   assert.ok(!(await call(whCookie, "/warehouse/requests?status=approved")).json.items.some((i: any) => i.id === central.id));
   assert.equal(to(OTHER).filter((r) => bodyOf(r) === centralApprovedText(central.number)).length, 1);
   const direct = await sendAct(OTHER, "release_act", { area: "Başqa yer" });
@@ -345,4 +361,107 @@ test("the department's panel roles read and export only: every write is refused"
   const direct = (await all()).find((r) => !r.centralRelated)!;
   const cookie = await login("ce_chief_storekeeper", password);
   assert.equal((await call(cookie, `/bot/requests/${direct.id}/pdf`)).status, 403);
+});
+
+test("revoking the final grant cannot promote the chief or consume the still-pending first approval", async () => {
+  const sent = await sendAct(ZAUR, "leadership_act");
+  const grant = (finalApproval: boolean) => db.update(botNumbersTable).set({ finalApproval })
+    .where(eq(botNumbersTable.phone, "+" + MIRZEYEV));
+  await grant(false);
+  try {
+    await press(sent.id, "approved", BEHMEN);
+    assert.deepEqual(await rowOf(sent.id), sent);
+    assert.match(bodyOf(to(BEHMEN).at(-1)), /Yekun təsdiqləyici aktiv deyil/);
+    assert.equal(asked(MIRZEYEV, sent.id).length, 0);
+    assert.equal((await stampLog(sent.id)).length, 0);
+  } finally {
+    await grant(true);
+  }
+  await press(sent.id, "approved", BEHMEN);
+  assert.equal(asked(MIRZEYEV, sent.id).length, 1);
+  await grant(false);
+  try {
+    await press(sent.id, "approved", MIRZEYEV);
+    assert.equal((await rowOf(sent.id)).status, "pending");
+  } finally {
+    await grant(true);
+  }
+  await press(sent.id, "cancelled", MIRZEYEV);
+  assert.equal((await rowOf(sent.id)).status, "cancelled");
+});
+
+test("two enabled final recipients share one decision and an information-only number cannot decide", async () => {
+  await db.update(botNumbersTable).set({ finalApproval: true, approvalInformation: true }).where(eq(botNumbersTable.phone, "+" + OTHER));
+  await db.update(botNumbersTable).set({ approvalInformation: true }).where(eq(botNumbersTable.phone, "+" + ANBAR));
+  try {
+    const sent = await sendAct(ZAUR, "leadership_act");
+    for (const phone of [MIRZEYEV, OTHER, ANBAR]) assert.equal(asked(phone, sent.id).length, 0);
+    const infoBefore = to(ANBAR).length;
+    await press(sent.id, "approved", BEHMEN);
+    assert.equal(to(ANBAR).length, infoBefore);
+    for (const phone of [MIRZEYEV, OTHER]) assert.equal(asked(phone, sent.id).length, 1);
+    await press(sent.id, "approved", ANBAR);
+    assert.equal(bodyOf(to(ANBAR).at(-1)), APPROVER_NOT_YOURS);
+    assert.equal((await rowOf(sent.id)).status, "pending");
+    await press(sent.id, "approved", OTHER);
+    const done = await rowOf(sent.id);
+    assert.equal(done.status, "approved");
+    assert.equal(done.approvals!.filter(a => a.step === 2 && a.status === "approved").length, 1);
+    assert.equal(done.approvals!.filter(a => a.step === 2 && a.superseded).length, 1);
+    const after = fake.replies.length;
+    await press(sent.id, "cancelled", MIRZEYEV);
+    assert.equal(fake.replies.length, after);
+    assert.deepEqual(await rowOf(sent.id), done);
+    const notices = await db.select().from(botOutboxTable).where(eq(botOutboxTable.requestId, sent.id));
+    assert.deepEqual(notices.filter(n => n.kind === "central_information").map(n => [n.recipientPhone, n.status]),
+      [["+" + ANBAR, "sent"]]);
+    assert.equal(notices.filter(n => n.kind === "central_reminder" && n.status !== "skipped").length, 0);
+    assert.equal(notices.filter(n => n.kind === "requester_decision").length, 1);
+    const restricted = await call(whCookie, "/warehouse/requests?status=approved");
+    const item = restricted.json.items.find((r: any) => r.id === sent.id);
+    assert.ok(item);
+    assert.equal(item.decidedByName, null);
+    assert.equal(item.approvals.some((a: any) => a.step === 2), false);
+  } finally {
+    await db.update(botNumbersTable).set({ finalApproval: false, approvalInformation: false }).where(eq(botNumbersTable.phone, "+" + OTHER));
+    await db.update(botNumbersTable).set({ approvalInformation: false }).where(eq(botNumbersTable.phone, "+" + ANBAR));
+  }
+});
+
+test("only the recorded warehouse signers' pictures appear and the chief must have approved", async () => {
+  const { saveSignatory } = await import("../lib/signatories");
+  const { default: sharp } = await import("sharp");
+  const sample = await sharp({ create: { width: 12, height: 6, channels: 3, background: "#24355a" } }).png().toBuffer();
+  const sent = await sendAct(ZAUR, "release_act");
+  const baseline = imagesIn(await pdfOf(sent.id));
+  await saveSignatory(null, { name: sent.document!.chief!.name }, sample);
+  assert.equal(imagesIn(await pdfOf(sent.id)), baseline);
+  await saveSignatory(null, { name: sent.document!.handover!.name }, sample);
+  const handedOver = imagesIn(await pdfOf(sent.id));
+  assert.ok(handedOver > baseline);
+  await press(sent.id, "approved", BEHMEN);
+  const finished = await pdfOf(sent.id);
+  assert.ok(imagesIn(finished) >= handedOver + 2, "chief signature and stamp added");
+  assert.deepEqual(await pdfOf(sent.id), finished);
+});
+
+test("a reassigned phone and mismatched approval steps cannot inherit a pending decision", async () => {
+  const { canTakeCentralStep, acceptsGeneralDecision } = await import("../lib/central");
+  const sent = await sendAct(ZAUR, "leadership_act");
+  const chief = sent.approvals!.find(a => a.step === 1)!;
+  const last = sent.approvals!.find(a => a.step === 2)!;
+  const picker = { id: chief.numberId, phone: chief.phone, isActive: true, finalApproval: false };
+  const final = { id: last.numberId, phone: last.phone, isActive: true, finalApproval: true };
+  assert.ok(canTakeCentralStep(sent, chief, picker));
+  assert.ok(!canTakeCentralStep(sent, chief, { ...picker, id: last.numberId }));
+  assert.ok(!canTakeCentralStep(sent, chief, { ...picker, phone: last.phone }));
+  assert.ok(!canTakeCentralStep(sent, chief, { ...picker, isActive: false }));
+  assert.ok(!canTakeCentralStep(sent, last, final));
+  assert.ok(!acceptsGeneralDecision({ ...sent, approvalStage: "final" }));
+  const approved = { ...sent, approvals: [{ ...chief, status: "approved" as const }, last] };
+  assert.ok(canTakeCentralStep(approved, last, final));
+  assert.ok(!canTakeCentralStep(approved, last, { ...final, finalApproval: false }));
+  assert.ok(!canTakeCentralStep(approved, { ...last, superseded: true }, final));
+  assert.ok(!canTakeCentralStep({ ...approved, createdByNumberId: final.id }, last, final));
+  await press(sent.id, "cancelled", BEHMEN);
 });

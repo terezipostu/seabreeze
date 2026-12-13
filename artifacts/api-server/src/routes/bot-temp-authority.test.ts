@@ -1,5 +1,5 @@
 /**
- * Temporary bot authority (27.11.2026): Ağahüseyn Hüseynov is Bəhmən Əliyev's equal substitute, Şakir Quliyev one of his subordinates.
+ * Temporary bot authority. The common chief/deputy stage is for outside requests. Staff use their selected supervisor.
  * Played person by person, including the stored earlier state and the restore (ordered by the owner only).
  */
 import { after, before, beforeEach, test } from "node:test";
@@ -20,7 +20,7 @@ const { botServices } = await import("../lib/bot-intake");
 const { dispatchBotOutbox } = await import("../lib/bot-outbox");
 const { ensureCentralStaff } = await import("../lib/central");
 const { applyTemporaryAuthority, restoreTemporaryAuthority } = await import("../lib/temp-authority");
-const { managerButtonId, approverButtonId, centralApprovedText, centralCancelledText, APPROVER_NOT_YOURS, APPROVER_SUPERSEDED } = await import("../lib/bot-messages");
+const { managerButtonId, approverButtonId, centralApprovedText, centralCancelledText, APPROVER_NOT_YOURS } = await import("../lib/bot-messages");
 const { default: app } = await import("../app");
 const fake = new WhatsAppTestServer();
 let server: Server, base = "", n = 0;
@@ -151,60 +151,71 @@ test("both get the department's menu (two acts only); their earlier functions ar
   }
 });
 
-test("Şakir, Buraxılış aktı: area Mərkəzi Anbar, chief Bəhmən, both Bəhmən and Ağahüseyn asked; Ağahüseyn's decision alone completes the stage", async () => {
+test("a temporary staff member sends an ordinary act only to the assigned supervisor", async () => {
   const sent = await sendAct(SHAKIR, "release_act", { area: "Başqa yer" });
   assert.deepEqual([sent.document!.area, sent.document!.chief!.name, sent.document!.handover!.name], ["Mərkəzi Anbar", "Bəhmən Əliyev", "Şakir Quliyev"]);
-  assert.deepEqual(sent.approvals!.map((a) => [a.role, a.name, a.status]), [["requester", "Şakir Quliyev", "approved"], ["central", "Bəhmən Əliyev", "pending"], ["central", "Ağahüseyn Hüseynov", "pending"]]);
+  assert.deepEqual(sent.approvals!.map(a => [a.role, a.name, a.status]), [["requester", "Şakir Quliyev", "approved"], ["central", "Bəhmən Əliyev", "pending"]]);
   assert.equal(asked(BEHMEN, sent.id).length, 1);
-  assert.equal(asked(AGA, sent.id).length, 1);
+  assert.equal(asked(AGA, sent.id).length, 0);
   await press(sent.id, "approved", AGA);
-  const next = await rowOf(sent.id);
-  assert.deepEqual([next.status, next.approvalStage], ["approved", "final"], "one of the two is enough and his decision is final");
-  assert.deepEqual(next.approvals!.map((a) => [a.name, a.status, !!a.superseded]), [["Şakir Quliyev", "approved", false], ["Bəhmən Əliyev", "pending", true], ["Ağahüseyn Hüseynov", "approved", false]]);
-  for (const who of [M, T]) assert.equal(finalAsked(who, sent.id).length, 0, who);
-  // Bəhmən's later press changes nothing and he is told the decision is made.
+  assert.equal(bodyOf(to(AGA).at(-1)), APPROVER_NOT_YOURS);
+  assert.deepEqual(await rowOf(sent.id), sent);
   await press(sent.id, "approved", BEHMEN);
-  assert.match(bodyOf(to(BEHMEN).at(-1)), /qərar artıq verilib/);
-  assert.equal((await rowOf(sent.id)).approvals!.filter((a) => a.status === "approved").length, 2);
-  // The panel shows the real decider only, without the technical marks.
-  const listed = (await call(adminCookie, "/bot/requests?status=approved")).json.items[0];
-  assert.deepEqual(centralApprovals(listed).map((a: any) => [a.name, a.status]), [["Ağahüseyn Hüseynov", "approved"]]);
-  assert.ok(!JSON.stringify(listed).includes("superseded") && !JSON.stringify(listed).includes("group"));
-  const log = await db.select().from(activityLogTable).where(eq(activityLogTable.entityId, sent.id));
-  assert.ok(log.some((l) => l.actorName === "Ağahüseyn Hüseynov" && l.action === "bot.request.preliminary.approved"), "his own name is recorded");
-  assert.equal(to(SHAKIR).filter((r) => bodyOf(r).startsWith(centralApprovedText(sent.number))).length, 1);
+  const done = await rowOf(sent.id);
+  assert.deepEqual([done.status, done.approvalStage, done.decidedByName], ["approved", "final", "Bəhmən Əliyev"]);
+  assert.equal(to(SHAKIR).filter(r => bodyOf(r).startsWith(centralApprovedText(sent.number))).length, 1);
+  for (const who of [M, T, MIRZEYEV]) assert.equal(finalAsked(who, sent.id).length + asked(who, sent.id).length, 0);
 });
 
-test("the other way round: Bəhmən's decision completes it and Ağahüseyn is not asked any more", async () => {
-  const sent = await sendAct(ZAUR, "release_act");
-  assert.equal(asked(AGA, sent.id).length, 1);
-  await press(sent.id, "approved", BEHMEN);
-  assert.deepEqual([(await rowOf(sent.id)).status, (await rowOf(sent.id)).approvalStage], ["approved", "final"]);
-  await press(sent.id, "approved", AGA);
-  assert.match(bodyOf(to(AGA).at(-1)), /qərar artıq verilib/);
-  assert.equal(finalAsked(M, sent.id).length, 0, "the final approvers are not asked");
+test("external central-area acts keep the chief and substitute in a single preliminary stage", async () => {
+  for (const [winner, other, name] of [[AGA, BEHMEN, "Ağahüseyn Hüseynov"], [BEHMEN, AGA, "Bəhmən Əliyev"]] as const) {
+    const sent = await sendAct(OTHER, "release_act", { area: "Mərkəzi Anbar" });
+    assert.equal(asked(winner, sent.id).length, 1);
+    assert.equal(asked(other, sent.id).length, 1);
+    await press(sent.id, "approved", winner);
+    const next = await rowOf(sent.id);
+    assert.deepEqual([next.status, next.approvalStage], ["pending", "final"]);
+    assert.equal(next.approvals!.find(a => a.phone === "+" + other)?.superseded, true);
+    const before = fake.replies.length;
+    await press(sent.id, "cancelled", other);
+    assert.equal(fake.replies.length, before);
+    assert.deepEqual(await rowOf(sent.id), next);
+    assert.equal(finalAsked(M, sent.id).length, 1);
+    await decideFinal(sent.id, "approved", M);
+    const listed = (await call(adminCookie, "/bot/requests?status=approved")).json.items.find((r: any) => r.id === sent.id);
+    assert.deepEqual(centralApprovals(listed).map((a: any) => [a.name, a.status]), [[name, "approved"]]);
+    assert.ok(!JSON.stringify(listed).includes("superseded") && !JSON.stringify(listed).includes("group"));
+    const log = await db.select().from(activityLogTable).where(eq(activityLogTable.entityId, sent.id));
+    assert.equal(log.filter(l => l.actorName === name && l.action === "bot.request.preliminary.approved").length, 1);
+    assert.equal(to(OTHER).filter(r => bodyOf(r).startsWith(centralApprovedText(sent.number))).length, 1);
+  }
 });
 
-test("a cancel by Ağahüseyn ends it at once, with his own name", async () => {
-  const sent = await sendAct(ZAUR, "release_act");
+test("a substitute may cancel an assigned external check, never a staff act assigned to another supervisor", async () => {
+  const staff = await sendAct(ZAUR, "release_act");
+  await press(staff.id, "cancelled", AGA);
+  assert.deepEqual(await rowOf(staff.id), staff);
+  const sent = await sendAct(OTHER, "release_act", { area: "Mərkəzi Anbar" });
   await press(sent.id, "cancelled", AGA);
   const done = await rowOf(sent.id);
   assert.deepEqual([done.status, done.approvalStage, done.decidedByName], ["cancelled", "final", "Ağahüseyn Hüseynov"]);
   await press(sent.id, "approved", BEHMEN);
-  assert.equal((await rowOf(sent.id)).status, "cancelled");
+  assert.deepEqual(await rowOf(sent.id), done);
   assert.equal(finalAsked(M, sent.id).length, 0);
 });
 
-test("Rəhbərliyin act of Şakir: one of the two substitutes plus Mirzəyev; Mirzəyev's approval stays mandatory", async () => {
+test("a staff leadership act requires the selected supervisor and a separate final grant", async () => {
   const sent = await sendAct(SHAKIR, "leadership_act");
-  assert.deepEqual(sent.approvals!.map((a) => [a.role, !!a.hidden]), [["requester", false], ["central", false], ["central", false], ["central", true]]);
-  assert.equal(asked(MIRZEYEV, sent.id).length, 0, "sequential: not asked before the first step");
+  assert.deepEqual(sent.approvals!.map(a => [a.role, !!a.hidden]), [["requester", false], ["central", false], ["central", true]]);
+  assert.equal(asked(AGA, sent.id).length, 0);
   await press(sent.id, "approved", AGA);
-  assert.deepEqual([(await rowOf(sent.id)).status, (await rowOf(sent.id)).approvalStage], ["pending", "preliminary"], "Mirzəyev is still needed");
-  assert.equal(asked(MIRZEYEV, sent.id).length, 1, "asked now");
-  assert.equal(finalAsked(M, sent.id).length, 0);
+  assert.deepEqual(await rowOf(sent.id), sent);
+  assert.equal(asked(MIRZEYEV, sent.id).length, 0);
+  await press(sent.id, "approved", BEHMEN);
+  assert.deepEqual([(await rowOf(sent.id)).status, (await rowOf(sent.id)).approvalStage], ["pending", "preliminary"]);
+  assert.equal(asked(MIRZEYEV, sent.id).length, 1);
   await press(sent.id, "approved", MIRZEYEV);
-  assert.deepEqual([(await rowOf(sent.id)).status, (await rowOf(sent.id)).approvalStage], ["approved", "final"], "his decision is final");
+  assert.deepEqual([(await rowOf(sent.id)).status, (await rowOf(sent.id)).approvalStage], ["approved", "final"]);
   assert.equal(finalAsked(M, sent.id).length, 0);
 });
 

@@ -183,8 +183,10 @@ test("the act goes straight to the managers and the panel: no first stage, one m
   assert.deepEqual([row.status, row.decidedVia, row.decidedByName], ["approved", "whatsapp", "Texnik Adminov"]);
   assert.equal(bodyOf(to(B).at(-1)), `${sent.number} nömrəli müraciətiniz təsdiqləndi.`);
   assert.match(bodyOf(to(M).at(-1)), /Texnik Adminov tərəfindən təsdiqləndi/);
+  const beforeRepeat = fake.replies.length;
   await send(button(managerButtonId(sent.id, "cancelled")), M);
-  assert.match(bodyOf(to(M).at(-1)), /artıq verilib: Təsdiqləndi/);
+  assert.equal(fake.replies.length, beforeRepeat);
+  assert.deepEqual(await rowOf(sent.id), row);
   assert.equal((await outboxOf(sent.id, "requester_decision")).length, 1);
 });
 
@@ -195,8 +197,9 @@ test("a decision in the panel is final too: the managers hear who decided and th
   assert.equal(decided.json.decidedVia, "panel");
   assert.equal(bodyOf(to(B).at(-1)), `${sent.number} nömrəli müraciətiniz ləğv edildi.`);
   for (const who of [M, T]) assert.match(bodyOf(to(who).at(-1)), /Panel Admin tərəfindən ləğv edildi/);
+  const beforeRepeat = fake.replies.length;
   await send(button(managerButtonId(sent.id, "approved")), T);
-  assert.match(bodyOf(to(T).at(-1)), /artıq verilib: Ləğv edildi/);
+  assert.equal(fake.replies.length, beforeRepeat);
   assert.equal((await rowOf(sent.id)).status, "cancelled");
 });
 
@@ -252,7 +255,7 @@ test("signature list: only the managers of the bot numbers see it; a picture mus
   assert.equal((await raw(`/bot/signatories/${person.id}`, { method: "DELETE" })).status, 404);
 });
 
-test("the signature rows: names are offered from the list; the picture, contact details and the time the act was made are put in; a name not on the list prints without a picture", async () => {
+test("signature suggestions alone never put a signature on a non-warehouse act", async () => {
   await raw("/bot/signatories", { method: "POST", body: pictureForm("Rəis Bir", { organization: "SeaBreeze Sahə", phone: "+994 50 000 00 01" }) });
   await send(text("Salam"), A); await send(listPick("release_act"), A); await send(image, A); await send(image, A);
   const link = linkOf(A);
@@ -263,15 +266,13 @@ test("the signature rows: names are offered from the list; the picture, contact 
   const pdf = Buffer.from(await (await api(`/bot/requests/${signed.id}/pdf`)).res.arrayBuffer());
   const plain = await sendAct(A, { ...RELEASE, chief: { name: "Kimsə Yox", organization: "", phone: "" }, handover: { name: "Kimsə Tanış Deyil", organization: "", phone: "" } });
   const withoutPictures = Buffer.from(await (await api(`/bot/requests/${plain.id}/pdf`)).res.arrayBuffer());
-  assert.equal(imagesIn(pdf), imagesIn(withoutPictures) + 1, "exactly one signature picture more");
+  assert.equal(imagesIn(pdf), imagesIn(withoutPictures), "typing a registered name does not authorize its signature");
   const { formatBakuDateTime } = await import("../lib/time");
   assert.ok(formatBakuDateTime(signed.createdAt).length > 8);
-  // a picture added later shows on the act already made (the PDF is drawn when opened)
-  const person = ((await (await raw("/bot/signatories")).json()) as any[]).find((p) => p.name === "Rəis Bir");
-  await raw("/bot/signatories", { method: "POST", body: pictureForm("Kimsə Tanış Deyil") });
-  void person;
+  // A later registration cannot add a signature to the earlier ordinary act.
+  assert.equal((await raw("/bot/signatories", { method: "POST", body: pictureForm("Kimsə Tanış Deyil") })).status, 201);
   const later = Buffer.from(await (await api(`/bot/requests/${plain.id}/pdf`)).res.arrayBuffer());
-  assert.equal(imagesIn(later), imagesIn(withoutPictures) + 1);
+  assert.equal(imagesIn(later), imagesIn(withoutPictures));
   await cancel(signed.id); await cancel(plain.id);
 });
 

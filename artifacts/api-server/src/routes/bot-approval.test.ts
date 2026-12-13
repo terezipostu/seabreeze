@@ -224,11 +224,12 @@ test("parallel requests: the decision binds to its own request; repeats and oppo
   assert.equal(to(A).filter((r) => /Müdir Müdirov tərəfindən/.test(bodyOf(r))).length, 0);
   assert.equal((await db.select().from(activityLogTable).where(eq(activityLogTable.entityId, second.id))).filter((l) => l.action === "bot.request.approved").length, 1);
   // Same delivery again, the same button again, the opposite button: nothing changes, one notice only.
+  const beforeRepeat = fake.replies.length;
   await press(second.id, "approved", "mgr-1");
   await press(second.id, "approved");
-  assert.match(bodyOf(to(M).at(-1)), /qərar artıq verilib: Təsdiqləndi/);
+  assert.equal(fake.replies.length, beforeRepeat, "a repeat sends no message");
   await press(second.id, "cancelled");
-  assert.match(bodyOf(to(M).at(-1)), /qərar artıq verilib: Təsdiqləndi/);
+  assert.equal(fake.replies.length, beforeRepeat, "a repeat sends no message");
   assert.equal((await statusOf(second.id)).status, "approved");
   assert.equal(to(B).filter((r) => /nömrəli müraciətiniz/.test(bodyOf(r))).length, 1);
   assert.equal((await db.select().from(botOutboxTable).where(and(eq(botOutboxTable.requestId, second.id), eq(botOutboxTable.kind, "requester_decision")))).length, 1);
@@ -242,8 +243,9 @@ test("a decision in the panel wins over the buttons already in the manager's cha
   assert.equal(decision.json.decidedVia, "panel");
   assert.equal(bodyOf(to(A).at(-1)), requestCancelledText(1));
   assert.equal(bodyOf(to(A).at(-1)), "1 nömrəli müraciətiniz ləğv edildi.");
+  const beforeRepeat = fake.replies.length;
   await send(button(managerButtonId(first.id, "approved")), M);
-  assert.match(bodyOf(to(M).at(-1)), /qərar artıq verilib: Ləğv edildi/);
+  assert.equal(fake.replies.length, beforeRepeat);
   assert.equal((await statusOf(first.id)).status, "cancelled");
   assert.equal(to(A).filter((r) => /nömrəli müraciətiniz/.test(bodyOf(r))).length, 1);
   assert.equal((await api(`/bot/requests/${first.id}/decision`, { status: "approved" })).status, 409);
