@@ -24,18 +24,24 @@ export type KeyMaker = () => string;
 export type Target = { recordId: number; about: TripRecord } | { recordClientKey: string };
 
 /** The key this browser is known by on the server; made once and kept. */
+export async function ensureDeviceKey(tx: StoreTx, makeKey: KeyMaker): Promise<string> {
+  const have = await tx.kvGet<string>(K_DEVICE);
+  if (have) return have;
+  const key = makeKey();
+  tx.kvSet(K_DEVICE, key);
+  return key;
+}
+
 export function getDeviceKey(s: OfflineStorage, makeKey: KeyMaker): Promise<string> {
-  return s.tx(async (tx) => {
-    const have = await tx.kvGet<string>(K_DEVICE);
-    if (have) return have;
-    const key = makeKey();
-    tx.kvSet(K_DEVICE, key);
-    return key;
-  });
+  return s.tx(tx => ensureDeviceKey(tx, makeKey));
+}
+
+async function readNumbers(tx: StoreTx) {
+  return poolLeft((await tx.kvGet<Pool>(K_POOL)) ?? emptyPool());
 }
 
 export function numbersLeft(s: OfflineStorage): Promise<number> {
-  return s.tx(async (tx) => poolLeft((await tx.kvGet<Pool>(K_POOL)) ?? emptyPool()));
+  return s.tx(readNumbers);
 }
 
 /**
@@ -154,11 +160,30 @@ export function addPrintOp(s: OfflineStorage, a: { user: OpUser; target: Target;
   });
 }
 
+// Legacy conflicts go through the same idempotent retry as pending records.
+function currentState(op: OfflineOp): OfflineOp {
+  return (op.state as string) === "conflict" ? { ...op, state: "pending" } : op;
+}
+
+async function readOps(tx: StoreTx) {
+  return (await tx.opAll()).map(currentState).sort((a, b) => a.seq - b.seq);
+}
+
 export function listOps(s: OfflineStorage): Promise<OfflineOp[]> {
-  // A record stored as «conflict» by the earlier check stage is simply sent again (the server decides by its key).
-  return s.tx(async (tx) =>
-    (await tx.opAll()).map((o) => ((o.state as string) === "conflict" ? { ...o, state: "pending" as const } : o)).sort((a, b) => a.seq - b.seq),
-  );
+  return s.tx(readOps);
+}
+
+export function getOp(s: OfflineStorage, clientKey: string) {
+  return s.tx(async tx => {
+    const op = await tx.opGet(clientKey);
+    return op && currentState(op);
+  });
+}
+
+/** The displayed queue and remaining receipt numbers must come from one snapshot. */
+export async function readQueue(tx: StoreTx) {
+  const [ops, numbers] = await Promise.all([readOps(tx), readNumbers(tx)]);
+  return { ops, numbers };
 }
 
 /**

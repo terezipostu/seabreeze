@@ -11,6 +11,7 @@
  */
 import type { QueryClient } from "@tanstack/react-query";
 import type { OfflineStorage } from "./types";
+import { ensureDeviceKey, readQueue, type KeyMaker } from "./queue";
 
 export const KEPT_QUERIES = [
   "/api/auth/me",
@@ -31,15 +32,21 @@ const kvKey = (key: string) => `rq:${key}`;
 
 type Kept = { data: unknown; at: number };
 
-/** Puts the kept answers back before the first screen is drawn. Each is asked for again as soon as the server answers. */
-export async function restoreQueries(s: OfflineStorage, qc: QueryClient): Promise<void> {
-  const rows = await s.tx((tx) => Promise.all(KEPT_QUERIES.map(async (key) => [key, await tx.kvGet<Kept>(kvKey(key))] as const)));
+/** One strict transaction for the device, cached screens and receipt queue.
+ * Publish the restored answers only after it commits, including a new key. */
+export async function restorePanel(s: OfflineStorage, qc: QueryClient, makeKey: KeyMaker) {
+  const [deviceKey, queue, rows] = await s.tx(tx => Promise.all([
+    ensureDeviceKey(tx, makeKey),
+    readQueue(tx),
+    Promise.all(KEPT_QUERIES.map(async key => [key, await tx.kvGet<Kept>(kvKey(key))] as const)),
+  ]));
   for (const [key, row] of rows) {
     // A kept answer must not be dropped from memory just because no screen shows it at the moment.
     qc.setQueryDefaults([key], { gcTime: Infinity });
     if (row && qc.getQueryData([key]) === undefined) qc.setQueryData([key], row.data, { updatedAt: row.at });
   }
   await qc.invalidateQueries({ predicate: (q) => isKept(q.queryKey), refetchType: "none" });
+  return { deviceKey, queue };
 }
 
 function isKept(queryKey: readonly unknown[]): queryKey is readonly [string] {

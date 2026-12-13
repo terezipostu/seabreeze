@@ -18,9 +18,9 @@ import {
 import { t } from "@/i18n";
 import { scaleLink } from "@/lib/scale";
 import { net } from "./net";
-import { forgetQueries, keepQueries, restoreQueries } from "./persist";
+import { forgetQueries, keepQueries, restorePanel } from "./persist";
 import { LOW_WATER } from "./pool";
-import { addExitOp, addPrintOp, addRecordOp, getDeviceKey, listOps, numbersLeft, prune, rangeRequestKey, storeRange, type Target } from "./queue";
+import { addExitOp, addPrintOp, addRecordOp, getOp, listOps, numbersLeft, prune, rangeRequestKey, readQueue, storeRange, type Target } from "./queue";
 import { SessionGate, type SessionUser } from "./session-gate";
 import { indexedDbAvailable, indexedDbStorage } from "./storage";
 import { canSendNow, sendNow, syncPass, type SendOutcome, type SyncDeps } from "./sync";
@@ -212,11 +212,11 @@ class OfflineRuntime {
     if (this.state.usable) {
       try {
         const s = indexedDbStorage();
-        this.deviceKey = await getDeviceKey(s, makeKey);
-        await restoreQueries(s, qc);
+        const { deviceKey, queue } = await restorePanel(s, qc, makeKey);
+        this.deviceKey = deviceKey;
         keepQueries(s, qc);
         this.storage = s;
-        await this.refresh();
+        this.patch(queue);
       } catch {
         this.storage = null;
         this.patch({ usable: false });
@@ -323,8 +323,7 @@ class OfflineRuntime {
     const s = this.storage;
     if (!s) return;
     try {
-      const [ops, numbers] = await Promise.all([listOps(s), numbersLeft(s)]);
-      this.patch({ ops, numbers });
+      this.patch(await s.tx(readQueue));
     } catch {
       /* the next change reads again */
     }
@@ -538,7 +537,7 @@ class OfflineRuntime {
           if (done.stopped === "auth") this.sessionOver();
           if (done.stopped === "account") void this.sessionInDoubt();
           if (done.answered > 0) this.serverChanged();
-          const after = (await listOps(d.storage)).find((o) => o.clientKey === op.clientKey);
+          const after = await getOp(d.storage, op.clientKey);
           if (after && after.state !== "pending") return this.settled(after);
           return { kind: "kept", op: after ?? current, why: done.stopped === "offline" || done.stopped === "account" ? done.stopped : "later" };
         }),
