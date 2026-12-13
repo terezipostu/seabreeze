@@ -247,7 +247,7 @@ test("signature list: only the managers of the bot numbers see it; a picture mus
   const again = await (await raw("/bot/signatories", { method: "POST", body: pictureForm("ƏLİ  vəliyev", { organization: "Yeni" }, null) })).json() as any;
   assert.equal(again.id, person.id, "the same name is the same person");
   assert.deepEqual([again.organization, again.hasSignature], ["Yeni", true], "no new picture keeps the old one");
-  assert.equal((await (await raw("/bot/signatories")).json() as any[]).length, 1);
+  assert.deepEqual(await (await raw("/bot/signatories")).json(), [again]);
   const image = await raw(`/bot/signatories/${person.id}/image`);
   assert.deepEqual([image.status, image.headers.get("content-type")], [200, "image/png"]);
   assert.equal((await fetch(`${base}/api/bot/signatories/${person.id}/image`)).status, 401);

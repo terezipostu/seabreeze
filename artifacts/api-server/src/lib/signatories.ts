@@ -1,4 +1,4 @@
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import sharp from "sharp";
 import { db, botSignatoriesTable } from "@workspace/db";
 import { foldName } from "./form-lists";
@@ -27,8 +27,14 @@ export function pictureType(bytes: Buffer): "image/png" | "image/jpeg" | null {
 const present = (r: typeof botSignatoriesTable.$inferSelect): Signatory => ({ id: r.id, name: r.name, organization: r.organization, phone: r.phone, hasSignature: !!r.imageData, updatedAt: r.updatedAt.toISOString() });
 
 export async function listSignatories(): Promise<Signatory[]> {
-  const rows = await db.select().from(botSignatoriesTable);
-  return rows.map(present).sort((a, b) => a.name.localeCompare(b.name, "az"));
+  // Only the image and PDF routes need the actual signature bytes.
+  const t = botSignatoriesTable;
+  const rows = await db.select({
+    id: t.id, name: t.name, organization: t.organization, phone: t.phone, updatedAt: t.updatedAt,
+    hasSignature: sql<boolean>`coalesce(octet_length(${t.imageData}), 0) > 0`,
+  }).from(t);
+  return rows.map((row) => ({ ...row, updatedAt: row.updatedAt.toISOString() }))
+    .sort((a, b) => a.name.localeCompare(b.name, "az"));
 }
 
 function readInput(input: Partial<SignatoryInput>): SignatoryInput {
