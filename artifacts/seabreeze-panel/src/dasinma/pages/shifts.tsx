@@ -1,3 +1,4 @@
+import { useViewState } from "@/lib/view-memory";
 import { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useAuth } from "@/lib/auth";
@@ -22,7 +23,7 @@ function OriginalShifts() {
   const period = usePeriod("week");
   const filters = useNameFilters();
   const point = filters.state.point;
-  const [st, setSt] = useState<"" | HaulingShiftStatus>("");
+  const [st, setSt] = useViewState<"" | HaulingShiftStatus>("st", "");
   const base = { dateFrom: period.range.from, dateTo: period.range.to, point: point || undefined, status: st || undefined };
   const [page, setPage] = useListPage(base);
 
@@ -126,8 +127,8 @@ function LeadershipShifts() {
     const timer = window.setInterval(() => setNow(new Date()), 5_000);
     return () => window.clearInterval(timer);
   }, []);
-  const [pointKey, setPointKey] = useState("");
-  const [pointStatus, setPointStatus] = useState<"" | "open" | "closed">("");
+  const [pointKey, setPointKey] = useViewState("pointKey", "");
+  const [pointStatus, setPointStatus] = useViewState<"" | "open" | "closed">("pointStatus", "");
   const [detail, setDetail] = useState<PointShiftDetailSelection | null>(null);
   // Both shifts belong to the selected Baku calendar day.
   const workday = bakuYmd(now);

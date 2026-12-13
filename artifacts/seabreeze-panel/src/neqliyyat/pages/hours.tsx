@@ -1,4 +1,5 @@
-import { useMemo, useState } from "react";
+import { useViewState } from "@/lib/view-memory";
+import { useMemo } from "react";
 import { isSameMonth, isSameWeek } from "date-fns";
 import { fmtD, fmtNum } from "@/lib/format";
 import { t } from "@/i18n";
@@ -11,10 +12,10 @@ type Range = "week" | "month" | "all";
 
 export default function HoursPage() {
   const { state, project, operator, machine } = useTransport();
-  const [range, setRange] = useState<Range>("week");
-  const [machineId, setMachineId] = useState("");
-  const [operatorId, setOperatorId] = useState("");
-  const [projectId, setProjectId] = useState("");
+  const [range, setRange] = useViewState<Range>("range", "week");
+  const [machineId, setMachineId] = useViewState("machineId", "");
+  const [operatorId, setOperatorId] = useViewState("operatorId", "");
+  const [projectId, setProjectId] = useViewState("projectId", "");
 
   const rows = useMemo(() => {
     const now = new Date();

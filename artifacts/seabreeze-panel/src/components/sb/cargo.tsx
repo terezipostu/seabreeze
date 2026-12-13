@@ -1,3 +1,5 @@
+import { WindowedBody } from "@/components/sb/windowed-body";
+import { useViewState } from "@/lib/view-memory";
 import { liveInterval } from "@/lib/live-updates";
 import { useState, type ReactNode } from "react";
 import { SearchField } from "@/components/sb/search-field";
@@ -202,7 +204,7 @@ function WarehouseOverviewContent({ direction, onDirection, period, query, onPag
                 <th key={h} className={cn("px-4 py-2.5", i === 5 && "text-right")}>{t(h)}</th>
               )}
             </tr></thead>
-            <tbody>
+            <WindowedBody columns={6}>
               {data?.items.map(c => (
                 <tr key={c.id} className="sb-click" onClick={() => onOpen(c.id)} data-testid={`row-cargo-${c.id}`}>
                   <td className="px-4 py-2.5">
@@ -223,7 +225,7 @@ function WarehouseOverviewContent({ direction, onDirection, period, query, onPag
                   </td>
                 </tr>
               ))}
-            </tbody>
+            </WindowedBody>
           </table>
         </div>
         {query.isLoading ? <SkeletonRows rows={5} /> : !data ? (
@@ -244,10 +246,10 @@ export function CargoBoard({ variant, title, sub, canDecide = false, canExport =
   const { toast } = useToast();
   const search = useSearch();
   const [location, go] = useLocation();
-  const [list, setList] = useState<CargoList>("pending");
-  const { page, setPage, filter, applyFilter } = usePagedFilter<Filter>(NO_FILTER);
+  const [list, setList] = useViewState<CargoList>("cargo.list", "pending");
+  const { page, setPage, filter, applyFilter } = usePagedFilter<Filter>(NO_FILTER, "cargo");
   const warehouse = variant === "warehouse";
-  const [warehouseDirection, setWarehouseDirection] = useState<WarehouseDirection>("all");
+  const [warehouseDirection, setWarehouseDirection] = useViewState<WarehouseDirection>("cargo.warehouseDirection", "all");
   const period = usePeriod("today");
   // A record card of Tərəzi sends here with `?cargo=ID`: that cargo's card opens over the list.
   const [openId, setOpenId] = useState<number | null>(() => {
@@ -359,7 +361,7 @@ export function CargoBoard({ variant, title, sub, canDecide = false, canExport =
                   <th className="px-4 py-2 text-right">{recordsLabel}</th>
                   <th className="px-4 py-2" />
                 </tr></thead>
-                <tbody>
+                <WindowedBody columns={6 + Number(decided) + Number(!panel)}>
                   {items.map((c) => (
                     <tr key={c.id} className="sb-click" onClick={() => setOpenId(c.id)} data-testid={`row-cargo-${c.id}`}>
                       <td className="px-4 py-2.5 font-bold" data-testid={`text-cargo-number-${c.id}`}>{c.number}</td>
@@ -372,7 +374,7 @@ export function CargoBoard({ variant, title, sub, canDecide = false, canExport =
                       <td className="px-4 py-2.5 text-[#8a99aa]"><ChevronRight size={14} /></td>
                     </tr>
                   ))}
-                </tbody>
+                </WindowedBody>
               </table>
             </div>
             <div className="divide-y divide-[#e7edf4] md:hidden">
@@ -518,7 +520,7 @@ function LinkedRecords({ records, variant }: { records: CargoRecord[]; variant: 
             <th className="px-3 py-2 text-right">{t("rec.net")}</th>
             <th className="px-3 py-2">{t("wh.card.time")}</th>
           </tr></thead>
-          <tbody>
+          <WindowedBody columns={7}>
             {records.map((r) => (
               <tr key={r.recordId} data-testid={`row-cargo-record-${r.recordId}`}>
                 <td className="px-3 py-2">{name(r)}{about(r)}</td>
@@ -530,7 +532,7 @@ function LinkedRecords({ records, variant }: { records: CargoRecord[]; variant: 
                 <td className="px-3 py-2">{fmtDT(r.at)}</td>
               </tr>
             ))}
-          </tbody>
+          </WindowedBody>
         </table>
       </div>
       <div className="space-y-2 sm:hidden">

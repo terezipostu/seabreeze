@@ -1,3 +1,4 @@
+import { useViewState } from "@/lib/view-memory";
 import { useSettledSearch } from "@/lib/debounced-filter";
 import { SearchField } from "@/components/sb/search-field";
 import { useMemo, useState } from "react";
@@ -13,7 +14,7 @@ const PAGE_SIZE = 50;
 export default function Receipts() {
   const { status } = useHaulingStatus();
   const period = usePeriod("today");
-  const [q, setQ] = useState("");
+  const [q, setQ] = useViewState("q", "");
   const debounced = useSettledSearch(q.trim());
   const filters = useNameFilters();
   const [opened, setOpened] = useState<number | null>(null);

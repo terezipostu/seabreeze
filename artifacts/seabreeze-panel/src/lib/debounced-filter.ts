@@ -1,3 +1,4 @@
+import { useViewState } from "./view-memory";
 import { useEffect, useRef, useState } from "react";
 
 export const SEARCH_PAUSE_MS = 200;
@@ -49,9 +50,9 @@ export function useFilterDraft<T extends SearchFilter>(initial: T, apply: (next:
 
 /** Only the filter bar owns keystrokes. The list observes a committed filter
  * and page together, including instant reset on a new date or direction. */
-export function usePagedFilter<T extends SearchFilter>(initial: T) {
-  const [page, setPage] = useState(1);
-  const [filter, setFilter] = useState(initial);
+export function usePagedFilter<T extends SearchFilter>(initial: T, scope = "list") {
+  const [page, setPage] = useViewState(scope + ".page", 1);
+  const [filter, setFilter] = useViewState(scope + ".filter", initial);
   function applyFilter(next: T) {
     setFilter(next);
     setPage(1);

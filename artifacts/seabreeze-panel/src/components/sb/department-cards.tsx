@@ -83,17 +83,18 @@ export function useWarmDepartments(online: boolean) {
 
 /** Chooses a department and moves to its first page when the current address belongs to another one. */
 export function useDepartmentPick() {
-  const { choose } = useDepartment();
+  const { choose, resume, department } = useDepartment();
   const [location, go] = useLocation();
   return useCallback(
     (d: Department) => {
       const outsideScale = Object.values(DEPARTMENT_PREFIX).some(p => location.startsWith(p));
-      const target = d === "scale" && !outsideScale ? location : departmentPath(d);
-      choose(d, preloadRoute(target), () => {
-        if (d === "scale" ? outsideScale : !location.startsWith(target)) go(target);
+      const saved = d !== department ? resume(d) : undefined;
+      const target = saved ?? (d === "scale" && !outsideScale ? location : departmentPath(d));
+      choose(d, preloadRoute(target.split("?")[0]!), () => {
+        if (saved || (d === "scale" ? outsideScale : !location.startsWith(target))) go(target);
       });
     },
-    [choose, location, go],
+    [choose, location, go, department, resume],
   );
 }
 

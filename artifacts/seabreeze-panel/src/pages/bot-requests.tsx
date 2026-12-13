@@ -1,3 +1,4 @@
+import { useViewState } from "@/lib/view-memory";
 import { liveInterval } from "@/lib/live-updates";
 import { useState, type ReactNode } from "react";
 import { useSearch } from "wouter";
@@ -49,8 +50,8 @@ export default function BotRequests() {
   const canCargo = can("cargo.view");
   const search = useSearch();
   // A record card of Tərəzi links here with `?cargo=ID`: the cargo list opens with that card.
-  const [type, setType] = useState<TypeKey>(() => ((new URLSearchParams(search).get("cargo") && canCargo) || !canRequests ? "cargo" : "entry"));
-  const [status, setStatus] = useState<Status>("pending");
+  const [type, setType] = useViewState<TypeKey>("type", () => ((new URLSearchParams(search).get("cargo") && canCargo) || !canRequests ? "cargo" : "entry"));
+  const [status, setStatus] = useViewState<Status>("status", "pending");
   const { page, setPage, filter, applyFilter } = usePagedFilter<DateFilter>({ search: "", dateFrom: "", dateTo: "" });
   const params = { status, ...typeParams(type), ...filterParams(filter, filter.search, page) };
   const q = useListBotRequests(params, { query: { queryKey: getListBotRequestsQueryKey(params), refetchInterval: LIVE_MS, enabled: type !== "cargo" && canRequests } });

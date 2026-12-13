@@ -1,4 +1,5 @@
-import { memo, useCallback, useMemo, useState, type ReactNode } from "react";
+import { useViewState } from "@/lib/view-memory";
+import { memo, useCallback, useMemo, type ReactNode } from "react";
 import { useSettledSearch } from "@/lib/debounced-filter";
 import { SearchField } from "@/components/sb/search-field";
 import { Link } from "wouter";
@@ -34,7 +35,7 @@ const NO_FILTERS: FilterState = { plate: "", point: "", transportType: "", proje
  * list; a plate is compared without spaces, dashes and letter case.
  */
 export function useNameFilters() {
-  const [state, setState] = useState<FilterState>(NO_FILTERS);
+  const [state, setState] = useViewState<FilterState>("state", NO_FILTERS);
   const plate = useSettledSearch(state.plate.trim());
   const params = useMemo(
     () => ({

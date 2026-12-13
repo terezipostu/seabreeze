@@ -1,5 +1,5 @@
 import { liveInterval } from "@/lib/live-updates";
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { Link, useLocation } from "wouter";
 import {
   LayoutGrid, Plus, List, Truck, CheckCheck, Users, BookOpen, ScrollText, FileUp, UserCog, Settings, Menu, X, Scale, Hourglass, BarChart3, CalendarDays,
@@ -44,7 +44,7 @@ export function Shell({ children }: { children: ReactNode }) {
 
   const canDevices = can("devices.review");
   const deviceRequests = useCountDeviceRequests({
-    query: { enabled: canDevices, queryKey: getCountDeviceRequestsQueryKey(), refetchInterval: liveInterval(30_000), retry: false },
+    query: { enabled: canDevices, queryKey: getCountDeviceRequestsQueryKey(), refetchInterval: 30_000, retry: false },
   });
   const canBotReq = canAny("bot.requests.view", "bot.requests.decide");
   const botRequests = useCountBotRequests({
@@ -57,7 +57,9 @@ export function Shell({ children }: { children: ReactNode }) {
   });
   // What was done on this computer and has not reached the server counts at once: a record written here, an exit kept here.
   const trips = useLocalTrips();
-  const onSiteCount = onSite.data || trips.length ? mergeOnSite(onSite.data, onSite.dataUpdatedAt, trips).length : undefined;
+  const onSiteCount = useMemo(() =>
+    onSite.data || trips.length ? mergeOnSite(onSite.data, onSite.dataUpdatedAt, trips).length : undefined,
+  [onSite.data, onSite.dataUpdatedAt, trips]);
   const waiting = trips.filter((x) => x.state !== "applied");
 
   const canCreate = canAny("records.create.scale", "records.create.other");

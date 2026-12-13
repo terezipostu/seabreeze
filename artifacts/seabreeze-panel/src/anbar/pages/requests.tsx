@@ -1,3 +1,4 @@
+import { useViewState } from "@/lib/view-memory";
 import { liveInterval } from "@/lib/live-updates";
 import { useState, type ReactNode } from "react";
 import { ChevronRight, MessageSquareText } from "lucide-react";
@@ -33,8 +34,8 @@ function typeParams(type: TypeKey) {
 export default function WarehouseRequestsPage() {
   const { session } = useAuth();
   const merged = session.user.role === "manager" || session.user.role === "top_manager";
-  const [type, setType] = useState<TypeKey>("all");
-  const [status, setStatus] = useState<Status>("pending");
+  const [type, setType] = useViewState<TypeKey>("type", "all");
+  const [status, setStatus] = useViewState<Status>("status", "pending");
   const { page, setPage, filter, applyFilter } = usePagedFilter<DateFilter>({ search: "", dateFrom: "", dateTo: "" });
   const [openId, setOpenId] = useState<number | null>(null);
   const activeType = merged && type === "leadership_act" ? "release_act" : type;

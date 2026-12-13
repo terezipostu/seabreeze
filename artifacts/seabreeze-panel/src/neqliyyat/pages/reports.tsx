@@ -1,4 +1,5 @@
-import { useMemo, useState } from "react";
+import { useViewState } from "@/lib/view-memory";
+import { useMemo } from "react";
 import { eachDayOfInterval, endOfMonth, format, isSameMonth, isWeekend, startOfMonth, subMonths } from "date-fns";
 import { fmtNum } from "@/lib/format";
 import { t, tk } from "@/i18n";
@@ -15,8 +16,8 @@ type View = "project" | "machine";
 export default function ReportsPage() {
   const { state, counterparty } = useTransport();
   const months = useMemo(() => [0, 1, 2].map((i) => startOfMonth(subMonths(new Date(), i))), []);
-  const [monthKey, setMonthKey] = useState(format(months[0], "yyyy-MM"));
-  const [view, setView] = useState<View>("project");
+  const [monthKey, setMonthKey] = useViewState("monthKey", format(months[0], "yyyy-MM"));
+  const [view, setView] = useViewState<View>("view", "project");
   const month = months.find((m) => format(m, "yyyy-MM") === monthKey) ?? months[0];
 
   const r = useMemo(() => {

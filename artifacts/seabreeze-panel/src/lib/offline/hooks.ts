@@ -17,13 +17,15 @@ export function useOffline(): OfflineState {
   return useSyncExternalStore(offline.subscribe, offline.getState);
 }
 
+const readOps = () => offline.getState().ops;
+
 /**
  * The trips that have something kept on this computer. The lists are only
  * needed to spell the names of a record made here the way the server will, so
  * they are asked for only when there is such a record.
  */
 export function useLocalTrips(): LocalTrip[] {
-  const { ops } = useOffline();
+  const ops = useSyncExternalStore(offline.subscribe, readOps);
   const enabled = ops.some((o) => o.kind === "record");
   const companies = useListCompanies(undefined, { query: { queryKey: getListCompaniesQueryKey(), enabled, staleTime: 60_000 } });
   const projects = useListProjects(undefined, { query: { queryKey: getListProjectsQueryKey(), enabled, staleTime: 60_000 } });

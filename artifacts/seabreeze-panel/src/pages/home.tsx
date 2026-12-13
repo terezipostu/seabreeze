@@ -1,3 +1,4 @@
+import { useViewState } from "@/lib/view-memory";
 import { liveInterval } from "@/lib/live-updates";
 import { AnimatedMetric } from "@/components/sb/panel-motion";
 import { useState } from "react";
@@ -157,7 +158,7 @@ function OnSiteWidget({ d }: { d: DashboardSummary }) {
 }
 
 function Breakdown({ d, report }: { d: DashboardSummary; report: (kind: "company" | "project") => string }) {
-  const [mode, setMode] = useState<"company" | "project" | "type">("company");
+  const [mode, setMode] = useViewState<"company" | "project" | "type">("mode", "company");
   const L = useLabels();
   const raw: GroupStat[] = mode === "company" ? d.byCompany : mode === "project" ? d.byProject : d.byType;
   const data = raw.slice(0, 5);

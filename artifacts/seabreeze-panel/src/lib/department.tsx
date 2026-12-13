@@ -1,3 +1,4 @@
+import { ViewMemory, listAddress, restorePosition } from "./view-memory";
 import { createContext, useCallback, useContext, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { t } from "@/i18n";
 
@@ -48,6 +49,7 @@ export function clearStoredDepartment() {
 
 type Ctx = {
   department: Department | null;
+  resume: (d: Department) => string | undefined;
   choose: (d: Department, ready: Promise<unknown> | undefined, navigate: () => void) => void;
   /** Back to the department window (the «Şöbələr» menu entry). */
   reset: () => void;
@@ -66,6 +68,22 @@ export function DepartmentProvider({ children }: { children: ReactNode }) {
   // The picker popover closes on click. Keep the in-flight choice here so
   // another click, a reset, or a sign-out can supersede it while code loads.
   const pending = useRef(0);
+  const [filters] = useState(() => new Map<string, unknown>());
+  const views = useRef(new Map<Department, { url: string; top: number }>());
+  const resume = useCallback((d: Department) => views.current.get(d)?.url, []);
+  const remember = useCallback(() => {
+    if (!department) return;
+    const path = location.pathname.slice(import.meta.env.BASE_URL.replace(/\/$/, "").length) || "/";
+    const url = listAddress(department, path, location.search);
+    if (url) views.current.set(department, { url, top: window.scrollY });
+    else views.current.delete(department);
+  }, [department]);
+  const switching = useRef(false);
+  useLayoutEffect(() => {
+    if (!department || !switching.current) return;
+    switching.current = false;
+    return restorePosition(views.current.get(department)?.top ?? 0);
+  }, [department]);
   const [waiting, setWaiting] = useState(false);
   useLayoutEffect(() => () => { pending.current++; }, []);
   const choose = useCallback<Ctx["choose"]>((d, ready, navigate) => {
@@ -80,6 +98,7 @@ export function DepartmentProvider({ children }: { children: ReactNode }) {
       } catch {
         /* storage disabled */
       }
+      if (department !== d) { remember(); switching.current = true; }
       setDepartment(d);
       navigate();
     };
@@ -87,17 +106,18 @@ export function DepartmentProvider({ children }: { children: ReactNode }) {
     setWaiting(true);
     // On a failed preload, let the destination retry and show its error boundary.
     void ready.then(commit, commit);
-  }, []);
+  }, [remember, department]);
   const reset = useCallback(() => {
+    remember();
     pending.current++;
     setWaiting(false);
     clearStoredDepartment();
     setDepartment(null);
-  }, []);
-  const value = useMemo(() => ({ department, choose, reset }), [department, choose, reset]);
+  }, [remember]);
+  const value = useMemo(() => ({ department, choose, resume, reset }), [department, choose, resume, reset]);
   return (
     <DepartmentCtx.Provider value={value}>
-      {children}
+      <ViewMemory.Provider value={filters}>{children}</ViewMemory.Provider>
       {waiting && <div className="sb-dept-progress" role="status" aria-label={t("app.loading")} />}
     </DepartmentCtx.Provider>
   );

@@ -1,3 +1,4 @@
+import { useViewState } from "@/lib/view-memory";
 import { SearchField } from "@/components/sb/search-field";
 import { useEffect, useMemo, useState } from "react";
 import { useSearch } from "wouter";
@@ -14,9 +15,9 @@ type Tab = "all" | OrderDirection;
 export default function OrdersPage() {
   const { state, project, counterparty } = useTransport();
   const search = useSearch();
-  const [tab, setTab] = useState<Tab>("all");
-  const [status, setStatus] = useState<string>("");
-  const [q, setQ] = useState("");
+  const [tab, setTab] = useViewState<Tab>("tab", "all");
+  const [status, setStatus] = useViewState<string>("status", "");
+  const [q, setQ] = useViewState("q", "");
   const [selectedId, setSelectedId] = useState<number | null>(null);
 
   // Deep link from the dashboard («bitməyə yaxın» list): ?q=İS-2026-005

@@ -30,3 +30,12 @@ for (const endpoint of [
 }
 // The notice is mounted on login, the picker and all four department shells.
 queryClient.setQueryDefaults(['/api/notices/current'], { staleTime: 5_000 });
+
+// Bound the many distinct page/search variants retained after their last
+// observer goes away. The offline store and unsent operations are separate.
+for (const endpoint of [
+  '/api/records', '/api/hauling/receipts', '/api/hauling/shifts',
+  '/api/warehouse/requests', '/api/bot/requests', '/api/cargo',
+]) {
+  queryClient.setQueryDefaults([endpoint], { gcTime: 90_000 });
+}

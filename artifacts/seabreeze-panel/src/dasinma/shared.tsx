@@ -1,7 +1,9 @@
+import { WindowedBody } from "@/components/sb/windowed-body";
+import { useViewState } from "@/lib/view-memory";
 import { liveInterval } from "@/lib/live-updates";
 import { DateTimeField } from "@/components/sb/date-time-field";
 import { AnimatedMetric } from "@/components/sb/panel-motion";
-import { useMemo, useState, type ReactNode } from "react";
+import { useMemo, type ReactNode } from "react";
 import { AlertTriangle, FileSpreadsheet, Printer } from "lucide-react";
 import { getGetHaulingStatusQueryKey, useGetHaulingStatus, type HaulingStatus } from "@workspace/api-client-react";
 import { Btn, EmptyState, ErrorState, SkeletonRows } from "@/components/sb/ui";
@@ -20,7 +22,7 @@ export const HAULING_REFRESH_MS = liveInterval(5_000);
  * effect would issue the new query first with the previous page number. */
 export function useListPage(filters: object) {
   const key = JSON.stringify(filters);
-  const [selection, setSelection] = useState<{ key: string; page: number } | null>(null);
+  const [selection, setSelection] = useViewState<{ key: string; page: number } | null>("selection", null);
   const current = selection?.key === key;
   if (selection && !current) setSelection(null);
   const setPage = (page: number) => setSelection(page === 1 ? null : { key, page });
@@ -56,8 +58,8 @@ export function periodRange(key: PeriodKey, today = bakuYmd()): { from: string; 
 }
 
 export function usePeriod(initial: PeriodKey = "month") {
-  const [key, setKey] = useState<PeriodKey>(initial);
-  const [custom, setCustom] = useState(() => periodRange("month"));
+  const [key, setKey] = useViewState<PeriodKey>("key", initial);
+  const [custom, setCustom] = useViewState("custom", () => periodRange("month"));
   const range = useMemo(() => (key === "custom" ? custom : periodRange(key)), [key, custom]);
   const days = Math.max(1, Math.round((Date.parse(range.to) - Date.parse(range.from)) / DAY) + 1);
   return { key, setKey, range, custom, setCustom, days };
@@ -225,7 +227,7 @@ export function Table({ head, children, right = [], testId }: { head: ReactNode[
         <thead>
           <tr>{head.map((h, i) => <th key={i} className={cn("px-3 py-2.5", right.includes(i) && "!text-right")}>{h}</th>)}</tr>
         </thead>
-        <tbody>{children}</tbody>
+        <WindowedBody columns={head.length}>{children}</WindowedBody>
       </table>
     </div>
   );

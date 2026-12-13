@@ -1,3 +1,4 @@
+import { WindowedBody } from "@/components/sb/windowed-body";
 import { memo } from "react";
 import { useLocation } from "wouter";
 import { ArrowDownLeft, ArrowUpRight, ArrowLeftRight } from "lucide-react";
@@ -80,7 +81,7 @@ export const RecordsTable = memo(function RecordsTable({ items, extra = false }:
             ))}
           </tr>
         </thead>
-        <tbody>
+        <WindowedBody columns={cols.length}>
           {items.map((r) => (
             <tr
               key={r.id}
@@ -110,7 +111,7 @@ export const RecordsTable = memo(function RecordsTable({ items, extra = false }:
               )}
             </tr>
           ))}
-        </tbody>
+        </WindowedBody>
       </table>
     </div>
   );

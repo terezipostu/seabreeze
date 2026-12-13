@@ -99,7 +99,13 @@ export class NetWatch {
 
   private schedule(): void {
     if (this.timer) clearTimeout(this.timer);
-    this.timer = setTimeout(() => void this.check(), this.online ? RECHECK_ONLINE_MS : RETRY_OFFLINE_MS);
+    this.timer = setTimeout(() => {
+      // Keep recovery and queued work active. A healthy hidden tab only
+      // needs an occasional probe and an immediate check on return.
+      if (this.online && typeof document !== "undefined" && document.hidden) {
+        this.timer = setTimeout(() => void this.check(), 40_000);
+      } else void this.check();
+    }, this.online ? RECHECK_ONLINE_MS : RETRY_OFFLINE_MS);
   }
 }
 

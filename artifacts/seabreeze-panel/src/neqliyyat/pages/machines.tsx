@@ -1,3 +1,4 @@
+import { useViewState } from "@/lib/view-memory";
 import { SearchField } from "@/components/sb/search-field";
 import { useMemo, useState } from "react";
 import { isSameMonth } from "date-fns";
@@ -13,9 +14,9 @@ type Tab = "all" | "own" | "rented";
 
 export default function MachinesPage() {
   const { state, project, counterparty, operator } = useTransport();
-  const [tab, setTab] = useState<Tab>("all");
-  const [status, setStatus] = useState<string>("");
-  const [q, setQ] = useState("");
+  const [tab, setTab] = useViewState<Tab>("tab", "all");
+  const [status, setStatus] = useViewState<string>("status", "");
+  const [q, setQ] = useViewState("q", "");
   const [selected, setSelected] = useState<Machine | null>(null);
 
   const rows = useMemo(() => {
