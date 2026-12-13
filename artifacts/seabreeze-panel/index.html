@@ -11,6 +11,30 @@
         #root:empty::before { animation: boot-progress 1.2s ease-in-out infinite alternate; }
         @keyframes boot-progress { from { transform: scaleX(.12); } to { transform: scaleX(.86); } }
       }
+      .sb-brand-reveal {
+        position:fixed; inset:0; z-index:90; display:grid; place-items:center;
+        padding:24px; pointer-events:none;
+        background:radial-gradient(ellipse at center,#fff,#e6f2ff);
+        font:14px/1.5 Arial,sans-serif;
+      }
+      .sb-brand-reveal-inner { width:min(420px,100%); display:grid; justify-items:center; gap:16px; }
+      .sb-brand-logo { width:min(290px,76vw); display:grid; }
+      .sb-brand-logo img { grid-area:1/1; width:100%; height:auto; }
+      .sb-brand-mark { clip-path:inset(0 66.66% 0 0); transform-origin:16.67% center; animation:sb-mark-in 205ms cubic-bezier(.22,.66,.3,1) both; }
+      .sb-brand-name { clip-path:inset(0 0 0 33.34%); animation:sb-name-in 140ms 80ms ease-out both; }
+      .sb-brand-title { color:#30465f; text-align:center; font-weight:650; font-size:14px; max-width:340px; animation:sb-brand-title-in 140ms 105ms ease-out both; }
+      .sb-brand-line { width:100px; height:2px; border-radius:9px; background:#1e6fd9; animation:sb-brand-line-in 160ms 80ms ease-out both; }
+      @keyframes sb-mark-in {
+        0% { opacity:0; transform:translateX(33.33%) scale(.7); }
+        37% { opacity:1; transform:translateX(33.33%) scale(1.12); }
+        100% { opacity:1; transform:translateX(0) scale(1); }
+      }
+      @keyframes sb-name-in { from { opacity:0;transform:translateX(-7px); } to {opacity:1;transform:none;} }
+      @keyframes sb-brand-title-in { from {opacity:0;transform:translateY(6px);} to {opacity:1;transform:translateY(0);} }
+      @keyframes sb-brand-line-in { from {transform:scaleX(0);} to {transform:scaleX(1);} }
+      .sb-brand-reveal.is-ready { animation:sb-brand-exit 90ms ease-out both; }
+      @keyframes sb-brand-exit { to {opacity:0;visibility:hidden;} }
+      @media print, (prefers-reduced-motion: reduce) { .sb-brand-reveal { display:none; } }
     </style>
     <title>SeaBreeze Construction · Dolğu, Daşınma və Tərəzi Nəzarəti Departamenti</title>
     <meta name="description" content="SeaBreeze Construction — Dolğu, Daşınma və Tərəzi Nəzarəti Departamentinin idarəetmə paneli: nəqliyyat vasitələrinin giriş-çıxışı, çəki və sənəd qeydiyyatı." />
@@ -27,6 +51,47 @@
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
   </head>
   <body>
+    <!-- Show the mark while the bundle, offline store and session are loading. -->
+    <template id="boot-template">
+      <div id="boot" class="sb-brand-reveal" aria-hidden="true">
+        <div class="sb-brand-reveal-inner">
+          <div class="sb-brand-logo">
+            <img class="sb-brand-mark" src="/images/seabreeze-logo-alpha.png" width="720" height="226" alt="" fetchpriority="high" />
+            <img class="sb-brand-name" src="/images/seabreeze-logo-alpha.png" width="720" height="226" alt="" />
+          </div>
+          <div class="sb-brand-title">Dolğu, Daşınma və Tərəzi Nəzarəti Departamenti</div>
+          <div class="sb-brand-line"></div>
+        </div>
+      </div>
+    </template>
+    <script>
+      (() => {
+        const template = document.getElementById("boot-template");
+        template.remove();
+        const path = location.pathname.slice("%BASE_URL%".length);
+        if (path === "tv" || path.startsWith("bot-form/") || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+        try {
+          if (sessionStorage.getItem("sb.department")) return;
+          if (localStorage.getItem("sb.lang") === "ru") {
+            template.content.querySelector(".sb-brand-title").textContent = "Департамент контроля отсыпки, перевозок и взвешивания";
+          }
+        } catch { /* Storage is optional. */ }
+        const boot = template.content.firstElementChild;
+        document.body.append(boot);
+        const hide = () => {
+          clearTimeout(fallback);
+          removeEventListener("keydown", hide);
+          removeEventListener("pointerdown", hide);
+          boot.remove();
+        };
+        const fallback = setTimeout(hide, 1800);
+        addEventListener("keydown", hide);
+        addEventListener("pointerdown", hide);
+        boot.addEventListener("animationend", event => {
+          if (event.target === boot) hide();
+        });
+      })();
+    </script>
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>

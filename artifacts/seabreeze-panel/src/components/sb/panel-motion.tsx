@@ -1,44 +1,8 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { Check } from "lucide-react";
-import { useLocation } from "wouter";
-import { getLang, t } from "@/i18n";
-import { readStoredDepartment } from "@/lib/department";
-import { TV_PATH } from "@/lib/tv";
+import { getLang } from "@/i18n";
 
-const logo = `${import.meta.env.BASE_URL}images/seabreeze-logo-alpha.png`;
 const SUCCESS_EVENT = "sb:login-success-visual";
-let revealed = false;
-
-/** Purely visual overlay; neither session hydration nor authentication waits for it. */
-export function BrandReveal() {
-  const [location] = useLocation();
-  const [visible, setVisible] = useState(() => !revealed && location !== TV_PATH && !readStoredDepartment() && !window.matchMedia("(prefers-reduced-motion: reduce)").matches);
-  useEffect(() => {
-    revealed = true;
-    if (!visible) return;
-    const hide = () => setVisible(false);
-    const id = window.setTimeout(hide, 420);
-    window.addEventListener("keydown", hide);
-    window.addEventListener("pointerdown", hide);
-    return () => {
-      window.clearTimeout(id);
-      window.removeEventListener("keydown", hide);
-      window.removeEventListener("pointerdown", hide);
-    };
-  }, [visible]);
-  if (!visible || location === TV_PATH) return null;
-  return <div className="sb-brand-reveal no-print" aria-hidden="true">
-    <div className="sb-brand-reveal-inner">
-      {/* The mark occupies the first third of the original transparent wordmark. */}
-      <div className="sb-brand-logo">
-        <img className="sb-brand-mark" src={logo} width={720} height={226} alt="" fetchPriority="high" />
-        <img className="sb-brand-name" src={logo} width={720} height={226} alt="" />
-      </div>
-      <div className="sb-brand-title">{t("app.name")}</div>
-      <div className="sb-brand-line" />
-    </div>
-  </div>;
-}
 
 /** Called only from the real successful login mutation. No session data in the event. */
 export function announceLoginSuccess() { window.dispatchEvent(new Event(SUCCESS_EVENT)); }

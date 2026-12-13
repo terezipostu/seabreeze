@@ -190,29 +190,6 @@ header:has(> .sb-menu-search) > :first-child > b { white-space:nowrap; text-over
 .sb-login-success>span { border-radius:50%; background:#19855d; color:#fff; width:30px; height:30px; display:grid; place-items:center; }
 @keyframes sb-success-in { from {opacity:0;transform:translate(-50%,-6px);} to {opacity:1;transform:translate(-50%,0);} }
 
-.sb-brand-reveal {
-  position:fixed; inset:0; z-index:90; display:grid; place-items:center;
-  padding:24px; pointer-events:none;
-  background:radial-gradient(ellipse at center,#fff,#e6f2ff);
-  animation:sb-brand-exit 380ms ease-in-out both;
-}
-.sb-brand-reveal-inner { width:min(420px,100%); display:grid; justify-items:center; gap:16px; }
-.sb-brand-logo { width:min(290px,76vw); display:grid; }
-.sb-brand-logo img { grid-area:1/1; width:100%; height:auto; }
-.sb-brand-mark { clip-path:inset(0 66.66% 0 0); transform-origin:16.67% center; animation:sb-mark-in 205ms cubic-bezier(.22,.66,.3,1) both; }
-.sb-brand-name { clip-path:inset(0 0 0 33.34%); animation:sb-name-in 140ms 80ms ease-out both; }
-.sb-brand-title { color:#30465f; text-align:center; font-weight:650; font-size:14px; max-width:340px; animation:sb-brand-title-in 140ms 105ms ease-out both; }
-.sb-brand-line { width:100px; height:2px; border-radius:9px; background:#1e6fd9; animation:sb-brand-line-in 160ms 80ms ease-out both; }
-@keyframes sb-mark-in {
-  0% { opacity:0; transform:translateX(33.33%) scale(.7); }
-  37% { opacity:1; transform:translateX(33.33%) scale(1.12); }
-  100% { opacity:1; transform:translateX(0) scale(1); }
-}
-@keyframes sb-name-in { from { opacity:0;transform:translateX(-7px); } to {opacity:1;transform:none;} }
-@keyframes sb-brand-title-in { from {opacity:0;transform:translateY(6px);} to {opacity:1;transform:translateY(0);} }
-@keyframes sb-brand-line-in { from {transform:scaleX(0);} to {transform:scaleX(1);} }
-@keyframes sb-brand-exit { 0%,60% {opacity:1;} 100% {opacity:0;visibility:hidden;} }
-
 .sb-dashboard-metric { transition:background-color 150ms; container-type:inline-size; }
 .sb-dashboard-metric:hover { background:#f5f9ff; }
 .sb-metric-row { flex-wrap:wrap; row-gap:4px; }
@@ -228,6 +205,5 @@ header:has(> .sb-menu-search) > :first-child > b { white-space:nowrap; text-over
 @keyframes sb-bar-in { from { transform:scaleY(0); } to { transform:scaleY(1); } }
 @media(prefers-reduced-motion:reduce),print {
   *, *::before, *::after { transition:none !important; animation:none !important; }
-  .sb-brand-reveal { display:none !important; }
 }
 @media print { .sb-login-success,.sb-menu-search { display:none !important; } }

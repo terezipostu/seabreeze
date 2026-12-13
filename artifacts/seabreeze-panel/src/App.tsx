@@ -20,7 +20,7 @@ import { MyShell } from '@/components/sb/my-shell';
 import { preloadRoute, routePage, useRouteIntent } from '@/lib/route-page';
 import NotFound from '@/pages/not-found';
 import DepartmentPicker from '@/pages/departments';
-import { BrandReveal, LoginSuccessNotice } from '@/components/sb/panel-motion';
+import { LoginSuccessNotice } from '@/components/sb/panel-motion';
 import './panel-motion.css';
 import './choice-motion.css';
 
@@ -330,7 +330,6 @@ function App() {
               </Suspense>
             </Route>
             <Route>
-              <BrandReveal />
               <LoginSuccessNotice />
               <AuthProvider key={lang}>
                 <DepartmentProvider>
