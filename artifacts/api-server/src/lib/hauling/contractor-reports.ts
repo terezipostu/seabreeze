@@ -9,7 +9,7 @@
  * itself is one transaction.
  */
 import { createHash } from "node:crypto";
-import { and, asc, count, countDistinct, desc, eq, gte, ilike, like, lte, max, min, or, sql, type SQL } from "drizzle-orm";
+import { and, asc, count, desc, eq, gte, ilike, like, lte, or, sql, type SQL } from "drizzle-orm";
 import {
   db,
   contractorReportFilesTable,
@@ -347,8 +347,6 @@ export type ContractorSummary = {
   byContractorMonth: { contractor: string; month: string; rows: number; trips: number; volume: number }[];
 };
 
-const monthExpr = sql<string>`to_char(${R.tripDate}, 'YYYY-MM')`;
-
 export async function summary(f: ContractorRowFilter): Promise<ContractorSummary> {
   // «Reset» is a mark, not a deletion: rows of workbooks imported before it are left out of these figures only.
   const [mark] = await db.select({ at: settingsTable.contractorSummaryResetAt }).from(settingsTable).where(eq(settingsTable.id, 1));
@@ -357,33 +355,60 @@ export async function summary(f: ContractorRowFilter): Promise<ContractorSummary
   const where = resetAt
     ? and(rowsPart, sql`${R.fileId} in (select ${F.id} from ${F} where ${F.createdAt} > ${resetAt})`)
     : rowsPart;
-  const measures = { rows: count(), trips: sumTrips, volume: sumVol, vehicles: countDistinct(R.plateNormalized) };
-  const [[total], byContractor, byProject, byMonth, byContractorMonth] = await Promise.all([
-    db.select({ ...measures, files: countDistinct(R.fileId), dateFrom: min(R.tripDate), dateTo: max(R.tripDate) }).from(R).where(where),
-    db.select({ label: R.contractorName, ...measures }).from(R).where(where).groupBy(R.contractorName).orderBy(desc(sql`sum(${R.volume})`), asc(R.contractorName)),
-    db.select({ label: R.project, ...measures }).from(R).where(where).groupBy(R.project).orderBy(desc(sql`sum(${R.volume})`), asc(R.project)),
-    db.select({ month: monthExpr, rows: count(), trips: sumTrips, volume: sumVol }).from(R).where(where).groupBy(monthExpr).orderBy(asc(monthExpr)),
-    db
-      .select({ contractor: R.contractorName, month: monthExpr, rows: count(), trips: sumTrips, volume: sumVol })
-      .from(R)
-      .where(where)
-      .groupBy(R.contractorName, monthExpr)
-      .orderBy(asc(R.contractorName), asc(monthExpr)),
-  ]);
+  // Use one DB request for the five aggregates. The existing reset mark and
+  // row predicates are unchanged. Only the columns required for aggregates
+  // enter the shared filtered relation; no response data is cached.
+  const result = await db.execute<{ data: Omit<ContractorSummary, "resetAt"> }>(sql`
+    WITH filtered AS (
+      SELECT ${R.tripDate}, ${R.contractorName}, ${R.project}, ${R.plateNormalized},
+             ${R.trips}, ${R.volume}, ${R.fileId}
+      FROM ${R} WHERE ${where ?? sql`true`}
+    ), totals AS (
+      SELECT count(*) AS rows, coalesce(sum(trips),0)::int AS trips,
+             coalesce(sum(volume),0)::float AS volume,
+             count(DISTINCT plate_normalized) AS vehicles,
+             count(DISTINCT file_id) AS files,
+             min(trip_date) AS "dateFrom", max(trip_date) AS "dateTo"
+      FROM filtered
+    ), contractors AS (
+      SELECT contractor_name AS label, count(*) AS rows, coalesce(sum(trips),0)::int AS trips,
+             coalesce(sum(volume),0)::float AS volume,
+             count(DISTINCT plate_normalized) AS vehicles, sum(volume) AS sort_volume
+      FROM filtered GROUP BY contractor_name
+    ), projects AS (
+      SELECT project AS label, count(*) AS rows, coalesce(sum(trips),0)::int AS trips,
+             coalesce(sum(volume),0)::float AS volume,
+             count(DISTINCT plate_normalized) AS vehicles, sum(volume) AS sort_volume
+      FROM filtered GROUP BY project
+    ), months AS (
+      SELECT to_char(trip_date,'YYYY-MM') AS month, count(*) AS rows,
+             coalesce(sum(trips),0)::int AS trips, coalesce(sum(volume),0)::float AS volume
+      FROM filtered GROUP BY to_char(trip_date,'YYYY-MM')
+    ), contractor_months AS (
+      SELECT contractor_name AS contractor, to_char(trip_date,'YYYY-MM') AS month, count(*) AS rows,
+             coalesce(sum(trips),0)::int AS trips, coalesce(sum(volume),0)::float AS volume
+      FROM filtered GROUP BY contractor_name,to_char(trip_date,'YYYY-MM')
+    ), result AS (
+      SELECT to_jsonb(totals) || jsonb_build_object(
+        'byContractor', coalesce((SELECT jsonb_agg(to_jsonb(g) - 'sort_volume' ORDER BY g.sort_volume DESC,g.label ASC) FROM contractors g),'[]'::jsonb),
+        'byProject', coalesce((SELECT jsonb_agg(to_jsonb(g) - 'sort_volume' ORDER BY g.sort_volume DESC,g.label ASC) FROM projects g),'[]'::jsonb),
+        'byMonth', coalesce((SELECT jsonb_agg(to_jsonb(g) ORDER BY g.month ASC) FROM months g),'[]'::jsonb),
+        'byContractorMonth', coalesce((SELECT jsonb_agg(to_jsonb(g) ORDER BY g.contractor ASC,g.month ASC) FROM contractor_months g),'[]'::jsonb)
+      ) AS data FROM totals
+    )
+    SELECT data FROM result
+  `);
+  const data = result.rows[0]?.data;
+  if (!data) throw new Error("Contractor summary aggregate did not return a row");
   const fix = <T extends { volume: number }>(g: T): T => ({ ...g, volume: round3(g.volume) });
   return {
+    ...data,
     resetAt: resetAt ? resetAt.toISOString() : null,
-    dateFrom: total?.dateFrom ?? null,
-    dateTo: total?.dateTo ?? null,
-    rows: total?.rows ?? 0,
-    trips: total?.trips ?? 0,
-    volume: round3(total?.volume ?? 0),
-    vehicles: total?.vehicles ?? 0,
-    files: total?.files ?? 0,
-    byContractor: byContractor.map(fix),
-    byProject: byProject.map(fix),
-    byMonth: byMonth.map(fix),
-    byContractorMonth: byContractorMonth.map(fix),
+    volume: round3(data.volume),
+    byContractor: data.byContractor.map(fix),
+    byProject: data.byProject.map(fix),
+    byMonth: data.byMonth.map(fix),
+    byContractorMonth: data.byContractorMonth.map(fix),
   };
 }
 
@@ -393,13 +418,16 @@ export type FilterOptions = { contractors: string[]; projects: string[]; categor
 
 /** Distinct values of the imported rows for the filter drop-downs (as written in the files). */
 export async function filterOptions(): Promise<FilterOptions> {
-  const [contractors, projects, categories] = await Promise.all([
-    db.selectDistinct({ v: R.contractorName }).from(R).orderBy(asc(R.contractorName)),
-    db.selectDistinct({ v: R.project }).from(R).where(sql`${R.project} is not null`).orderBy(asc(R.project)),
-    db.selectDistinct({ v: R.category }).from(R).where(sql`${R.category} is not null`).orderBy(asc(R.category)),
-  ]);
-  const vals = (rows: { v: string | null }[]) => rows.map((r) => r.v).filter((v): v is string => !!v);
-  return { contractors: vals(contractors), projects: vals(projects), categories: vals(categories) };
+  const result = await db.execute<{ contractors: string[]; projects: string[]; categories: string[] }>(sql`
+    SELECT
+      ARRAY(SELECT DISTINCT ${R.contractorName} FROM ${R} ORDER BY ${R.contractorName}) AS contractors,
+      ARRAY(SELECT DISTINCT ${R.project} FROM ${R} WHERE ${R.project} IS NOT NULL ORDER BY ${R.project}) AS projects,
+      ARRAY(SELECT DISTINCT ${R.category} FROM ${R} WHERE ${R.category} IS NOT NULL ORDER BY ${R.category}) AS categories
+  `);
+  const row = result.rows[0];
+  if (!row) throw new Error("Contractor filter query did not return a row");
+  // Match the previous filter(Boolean), including empty strings.
+  return { contractors: row.contractors.filter(Boolean), projects: row.projects.filter(Boolean), categories: row.categories.filter(Boolean) };
 }
 
 /**

@@ -42,6 +42,7 @@ export const warehouseCargoTable = pgTable("warehouse_cargo", {
   lastPageAt: timestamp("last_page_at", { withTimezone: true }),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 }, (t) => [
+  index("warehouse_cargo_date_number_idx").on(t.createdAt, t.number),
   index("warehouse_cargo_status_date_idx").on(t.status, t.createdAt),
   index("warehouse_cargo_origin_date_idx").on(t.origin, t.createdAt),
 ]);

@@ -984,6 +984,14 @@ describe("mübahisəli reys, dəyişən müqayisə, dövr cəmləri və ilkin s�
       [3, "total", "period_total"],
     ]);
     assert.deepEqual(await aprilTotals(), [[TOTALS_A, "Aprel 2026", "2026-04-01", "2026-04-30", 500, "m³", 2, 40]]);
+    // Both distinct period ranges must retain their own detail, including a
+    // range with no operations. Selected filters must not narrow these totals.
+    const both = await queries.overview({ dateFrom: "2026-04-01", dateTo: "2026-05-31", point: "unlisted point" });
+    assert.equal(both.trips, 0);
+    assert.deepEqual(both.periodTotals.map((t) => [t.periodFrom, t.periodTo, t.detailTrips, t.detailQuantity]), [
+      ["2026-04-01", "2026-04-30", 2, 40],
+      ["2026-05-01", "2026-05-31", 0, null],
+    ]);
 
     await withdrawHaulingSession((await imports.loadSession(totalsA))!, admin);
     assert.deepEqual(await outcomes(totalsB, "Aylıq cəm"), [

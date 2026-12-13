@@ -113,6 +113,9 @@ test("management sees both warehouse acts as one register, with identical sequen
     assert.deepEqual(combined.items.map((r: any) => r.number), [2,1]);
     assert.deepEqual(numbers(combined), [1,2]);
     assert.equal(combined.total, 2);
+    const beyond = await list(role, "&requestType=release_act&page=2");
+    assert.deepEqual(beyond.items, []);
+    assert.equal(beyond.total, 2);
     assert.ok(combined.items.every((r: any) => r.requestType === "release_act" && r.documentNumber === r.number && r.waitingFor === null));
     assert.equal(combined.items[0].id, hiddenActId);
     for (const filter of ["", "&requestType=leadership_act"]) {

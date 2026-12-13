@@ -1,3 +1,4 @@
+import { sql } from "drizzle-orm";
 import {
   pgTable,
   serial,
@@ -131,6 +132,8 @@ export const recordsTable = pgTable(
       .$onUpdate(() => new Date()),
   },
   (t) => [
+    // Matches effectiveAt on Tərəzi lists, dashboards and reports.
+    index("records_effective_at_id_idx").on(sql`coalesce(${t.entryAt}, ${t.exitAt}, ${t.operationDate}, ${t.createdAt})`, t.id),
     index("records_entry_idx").on(t.entryAt),
     index("records_exit_idx").on(t.exitAt),
     index("records_plate_idx").on(t.plateNumber),

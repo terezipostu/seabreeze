@@ -151,6 +151,7 @@ export const haulingOperationsTable = pgTable(
   },
   (t) => [
     uniqueIndex("hauling_operations_primary_uq").on(t.primaryKind, t.primaryId),
+    index("hauling_operations_latest_idx").on(t.day.desc().nullsFirst(), t.unloadedAt.desc().nullsLast(), t.id.desc().nullsFirst()),
     index("hauling_operations_day_idx").on(t.day, t.plateNormalized),
     index("hauling_operations_at_idx").on(t.unloadedAt),
     index("hauling_operations_point_idx").on(t.pointExtId),

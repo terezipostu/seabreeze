@@ -637,7 +637,14 @@ describe("weighbridge reports", () => {
       r.columns.map((c) => c.label),
       ["Qaimə №", "Dövrdə", "Bütün dövrlərdə", "Fərqli göndərən", "İlk tarix", "Son tarix"],
     );
-    assert.deepEqual(table(r, DUPLICATE_KEYS), [
+    // PostgreSQL orders the original spellings using the database collation.
+    // Windows and Linux test databases can order upper/lower case differently.
+    // Keep exact spelling membership, row order and all figures under test.
+    const actual = table(r, DUPLICATE_KEYS).map(([number, ...rest]) => [
+      typeof number === "string" ? number.split(" / ").sort().join(" / ") : number,
+      ...rest,
+    ]);
+    assert.deepEqual(actual, [
       ["QM-501", 2, 3, 2, "2026-01-15", "2026-03-10"], // D2, H9 and — before the period — H8; two senders
       ["QM-0001 / qm-0001", 2, 2, 1, "2026-03-02", "2026-03-02"], // H5, H6
       ["QM-500", 2, 2, 1, "2026-03-10", "2026-03-10"], // D1, H2; the cancelled H10 is not a third
@@ -735,6 +742,73 @@ describe("weighbridge reports", () => {
     );
     assert.equal(await listTotal({ ...PERIOD, excludeCancelled: "true" }), 20);
     assert.equal(await listTotal({ ...PERIOD, status: "cancelled" }), 2);
+  });
+
+  test("full dashboard preserves ranked groups, seven Baku days and overlapping enriched lists", async () => {
+    const reply = await call(`/api/dashboard/summary?${query(PERIOD)}`, "admin");
+    assert.equal(reply.status, 200);
+    const s = reply.json;
+    assert.equal(s.vehiclesOnSite, 1);
+    assert.equal(s.pendingCorrectionRequests, 0);
+    assert.deepEqual(s.onSiteVehicles.map((r: any) => r.id), [id["S6"]]);
+    assert.deepEqual(s.recentRecords.map((r: any) => r.id),
+      ["D3", "S6", "S5", "D2", "S4", "S3", "H1", "D5", "S7", "D4"].map((key) => id[key]));
+    const overlapping = s.recentRecords.find((r: any) => r.id === id["S6"]);
+    assert.deepEqual(overlapping, s.onSiteVehicles[0]);
+    assert.equal(overlapping.lines[0].productName, "Qum");
+    assert.equal(overlapping.createdByName, users.op.fullName);
+    assert.equal(s.mostActiveCompany.key, QUARRY);
+    assert.deepEqual(s.mostActiveCompany, s.byCompany[0]);
+    assert.equal(s.mostActiveProject.key, ADA);
+    assert.deepEqual(s.mostActiveProject, s.byProject[0]);
+    assert.equal(s.topMaterial.key, "Qum");
+    assert.equal(s.topProjectMaterial.productName, "Qum");
+    assert.equal(s.topProjectMaterial.projectName, ADA);
+    assert.equal(s.byType.reduce((sum: number, r: any) => sum + r.count, 0), s.recordsToday);
+    assert.deepEqual(s.last7Days.map((d: any) => [d.date, d.records, d.entries, d.exits]), [
+      ["2026-03-05", 1, 1, 0],
+      ["2026-03-06", 1, 1, 0],
+      ["2026-03-07", 0, 0, 0],
+      ["2026-03-08", 0, 0, 0],
+      ["2026-03-09", 0, 0, 0],
+      ["2026-03-10", 11, 9, 5],
+      ["2026-03-11", 3, 3, 2],
+    ]);
+    const empty = await call("/api/dashboard/summary?date=2000-01-01", "admin");
+    assert.equal(empty.status, 200);
+    assert.equal(empty.json.recordsToday, 0);
+    assert.equal(empty.json.exitsToday, 0);
+    assert.deepEqual(empty.json.byCompany, []);
+    assert.deepEqual(empty.json.byProject, []);
+    assert.deepEqual(empty.json.byType, []);
+    assert.deepEqual(empty.json.recentRecords, []);
+    assert.equal(empty.json.topMaterial, null);
+    assert.equal(empty.json.topProjectMaterial, null);
+    assert.equal(empty.json.vehiclesOnSite, 1, "on-site count is not a historical period count");
+    assert.deepEqual(empty.json.onSiteVehicles.map((r: any) => r.id), [id["S6"]]);
+    assert.equal(empty.json.last7Days.length, 7);
+    assert.ok(empty.json.last7Days.every((d: any) => d.records === 0 && d.entries === 0 && d.exits === 0));
+  });
+
+  test("period figures keep the independent exit window and the same scope", async () => {
+    const measures = await import("../record-measures");
+    const from = new Date("2026-03-11T00:00:00+04:00");
+    const to = new Date("2026-03-12T00:00:00+04:00");
+    const all = await measures.figuresBetween(from, to);
+    assert.deepEqual([all.records, all.entries, all.exits], [3, 3, 2]);
+    const scope = [eq(recordsTable.projectName, ADA)];
+    const scoped = await measures.figuresBetween(from, to, scope);
+    const perDay = await measures.bucketFigures("2026-03-11", "2026-03-11", scope);
+    const day = perDay.get("2026-03-11")!;
+    assert.equal(scoped.records, day.records);
+    assert.equal(scoped.exits, day.exits);
+    assert.equal(scoped.scaleKg, day.scaleKg);
+    assert.equal(scoped.documentKg, day.documentKg);
+    assert.equal(scoped.historicalKg, day.historicalKg);
+    assert.deepEqual(await measures.figuresBetween(
+      new Date("2000-01-01T00:00:00+04:00"),
+      new Date("2000-01-02T00:00:00+04:00"),
+    ), measures.NO_FIGURES);
   });
 
   test("operator dashboard accepts calendar periods without exposing other operators or historical imports", async () => {

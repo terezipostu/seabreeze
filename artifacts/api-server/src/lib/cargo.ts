@@ -101,18 +101,18 @@ async function countsFor(ids: number[], reader: Pick<User, "role" | "botNumberId
   const pages = new Map<number, number>();
   const records = new Map<number, number>();
   if (!ids.length) return { pages, records };
-  const pageRows = await db
-    .select({ cargoId: botMediaTable.cargoId, n: count() })
-    .from(botMediaTable)
-    .where(inArray(botMediaTable.cargoId, ids))
-    .groupBy(botMediaTable.cargoId);
+  const [pageRows, recordRows] = await Promise.all([
+    db.select({ cargoId: botMediaTable.cargoId, n: count() })
+      .from(botMediaTable)
+      .where(inArray(botMediaTable.cargoId, ids))
+      .groupBy(botMediaTable.cargoId),
+    db.select({ cargoId: warehouseCargoRecordsTable.cargoId, n: count() })
+      .from(warehouseCargoRecordsTable)
+      .innerJoin(recordsTable, eq(recordsTable.id, warehouseCargoRecordsTable.recordId))
+      .where(and(inArray(warehouseCargoRecordsTable.cargoId, ids), linkedRecordScope(reader)))
+      .groupBy(warehouseCargoRecordsTable.cargoId),
+  ]);
   for (const r of pageRows) if (r.cargoId !== null) pages.set(r.cargoId, r.n);
-  const recordRows = await db
-    .select({ cargoId: warehouseCargoRecordsTable.cargoId, n: count() })
-    .from(warehouseCargoRecordsTable)
-    .innerJoin(recordsTable, eq(recordsTable.id, warehouseCargoRecordsTable.recordId))
-    .where(and(inArray(warehouseCargoRecordsTable.cargoId, ids), linkedRecordScope(reader)))
-    .groupBy(warehouseCargoRecordsTable.cargoId);
   for (const r of recordRows) records.set(r.cargoId, r.n);
   return { pages, records };
 }
@@ -165,8 +165,15 @@ export async function listCargo(input: CargoFilters & { page?: number }, reader:
 export async function listWarehouseCargoOverview(input: Omit<CargoFilters, "list"> & { page?: number }, reader: Pick<User, "role" | "botNumberId">) {
   if (!hasPermission(reader, "warehouse.view")) throw new HttpError(403, "Bu əməliyyat üçün icazəniz yoxdur");
   const filters = { search: input.search, dateFrom: input.dateFrom, dateTo: input.dateTo };
-  const grouped = await db.select({ direction: warehouseCargoTable.direction, n: count() })
-    .from(warehouseCargoTable).where(cargoConditions(filters)).groupBy(warehouseCargoTable.direction);
+  const readPage = (page: number) => db.select().from(warehouseCargoTable)
+    .where(cargoConditions({ ...filters, direction: input.direction }))
+    .orderBy(...newestFirst).limit(CARGO_PAGE_SIZE).offset((page - 1) * CARGO_PAGE_SIZE);
+  // Only page one is independent of the count. Clamp later pages before reading.
+  const [grouped, first] = await Promise.all([
+    db.select({ direction: warehouseCargoTable.direction, n: count() })
+      .from(warehouseCargoTable).where(cargoConditions(filters)).groupBy(warehouseCargoTable.direction),
+    (input.page ?? 1) === 1 ? readPage(1) : undefined,
+  ]);
   const summary = { total: 0, incoming: 0, outgoing: 0 };
   for (const group of grouped) {
     summary.total += Number(group.n);
@@ -174,9 +181,7 @@ export async function listWarehouseCargoOverview(input: Omit<CargoFilters, "list
   }
   const total = input.direction ? summary[input.direction] : summary.total;
   const page = Math.min(input.page ?? 1, Math.max(1, Math.ceil(total / CARGO_PAGE_SIZE)));
-  const rows = await db.select().from(warehouseCargoTable)
-    .where(cargoConditions({ ...filters, direction: input.direction }))
-    .orderBy(...newestFirst).limit(CARGO_PAGE_SIZE).offset((page - 1) * CARGO_PAGE_SIZE);
+  const rows = first ?? await readPage(page);
 
   // Batch reads for the visible page, never a separate request per cargo.
   // Keep different documents' weights distinct; do not add a paper receipt

@@ -1,4 +1,5 @@
 // Local run (VS Code / Windows / macOS / Linux), outside Replit.
+//   node local/run.mjs indexes -> adds only the three panel read indexes
 //   node local/run.mjs setup   -> creates the tables in the database from DATABASE_URL
 //   node local/run.mjs dev     -> starts the API server and the panel
 //   node local/run.mjs built   -> starts the API and the compiled local panel
@@ -48,12 +49,22 @@ const run = (args, extra = {}) => {
 };
 
 const mode = process.argv[2];
+if (mode === "indexes") {
+  try {
+    const { installReadIndexes } = await import("./read-indexes.mjs");
+    await installReadIndexes(env.DATABASE_URL);
+  } catch (err) {
+    console.error("İndekslər qurulmadı.", err.message);
+    process.exitCode = 1;
+  }
+  process.exit(process.exitCode ?? 0);
+}
 if (mode === "setup") {
   process.exit(run(["--filter", "@workspace/db", "run", "push"]).status ?? 1);
 }
 const built = mode === "built";
 if (mode !== "dev" && !built) {
-  console.error("İstifadə: node local/run.mjs setup  |  node local/run.mjs dev  |  node local/run.mjs built");
+  console.error("İstifadə: node local/run.mjs indexes  |  node local/run.mjs setup  |  node local/run.mjs dev  |  node local/run.mjs built");
   process.exit(1);
 }
 

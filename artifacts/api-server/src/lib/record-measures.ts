@@ -90,23 +90,20 @@ export function exitedBetween(start: Date, end: Date): SQL {
  * same window. `conds` narrows the records — never by time.
  */
 export async function figuresBetween(start: Date, end: Date, conds: Array<SQL | undefined> = []): Promise<RecordFigures> {
-  const [placed] = await db
-    .select({
-      records: RECORD_MEASURES.records,
-      entries: RECORD_MEASURES.entries,
-      scaleKg: RECORD_MEASURES.scaleKg,
-      documentKg: RECORD_MEASURES.documentKg,
-      historicalKg: RECORD_MEASURES.historicalKg,
-      historicalRecords: RECORD_MEASURES.historicalRecords,
-      cancelled: RECORD_MEASURES.cancelled,
-    })
-    .from(T)
-    .where(and(placedBetween(start, end), ...conds));
-  const [exited] = await db
+  // Keep the independent time predicates, including exits of records placed
+  // before the period. Two scans, one database round trip and snapshot.
+  const exitQuery = db
     .select({ exits: sql<number>`count(*)::int` })
     .from(T)
     .where(and(exitedBetween(start, end), ...conds));
-  return { ...NO_FIGURES, ...placed, exits: exited?.exits ?? 0 };
+  const [figures] = await db
+    .select({
+      ...RECORD_MEASURES,
+      exits: sql<number>`(${exitQuery})`,
+    })
+    .from(T)
+    .where(and(placedBetween(start, end), ...conds));
+  return { ...NO_FIGURES, ...figures };
 }
 
 export type Bucket = "day" | "week" | "month";
