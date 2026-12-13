@@ -477,16 +477,22 @@ const LOCAL_DAY = sql<string>`to_char(${R.unloadedAt} + interval '4 hours', 'YYY
 
 /** Days whose receipts are new, changed or gone since their operations were written. */
 export async function liveChangedDays(): Promise<string[]> {
-  const changed = await db
-    .select({ at: R.unloadedAt, oldDay: O.day })
-    .from(R)
-    .leftJoin(O, and(eq(O.primaryKind, "live"), eq(O.primaryId, R.id)))
-    .where(or(isNull(O.id), sql`${O.liveStamp} is distinct from ${LIVE_STAMP}`));
-  const gone = await db
-    .select({ day: O.day })
-    .from(O)
-    .where(and(eq(O.primaryKind, "live"), sql`not exists (select 1 from ${R} where ${R.id} = ${O.primaryId})`));
-  return uniqueDays([...changed.flatMap((c) => [bakuDateString(c.at), c.oldDay]), ...gone.map((g) => g.day)]);
+  // One DB round trip and one statement snapshot for the two existing scans.
+  // PostgreSQL JSON scalar encoding gives ISO timestamp/date strings without
+  // depending on the session's DateStyle or the driver's raw date parsers.
+  const result = await db.execute<{ at: string | null; old_day: string | null }>(sql`
+    select to_json(${R.unloadedAt}) as at, to_json(${O.day}) as old_day
+    from ${R}
+    left join ${O} on ${O.primaryKind} = ${"live"} and ${O.primaryId} = ${R.id}
+    where ${O.id} is null or ${O.liveStamp} is distinct from ${LIVE_STAMP}
+    union all
+    select null::json, to_json(${O.day})
+    from ${O}
+    where ${O.primaryKind} = ${"live"}
+      and not exists (select 1 from ${R} where ${R.id} = ${O.primaryId})
+  `);
+  return uniqueDays(result.rows.flatMap((c) =>
+    [c.at === null ? null : bakuDateString(new Date(c.at)), c.old_day]));
 }
 
 /** After a read of the live source: only the days it changed are resolved again. */

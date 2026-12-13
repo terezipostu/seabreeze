@@ -43,6 +43,8 @@ import {
   type HaulingSyncRunRow,
   type HaulingSyncTrigger,
 } from "@workspace/db";
+import { createHash } from "node:crypto";
+import { changed } from "../live-updates";
 import { logger } from "../logger";
 import { logActivity } from "../activity";
 import type { Tx } from "../readings";
@@ -184,7 +186,7 @@ function readConfig(): SourceConfig {
 
 // ---------------------------------------------------------------- transport
 
-export type SourceResponse = { status: number; json: () => Promise<unknown>; discard?: () => void };
+export type SourceResponse = { status: number; etag?: string | null; json: () => Promise<unknown>; discard?: () => void };
 export type Transport = (url: URL, headers: Record<string, string>, signal: AbortSignal) => Promise<SourceResponse>;
 export type SyncLog = (level: "info" | "warn" | "error", fields: Record<string, unknown>, message: string) => void;
 /** Replaced only by the tests: where requests go and where log lines go. */
@@ -199,7 +201,7 @@ export type SyncDeps = { transport?: Transport; log?: SyncLog };
 const httpsTransport: Transport = async (url, headers, signal) => {
   if (url.protocol !== "https:") throw new SourceError("not_https");
   const res = await fetch(url, { method: "GET", headers, signal, redirect: "manual" });
-  return { status: res.status, json: () => res.json(), discard: () => void res.body?.cancel().catch(() => {}) };
+  return { status: res.status, etag: res.headers.get("etag"), json: () => res.json(), discard: () => void res.body?.cancel().catch(() => {}) };
 };
 
 const pinoLog: SyncLog = (level, fields, message) => logger[level](fields, message);
@@ -231,9 +233,13 @@ type RunContext = {
   deadline: AbortSignal;
   results: Record<HaulingResource, HaulingResourceResult>;
   before: HaulingIntegrationRow;
+  receiptTag?: string;
+  receiptChanges?: number;
 };
 
-async function getJson(ctx: RunContext, resource: HaulingResource, query: Record<string, string> = {}): Promise<unknown> {
+const notModified = Symbol("receipt collection not modified");
+
+async function getJson(ctx: RunContext, resource: HaulingResource, query: Record<string, string> = {}, tag?: string): Promise<unknown> {
   if (ctx.deadline.aborted) throw new SourceError("deadline");
   const url = new URL(ctx.cfg.prefix + SOURCE_PATHS[resource], ctx.cfg.origin);
   for (const [k, v] of Object.entries(query)) url.searchParams.set(k, v);
@@ -249,9 +255,19 @@ async function getJson(ctx: RunContext, resource: HaulingResource, query: Record
     ctx.results[resource].requests++;
     let res: SourceResponse;
     try {
-      res = await ctx.transport(url, sourceHeaders(ctx.cfg.apiKey), AbortSignal.any([own.signal, ctx.deadline]));
+      const headers = { ...sourceHeaders(ctx.cfg.apiKey), ...(tag ? { "If-None-Match": tag } : {}) };
+      res = await ctx.transport(url, headers, AbortSignal.any([own.signal, ctx.deadline]));
     } catch (err) {
       throw err instanceof SourceError ? err : failure(() => new SourceError(transportCode(err)));
+    }
+    if (resource === "receipts") {
+      if (tag && res.status === 304) {
+        res.discard?.();
+        return notModified;
+      }
+      // A partial response must never enter the complete-list missing-row pass.
+      if (res.status === 206) { res.discard?.(); throw new SourceError("incomplete_pages", "206"); }
+      if (res.status === 200 && res.etag && /^(W\/)?"[!#-~]{1,512}"$/.test(res.etag)) ctx.receiptTag = res.etag;
     }
     if (res.status < 200 || res.status >= 300) {
       res.discard?.();
@@ -394,7 +410,10 @@ async function heldCount(table: unknown, ex: Executor = db, extra?: SQL): Promis
 /** Marks the held rows a complete answer did not list. Nothing is deleted. */
 async function markMissing(table: unknown, listed: string[], now: Date, ex: Executor = db, extra?: SQL): Promise<number> {
   const t = table as MirrorTable;
-  const notListed = listed.length ? sql`${t.extId} <> all(${sql.param(listed)}::text[])` : undefined;
+  // A set anti-join avoids scanning a 20k-element array for every held receipt.
+  const notListed = listed.length === 0 ? undefined : listed.length < 128
+    ? sql`${t.extId} <> all(${sql.param(listed)}::text[])`
+    : sql`not exists (select 1 from unnest(${sql.param(listed)}::text[]) as incoming(ext) where incoming.ext = ${t.extId})`;
   const marked = await ex
     .update(t)
     .set({ missingSince: now })
@@ -419,10 +438,39 @@ async function readCatalog<T extends Mapped>(ctx: RunContext, resource: HaulingR
   result.missing = await markMissing(table, rows.map((r) => r.extId), ctx.now);
 }
 
-/** Receipts: one request without parameters, a JSON array; stored by source id. */
+// Only a committed, complete read can supply a validator. Never cache source
+// rows, keys or addresses. A local reset, edit or deletion must force repair.
+let previous: { scope: string; tag: string; version: string; rows: number; expires: number } | undefined;
+
+async function mirrorVersion(tx: Tx) {
+  await tx.execute(sql`lock table hauling_receipts in share row exclusive mode`);
+  const snapshot = await tx.execute<{ stamp: string }>(sql`
+    select encode(sha256(convert_to(coalesce(string_agg(id::text || '/' || xmin::text, ',' order by id), ''), 'UTF8')), 'hex') as stamp
+    from hauling_receipts`);
+  return snapshot.rows[0]!.stamp;
+}
+
+/** No invented delta parameters. If the source has no validator we keep the complete GET. */
 async function readReceipts(ctx: RunContext): Promise<void> {
   const result = ctx.results.receipts;
-  const list = await timed(ctx.timing, "receipts.fetch", async () => asList(await getJson(ctx, "receipts")));
+  const scope = createHash("sha256").update(JSON.stringify([ctx.cfg.origin, ctx.cfg.prefix, ctx.cfg.apiKey])).digest("hex");
+  const conditional = process.env.SEABREEZE_HAULING_SKIP_UNCHANGED_RECEIPTS === "1";
+  const prior = conditional && previous?.scope === scope && previous.expires > Date.now() &&
+    ctx.before.resources?.receipts?.lastSuccessAt ? previous : undefined;
+  previous = undefined;
+  const list = await timed(ctx.timing, "receipts.fetch", async () => {
+    const body = await getJson(ctx, "receipts", {}, prior?.tag);
+    if (body !== notModified) return asList(body);
+    if (prior && await db.transaction(mirrorVersion) === prior.version) {
+      result.rows = prior.rows;
+      ctx.receiptChanges = 0;
+      previous = prior;
+      return null;
+    }
+    return asList(await getJson(ctx, "receipts"));
+  });
+  if (list === null) return;
+  let version: string | undefined;
   const { rows, rejected, reasons } = await timed(ctx.timing, "receipts.map", async () => mapRows(list, mapReceipt));
   result.rejected = rejected;
   // Storing and marking go together: a failure in between leaves the table as it was.
@@ -440,6 +488,7 @@ async function readReceipts(ctx: RunContext): Promise<void> {
       const candidates = await timed(ctx.timing, "receipts.prefilter", () => prefilterReceiptRows(
         tx, rows, ctx.timing ? (stage, work) => timed(ctx.timing, stage, work) : undefined,
       ));
+      ctx.receiptChanges = candidates.length;
       if (ctx.timing) {
         try {
           ctx.timing.log("info", {
@@ -454,8 +503,12 @@ async function readReceipts(ctx: RunContext): Promise<void> {
       return rows.length;
     });
     if (rejected === 0) result.missing = await timed(ctx.timing, "receipts.markMissing", () => markMissing(haulingReceiptsTable, rows.map((r) => r.extId), ctx.now, tx));
+    if (!rejected && conditional && ctx.receiptTag) version = await mirrorVersion(tx);
   }));
   if (rejected > 0) throw rejectedError(rejected, reasons);
+  if (conditional && ctx.receiptTag && version) {
+    previous = { scope, version, tag: ctx.receiptTag, rows: result.rows, expires: Date.now() + 15 * 60_000 };
+  }
 }
 
 /** When the one-time reset was done (null — not yet). It empties receipts and shifts. */
@@ -637,6 +690,7 @@ async function execute({ before, startedAt }: Claim, trigger: HaulingSyncTrigger
       .where(and(eq(haulingSyncRunsTable.status, "running"), ne(haulingSyncRunsTable.id, run!.id)));
 
     const timing = process.env.SEABREEZE_HAULING_SYNC_TIMING === "1" ? { runId: run!.id, log } : undefined;
+    let receiptChanges: number | undefined;
     let fatal: string | null = null;
     try {
       const cfg = readConfig();
@@ -650,6 +704,7 @@ async function execute({ before, startedAt }: Claim, trigger: HaulingSyncTrigger
           results[resource].error = scrub(describe(err));
         }
       }
+      receiptChanges = ctx.receiptChanges;
     } catch (err) {
       // The address may not be used: nothing was sent, and no resource was read.
       fatal = scrub(describe(err));
@@ -659,7 +714,8 @@ async function execute({ before, startedAt }: Claim, trigger: HaulingSyncTrigger
     // The operations the screens count are brought level with what was just read: only the days this
     // read changed. A failure here leaves the receipts stored; the next read or start-up resolves them.
     try {
-      await timed(timing, "operations.refreshLiveChanges", () => refreshLiveChanges());
+      const days = await timed(timing, "operations.refreshLiveChanges", () => refreshLiveChanges());
+      if (days || receiptChanges || results.receipts.missing) changed("hauling");
     } catch (err) {
       log("error", { trigger, error: scrub(describe(err)) }, "hauling operations could not be resolved after the read");
     }
@@ -667,6 +723,7 @@ async function execute({ before, startedAt }: Claim, trigger: HaulingSyncTrigger
     const finishedAt = new Date();
     const failed = HAULING_RESOURCES.filter((r) => !results[r].ok);
     const ok = failed.length === 0;
+    if (before.lastStatus !== (ok ? "ok" : "error")) changed("hauling");
     const error = ok ? null : (fatal ?? failed.map((r) => `${r}: ${results[r].error}`).join("; "));
     const counts: Record<string, number> = {};
     const state: Partial<Record<HaulingResource, HaulingResourceState>> = { ...(before.resources ?? {}) };

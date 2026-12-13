@@ -68,7 +68,7 @@ export async function startSourceStub(data: SourceFixture, apiKey: string, tls?:
     transport: async (url, headers, signal) => {
       if (url.origin !== configured.origin) throw new Error("test transport: unexpected origin");
       const res = await fetch(new URL(url.pathname + url.search, stub.localUrl), { method: "GET", headers, signal, redirect: "manual" });
-      return { status: res.status, json: () => res.json(), discard: () => void res.body?.cancel().catch(() => {}) };
+      return { status: res.status, etag: res.headers.get("etag"), json: () => res.json(), discard: () => void res.body?.cancel().catch(() => {}) };
     },
     reset() {
       stub.shiftPageCap = null;

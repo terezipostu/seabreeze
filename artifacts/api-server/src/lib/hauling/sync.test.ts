@@ -639,6 +639,36 @@ describe("Uğursuz, natamam və boş cavab saxlanmış məlumatı əvəz etmir",
     }
   });
 
+  test("conditional receipts reuse a committed snapshot, re-read local changes and reject partial content", async () => {
+    const old = process.env.SEABREEZE_HAULING_SKIP_UNCHANGED_RECEIPTS;
+    process.env.SEABREEZE_HAULING_SKIP_UNCHANGED_RECEIPTS = "1";
+    try {
+      await fresh();
+      const tag = '"receipts-v1"';
+      const path = "/api/v1/receipts";
+      source.override = only(path, req => req.headers["if-none-match"] === tag
+        ? { status: 304 } : { status: 200, headers: { etag: tag }, body: source.data.receipts });
+      assert.equal((await read())?.status, "ok");
+      const second = await read();
+      assert.equal(second?.resources.receipts?.rows, 24);
+      assert.equal(second?.resources.receipts?.requests, 1);
+      assert.equal(source.requests.filter(r => r.path === path).at(-1)?.headers["if-none-match"], tag);
+      await db.delete(haulingReceiptsTable).where(eq(haulingReceiptsTable.extId, "10007"));
+      const repair = await read();
+      assert.equal(repair?.resources.receipts?.requests, 2);
+      assert.equal(await count("hauling_receipts"), 24);
+      source.override = only(path, () => ({ status: 206, body: source.data.receipts.slice(0, 1) }));
+      assert.equal((await read())?.resources.receipts?.ok, false);
+      assert.equal((await receipt("10007")).missingSince, null);
+      source.override = only(path, () => ({ status: 304 }));
+      assert.equal((await read())?.resources.receipts?.ok, false);
+      assertNoSecrets(await everythingWritten());
+    } finally {
+      if (old === undefined) delete process.env.SEABREEZE_HAULING_SKIP_UNCHANGED_RECEIPTS;
+      else process.env.SEABREEZE_HAULING_SKIP_UNCHANGED_RECEIPTS = old;
+    }
+  });
+
   test("optional receipt prefilter skips identical rows and checks the current database", async () => {
     const flags = ["SEABREEZE_HAULING_SKIP_UNCHANGED_RECEIPTS", "SEABREEZE_HAULING_RECEIPT_JSONB", "SEABREEZE_HAULING_RECEIPT_PREFILTER", "SEABREEZE_HAULING_SYNC_TIMING"] as const;
     const previous = flags.map((key) => process.env[key]);
