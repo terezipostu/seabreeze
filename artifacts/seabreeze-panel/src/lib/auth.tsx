@@ -1,7 +1,7 @@
 import { createContext, Fragment, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import {
-  getGetMeQueryKey,
+  getGetMeQueryKey, getMe,
   useGetMe,
   useLogout,
   type AuthSession,
@@ -12,6 +12,7 @@ import { useToast } from "@/hooks/use-toast";
 import { apiStatus } from "@/lib/format";
 import { LoginPage, SignedIn } from "@/lib/entry-pages";
 import { clearStoredDepartment, readStoredDepartment } from "@/lib/department";
+import { claimFirstSession } from "@/lib/early-session";
 import { entryRequest } from "@/lib/entry-hint";
 import { offline } from "@/lib/offline/runtime";
 import { useOnline } from "@/lib/offline/hooks";
@@ -47,8 +48,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
   const { toast } = useToast();
   const me = useGetMe({
-    request: qc.getQueryData(ME) === undefined ? entryRequest(readStoredDepartment()) : undefined,
-    query: { queryKey: ME, retry: false, staleTime: 60_000 },
+    query: {
+      queryKey: ME, retry: false, staleTime: 60_000,
+      queryFn: ({ signal }) => claimFirstSession(signal) ?? getMe({
+        signal, ...(qc.getQueryData(ME) === undefined ? entryRequest(readStoredDepartment()) : undefined),
+      }),
+    },
   });
   /** How many of the user's own operations would stay behind on this computer; set while the question is on screen. */
   const [leaving, setLeaving] = useState<number | null>(null);

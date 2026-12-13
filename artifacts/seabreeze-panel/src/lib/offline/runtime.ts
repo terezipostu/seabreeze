@@ -18,6 +18,7 @@ import {
 import { t } from "@/i18n";
 import { scaleLink } from "@/lib/scale";
 import { net } from "./net";
+import { CHANNEL, SESSION_CHANGED } from "./session-channel";
 import { forgetQueries, keepQueries, restorePanel } from "./persist";
 import { LOW_WATER } from "./pool";
 import { addExitOp, addPrintOp, addRecordOp, getOp, listOps, numbersLeft, prune, rangeRequestKey, readQueue, storeRange, type Target } from "./queue";
@@ -61,9 +62,7 @@ const LOCK_WAIT_MS = 4_000;
 const BACKGROUND_PASS_MS = 60_000;
 const SEND_LOCK = "sb-offline-send";
 const RANGE_LOCK = "sb-offline-range";
-const CHANNEL = "sb-offline";
-/** On the channel: this tab signed somebody in or out (any other message — the kept operations changed). */
-const SESSION_CHANGED = "session";
+
 /** The server's `code` for an operation that arrived under another account's session. */
 const WRONG_ACCOUNT = "wrong_account";
 

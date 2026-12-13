@@ -1,22 +1,8 @@
+import { clearStoredDepartment, readStoredDepartment, DEPARTMENT_KEY, type Department } from "./stored-department";
+export { clearStoredDepartment, readStoredDepartment, type Department } from "./stored-department";
 import { ViewMemory, listAddress, restorePosition } from "./view-memory";
 import { createContext, useCallback, useContext, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { t } from "@/i18n";
-
-/**
- * Which department's system the signed-in user is working in. The choice is
- * made in the «Şöbəni seçin» window right after login (feedback 02.11.2026)
- * and remembered for the browser session only, so every new login — and every
- * new tab — asks again. Logout and a fresh login clear it explicitly.
- *
- * "hauling" (Daşınma) opens the section under /dasinma, "transport"
- * (Nəqliyyat) the one under /neqliyyat, "warehouse" (Mərkəzi Anbar) the one
- * under /anbar; "scale" (Tərəzi) is everything else.
- */
-export type Department = "scale" | "transport" | "hauling" | "warehouse";
-
-const DEPARTMENTS: readonly Department[] = ["scale", "transport", "hauling", "warehouse"];
-
-const KEY = "sb.department";
 
 /**
  * Until v2.6 the Nəqliyyat demo kept its sample records in the browser session
@@ -28,23 +14,6 @@ try {
   sessionStorage.removeItem(LEGACY_TRANSPORT_DEMO_KEY);
 } catch {
   /* storage unavailable — there is nothing to remove */
-}
-
-export function readStoredDepartment(): Department | null {
-  try {
-    const v = sessionStorage.getItem(KEY);
-    return DEPARTMENTS.find((d) => d === v) ?? null;
-  } catch {
-    return null;
-  }
-}
-
-export function clearStoredDepartment() {
-  try {
-    sessionStorage.removeItem(KEY);
-  } catch {
-    /* storage unavailable — the picker simply shows again */
-  }
 }
 
 type Ctx = {
@@ -105,7 +74,7 @@ export function DepartmentProvider({ children }: { children: ReactNode }) {
       setWaiting(false);
       if (from !== window.location.href) return;
       try {
-        sessionStorage.setItem(KEY, d);
+        sessionStorage.setItem(DEPARTMENT_KEY, d);
       } catch {
         /* storage disabled */
       }

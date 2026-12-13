@@ -120,6 +120,9 @@ export default defineConfig({
     rollupOptions: {
       output: {
         manualChunks: {
+          ...(localBuilt ? {
+            'early-session': [path.resolve(import.meta.dirname, 'src/lib/early-session.ts')],
+          } : {}),
           react: ['react', 'react-dom', 'react-dom/client', 'wouter', '@tanstack/react-query'],
           // Stable dictionaries can be cached independently of screen changes.
           'lang-az': [path.resolve(import.meta.dirname, 'src/i18n/az.ts')],

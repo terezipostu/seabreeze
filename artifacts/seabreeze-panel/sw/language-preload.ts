@@ -11,15 +11,21 @@ export function languagePreload(): Plugin {
     transformIndexHtml: {
       order: 'post',
       handler(_html, { bundle }) {
+        let session: string | undefined;
         const files: Record<string, string> = {};
         for (const file of Object.values(bundle ?? {})) {
           if (file.type !== 'chunk') continue;
+          if (file.name === 'early-session') session = base + file.fileName;
           if (file.name === 'lang-az') files.az = base + file.fileName;
           if (file.name === 'lang-ru') files.ru = base + file.fileName;
         }
         if (!files.az || !files.ru) return;
         const urls = JSON.stringify(files).replaceAll('<', '\\u003c');
-        return [{
+        // The main entry imports the same URL. The module runs only once.
+        return [...(session ? [{
+          tag: 'script', injectTo: 'head-prepend' as const,
+          attrs: { type: 'module', async: true, crossorigin: true, src: session },
+        }] : []), {
           tag: 'script',
           injectTo: 'head-prepend',
           children: `(() => {
