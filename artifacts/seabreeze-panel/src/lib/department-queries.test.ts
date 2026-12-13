@@ -1,8 +1,9 @@
+import type { Department } from "./department";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { onlineManager, QueryClient } from "@tanstack/react-query";
 import { getGetMeQueryKey, type AuthSession, getGetDashboardSummaryQueryKey, getGetHaulingDashboardQueryKey } from "@workspace/api-client-react";
-import { prepareChoices, startDashboardRead, overviewQuery, shiftQuery } from "./department-queries";
+import { prepareChoices, prepareFirstVisits, startDashboardRead, overviewQuery, shiftQuery } from "./department-queries";
 import { bakuYmd } from "./baku-time";
 
 test("transport, offline and unauthorized choices never prefetch department data", async () => {
@@ -114,4 +115,61 @@ test("a hidden chooser, removed session or missing permission never starts an ex
   client.clear();
   prepareChoices(client, session, ["warehouse"], () => true);
   assert.equal(paths.length, 1);
+});
+
+test("idle first visits wait for live and foreground work, use the exact key once and stop on sign-out", async t => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const client = new QueryClient();
+  const session = client.setQueryData(getGetMeQueryKey(), {
+    user: { id: 4, role: "admin" }, permissions: ["records.view", "dashboard.full", "hauling.view", "warehouse.view"],
+  } as AuthSession)!;
+  const requests: string[] = [];
+  t.mock.method(globalThis, "fetch", async (url: string) => {
+    requests.push(String(url));
+    return Response.json({ result: "ok" });
+  });
+  await startDashboardRead(client, "hauling", "admin", () => true);
+  let live = false;
+  const stop = prepareFirstVisits(client, session, ["hauling", "scale", "warehouse"], () => true, () => live);
+  try {
+    t.mock.timers.tick(300);
+    assert.equal(requests.length, 1);
+    live = true;
+    let done!: () => void;
+    const busy = client.fetchQuery({ queryKey: ["/active"], queryFn: () => new Promise<boolean>(resolve => {
+      done = () => resolve(true);
+    }) });
+    t.mock.timers.tick(300);
+    assert.equal(requests.length, 1);
+    done();
+    await busy;
+    t.mock.timers.tick(300);
+    assert.equal(requests.length, 2);
+    assert.match(requests[1]!, /^\/api\/dashboard\/summary/);
+    await new Promise(resolve => setImmediate(resolve));
+    client.clear();
+    t.mock.timers.tick(600);
+    assert.equal(requests.length, 2);
+  } finally { stop(); client.clear(); }
+});
+
+test("idle work skips hidden and cancelled screens, denied roles and unverified restored sessions", async t => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const client = new QueryClient();
+  const session = client.setQueryData(getGetMeQueryKey(), {
+    user: { id: 7, role: "admin" }, permissions: ["warehouse.view"],
+  } as AuthSession)!;
+  let calls = 0;
+  t.mock.method(globalThis, "fetch", async () => { calls++; return Response.json({}); });
+  const start = (visible: boolean, dept: Department = "warehouse") =>
+    prepareFirstVisits(client, session, [dept], () => visible, () => true);
+  start(false);
+  start(true)();
+  start(true, "hauling");
+  t.mock.timers.tick(300);
+  await client.invalidateQueries({ refetchType: "none" });
+  start(true);
+  t.mock.timers.tick(6100);
+  assert.equal(calls, 0);
+  client.clear();
 });

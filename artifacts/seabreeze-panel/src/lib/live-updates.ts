@@ -55,7 +55,15 @@ export function createLiveRefresh(client: QueryClient) {
   return {
     refresh(topics = Object.keys(scopes)) {
       for (const query of cache.getAll()) {
-        if (affected(query.queryKey[0], topics)) pending.add(query);
+        if (!affected(query.queryKey[0], topics)) continue;
+        // A speculative first visit has no previous screen to preserve.
+        // Drop it (including an unfinished read) instead of flashing known
+        // stale figures on entry. Mounted screens keep their trailing refresh.
+        if (query.meta?.idleDashboard && !query.getObserversCount()) {
+          cache.remove(query);
+          continue;
+        }
+        pending.add(query);
       }
       flush();
     },

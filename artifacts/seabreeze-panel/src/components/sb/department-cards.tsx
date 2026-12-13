@@ -3,8 +3,9 @@ import { useLocation } from "wouter";
 import { ChevronDown, ChevronRight, Container, Grid2x2, Lock, Scale, Tractor, Warehouse } from "lucide-react";
 import { Popover, PopoverAnchor, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { useQueryClient } from "@tanstack/react-query";
-import { prepareChoices, startDashboardRead } from "@/lib/department-queries";
-import { limitedNetwork } from "@/lib/entry-hint";
+import { prepareChoices, prepareFirstVisits, startDashboardRead } from "@/lib/department-queries";
+import { isLive } from "@/lib/live-updates";
+import { canPrepareRead, limitedNetwork } from "@/lib/entry-hint";
 import { preloadRoute } from "@/lib/route-page";
 import { useAuth } from "@/lib/auth";
 import { useDepartment, type Department } from "@/lib/department";
@@ -40,12 +41,20 @@ const RESERVE_CELLS = 4;
 
 const departmentPath = (d: Department) => d === "scale" ? "/" : DEPARTMENT_PREFIX[d];
 
-
-/** Idle loading outside the visible chooser only warms code. */
+/** Let the current screen finish first. Only an active live connection can
+ * keep a prepared first visit current while the user is in another department. */
 export function useWarmDepartments(online: boolean) {
   const { session } = useAuth();
-  const { department } = useDepartment();
+  const client = useQueryClient();
+  const { department, resume } = useDepartment();
   const permissions = session.permissions;
+  useEffect(() => {
+    if (!department || !online || !canPrepareRead()) return;
+    if (permissions.includes("myrequests.view") && !permissions.includes("records.view")) return;
+    const candidates = CARDS.filter(c => c.department !== department && c.department !== "transport"
+      && permissions.includes(c.perm) && !resume(c.department)).map(c => c.department);
+    return prepareFirstVisits(client, session, candidates, canPrepareRead, isLive);
+  }, [client, department, online, permissions, resume, session]);
   useEffect(() => {
     if (!online || limitedNetwork()) return;
     if (permissions.includes("myrequests.view") && !permissions.includes("records.view")) return;

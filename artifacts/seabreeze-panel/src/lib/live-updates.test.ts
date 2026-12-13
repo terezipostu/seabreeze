@@ -86,3 +86,45 @@ test("only summaries or lists fetched under the current connection receive longe
   assert.equal(readFreshness(100, undefined, 0), 0);
   assert.equal(readFreshness(100, 99, 0), 15000);
 });
+
+test("a live change discards unobserved idle dashboards, including pending results", async () => {
+  const client = new QueryClient();
+  const updates = createLiveRefresh(client);
+  const ready = ["/api/dashboard/summary", { dateFrom: "today" }];
+  const loading = ["/api/cargo/overview", "page=1"];
+  const meta = { idleDashboard: true };
+  try {
+    await client.prefetchQuery({ queryKey: ready, queryFn: async () => 1, meta });
+    let aborted = false;
+    const work = client.prefetchQuery({
+      queryKey: loading, meta,
+      queryFn: ({ signal }) => new Promise<number>((_resolve, reject) => {
+        signal.addEventListener("abort", () => { aborted = true; reject(new Error("cancelled")); });
+      }),
+    });
+    updates.refresh(["hauling"]);
+    assert.equal(client.getQueryData(ready), 1);
+    assert.equal(aborted, false);
+    updates.refresh(["scale", "requests"]);
+    await work;
+    assert.equal(aborted, true);
+    assert.equal(client.getQueryState(loading), undefined);
+    assert.equal(client.getQueryState(ready), undefined);
+  } finally { updates.dispose(); client.clear(); }
+});
+
+test("an observed dashboard is still refreshed in place after an idle read", async () => {
+  const client = new QueryClient();
+  const updates = createLiveRefresh(client);
+  const key = ["/api/dashboard/summary", "seen"];
+  let n = 0;
+  const opts = { queryKey: key, queryFn: async () => ++n, meta: { idleDashboard: true }, staleTime: Infinity };
+  await client.prefetchQuery(opts);
+  const active = new QueryObserver(client, opts);
+  const unsubscribe = active.subscribe(() => {});
+  try {
+    updates.refresh(["scale"]);
+    await tick();
+    assert.equal(client.getQueryData(key), 2);
+  } finally { unsubscribe(); updates.dispose(); client.clear(); }
+});
