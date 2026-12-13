@@ -2,7 +2,8 @@ import * as React from 'react';
 import type { ToastActionElement, ToastProps } from '@/components/ui/toast';
 
 const TOAST_LIMIT = 1;
-const TOAST_REMOVE_DELAY = 1000000;
+// Leave time for the close animation, then release the message and its callbacks.
+const TOAST_REMOVE_DELAY = 1000;
 
 type ToasterToast = ToastProps & {
   id: string;
@@ -49,24 +50,6 @@ interface State {
   toasts: ToasterToast[];
 }
 
-const toastTimeouts = new Map<string, ReturnType<typeof setTimeout>>();
-
-const addToRemoveQueue = (toastId: string) => {
-  if (toastTimeouts.has(toastId)) {
-    return;
-  }
-
-  const timeout = setTimeout(() => {
-    toastTimeouts.delete(toastId);
-    dispatch({
-      type: 'REMOVE_TOAST',
-      toastId: toastId,
-    });
-  }, TOAST_REMOVE_DELAY);
-
-  toastTimeouts.set(toastId, timeout);
-};
-
 export const reducer = (state: State, action: Action): State => {
   switch (action.type) {
     case 'ADD_TOAST':
@@ -85,16 +68,6 @@ export const reducer = (state: State, action: Action): State => {
 
     case 'DISMISS_TOAST': {
       const { toastId } = action;
-
-      // ! Side effects ! - This could be extracted into a dismissToast() action,
-      // but I'll keep it here for simplicity
-      if (toastId) {
-        addToRemoveQueue(toastId);
-      } else {
-        state.toasts.forEach((toast) => {
-          addToRemoveQueue(toast.id);
-        });
-      }
 
       return {
         ...state,
@@ -122,15 +95,28 @@ export const reducer = (state: State, action: Action): State => {
   }
 };
 
-const listeners: Array<(state: State) => void> = [];
-
+const listeners = new Set<() => void>();
 let memoryState: State = { toasts: [] };
+let removal: ReturnType<typeof setTimeout> | undefined;
 
 function dispatch(action: Action) {
+  // Only the newest toast is retained. A late close/update from a replaced
+  // toast must neither re-render the viewport nor dismiss its replacement.
+  const current = memoryState.toasts[0];
+  if (action.type !== 'ADD_TOAST') {
+    const id = action.type === 'UPDATE_TOAST' ? action.toast.id : action.toastId;
+    if (!current || (id !== undefined && current.id !== id)) return;
+  }
   memoryState = reducer(memoryState, action);
-  listeners.forEach((listener) => {
-    listener(memoryState);
-  });
+  const next = memoryState.toasts[0];
+  if (next?.open === false && (next.id !== current?.id || current.open !== false)) {
+    clearTimeout(removal);
+    removal = setTimeout(() => dispatch({ type: 'REMOVE_TOAST', toastId: next.id }), TOAST_REMOVE_DELAY);
+  } else if (!next || next.open) {
+    clearTimeout(removal);
+    removal = undefined;
+  }
+  listeners.forEach(listener => listener());
 }
 
 type Toast = Omit<ToasterToast, 'id'>;
@@ -164,24 +150,25 @@ function toast({ ...props }: Toast) {
   };
 }
 
+const actions = {
+  toast,
+  dismiss: (toastId?: string) => dispatch({ type: 'DISMISS_TOAST', toastId }),
+};
+
+// Senders (including AuthProvider) don't need to redraw when a message changes.
 function useToast() {
-  const [state, setState] = React.useState<State>(memoryState);
+  return actions;
+}
 
-  React.useEffect(() => {
-    listeners.push(setState);
-    return () => {
-      const index = listeners.indexOf(setState);
-      if (index > -1) {
-        listeners.splice(index, 1);
-      }
-    };
-  }, [state]);
+function subscribe(listener: () => void) {
+  listeners.add(listener);
+  return () => { listeners.delete(listener); };
+}
 
-  return {
-    ...state,
-    toast,
-    dismiss: (toastId?: string) => dispatch({ type: 'DISMISS_TOAST', toastId }),
-  };
+const snapshot = () => memoryState.toasts;
+
+export function useToasts() {
+  return React.useSyncExternalStore(subscribe, snapshot, snapshot);
 }
 
 export { useToast, toast };
