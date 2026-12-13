@@ -27,11 +27,18 @@ function fixture(t) {
   write("artifacts/seabreeze-panel/package.json", '{"devDependencies":{"@workspace/api-client-react":"workspace:*"}}');
   for (const k of ["api-client-react", "api-zod", "db", "scale"]) write("lib/" + k + "/package.json", "{}");
   write("local/run.mjs", "base");
+  write("pnpm-lock.yaml", "base");
   git("add", ".");
   git("commit", "-qm", "base");
   const base = git("rev-parse", "HEAD");
   git("switch", "-q", "-c", "release");
   write("local/run.mjs", "official");
+  write("local/startup-utils.mjs", readFileSync(new URL("./startup-utils.mjs", import.meta.url)));
+  write("local/release-copy.cjs", readFileSync(new URL("./release-copy.cjs", import.meta.url), "utf8")
+    .replace("2d4efc629dfdaddbfd7f455c4a056a09a24a8884", base));
+  write("local/vscode.cjs", readFileSync(new URL("./vscode.cjs", import.meta.url), "utf8")
+    .replace("a29ac39655143dfc5b3f9ce1989399550691e7eb", base));
+  git("add", "local");
   git("commit", "-qam", "publish");
   const pin = git("rev-parse", "HEAD");
   git("update-ref", "refs/remotes/origin/independent-system", pin);
@@ -41,7 +48,7 @@ function fixture(t) {
   write("local/run.mjs", "unsaved local edit");
   const source = readFileSync(new URL("./release-copy.cjs", import.meta.url), "utf8")
     .replace("2d4efc629dfdaddbfd7f455c4a056a09a24a8884", base);
-  const run = () => spawnSync(process.execPath, ["-", pin], { cwd: root, input: source, encoding: "utf8" });
+  const run = (args = [], env = process.env) => spawnSync(process.execPath, ["-", pin, ...args], { cwd: root, input: source, encoding: "utf8", env });
   const copy = file(".cache/sb-" + pin.slice(0, 12));
   return { file, git, pin, run, copy, write };
 }
@@ -83,4 +90,55 @@ test("refuse an unrelated release, an incomplete merge or a pre-existing non-che
   writeFileSync(path.join(copy, "preserve"), "existing");
   assert.notEqual(run().status, 0);
   assert.equal(readFileSync(path.join(copy, "preserve"), "utf8"), "existing");
+});
+
+test("the PowerShell bootstrap pins a separate terminal release without taking over local work", t => {
+  const { file, git, pin, write, copy } = fixture(t);
+  git("remote", "add", "origin", "https://github.com/terezipostu/seabreeze.git");
+  write("artifacts/api-server/node_modules/esbuild/package.json", "{}");
+  write("artifacts/seabreeze-panel/node_modules/vite/package.json", "{}");
+  const source = git("show", pin + ":local/vscode.cjs");
+  assert.match(source, /^[\x00-\x7F]+$/);
+  const before = git("status", "--porcelain");
+  const prepare = () => spawnSync(process.execPath, ["-", "prepare"], {
+    input: source.replace(/\n/g, "\r\n"), cwd: file(""), encoding: "utf8",
+  });
+  for (let i = 0; i < 2; i++) {
+    const r = prepare();
+    assert.equal(r.status, 0, r.stderr);
+    assert.equal(readFileSync(file(".cache/sb-terminal-version"), "utf8"), pin);
+    assert.equal(readFileSync(file(".cache/sb-panel.cjs"), "utf8").trim(), source);
+    assert.equal(git("status", "--porcelain"), before);
+    assert.equal(readFileSync(file("local/run.mjs"), "utf8"), "unsaved local edit");
+    assert.equal(existsSync(path.join(copy, ".env")), false);
+  }
+  git("remote", "set-url", "origin", "https://example.invalid/other/repo.git");
+  assert.notEqual(prepare().status, 0);
+});
+
+test("changed lockfile installs only in the separate worktree and retains a completed install", t => {
+  const { file, write, run, copy, pin } = fixture(t);
+  write("pnpm-lock.yaml", "changed locally");
+  write("artifacts/api-server/node_modules/esbuild/package.json", "{}");
+  write("artifacts/seabreeze-panel/node_modules/vite/package.json", "{}");
+  write(".cache/pnpm.cjs", `
+    const fs = require("node:fs"), path = require("node:path");
+    if (path.basename(process.cwd()) !== "sb-${pin.slice(0,12)}" ||
+        process.argv.slice(2).join(" ") !== "install --frozen-lockfile") process.exit(41);
+    fs.mkdirSync("node_modules", { recursive: true });
+    if (process.env.FAIL_INSTALL) process.exit(42);
+    for (const tool of ["api-server/node_modules/esbuild", "seabreeze-panel/node_modules/vite"]) {
+      const dir = "artifacts/" + tool;
+      fs.mkdirSync(dir, { recursive: true });
+      fs.writeFileSync(dir + "/package.json", "{}");
+    }
+  `);
+  const env = { ...process.env, npm_execpath: file(".cache/pnpm.cjs") };
+  const fail = () => run(["--terminal"], { ...env, FAIL_INSTALL: "1" });
+  assert.notEqual(fail().status, 0);
+  const installed = run(["--terminal"], env);
+  assert.equal(installed.status, 0, installed.stderr);
+  assert.equal(readFileSync(path.join(copy, ".cache/terminal-install"), "utf8"), pin);
+  assert.equal(fail().status, 0, "a repeat start reuses the completed install");
+  assert.equal(readFileSync(file("pnpm-lock.yaml"), "utf8"), "changed locally");
 });

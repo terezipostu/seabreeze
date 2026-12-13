@@ -49,7 +49,36 @@ function dependencies(copy) {
   }
 }
 
-function prepare(target) {
+// When a terminal update changes the lockfile, install in the clean worktree.
+// Never run pnpm in the office tree or over its linked third-party packages.
+async function terminalDependencies(copy, target) {
+  const modules = path.join(copy, 'node_modules');
+  const complete = path.join(copy, '.cache', 'terminal-install');
+  const tools = ['artifacts/api-server/node_modules/esbuild', 'artifacts/seabreeze-panel/node_modules/vite'];
+  const installed = dir => tools.every(file => fs.existsSync(path.join(dir, file, 'package.json')));
+  directory(path.dirname(complete));
+  const ownInstall = stat(complete);
+  check(!ownInstall || ownInstall.isFile(), 'Invalid package marker');
+  if (ownInstall && fs.readFileSync(complete, 'utf8') === target && installed(copy)) return;
+  const changed = git(root, 'diff', '--name-only', target, '--', 'pnpm-lock.yaml', 'pnpm-workspace.yaml');
+  if (!ownInstall && !changed && installed(root) && !stat(modules)) return dependencies(copy);
+
+  for (const dir of ['artifacts/api-server', 'artifacts/seabreeze-panel', 'lib/db', 'lib/scale', 'lib/api-zod', 'lib/api-client-react']) {
+    const deps = path.join(copy, dir, 'node_modules');
+    check(!stat(deps) || (ownInstall && stat(deps).isDirectory()), 'Existing linked dependencies protected');
+  }
+  check(!stat(modules) || (ownInstall && stat(modules).isDirectory()), 'Unexpected node_modules');
+  fs.writeFileSync(complete, 'installing', { flag: ownInstall ? 'w' : 'wx' });
+  const { pathToFileURL } = require('node:url');
+  const { resolvePnpm } = await import(pathToFileURL(path.join(copy, 'local/startup-utils.mjs')).href);
+  const pm = resolvePnpm(process.platform, process.env.npm_execpath, process.execPath, fs.existsSync);
+  console.log('SeaBreeze - pnpm install --frozen-lockfile');
+  execFileSync(pm.command, [...pm.prefix, 'install', '--frozen-lockfile'], { cwd: copy, stdio: 'inherit' });
+  check(installed(copy), 'Missing Vite or esbuild after install');
+  fs.writeFileSync(complete, target);
+}
+
+async function prepare(target) {
   check(/^[0-9a-f]{40}$/.test(target || ''), 'Invalid release ID');
   check(!process.env.GIT_INDEX_FILE && !process.env.GIT_DIR && !process.env.GIT_WORK_TREE, 'Custom Git environment');
   check(!git(root, 'rev-parse', '--show-prefix') && git(root, 'branch', '--show-current') === 'independent-system',
@@ -75,9 +104,9 @@ function prepare(target) {
     'Release checkout does not match');
   check(!git(copy, 'status', '--porcelain', '--untracked-files=normal', '--ignore-submodules=none'),
     'Release copy was edited. Originals preserved.');
-  dependencies(copy);
+  if (process.argv[3] === '--terminal') await terminalDependencies(copy, target);
+  else dependencies(copy);
   console.log('SeaBreeze release copy OK ' + target.slice(0, 12));
 }
 
-try { prepare(process.argv[2]); }
-catch (err) { console.error('Release copy stopped.', err.message); process.exitCode = 1; }
+prepare(process.argv[2]).catch(err => { console.error('Release copy stopped.', err.message); process.exitCode = 1; });
