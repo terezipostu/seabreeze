@@ -74,17 +74,19 @@ export async function resolveReceiptFilter(f: PeriodFilter, defaults: { dateFrom
   let dateTo = isValidDateString(f.dateTo) ? f.dateTo : (defaults.dateTo ?? today);
   if (dateFrom > dateTo) [dateFrom, dateTo] = [dateTo, dateFrom];
   const conds: SQL[] = [gte(R.day, dateFrom), lte(R.day, dateTo)];
+  // Resolve catalog IDs inside each consuming SQL statement. A missing
+  // catalog entry still matches no rows, without a separate WAN round trip.
   if (f.pointId) {
-    const [p] = await db.select({ extId: haulingPointsTable.extId }).from(haulingPointsTable).where(eq(haulingPointsTable.id, f.pointId));
-    conds.push(p ? eq(R.pointExtId, p.extId) : sql`false`);
+    conds.push(inArray(R.pointExtId, db.select({ extId: haulingPointsTable.extId })
+      .from(haulingPointsTable).where(eq(haulingPointsTable.id, f.pointId))));
   }
   if (f.projectId) {
-    const [p] = await db.select({ extId: haulingProjectsTable.extId }).from(haulingProjectsTable).where(eq(haulingProjectsTable.id, f.projectId));
-    conds.push(p ? eq(R.projectExtId, p.extId) : sql`false`);
+    conds.push(inArray(R.projectExtId, db.select({ extId: haulingProjectsTable.extId })
+      .from(haulingProjectsTable).where(eq(haulingProjectsTable.id, f.projectId))));
   }
   if (f.transportTypeId) {
-    const [p] = await db.select({ extId: haulingTransportTypesTable.extId }).from(haulingTransportTypesTable).where(eq(haulingTransportTypesTable.id, f.transportTypeId));
-    conds.push(p ? eq(R.transportTypeExtId, p.extId) : sql`false`);
+    conds.push(inArray(R.transportTypeExtId, db.select({ extId: haulingTransportTypesTable.extId })
+      .from(haulingTransportTypesTable).where(eq(haulingTransportTypesTable.id, f.transportTypeId))));
   }
   if (f.plate?.trim()) {
     const key = normalizePlate(f.plate);
@@ -447,21 +449,19 @@ export async function listShifts(f: ShiftFilter, page: number, pageSize: number)
   const conds: SQL[] = [gte(S.startedAt, bakuDayStart(dateFrom)), lt(S.startedAt, bakuDayEnd(dateTo))];
   if (f.status) conds.push(eq(S.status, f.status));
   if (f.pointId) {
-    const [p] = await db.select({ extId: haulingPointsTable.extId }).from(haulingPointsTable).where(eq(haulingPointsTable.id, f.pointId));
-    conds.push(p ? eq(S.pointExtId, p.extId) : sql`false`);
+    conds.push(inArray(S.pointExtId, db.select({ extId: haulingPointsTable.extId })
+      .from(haulingPointsTable).where(eq(haulingPointsTable.id, f.pointId))));
   }
   if (f.point) conds.push(eq(S.pointName, f.point));
-  const stored = await db.select({ id: S.id, at: S.startedAt }).from(S).where(and(...conds));
-  const historical: HistoricalShiftKey[] =
-    f.status === "open" || f.pointId
-      ? []
-      : (
-          await db
-            .select({ day: R.day, label: R.shiftLabel, point: R.pointName, firstId: sql<number>`min(${R.id})::int` })
-            .from(R)
-            .where(and(HISTORICAL_SHIFT, gte(R.day, dateFrom), lte(R.day, dateTo), f.point ? eq(R.pointName, f.point) : undefined))
-            .groupBy(R.day, R.shiftLabel, R.pointName)
-        ).map((h) => ({ ...h, label: h.label! }));
+  const [stored, history] = await Promise.all([
+    db.select({ id: S.id, at: S.startedAt }).from(S).where(and(...conds)),
+    f.status === "open" || f.pointId ? [] : db
+      .select({ day: R.day, label: R.shiftLabel, point: R.pointName, firstId: sql<number>`min(${R.id})::int` })
+      .from(R)
+      .where(and(HISTORICAL_SHIFT, gte(R.day, dateFrom), lte(R.day, dateTo), f.point ? eq(R.pointName, f.point) : undefined))
+      .groupBy(R.day, R.shiftLabel, R.pointName),
+  ]);
+  const historical: HistoricalShiftKey[] = history.map(h => ({ ...h, label: h.label! }));
 
   type Key = { at: number; stored: number | null; historical: HistoricalShiftKey | null };
   const keys: Key[] = [
@@ -478,9 +478,11 @@ export async function listShifts(f: ShiftFilter, page: number, pageSize: number)
   );
   const pageKeys = keys.slice((page - 1) * pageSize, page * pageSize);
   const storedIds = pageKeys.flatMap((k) => (k.stored === null ? [] : [k.stored]));
-  const storedRows = storedIds.length ? await db.select().from(S).where(inArray(S.id, storedIds)) : [];
+  const [storedRows, historicalItems] = await Promise.all([
+    storedIds.length ? db.select().from(S).where(inArray(S.id, storedIds)) : [],
+    historicalShiftItems(pageKeys.flatMap((k) => (k.historical ? [k.historical] : []))),
+  ]);
   const storedById = new Map(storedRows.map((s) => [s.id, serializeShift(s)]));
-  const historicalItems = await historicalShiftItems(pageKeys.flatMap((k) => (k.historical ? [k.historical] : [])));
   const historicalById = new Map(historicalItems.map((h) => [h.id, h]));
   const items = pageKeys.flatMap((k) => {
     const item = k.stored !== null ? storedById.get(k.stored) : historicalById.get(-k.historical!.firstId);
