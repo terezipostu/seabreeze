@@ -35,8 +35,8 @@ function fixture(t, branch, modes) {
   writeFileSync(path.join(cwd, 'package.json'), JSON.stringify({ scripts }));
   writeFileSync(path.join(cwd, 'local/run.mjs'), '');
   if (modes.includes('built') || modes.includes('start')) writeFileSync(path.join(cwd, 'local/panel-built.mjs'), '');
-  function choose(tried = '0') {
-    const env = { ...process.env, SB_TRIED: tried };
+  function choose(tried = '0', pinned) {
+    const env = { ...process.env, SB_TRIED: tried, SB_FIX: pinned || "f".repeat(40) };
     const result = spawnSync(process.execPath, ['-e', check], { cwd, env, encoding: 'utf8' });
     assert.notEqual(result.status, 1, result.stderr);
     const jump = lines.find(l => l.startsWith('if "%SB_RESULT%"=="' + result.status + '" goto '));
@@ -69,7 +69,11 @@ test('only the expected branch tries to upgrade, and only once', t => {
   const { choose } = fixture(t, 'independent-system', ['built','dev']);
   assert.equal(choose(), 'upgrade');
   assert.equal(choose('1'), 'built');
-  assert.equal(fixture(t, 'independent-system', ['start']).choose(), 'ready');
+  const current = fixture(t, 'independent-system', ['start']);
+  assert.equal(current.choose(), 'upgrade');
+  assert.equal(current.choose('1'), 'ready');
+  assert.equal(current.choose('0', current.git('rev-parse','HEAD')), 'ready');
+  assert.ok(launcher.includes('git show %SB_FIX%:local/upgrade-9b76709.cjs | node - %SB_FIX%'));
 });
 
 test('a pending merge blocks all launch modes', t => {
