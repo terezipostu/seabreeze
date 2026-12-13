@@ -1,3 +1,4 @@
+import { sharedRead } from "../lib/shared-read";
 import { Router, type IRouter, type Response } from "express";
 import {
   ListCargoQueryParams,
@@ -79,7 +80,10 @@ router.get("/cargo/overview", requirePermission("warehouse.view"), async (req, r
   try {
     const { direction, dateFrom, dateTo, search, page } = query.data;
     res.setHeader("Cache-Control", "private, no-store");
-    res.json(await listWarehouseCargoOverview({ direction, dateFrom, dateTo, search, page }, req.user!));
+    const { role, botNumberId } = req.user!;
+    const input = { direction, dateFrom, dateTo, search, page };
+    res.json(await sharedRead(["cargo", role, botNumberId, input], () =>
+      listWarehouseCargoOverview(input, { role, botNumberId })));
   } catch (err) {
     sendError(res, err);
   }

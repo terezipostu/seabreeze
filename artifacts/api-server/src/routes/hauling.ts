@@ -1,3 +1,4 @@
+import { sharedRead } from "../lib/shared-read";
 import { Router, type IRouter, type Request, type Response } from "express";
 import {
   GetHaulingStatusResponse,
@@ -104,9 +105,9 @@ router.get("/hauling/dashboard", view, async (req, res): Promise<void> => {
   const { date, ...filters } = q.data;
   const filtered = Object.values(filters).some((value) => value !== undefined);
   const leadership = req.user!.role === "manager" || req.user!.role === "top_manager";
-  res.json(GetHaulingDashboardResponse.parse(await dashboard(filtered ? {
+  res.json(await sharedRead(["hauling", req.user!.role, q.data], async () => GetHaulingDashboardResponse.parse(await dashboard(filtered ? {
     ...filters, dateFrom: filters.dateFrom ?? date, dateTo: filters.dateTo ?? date,
-  } : date, { leadership })));
+  } : date, { leadership }))));
 });
 
 router.get("/hauling/receipts", view, async (req, res): Promise<void> => {

@@ -1,3 +1,4 @@
+import { sharedRead } from "../lib/shared-read";
 import { Router, type IRouter } from "express";
 import { and, asc, desc, eq, gte, lt, ne, sql } from "drizzle-orm";
 import { db, recordsTable, recordLinesTable, correctionRequestsTable } from "@workspace/db";
@@ -45,6 +46,10 @@ router.get("/dashboard/summary", requirePermission("dashboard.full"), async (req
     return;
   }
   const { dateFrom, dateTo } = periodOf(q.success ? q.data : {}, new Date());
+  res.json(await sharedRead(["dashboard", req.user!.role, dateFrom, dateTo], () => fullSummary(dateFrom, dateTo)));
+});
+
+async function fullSummary(dateFrom: string, dateTo: string) {
   const start = bakuDayStart(dateFrom);
   const end = bakuDayEnd(dateTo);
   // A historical record is placed by the date its source gives, so a past period counts it.
@@ -151,8 +156,7 @@ router.get("/dashboard/summary", requirePermission("dashboard.full"), async (req
     ? { projectName: pmRows[0].projectName ?? "—", productName: pmRows[0].productName, netKg: pmRows[0].netKg, count: pmRows[0].count }
     : null;
 
-  res.json(
-    GetDashboardSummaryResponse.parse({
+  return GetDashboardSummaryResponse.parse({
       date: dateTo,
       dateFrom,
       dateTo,
@@ -176,9 +180,8 @@ router.get("/dashboard/summary", requirePermission("dashboard.full"), async (req
       mostActiveCompany: byCompany[0] ?? null,
       mostActiveProject: byProject[0] ?? null,
       periodTotals,
-    }),
-  );
-});
+    });
+}
 
 router.get("/dashboard/shift", requirePermission("dashboard.shift", "dashboard.full"), async (req, res): Promise<void> => {
   const user = req.user!;

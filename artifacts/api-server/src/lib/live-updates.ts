@@ -1,3 +1,4 @@
+import { forgetSharedReads } from "./shared-read";
 import type { RequestHandler, Response } from "express";
 import { hasPermission, type Permission } from "./permissions";
 
@@ -13,6 +14,7 @@ const pending = new Set<Topic>();
 let flush: NodeJS.Timeout | undefined;
 
 export function changed(topic: Topic) {
+  forgetSharedReads();
   if (!clients.size) return;
   pending.add(topic);
   flush ??= setTimeout(() => {
@@ -53,6 +55,7 @@ export const subscribe: RequestHandler = (req, res) => {
 
 export const notifyWrites: RequestHandler = (req, res, next) => {
   if (["POST", "PUT", "PATCH", "DELETE"].includes(req.method)) {
+    res.once("finish", () => { if (res.statusCode < 300) forgetSharedReads(); });
     const group = req.path.split("/")[1];
     const scale = ["records", "correction-requests", "offline"].includes(group);
     const requests = ["bot", "warehouse", "cargo", "my"].includes(group);
