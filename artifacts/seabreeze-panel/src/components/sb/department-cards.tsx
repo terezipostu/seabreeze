@@ -137,11 +137,19 @@ export function DepartmentCards({ variant, onPicked, openedBy = "click" }: {
   useEffect(() => {
     // The popover stays mounted during its closing animation.
     if (!openedBy || !canPrepareRead()) return;
-    // Leave room for the live stream, the confirmed choice and its JS chunk
-    // on a busy HTTP/1.1 connection. Idle preparation resumes independently.
-    if (variant !== "window" && client.isFetching() + client.isMutating() > 2) return;
-    const choices = CARDS.map(c => c.department).filter(d => d !== current && !resume(d));
-    const prepare = () => prepareChoices(client, session, choices, canPrepareRead);
+    const choices = CARDS.filter(c => c.department !== current && !resume(c.department)
+      && session.permissions.includes(c.perm)).map(c => c.department);
+    const prepare = () => {
+      if (!canPrepareRead()) return;
+      if (variant !== "window") {
+        // A burst of switches can fill all HTTP/1.1 slots with API reads.
+        // Start the small permitted home modules while the menu is open,
+        // before any new speculative reads. Cached imports do no work.
+        for (const choice of choices) void preloadRoute(departmentPath(choice));
+        if (client.isFetching() + client.isMutating() > 2) return;
+      }
+      return prepareChoices(client, session, choices, canPrepareRead);
+    };
     // A click, tap or keyboard action is deliberate. A pointer merely crossing
     // the sidebar should not start two database reads.
     if (openedBy === "click") return prepare();
