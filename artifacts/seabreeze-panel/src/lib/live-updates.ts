@@ -1,5 +1,5 @@
 import { useEffect } from "react";
-import { useQueryClient } from "@tanstack/react-query";
+import { type Query, type QueryClient, useQueryClient } from "@tanstack/react-query";
 
 const scopes = {
   scale: /^\/api\/(records|correction-requests|dashboard|reports\/daily)(\/|$)/,
@@ -17,6 +17,48 @@ export function affected(key: unknown, topics: string[]) {
     Object.hasOwn(scopes, t) && scopes[t as Topic].test(key));
 }
 
+/** Do not cancel a slow background response on every write. Keep one
+ * trailing refresh per query instance, including hints during its first load.
+ * Object identity keeps queued work out of any subsequent login. */
+export function createLiveRefresh(client: QueryClient) {
+  const cache = client.getQueryCache();
+  const pending = new Set<Query>();
+  let scheduled = false;
+  const flush = () => {
+    scheduled = false;
+    const ready = new Set<Query>();
+    for (const query of pending) {
+      if (query.state.fetchStatus !== "idle") continue;
+      pending.delete(query);
+      ready.add(query);
+    }
+    // Inactive pages are invalidated too, but only active ones fetch.
+    if (ready.size) void client.invalidateQueries(
+      { predicate: q => ready.has(q) }, { cancelRefetch: false },
+    );
+  };
+  const unsubscribe = cache.subscribe(event => {
+    if (!pending.has(event.query)) return;
+    if (event.type === "removed") pending.delete(event.query);
+    else if (event.type === "updated" && event.query.state.fetchStatus === "idle" && !scheduled) {
+      scheduled = true;
+      queueMicrotask(flush);
+    }
+  });
+  return {
+    refresh(topics = Object.keys(scopes)) {
+      for (const query of cache.getAll()) {
+        if (affected(query.queryKey[0], topics)) pending.add(query);
+      }
+      flush();
+    },
+    dispose() {
+      unsubscribe();
+      pending.clear();
+    },
+  };
+}
+
 /** One stream per visible signed-in panel. A missed signal is repaired by
  * periodic reconciliation, reconnect and the first read after tab focus. */
 export function useLiveUpdates(enabled: boolean) {
@@ -27,9 +69,7 @@ export function useLiveUpdates(enabled: boolean) {
     let timer: ReturnType<typeof setTimeout> | undefined;
     let outage = false;
     let retries = 0;
-    const refresh = (topics = Object.keys(scopes)) => {
-      void qc.invalidateQueries({ predicate: q => affected(q.queryKey[0], topics) });
-    };
+    const { refresh, dispose } = createLiveRefresh(qc);
     const close = () => {
       clearTimeout(timer);
       source?.close();
@@ -67,6 +107,7 @@ export function useLiveUpdates(enabled: boolean) {
     window.addEventListener("offline", connect);
     return () => {
       close();
+      dispose();
       document.removeEventListener("visibilitychange", connect);
       window.removeEventListener("online", connect);
       window.removeEventListener("offline", connect);
