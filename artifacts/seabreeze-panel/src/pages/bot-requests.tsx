@@ -1,3 +1,4 @@
+import { liveInterval } from "@/lib/live-updates";
 import { useState, type ReactNode } from "react";
 import { useSearch } from "wouter";
 import { useQueryClient } from "@tanstack/react-query";
@@ -23,7 +24,7 @@ import { DOCUMENT_SHORT_NAME, isDocumentType } from "@/lib/bot-document";
 import { FilterBar, Info, MediaTile, dash, filterParams, requestStatusKey, senderName, type DateFilter } from "@/components/sb/bot";
 
 /** A decision made in WhatsApp (or in the other department) shows here within this time, without a refresh. */
-const LIVE_MS = 5_000;
+const LIVE_MS = liveInterval(5_000);
 type Status = "pending" | "approved" | "cancelled";
 type Decision = "approved" | "cancelled";
 

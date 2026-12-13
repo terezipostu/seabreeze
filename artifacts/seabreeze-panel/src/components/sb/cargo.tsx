@@ -1,3 +1,4 @@
+import { liveInterval } from "@/lib/live-updates";
 import { useState, type ReactNode } from "react";
 import { SearchField } from "@/components/sb/search-field";
 import { Link, useLocation, useSearch } from "wouter";
@@ -259,8 +260,8 @@ export function CargoBoard({ variant, title, sub, canDecide = false, canExport =
   const narrowed = filterQuery(filter);
   const params: ListCargoParams = { list, ...narrowed, page };
   // Both lists and the open card are read again every half a minute, so a status decided or a weight read in Tərəzi shows without anyone asking for it.
-  const q = useListCargo(params, { query: { enabled: !warehouse, queryKey: getListCargoQueryKey(params), refetchInterval: 30_000 } });
-  const count = useCountCargo({ query: { enabled: !warehouse, queryKey: getCountCargoQueryKey(), refetchInterval: 30_000 } });
+  const q = useListCargo(params, { query: { enabled: !warehouse, queryKey: getListCargoQueryKey(params), refetchInterval: liveInterval(30_000) } });
+  const count = useCountCargo({ query: { enabled: !warehouse, queryKey: getCountCargoQueryKey(), refetchInterval: liveInterval(30_000) } });
   const today = bakuYmd();
   const range = leadershipReportRange(period.key, period.key === "custom" ? period.custom : periodRange(period.key, today), today);
   const warehouseParams = new URLSearchParams({ dateFrom: range.from, dateTo: range.to });
@@ -271,14 +272,14 @@ export function CargoBoard({ variant, title, sub, canDecide = false, canExport =
   const overview = useQuery({
     queryKey: ["/api/cargo/overview", overviewQuery],
     queryFn: ({ signal }) => customFetch<WarehouseOverview>(`/api/cargo/overview?${overviewQuery}`, { signal, responseType: "json" }),
-    enabled: warehouse, refetchInterval: 30_000,
+    enabled: warehouse, refetchInterval: liveInterval(30_000),
   });
   const warehousePeriod: PeriodControl = {
     ...period, range,
     setKey: key => { period.setKey(key); setPage(1); },
     setCustom: dates => { period.setCustom(dates); setPage(1); },
   };
-  const detail = useGetCargo(openId ?? 0, { query: { enabled: openId !== null, queryKey: getGetCargoQueryKey(openId ?? 0), refetchInterval: 30_000 } });
+  const detail = useGetCargo(openId ?? 0, { query: { enabled: openId !== null, queryKey: getGetCargoQueryKey(openId ?? 0), refetchInterval: liveInterval(30_000) } });
   const decide = useDecideCargo();
 
   const refresh = () => void invalidateCargo(qc);

@@ -1,3 +1,4 @@
+import { liveInterval } from "@/lib/live-updates";
 import { useState } from "react";
 import { Link } from "wouter";
 import { useQueryClient } from "@tanstack/react-query";
@@ -20,7 +21,7 @@ export default function Corrections() {
   const [page, setPage] = useState(1);
   const [review, setReview] = useState<{ req: CorrectionRequest; mode: "approve" | "reject" } | null>(null);
   const params: ListCorrectionRequestsParams = { status: tab, page, pageSize: 30 };
-  const q = useListCorrectionRequests(params, { query: { queryKey: getListCorrectionRequestsQueryKey(params), refetchInterval: 30_000 } });
+  const q = useListCorrectionRequests(params, { query: { queryKey: getListCorrectionRequestsQueryKey(params), refetchInterval: liveInterval(30_000) } });
   const d = q.data;
   const reviewer = can("corrections.review");
 

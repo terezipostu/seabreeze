@@ -1,3 +1,4 @@
+import { liveInterval } from "@/lib/live-updates";
 import { useEffect, useState, type ReactNode } from "react";
 import { Link, useLocation } from "wouter";
 import {
@@ -35,24 +36,24 @@ export function Shell({ children }: { children: ReactNode }) {
   const canCorr = canAny("corrections.create", "corrections.review");
   const corrParams = { status: "pending" as const, pageSize: 1 };
   const corr = useListCorrectionRequests(corrParams, {
-    query: { enabled: canCorr, queryKey: getListCorrectionRequestsQueryKey(corrParams), refetchInterval: 30_000 },
+    query: { enabled: canCorr, queryKey: getListCorrectionRequestsQueryKey(corrParams), refetchInterval: liveInterval(30_000) },
   });
   const onSite = useListOnSiteVehicles({
-    query: { queryKey: getListOnSiteVehiclesQueryKey(), refetchInterval: 30_000, retry: false, enabled: tracksTrips },
+    query: { queryKey: getListOnSiteVehiclesQueryKey(), refetchInterval: liveInterval(30_000), retry: false, enabled: tracksTrips },
   });
 
   const canDevices = can("devices.review");
   const deviceRequests = useCountDeviceRequests({
-    query: { enabled: canDevices, queryKey: getCountDeviceRequestsQueryKey(), refetchInterval: 30_000, retry: false },
+    query: { enabled: canDevices, queryKey: getCountDeviceRequestsQueryKey(), refetchInterval: liveInterval(30_000), retry: false },
   });
   const canBotReq = canAny("bot.requests.view", "bot.requests.decide");
   const botRequests = useCountBotRequests({
-    query: { enabled: canBotReq, queryKey: getCountBotRequestsQueryKey(), refetchInterval: 5_000, retry: false },
+    query: { enabled: canBotReq, queryKey: getCountBotRequestsQueryKey(), refetchInterval: liveInterval(5_000), retry: false },
   });
   // Mərkəzi Anbar: the requests that wait for Tərəzi's decision.
   const canCargo = can("cargo.view");
   const cargo = useCountCargo({
-    query: { enabled: canCargo, queryKey: getCountCargoQueryKey(), refetchInterval: 30_000, retry: false },
+    query: { enabled: canCargo, queryKey: getCountCargoQueryKey(), refetchInterval: liveInterval(30_000), retry: false },
   });
   // What was done on this computer and has not reached the server counts at once: a record written here, an exit kept here.
   const trips = useLocalTrips();

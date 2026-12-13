@@ -1,3 +1,4 @@
+import { liveInterval } from "@/lib/live-updates";
 import { useState, type ReactNode } from "react";
 import { ChevronRight, MessageSquareText } from "lucide-react";
 import {
@@ -14,7 +15,7 @@ import { FilterBar, Info, MediaTile, RequestHistory, dash, filterParams, senderN
 import { DocumentDetail } from "@/components/sb/bot-document";
 
 /** Refresh requests and pending count after WhatsApp or panel decisions. */
-const LIVE_MS = 5_000;
+const LIVE_MS = liveInterval(5_000);
 
 type Status = "pending" | "approved" | "cancelled";
 type TypeKey = "all" | "entry" | "exit" | "declaration" | "release_act" | "leadership_act";

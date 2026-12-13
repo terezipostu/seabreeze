@@ -1,3 +1,4 @@
+import { isLive } from "@/lib/live-updates";
 import { MenuSearch } from "@/components/sb/menu-search";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Link, useLocation } from "wouter";
@@ -85,7 +86,7 @@ export function HaulingShell({ children }: { children: ReactNode }) {
     asked.current = true;
     const timers: ReturnType<typeof setTimeout>[] = [];
     const reload = () =>
-      void qc.invalidateQueries({
+      !isLive() && !document.hidden && void qc.invalidateQueries({
         predicate: (q) => typeof q.queryKey[0] === "string" && q.queryKey[0].startsWith("/api/hauling/") && !q.queryKey[0].startsWith("/api/hauling/contractor-reports"),
       });
     refresh.mutate(undefined, {

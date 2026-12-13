@@ -1,3 +1,4 @@
+import { liveInterval } from "@/lib/live-updates";
 import { useState } from "react";
 import { ChevronRight, FileText } from "lucide-react";
 import { getListMyRequestsQueryKey, useListMyRequests, type BotRequest } from "@workspace/api-client-react";
@@ -18,7 +19,7 @@ const TYPE_KEYS: TypeKey[] = ["all", "entry", "exit", "declaration", "release_ac
 const TYPE_LABEL = { all: "common.all", entry: "bot.req.kind.entry", exit: "bot.req.kind.exit", declaration: "bot.req.type.declaration", release_act: "bot.req.type.release_act" } as const;
 type PeriodKey = "all" | "day" | "month" | "year" | "range";
 const PERIOD_KEYS: PeriodKey[] = ["day", "month", "year", "range", "all"];
-const LIVE_MS = 10_000;
+const LIVE_MS = liveInterval(10_000);
 
 /** Today in Baku as YYYY-MM-DD (the server counts days in Baku time too). */
 const bakuToday = () => new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Baku", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());

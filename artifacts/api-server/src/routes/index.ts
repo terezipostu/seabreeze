@@ -24,11 +24,15 @@ import botRouter from "./bot";
 import botFormRouter from "./bot-form";
 import signatoriesRouter from "./signatories";
 import cargoRouter from "./cargo";
+import { requireAuth } from "../lib/auth";
+import { notifyWrites, subscribe } from "../lib/live-updates";
 
 const router: IRouter = Router();
 
 router.use(healthRouter);
 router.use(authRouter);
+router.get("/live/changes", requireAuth, subscribe);
+router.use(notifyWrites);
 router.use(metaRouter);
 router.use(usersRouter);
 router.use(catalogsRouter);

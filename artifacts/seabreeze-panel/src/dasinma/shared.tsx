@@ -1,3 +1,4 @@
+import { liveInterval } from "@/lib/live-updates";
 import { DateTimeField } from "@/components/sb/date-time-field";
 import { AnimatedMetric } from "@/components/sb/panel-motion";
 import { useMemo, useState, type ReactNode } from "react";
@@ -13,7 +14,7 @@ import { HoverFilterSelect } from "@/components/sb/hover-filter-select";
 
 export const BASE = "/dasinma";
 export const isHaulingLeadership = isLeadershipRole;
-export const HAULING_REFRESH_MS = 5_000;
+export const HAULING_REFRESH_MS = liveInterval(5_000);
 
 /** A page number belongs to the exact filters it was selected for. An
  * effect would issue the new query first with the previous page number. */

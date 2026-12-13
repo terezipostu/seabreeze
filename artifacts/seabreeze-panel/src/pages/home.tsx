@@ -1,3 +1,4 @@
+import { liveInterval } from "@/lib/live-updates";
 import { AnimatedMetric } from "@/components/sb/panel-motion";
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
@@ -231,7 +232,7 @@ function DashSkeleton() {
 
 function ManagementDashboard() {
   const { picker, period } = useDashboardPeriod();
-  const q = useGetDashboardSummary(period, { query: { queryKey: getGetDashboardSummaryQueryKey(period), refetchInterval: 30_000 } });
+  const q = useGetDashboardSummary(period, { query: { queryKey: getGetDashboardSummaryQueryKey(period), refetchInterval: liveInterval(30_000) } });
   const d = q.data;
   const openTv = useOpenTv();
   return (
@@ -300,7 +301,7 @@ function ShiftHome() {
   const q = useQuery({
     queryKey: [...getGetShiftSummaryQueryKey(), period],
     queryFn: ({ signal }) => customFetch<ShiftSummary>("/api/dashboard/shift" + buildQuery(period), { signal }),
-    refetchInterval: 30_000,
+    refetchInterval: liveInterval(30_000),
   });
   const s = q.data;
   const canCreate = canAny("records.create.scale", "records.create.other");

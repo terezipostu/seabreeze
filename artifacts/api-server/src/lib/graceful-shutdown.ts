@@ -1,3 +1,4 @@
+import { closeLiveStreams } from "./live-updates";
 import type { Server } from "node:http";
 import type { ShutdownWork } from "./shutdown-work";
 
@@ -43,6 +44,7 @@ export function createGracefulShutdown(options: {
     const drain = (async (): Promise<ShutdownResult> => {
       try {
         options.stopSchedulers();
+        closeLiveStreams();
         await closeHttp(options.server);
         if (timedOut) return "timeout";
         await options.work.idle();

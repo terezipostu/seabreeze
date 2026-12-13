@@ -1,3 +1,4 @@
+import { changed } from "../lib/live-updates";
 import { timingSafeEqual } from "node:crypto";
 import { Router, raw, type IRouter } from "express";
 import { botServices, processBotNotification, verifyBotSignature } from "../lib/bot-intake";
@@ -31,6 +32,7 @@ router.post("/api/bot/webhook", raw({ type: "application/json", limit: "2mb" }),
     // No detached work after HTTP 200: Autoscale may suspend immediately afterwards.
     // A retryable failure returns 503 and has no processed marker.
     await processBotNotification(payload, undefined, undefined, { origin: botPublicOrigin(`${req.protocol}://${req.get("host")}`) ?? undefined });
+    changed("requests");
     res.sendStatus(200);
   } catch (err) {
     if (err instanceof HttpError && err.status === 400) {

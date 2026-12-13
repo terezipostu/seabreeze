@@ -296,9 +296,12 @@ function DepartmentGate() {
  * It opens for an account that may see the figures of either department; any
  * other account falls through to the usual screens.
  */
+import { useLiveUpdates } from "@/lib/live-updates";
+
 function Root() {
   const [location] = useLocation();
   const { canAny } = useAuth();
+  useLiveUpdates(location !== TV_PATH);
   if (location === TV_PATH && canAny('dashboard.full', 'hauling.view')) {
     return (
       <RoutedErrorBoundary>
