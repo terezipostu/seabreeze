@@ -99,7 +99,7 @@ export async function createBuiltPanel({ root, apiPort, measure }) {
     if (!raw.startsWith("/") || raw.startsWith("//")) return end(res, 400, "Invalid path");
     const rawPath = raw.split("?", 1)[0];
     if (rawPath === "/api" || rawPath.startsWith("/api/")) {
-      measure?.(rawPath, res);
+      measure?.(rawPath, res, req.method);
       return proxy(req, res, apiPort);
     }
     // Encoded path separators, dot segments and control characters are never file names.

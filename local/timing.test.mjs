@@ -59,3 +59,21 @@ test("proxy measures successful requests and strips the entire query before meas
   assert.equal(lines.length, 1);
   assert.match(lines[0], /^\[Sürət\] Qeydlər API — \d+ ms$/);
 });
+
+test("list timings distinguish reads from changes, with fixed labels only", () => {
+  const log = [];
+  const measure = localTimings(line => log.push(line));
+  const send = (path, method) => {
+    const response = Object.assign(new EventEmitter(), { statusCode: 200 });
+    measure(path, response, method);
+    response.emit("finish");
+  };
+  for (const path of ["/api/users", "/api/users/bot-numbers", "/api/vehicles", "/api/drivers", "/api/activity", "/api/warehouse/requests"]) {
+    send(path, "POST");
+    send(path, "GET");
+  }
+  send("/api/auth/login", "POST");
+  assert.equal(log.length, 7);
+  assert.ok(log.every(line => !line.includes("/api/")));
+  assert.match(log[6], /Giriş API/);
+});

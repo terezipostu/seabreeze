@@ -37,14 +37,18 @@ const labels = new Map([
   ["/api/dashboard/summary", "Tərəzi"], ["/api/dashboard/shift", "Növbə"],
   ["/api/records", "Qeydlər"], ["/api/records/on-site", "Ərazidə"],
   ["/api/hauling/dashboard", "Daşınma"], ["/api/hauling/receipts", "Çeklər"],
-  ["/api/cargo/overview", "Mərkəzi Anbar"],
+  ["/api/cargo/overview", "Mərkəzi Anbar"], ["/api/warehouse/requests", "Anbar müraciətləri"],
+  ["/api/vehicles", "Nəqliyyat vasitələri"], ["/api/drivers", "Sürücülər"],
+  ["/api/users", "İstifadəçilər"], ["/api/users/bot-numbers", "Bot nömrələri"],
+  ["/api/activity", "Jurnal"],
   ["/api/reports/daily", "Gündəlik icmal"], ["/api/reports/scale", "Tərəzi hesabatı"],
   ["/api/reports/tv", "TV ekranı"], ["/api/bot/signatories", "İmza siyahısı"],
 ]);
 
 export function localTimings(write = console.log) {
   const counts = new Map();
-  return (path, response) => {
+  return (path, response, method = "GET") => {
+    if (method !== "GET" && !(method === "POST" && path === "/api/auth/login")) return;
     const name = labels.get(path);
     if (!name || counts.get(name) >= 3) return;
     const start = performance.now();
