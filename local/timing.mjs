@@ -60,3 +60,13 @@ export function localTimings(write = console.log) {
     });
   };
 }
+
+// Only recognise the documented pooler host format. Never display the full
+// connection string or derive a region from a project name, IP or username.
+export function databaseRegion(url) {
+  try {
+    const { protocol, hostname } = new URL(url);
+    if (protocol !== "postgres:" && protocol !== "postgresql:") return;
+    return /^aws-\d+-([a-z]{2}(?:-[a-z]+){1,2}-\d+)\.pooler\.supabase\.com$/.exec(hostname)?.[1];
+  } catch { return; }
+}

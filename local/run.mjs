@@ -89,7 +89,16 @@ try {
   process.exit(1);
 }
 
-const apiEnv = { ...(built ? { SEABREEZE_LOCAL_POOL: env.SEABREEZE_LOCAL_POOL ?? "1" } : {}), PORT: String(apiPort), NODE_ENV: "development", PUBLIC_APP_URL: env.PUBLIC_APP_URL || `http://localhost:${panelPort}`, CORS_ALLOWED_ORIGINS: env.CORS_ALLOWED_ORIGINS || `http://localhost:${panelPort}` };
+const apiEnv = {
+  ...(built ? {
+    SEABREEZE_LOCAL_POOL: env.SEABREEZE_LOCAL_POOL ?? "1",
+    SEABREEZE_HAULING_SNAPSHOT: env.SEABREEZE_HAULING_SNAPSHOT ?? "1",
+  } : {}),
+  PORT: String(apiPort),
+  NODE_ENV: "development",
+  PUBLIC_APP_URL: env.PUBLIC_APP_URL || `http://localhost:${panelPort}`,
+  CORS_ALLOWED_ORIGINS: env.CORS_ALLOWED_ORIGINS || `http://localhost:${panelPort}`,
+};
 const panelEnv = { PORT: String(panelPort), BASE_PATH: "/", API_PROXY_TARGET: `http://127.0.0.1:${apiPort}` };
 // Use the installed workspace tools, even when Explorer did not inherit the
 // terminal's pnpm shim. No shell, global Vite, package download or PATH edit.
@@ -234,7 +243,9 @@ if (timings) {
   setTimeout(async () => {
     if (stopping) return;
     try {
-      const { measureDatabase } = await import("./timing.mjs");
+      const { measureDatabase, databaseRegion } = await import("./timing.mjs");
+      const region = databaseRegion(env.DATABASE_URL);
+      if (region) console.log(`[Sürət] Baza regionu — ${region}`);
       const ms = await measureDatabase(env.DATABASE_URL);
       if (!stopping) console.log(`[Sürət] Baza — ${ms} ms (3 sadə sorğunun medianı)`);
     } catch {

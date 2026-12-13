@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { EventEmitter } from "node:events";
-import { localTimings, measureDatabase } from "./timing.mjs";
+import { databaseRegion, localTimings, measureDatabase } from "./timing.mjs";
 
 test("database timing ignores setup, reports a numeric median and releases the connection", async () => {
   const times = [1, 98, 100, 102, 105, 115];
@@ -76,4 +76,12 @@ test("list timings distinguish reads from changes, with fixed labels only", () =
   assert.equal(log.length, 7);
   assert.ok(log.every(line => !line.includes("/api/")));
   assert.match(log[6], /Giriş API/);
+});
+
+test("region output is limited to a recognised pooler region, never a URL", () => {
+  assert.equal(databaseRegion("postgresql://user@aws-0-ap-northeast-1.pooler.supabase.com:5432/example"), "ap-northeast-1");
+  for (const unknown of ["", "not a URL", "postgres://localhost/db", "postgres://db.example.supabase.co",
+    "postgres://aws-1-eu-west-3.pooler.supabase.com.test", "https://aws-0-eu-west-1.pooler.supabase.com"]) {
+    assert.equal(databaseRegion(unknown), undefined);
+  }
 });
