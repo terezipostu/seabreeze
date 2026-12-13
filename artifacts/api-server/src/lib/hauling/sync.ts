@@ -65,6 +65,8 @@ import {
   sourceHeaders,
 } from "./mapping";
 import { refreshLiveChanges } from "./operations/resolve";
+import { receiptBatchSize, receiptChangeFilter } from "./receipt-change-filter";
+import { prefilterReceiptRows } from "./receipt-prefilter";
 
 export const SOURCE_KEY_ENV = "DASINMA_API_KEY";
 export const SOURCE_ADDRESS_ENV = "DASINMA_API_BASE_URL";
@@ -202,7 +204,26 @@ const httpsTransport: Transport = async (url, headers, signal) => {
 
 const pinoLog: SyncLog = (level, fields, message) => logger[level](fields, message);
 
+// Optional per-run wall-clock timings; fixed labels and numeric data only.
+type SyncTiming = { runId: number; log: SyncLog };
+async function timed<T>(timing: SyncTiming | undefined, stage: string, work: () => Promise<T>): Promise<T> {
+  if (!timing) return work();
+  const start = performance.now();
+  let ok = false;
+  try {
+    const value = await work();
+    ok = true;
+    return value;
+  } finally {
+    try {
+      timing.log("info", { event: "hauling.sync.timing", runId: timing.runId, stage, ok,
+        durationMs: Math.round(performance.now() - start) }, "hauling sync stage timing");
+    } catch { /* Diagnostics must not change sync results. */ }
+  }
+}
+
 type RunContext = {
+  timing?: SyncTiming;
   cfg: SourceConfig;
   transport: Transport;
   /** One time stamp for everything this run stores or marks. */
@@ -289,12 +310,73 @@ async function upsert<T extends Mapped>(table: unknown, rows: T[], now: Date, ex
     if (key === "id" || key === "extId") continue;
     set[key] = sql`excluded.${sql.identifier(col.name)}`;
   }
-  for (let i = 0; i < rows.length; i += UPSERT_CHUNK) {
-    const chunk = rows.slice(i, i + UPSERT_CHUNK).map((r) => ({ ...r, syncedAt: now }));
+  // Optional receipt-only change detection; the default keeps last-read timestamps.
+  const setWhere = table === haulingReceiptsTable
+    ? receiptChangeFilter(process.env.SEABREEZE_HAULING_SKIP_UNCHANGED_RECEIPTS)
+    : undefined;
+  // Keep catalogs and default mode unchanged. Larger receipt batches are opt-in.
+  const chunkSize = setWhere ? receiptBatchSize(process.env.SEABREEZE_HAULING_RECEIPT_BATCH_SIZE) : UPSERT_CHUNK;
+  for (let i = 0; i < rows.length; i += chunkSize) {
+    const chunk = rows.slice(i, i + chunkSize).map((r) => ({ ...r, syncedAt: now }));
     await ex
       .insert(t)
       .values(chunk as never)
-      .onConflictDoUpdate({ target: t.extId, set: set as never });
+      .onConflictDoUpdate({ target: t.extId, set: set as never, ...(setWhere ? { setWhere } : {}) });
+  }
+  return rows.length;
+}
+
+/**
+ * Optional receipt-only transport experiment. Use the actual SQL column names
+ * (unloadedAt, for example, is issued_at) and PostgreSQL's existing composite
+ * type, so the database performs the same typed conversion before conflict
+ * comparison. A single bound JSON string replaces thousands of bind values.
+ * Do not include id: its existing sequence/default must still be used.
+ */
+async function upsertReceiptsJsonb(
+  rows: ReturnType<typeof mapReceipt>[], now: Date, ex: Executor, setWhere: SQL,
+): Promise<number> {
+  if (!rows.length) return 0;
+  const table = haulingReceiptsTable;
+  const columns = Object.entries(getTableColumns(table)).filter(([key]) => key !== "id");
+  const names = sql.join(columns.map(([, col]) => sql.identifier(col.name)), sql`, `);
+  const selected = sql.join(columns.map(([, col]) => sql`incoming.${sql.identifier(col.name)}`), sql`, `);
+  const updates = sql.join(
+    columns.filter(([key]) => key !== "extId").map(([, col]) =>
+      sql`${sql.identifier(col.name)} = excluded.${sql.identifier(col.name)}`),
+    sql`, `,
+  );
+  // Keep the same row-count bound as the VALUES experiment for an A/B test.
+  const chunkSize = receiptBatchSize(process.env.SEABREEZE_HAULING_RECEIPT_BATCH_SIZE);
+  for (let i = 0; i < rows.length; i += chunkSize) {
+    const payload = JSON.stringify(rows.slice(i, i + chunkSize).map((row) => {
+      // Required keys include every existing non-id column. A future schema
+      // addition must be handled explicitly, not silently written as null.
+      const values: Omit<typeof table.$inferSelect, "id"> = {
+        ...row, syncedAt: now, missingSince: null,
+      };
+      return Object.fromEntries(columns.map(([key, col]) => {
+        const value = values[key as keyof typeof values];
+        if (value === undefined) throw new Error("receipt_jsonb_missing_column");
+        // Preserve Date/number input semantics and Node's UTF-8 encoding,
+        // including replacement of an unpaired UTF-16 surrogate in text.
+        const encoded = value instanceof Date ? value.toISOString()
+          : typeof value === "number" ? String(value)
+          : typeof value === "string" ? Buffer.from(value, "utf8").toString("utf8")
+          : value;
+        return [col.name, encoded];
+      }));
+    }));
+    // Explicit columns, no schema changes, no interpolation of source values
+    // into SQL text. WHERE true disambiguates INSERT SELECT ... ON CONFLICT.
+    await ex.execute(sql`
+      insert into ${table} (${names})
+      select ${selected}
+      from jsonb_populate_recordset(null::${table}, ${payload}::jsonb) as incoming
+      where true
+      on conflict (${sql.identifier(table.extId.name)}) do update set ${updates}
+      where ${setWhere}
+    `);
   }
   return rows.length;
 }
@@ -340,15 +422,39 @@ async function readCatalog<T extends Mapped>(ctx: RunContext, resource: HaulingR
 /** Receipts: one request without parameters, a JSON array; stored by source id. */
 async function readReceipts(ctx: RunContext): Promise<void> {
   const result = ctx.results.receipts;
-  const list = asList(await getJson(ctx, "receipts"));
-  const { rows, rejected, reasons } = mapRows(list, mapReceipt);
+  const list = await timed(ctx.timing, "receipts.fetch", async () => asList(await getJson(ctx, "receipts")));
+  const { rows, rejected, reasons } = await timed(ctx.timing, "receipts.map", async () => mapRows(list, mapReceipt));
   result.rejected = rejected;
   // Storing and marking go together: a failure in between leaves the table as it was.
-  await db.transaction(async (tx) => {
+  await timed(ctx.timing, "receipts.transaction", () => db.transaction(async (tx) => {
     if (list.length === 0 && (await heldCount(haulingReceiptsTable, tx)) > 0) throw new SourceError("empty_answer");
-    result.rows = await upsert(haulingReceiptsTable, rows, ctx.now, tx);
-    if (rejected === 0) result.missing = await markMissing(haulingReceiptsTable, rows.map((r) => r.extId), ctx.now, tx);
-  });
+    const jsonbFilter = process.env.SEABREEZE_HAULING_RECEIPT_JSONB === "1"
+      ? receiptChangeFilter(process.env.SEABREEZE_HAULING_SKIP_UNCHANGED_RECEIPTS)
+      : undefined;
+    result.rows = await timed(ctx.timing, "receipts.upsert", async () => {
+      if (!jsonbFilter) return upsert(haulingReceiptsTable, rows, ctx.now, tx);
+      if (process.env.SEABREEZE_HAULING_RECEIPT_PREFILTER !== "1") {
+        return upsertReceiptsJsonb(rows, ctx.now, tx, jsonbFilter);
+      }
+      // Keep the inclusive upsert duration comparable with the previous runs.
+      const candidates = await timed(ctx.timing, "receipts.prefilter", () => prefilterReceiptRows(
+        tx, rows, ctx.timing ? (stage, work) => timed(ctx.timing, stage, work) : undefined,
+      ));
+      if (ctx.timing) {
+        try {
+          ctx.timing.log("info", {
+            event: "hauling.sync.receipt_prefilter", runId: ctx.timing.runId,
+            sourceRows: rows.length, upsertRows: candidates.length,
+            skippedRows: rows.length - candidates.length,
+          }, "hauling receipt prefilter counts");
+        } catch { /* Diagnostics must not change sync results. */ }
+      }
+      await timed(ctx.timing, "receipts.upsertCandidates", () => upsertReceiptsJsonb(candidates, ctx.now, tx, jsonbFilter));
+      // rows means valid source rows read, not actual writes (as before).
+      return rows.length;
+    });
+    if (rejected === 0) result.missing = await timed(ctx.timing, "receipts.markMissing", () => markMissing(haulingReceiptsTable, rows.map((r) => r.extId), ctx.now, tx));
+  }));
   if (rejected > 0) throw rejectedError(rejected, reasons);
 }
 
@@ -530,14 +636,15 @@ async function execute({ before, startedAt }: Claim, trigger: HaulingSyncTrigger
       .set({ status: "error", error: "abandoned", finishedAt: startedAt })
       .where(and(eq(haulingSyncRunsTable.status, "running"), ne(haulingSyncRunsTable.id, run!.id)));
 
+    const timing = process.env.SEABREEZE_HAULING_SYNC_TIMING === "1" ? { runId: run!.id, log } : undefined;
     let fatal: string | null = null;
     try {
       const cfg = readConfig();
       scrub = cfg.scrub;
-      const ctx: RunContext = { cfg, transport: deps.transport ?? httpsTransport, now: new Date(), deadline: deadline.signal, results, before };
+      const ctx: RunContext = { cfg, transport: deps.transport ?? httpsTransport, now: new Date(), deadline: deadline.signal, results, before, timing };
       for (const resource of HAULING_RESOURCES) {
         try {
-          await READERS[resource](ctx);
+          await timed(timing, "resource." + resource, () => READERS[resource](ctx));
           results[resource].ok = true;
         } catch (err) {
           results[resource].error = scrub(describe(err));
@@ -552,7 +659,7 @@ async function execute({ before, startedAt }: Claim, trigger: HaulingSyncTrigger
     // The operations the screens count are brought level with what was just read: only the days this
     // read changed. A failure here leaves the receipts stored; the next read or start-up resolves them.
     try {
-      await refreshLiveChanges();
+      await timed(timing, "operations.refreshLiveChanges", () => refreshLiveChanges());
     } catch (err) {
       log("error", { trigger, error: scrub(describe(err)) }, "hauling operations could not be resolved after the read");
     }
