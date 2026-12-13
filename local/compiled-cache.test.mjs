@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, mkdirSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import os from "node:os";
 import { ensureCompiled } from "./compiled-cache.mjs";
@@ -24,10 +24,19 @@ for (const [kind, dist, entry, lib] of [
   assert.equal(await run(), "reused");
   writeFileSync(path.join(src, "types.ts"), "change");
   assert.equal(await run(), "built");
+  const source = path.join(src, "types.ts");
+  const time = statSync(source).mtime;
+  writeFileSync(source, "edited");
+  utimesSync(source, time, time);
+  assert.equal(await run(), "built", "same-length source edit");
+  writeFileSync(path.join(out, "chunk.js"), "modified");
+  assert.equal(await run(), "built", "same-length output edit");
   rmSync(path.join(out, "chunk.js"));
   assert.equal(await run(), "built");
   writeFileSync(path.join(out, entry), "corrupt");
   await assert.rejects(ensureCompiled(root, kind, async () => { throw new Error("failed"); }), /failed/);
   assert.equal(await run(), "built");
   assert.equal(await run(), "reused");
+  symlinkSync(out, path.join(src, "linked"), process.platform === "win32" ? "junction" : "dir");
+  await assert.rejects(run(), /Unexpected link or special file/);
 });

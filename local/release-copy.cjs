@@ -13,15 +13,20 @@ const check = (value, why) => { if (!value) throw Error(why); };
 const stat = file => fs.lstatSync(file, { throwIfNoEntry: false });
 const same = (a, b) => path.relative(fs.realpathSync(a), fs.realpathSync(b)) === '';
 function directory(dir) {
-  if (!stat(dir)) fs.mkdirSync(dir);
-  check(stat(dir).isDirectory() && !stat(dir).isSymbolicLink(), 'Unexpected path: ' + dir);
+  let entry = stat(dir);
+  if (!entry) { fs.mkdirSync(dir); entry = stat(dir); }
+  check(entry.isDirectory() && !entry.isSymbolicLink(), 'Unexpected path: ' + dir);
 }
 
 // Never link the workspace namespace back to the old source tree. Junctions
 // to third-party dependencies work without Windows developer mode or pnpm.
 function link(dest, src) {
-  if (!stat(dest)) fs.symlinkSync(src, dest, process.platform === 'win32' ? 'junction' : 'dir');
-  check(stat(dest).isSymbolicLink() && same(dest, src), 'Existing package link differs: ' + dest);
+  let entry = stat(dest);
+  if (!entry) {
+    fs.symlinkSync(src, dest, process.platform === 'win32' ? 'junction' : 'dir');
+    entry = stat(dest);
+  }
+  check(entry.isSymbolicLink() && same(dest, src), 'Existing package link differs: ' + dest);
 }
 function dependencies(copy) {
   const libraries = ['api-client-react', 'api-zod', 'db', 'scale'];
@@ -81,12 +86,16 @@ async function terminalDependencies(copy, target) {
 async function prepare(target) {
   check(/^[0-9a-f]{40}$/.test(target || ''), 'Invalid release ID');
   check(!process.env.GIT_INDEX_FILE && !process.env.GIT_DIR && !process.env.GIT_WORK_TREE, 'Custom Git environment');
-  check(!git(root, 'rev-parse', '--show-prefix') && git(root, 'branch', '--show-current') === 'independent-system',
+  // Ask Git for related metadata together. Starting Git for each field is
+  // particularly costly on Windows. Keep the independent ancestry checks.
+  const states = ['MERGE_HEAD','CHERRY_PICK_HEAD','REVERT_HEAD','rebase-merge','rebase-apply'];
+  const [top, common, branch, ...paths] = git(root, 'rev-parse', '--show-toplevel',
+    '--path-format=absolute', '--git-common-dir', '--symbolic-full-name', 'HEAD',
+    ...states.flatMap(k => ['--git-path', k])).split(/\r?\n/);
+  check(same(top, root) && branch === 'refs/heads/independent-system',
     'Start in the independent-system project root');
   git(root, 'merge-base', '--is-ancestor', target, 'refs/remotes/origin/independent-system');
   git(root, 'merge-base', '--is-ancestor', '2d4efc629dfdaddbfd7f455c4a056a09a24a8884', 'HEAD');
-  const states = ['MERGE_HEAD','CHERRY_PICK_HEAD','REVERT_HEAD','rebase-merge','rebase-apply'];
-  const paths = git(root, 'rev-parse', ...states.flatMap(k => ['--git-path', k])).split(/\r?\n/);
   check(paths.length === states.length && !paths.some(p => fs.existsSync(p)) &&
     !git(root, 'ls-files', '-u'), 'Unfinished Git operation');
   check(fs.existsSync(path.join(root, '.env')), 'Missing local configuration');
@@ -95,12 +104,12 @@ async function prepare(target) {
   directory(cache);
   const copy = path.join(cache, 'sb-' + target.slice(0, 12));
   if (!stat(copy)) git(root, 'worktree', 'add', '--quiet', '--detach', copy, target);
-  check(stat(copy).isDirectory() && !stat(copy).isSymbolicLink() && stat(path.join(copy, '.git'))?.isFile(),
+  const checkout = stat(copy);
+  check(checkout.isDirectory() && !checkout.isSymbolicLink() && stat(path.join(copy, '.git'))?.isFile(),
     'Unexpected release directory');
-  check(same(git(copy, 'rev-parse', '--show-toplevel'), copy) &&
-    same(git(copy, 'rev-parse', '--path-format=absolute', '--git-common-dir'),
-      git(root, 'rev-parse', '--path-format=absolute', '--git-common-dir')) &&
-    git(copy, 'rev-parse', 'HEAD') === target && !git(copy, 'branch', '--show-current'),
+  const [copyTop, copyCommon, commit, ref, ...extra] = git(copy, 'rev-parse', '--show-toplevel',
+    '--path-format=absolute', '--git-common-dir', 'HEAD', '--symbolic-full-name', 'HEAD').split(/\r?\n/);
+  check(!extra.length && same(copyTop, copy) && same(copyCommon, common) && commit === target && ref === 'HEAD',
     'Release checkout does not match');
   check(!git(copy, 'status', '--porcelain', '--untracked-files=normal', '--ignore-submodules=none'),
     'Release copy was edited. Originals preserved.');

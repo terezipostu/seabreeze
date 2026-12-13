@@ -6,15 +6,20 @@ import path from "node:path";
 // Hash actual files, including uncommitted edits, rather than using Git timestamps.
 function digest(root, names) {
   const hash = createHash("sha256");
-  function visit(name) {
+  function visit(name, entry) {
     const file = path.join(root, name);
     hash.update(name + "\0");
-    if (!existsSync(file)) { hash.update("missing"); return; }
-    const stat = lstatSync(file);
+    // Dirent has the type without two extra filesystem probes per child.
+    // Keep the old string ordering and hash every byte, even on warm starts.
+    const stat = entry ?? lstatSync(file, { throwIfNoEntry: false });
+    if (!stat) { hash.update("missing"); return; }
     if (stat.isDirectory()) {
-      for (const child of readdirSync(file).sort()) visit(path.join(name, child));
+      const children = readdirSync(file, { withFileTypes: true });
+      children.sort((a, b) => a.name < b.name ? -1 : a.name > b.name ? 1 : 0);
+      for (const child of children) visit(path.join(name, child.name), child);
     } else if (stat.isFile()) {
-      hash.update(String(stat.size) + "\0").update(readFileSync(file));
+      const bytes = readFileSync(file);
+      hash.update(String(bytes.length) + "\0").update(bytes);
     } else {
       throw new Error("Unexpected link or special file: " + name);
     }

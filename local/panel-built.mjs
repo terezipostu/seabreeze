@@ -55,6 +55,7 @@ function proxy(req, res, apiPort) {
 // symlinks, source maps, or service worker in this first local build mode.
 async function fileMap(root, prefix = "") {
   const map = new Map();
+  const pending = [];
   for (const entry of await readdir(path.join(root, prefix), { withFileTypes: true })) {
     if (entry.name.startsWith(".")) continue;
     const rel = prefix ? `${prefix}/${entry.name}` : entry.name;
@@ -62,8 +63,15 @@ async function fileMap(root, prefix = "") {
       for (const [key, value] of await fileMap(root, rel)) map.set(key, value);
     } else if (entry.isFile() && !rel.endsWith(".map") && rel !== "sw.js") {
       const file = path.join(root, rel);
-      map.set(`/${rel}`, { file, size: (await stat(file)).size });
+      pending.push({ rel, file });
     }
+  }
+  // Compiled JS/CSS has several representations. Bound the metadata work
+  // instead of waiting for each file individually or queuing the whole build.
+  for (let i = 0; i < pending.length; i += 16) {
+    await Promise.all(pending.slice(i, i + 16).map(async ({ rel, file }) => {
+      map.set(`/${rel}`, { file, size: (await stat(file)).size });
+    }));
   }
   return map;
 }

@@ -77,6 +77,18 @@ test("a divergent branch uses the pinned release twice without changing work, se
   assert.equal(readFileSync(path.join(copy, "local/run.mjs"), "utf8"), "edited copy");
 });
 
+test("require the office branch and a detached release even when the commit matches", t => {
+  const { git, pin, run, copy } = fixture(t);
+  git("switch", "-q", "-c", "other");
+  assert.notEqual(run().status, 0);
+  assert.equal(existsSync(copy), false);
+  git("switch", "-q", "independent-system");
+  assert.equal(run().status, 0);
+  git("-C", copy, "switch", "-q", "-c", "attached", pin);
+  assert.notEqual(run().status, 0);
+  assert.equal(git("-C", copy, "branch", "--show-current"), "attached");
+});
+
 test("refuse an unrelated release, an incomplete merge or a pre-existing non-checkout directory", t => {
   const { git, pin, run, copy, write, file } = fixture(t);
   git("update-ref", "refs/remotes/origin/independent-system", git("rev-parse", "HEAD"));
