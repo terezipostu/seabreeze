@@ -1,3 +1,4 @@
+import { refreshNavigation } from "@/lib/scale-navigation";
 import { useState, type ReactNode } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { ExternalLink, MonitorSmartphone, ShieldCheck, ShieldX } from "lucide-react";
@@ -54,6 +55,7 @@ export default function DeviceRequests() {
 
   const refresh = (userId?: number) => {
     // Every list of this screen, the number in the menu, and the blue mark next to the profile's name.
+    refreshNavigation(qc);
     for (const key of [getListDevicesQueryKey(), getCountDeviceRequestsQueryKey(), getListUsersQueryKey()]) qc.invalidateQueries({ queryKey: [key[0]] });
     if (userId !== undefined) qc.invalidateQueries({ queryKey: getGetUserProfileQueryKey(userId) });
   };

@@ -1,3 +1,4 @@
+import { refreshNavigation } from "@/lib/scale-navigation";
 import { liveInterval } from "@/lib/live-updates";
 import { useState } from "react";
 import { Link } from "wouter";
@@ -88,6 +89,7 @@ function ReviewDialog({ req, mode, onClose }: { req: CorrectionRequest; mode: "a
   const reject = useRejectCorrectionRequest();
   const pending = approve.isPending || reject.isPending;
   const done = () => {
+    refreshNavigation(qc);
     qc.invalidateQueries({ queryKey: [getListCorrectionRequestsQueryKey()[0]] });
     qc.invalidateQueries({ queryKey: getGetRecordQueryKey(req.recordId) });
     toast({ title: mode === "approve" ? t("corr.approveDone") : t("corr.rejectDone") });

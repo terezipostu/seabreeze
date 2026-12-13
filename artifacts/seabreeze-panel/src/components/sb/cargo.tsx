@@ -1,3 +1,4 @@
+import { refreshNavigation } from "@/lib/scale-navigation";
 import { overviewQuery } from "@/lib/department-queries";
 import { WindowedBody } from "@/components/sb/windowed-body";
 import { useViewState } from "@/lib/view-memory";
@@ -44,6 +45,7 @@ const LIST_TONE: Record<CargoList, string> = { pending: "pending", in_review: "o
 
 /** Everything the server was asked about cargo — the lists, the counts, the choices of a form, an open card — is asked again. */
 export function invalidateCargo(qc: QueryClient) {
+  refreshNavigation(qc);
   return qc.invalidateQueries({ predicate: (q) => typeof q.queryKey[0] === "string" && q.queryKey[0].startsWith("/api/cargo") });
 }
 

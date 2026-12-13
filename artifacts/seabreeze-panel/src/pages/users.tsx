@@ -1,3 +1,4 @@
+import { refreshNavigation } from "@/lib/scale-navigation";
 import { useRef, useState, type ChangeEvent } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { ImagePlus, KeyRound, Pencil, Plus, Power, Trash2, UserCog } from "lucide-react";
@@ -36,6 +37,7 @@ import { ProfileAvatar, ProfileName, VerifiedMark, fmtPhone } from "@/components
  */
 function invalidateAccounts(qc: ReturnType<typeof useQueryClient>) {
   qc.invalidateQueries({ queryKey: getListUsersQueryKey() });
+  refreshNavigation(qc);
   for (const key of [getListDevicesQueryKey(), getCountDeviceRequestsQueryKey()]) qc.invalidateQueries({ queryKey: [key[0]] });
 }
 

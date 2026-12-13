@@ -5,10 +5,9 @@ import {
   LayoutGrid, Plus, List, Truck, CheckCheck, Users, BookOpen, ScrollText, FileUp, UserCog, Settings, Menu, X, Scale, Hourglass, BarChart3, CalendarDays,
   MonitorSmartphone, Megaphone, MessageSquareText, Phone, Receipt, PenLine,
 } from "lucide-react";
-import {
-  getCountBotRequestsQueryKey, getCountCargoQueryKey, getCountDeviceRequestsQueryKey, getListCorrectionRequestsQueryKey, getListOnSiteVehiclesQueryKey,
-  useCountBotRequests, useCountCargo, useCountDeviceRequests, useListCorrectionRequests, useListOnSiteVehicles,
-} from "@workspace/api-client-react";
+import { customFetch, getListOnSiteVehiclesQueryKey, useListOnSiteVehicles } from "@workspace/api-client-react";
+import { useQuery } from "@tanstack/react-query";
+import { navigationKey, type ScaleNavigation } from "@/lib/scale-navigation";
 import { useAuth } from "@/lib/auth";
 import { useLocalTrips } from "@/lib/offline/hooks";
 import { mergeOnSite } from "@/lib/offline/local-trip";
@@ -34,27 +33,22 @@ export function Shell({ children }: { children: ReactNode }) {
   useEffect(() => setDrawer(false), [location]);
 
   const canCorr = canAny("corrections.create", "corrections.review");
-  const corrParams = { status: "pending" as const, pageSize: 1 };
-  const corr = useListCorrectionRequests(corrParams, {
-    query: { enabled: canCorr, queryKey: getListCorrectionRequestsQueryKey(corrParams), refetchInterval: liveInterval(30_000) },
-  });
   const onSite = useListOnSiteVehicles({
     query: { queryKey: getListOnSiteVehiclesQueryKey(), refetchInterval: liveInterval(30_000), retry: false, enabled: tracksTrips },
   });
 
   const canDevices = can("devices.review");
-  const deviceRequests = useCountDeviceRequests({
-    query: { enabled: canDevices, queryKey: getCountDeviceRequestsQueryKey(), refetchInterval: 30_000, retry: false },
-  });
   const canBotReq = canAny("bot.requests.view", "bot.requests.decide");
-  const botRequests = useCountBotRequests({
-    query: { enabled: canBotReq, queryKey: getCountBotRequestsQueryKey(), refetchInterval: liveInterval(5_000), retry: false },
-  });
-  // Mərkəzi Anbar: the requests that wait for Tərəzi's decision.
   const canCargo = can("cargo.view");
-  const cargo = useCountCargo({
-    query: { enabled: canCargo, queryKey: getCountCargoQueryKey(), refetchInterval: liveInterval(30_000), retry: false },
-  });
+  const counters = useQuery({
+    queryKey: [...navigationKey, session.user.id, session.user.role],
+    queryFn: ({ signal }) => customFetch<ScaleNavigation>(navigationKey[0], { signal, responseType: "json" }),
+    enabled: can("records.view") && (canCorr || canDevices || canBotReq || canCargo),
+    staleTime: 2_000,
+    retry: false,
+    // Devices have no live notification. Preserve their 30-second ceiling.
+    refetchInterval: () => Math.min(canDevices ? 30_000 : 60_000, liveInterval(canBotReq ? 5_000 : 30_000)()),
+  }).data;
   // What was done on this computer and has not reached the server counts at once: a record written here, an exit kept here.
   const trips = useLocalTrips();
   const onSiteCount = useMemo(() =>
@@ -73,8 +67,8 @@ export function Shell({ children }: { children: ReactNode }) {
     { href: "/on-site", label: "nav.onSite", icon: Truck, show: tracksTrips, badge: onSiteCount },
     // Only there while this computer keeps something that is not simply saved.
     { href: "/waiting", label: "nav.waiting", icon: Hourglass, show: tracksTrips && waiting.length > 0, badge: waiting.filter((x) => x.state !== "closed").length || undefined, warn: true },
-    { href: "/corrections", label: "nav.corrections", icon: CheckCheck, show: canCorr, badge: corr.data?.pendingCount || undefined, warn: true },
-    { href: "/requests", label: "nav.botRequests", icon: MessageSquareText, show: canBotReq || canCargo, badge: ((canBotReq ? botRequests.data?.pending : 0) ?? 0) + ((canCargo ? cargo.data?.pending : 0) ?? 0) || undefined, warn: true },
+    { href: "/corrections", label: "nav.corrections", icon: CheckCheck, show: canCorr, badge: counters?.corrections || undefined, warn: true },
+    { href: "/requests", label: "nav.botRequests", icon: MessageSquareText, show: canBotReq || canCargo, badge: ((canBotReq ? counters?.requests : 0) ?? 0) + ((canCargo ? counters?.cargo : 0) ?? 0) || undefined, warn: true },
     { href: "/archive-documents", label: "nav.botArchive", icon: Receipt, show: can("bot.archive.view") && !isLeadershipHiddenSection(session.user.role, "scale", "/archive-documents") },
     { href: "/vehicles", label: "nav.vehicles", icon: Users, show: can("vehicles.view") && !isLeadershipHiddenSection(session.user.role, "scale", "/vehicles") },
     { href: "/catalogs", label: "nav.catalogs", icon: BookOpen, show: can("catalogs.view") },
@@ -83,7 +77,7 @@ export function Shell({ children }: { children: ReactNode }) {
     { href: "/journal", label: "nav.journal", icon: ScrollText, show: journalOk },
     { href: "/imports", label: "nav.imports", icon: FileUp, show: can("imports.run") },
     { href: "/users", label: "nav.users", icon: UserCog, show: can("users.manage") },
-    { href: "/device-requests", label: "nav.deviceRequests", icon: MonitorSmartphone, show: canDevices, badge: deviceRequests.data?.pending || undefined, warn: true },
+    { href: "/device-requests", label: "nav.deviceRequests", icon: MonitorSmartphone, show: canDevices, badge: counters?.devices || undefined, warn: true },
     { href: "/bot-numbers", label: "nav.botNumbers", icon: Phone, show: can("bot.manage") },
     { href: "/signatories", label: "nav.signatories", icon: PenLine, show: can("bot.manage") },
     { href: "/notices", label: "nav.notices", icon: Megaphone, show: can("notices.manage") },

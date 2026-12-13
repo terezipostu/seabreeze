@@ -3,7 +3,7 @@ import { type Query, type QueryClient, useQueryClient } from "@tanstack/react-qu
 
 const scopes = {
   scale: /^\/api\/(records|correction-requests|dashboard|reports\/daily)(\/|$)/,
-  requests: /^\/api\/(bot\/requests|warehouse|my\/requests|cargo)(\/|$)/,
+  requests: /^\/api\/(bot\/requests|warehouse|my\/requests|cargo|dashboard\/navigation)(\/|$)/,
   hauling: /^\/api\/(hauling\/(?!contractor-reports)|reports\/daily)/,
 };
 type Topic = keyof typeof scopes;

@@ -1,3 +1,4 @@
+import { refreshNavigation } from "@/lib/scale-navigation";
 import { useEffect, useRef, useState } from "react";
 import { Link, useLocation, useParams, useSearch } from "wouter";
 import { useQueryClient } from "@tanstack/react-query";
@@ -56,6 +57,7 @@ export default function RecordDetailPage() {
     qc.invalidateQueries({ queryKey: getGetRecordHistoryQueryKey(id) });
     qc.invalidateQueries({ queryKey: [getListRecordsQueryKey()[0]] });
     qc.invalidateQueries({ queryKey: [getListOnSiteVehiclesQueryKey()[0]] });
+    refreshNavigation(qc);
     qc.invalidateQueries({ queryKey: [getListCorrectionRequestsQueryKey()[0]] });
   };
 

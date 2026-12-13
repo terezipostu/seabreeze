@@ -1,3 +1,4 @@
+import { refreshNavigation, removePendingRequest } from "@/lib/scale-navigation";
 import { useViewState } from "@/lib/view-memory";
 import { liveInterval } from "@/lib/live-updates";
 import { useState, type ReactNode } from "react";
@@ -63,6 +64,7 @@ export default function BotRequests() {
 
   const refresh = () => {
     qc.invalidateQueries({ queryKey: [getListBotRequestsQueryKey()[0]] });
+    refreshNavigation(qc);
     qc.invalidateQueries({ queryKey: getCountBotRequestsQueryKey() });
   };
 
@@ -76,6 +78,7 @@ export default function BotRequests() {
       { predicate: (query) => query.queryKey[0] === key && (query.queryKey[1] as { status?: string } | undefined)?.status === "pending" },
       (data) => (data && data.items.some((r) => r.id === id) ? { ...data, items: data.items.filter((r) => r.id !== id), total: Math.max(0, data.total - 1) } : data),
     );
+    removePendingRequest(qc, session.user.id);
     qc.setQueryData<{ pending: number } | undefined>(getCountBotRequestsQueryKey(), (data) => (data ? { ...data, pending: Math.max(0, data.pending - 1) } : data));
   };
 
