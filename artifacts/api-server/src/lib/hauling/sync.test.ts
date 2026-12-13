@@ -1087,6 +1087,23 @@ describe("Oxunuş nə vaxt başlayır", () => {
     }
   });
 
+  test("one database statement checks the opening interval without changing a recent run", async () => {
+    await fresh();
+    const result = await sync.requestSync("open", deps());
+    assert.equal((await result.finished)?.status, "ok");
+    const before = await sync.getIntegration();
+    let acquisitions = 0;
+    const acquire = () => { acquisitions++; };
+    pool.on("acquire", acquire);
+    try {
+      assert.equal((await sync.requestSync("open", deps())).started, false);
+      assert.equal(acquisitions, 1);
+    } finally {
+      pool.off("acquire", acquire);
+    }
+    assert.deepEqual(await sync.getIntegration(), before);
+  });
+
   test("şöbə açılanda: son cəhddən bir dəqiqə keçməyibsə yeni oxunuş başlamır", async () => {
     await fresh();
     assert.equal(await sync.sourceState(), "pending");

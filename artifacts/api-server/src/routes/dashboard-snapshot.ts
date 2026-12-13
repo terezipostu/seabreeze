@@ -10,6 +10,7 @@ import { combine } from "../lib/summary-query";
 import { preparingTopic } from "../lib/shared-read";
 import { periodOf } from "../lib/record-measures";
 import { bakuDayEnd, bakuDayStart, bakuDateString, dateProblem } from "../lib/time";
+import { isConfigured, sourceStateQuery } from "../lib/hauling/sync";
 import { haulingQuery } from "../lib/hauling/queries";
 import { warehouseQuery } from "../lib/cargo";
 import { navigationQuery, scaleQuery, shiftQuery } from "./dashboard";
@@ -116,6 +117,8 @@ export function dashboardSnapshot(req: Request, sid: string): SessionRead | Sess
       );
       return { permissions: ["records.view"], query: onSiteQuery(scope) };
     }
+    case "/api/hauling/status":
+      return isConfigured() ? { permissions: ["hauling.view"], query: sourceStateQuery() } : undefined;
     case "/api/hauling/match-reviews/count": return {
       permissions: ["hauling.manage"], query: matchReviewCountQuery(),
     };

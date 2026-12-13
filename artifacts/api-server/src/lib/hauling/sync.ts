@@ -18,7 +18,7 @@ import { shutdownWork } from "../shutdown-work";
  *  - a failed, partial or suspiciously empty answer never replaces what is
  *    already held; a row the source no longer lists is marked, not deleted;
  *  - two runs never overlap and runs are rate-limited, also across server
- *    instances (the claim is one atomic UPDATE);
+ *    instances (the claim is one atomic upsert);
  *  - every run leaves a row in `hauling_sync_runs` and a line in the server
  *    log. The time of the last successful read exists only there.
  */
@@ -45,6 +45,7 @@ import {
 } from "@workspace/db";
 import { createHash, webcrypto } from "node:crypto";
 import { changed } from "../live-updates";
+import { combine, rawRows } from "../summary-query";
 import { logger } from "../logger";
 import { logActivity } from "../activity";
 import type { Tx } from "../readings";
@@ -655,8 +656,21 @@ export type SourceState = "not_configured" | "pending" | "ok" | "error";
 export async function sourceState(): Promise<SourceState> {
   if (!isConfigured()) return "not_configured";
   const row = await getIntegration();
-  if (row.consecutiveFailures > 0) return "error";
-  return row.lastSuccessAt ? "ok" : "pending";
+  return publicState(row.consecutiveFailures, !!row.lastSuccessAt);
+}
+
+function publicState(failures: number, succeeded: boolean): SourceState {
+  return failures > 0 ? "error" : succeeded ? "ok" : "pending";
+}
+
+// Only the two inputs to the public state are needed on a normal restore.
+// If this installation has no row yet, let sourceState initialize it.
+export function sourceStateQuery() {
+  const t = haulingIntegrationTable;
+  const flags = rawRows<{ failures: number; succeeded: boolean }>(sql`
+    select ${t.consecutiveFailures} as failures, ${t.lastSuccessAt} is not null as succeeded
+    from ${t} where ${t.id} = 1`);
+  return combine([flags], ([row]) => row && publicState(row.failures, row.succeeded));
 }
 
 // ---------------------------------------------------------------- the run
@@ -668,26 +682,25 @@ type Claim = { before: HaulingIntegrationRow; startedAt: Date };
 /**
  * Takes the single run slot, or returns null: another run holds it (in this
  * process or, through the database row, in another server instance), or the
- * last attempt is more recent than `minGapMs`. One UPDATE, so two instances
+ * last attempt is more recent than `minGapMs`. One upsert, so two instances
  * cannot both win. A run whose server stopped is given up after `STALE_RUN_MS`.
  */
 async function claim(minGapMs: number): Promise<Claim | null> {
   if (running) return null;
   running = true;
   try {
-    await getIntegration();
     const startedAt = new Date();
     const t = haulingIntegrationTable;
-    const [before] = await db
-      .update(t)
-      .set({ lastStatus: "running", lastSyncAt: startedAt })
-      .where(
-        and(
-          eq(t.id, 1),
+    const state = { lastStatus: "running", lastSyncAt: startedAt } as const;
+    const [before] = await db.insert(t).values({ id: 1, ...state })
+      .onConflictDoUpdate({
+        target: t.id,
+        set: state,
+        setWhere: and(
           or(ne(t.lastStatus, "running"), isNull(t.lastSyncAt), lt(t.lastSyncAt, new Date(startedAt.getTime() - STALE_RUN_MS))),
           or(isNull(t.lastSyncAt), lte(t.lastSyncAt, new Date(startedAt.getTime() - minGapMs))),
         ),
-      )
+      })
       .returning();
     if (!before) {
       running = false;

@@ -84,7 +84,7 @@ function periodLabel(from: string, to: string): string {
 
 /** One word about the reading. No time, no address and no name of the source ever leave the server. */
 router.get("/hauling/status", view, async (_req, res): Promise<void> => {
-  res.json(GetHaulingStatusResponse.parse({ state: await sourceState() }));
+  res.json(GetHaulingStatusResponse.parse({ state: res.locals.summary?.() ?? await sourceState() }));
 });
 
 /**

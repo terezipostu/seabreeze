@@ -280,6 +280,34 @@ test("an early chooser shares one statement and returns only the live account's 
   } finally { delete process.env.SEABREEZE_SESSION_CHOICES; }
 });
 
+test("the hauling status checks live access and returns only the public state in the session read", async () => {
+  const path = "/hauling/status";
+  const saved = { DASINMA_API_KEY: process.env.DASINMA_API_KEY, DASINMA_API_BASE_URL: process.env.DASINMA_API_BASE_URL };
+  try {
+    delete process.env.DASINMA_API_KEY;
+    const disabled = await get(path, cookies.get("root")!);
+    assert.deepEqual(disabled.body, { state: "not_configured" });
+    assert.equal(disabled.queries, 1);
+    process.env.DASINMA_API_KEY = "local-test";
+    process.env.DASINMA_API_BASE_URL = "https://example.invalid";
+    await pool.query("delete from hauling_integration where id = 1");
+    assert.equal((await get(path, "")).status, 401);
+    assert.equal((await get(path, cookies.get("store")!)).status, 403);
+    assert.equal((await pool.query("select 1 from hauling_integration where id = 1")).rowCount, 0);
+    assert.deepEqual((await get(path, cookies.get("root")!)).body, { state: "pending" });
+    assert.deepEqual(await compare(path, "root"), { state: "pending" });
+    await pool.query("update hauling_integration set last_success_at = now() where id = 1");
+    assert.deepEqual(await compare(path, "root"), { state: "ok" });
+    await pool.query("update hauling_integration set consecutive_failures = 2 where id = 1");
+    assert.deepEqual(await compare(path, "root"), { state: "error" });
+  } finally {
+    for (const [key, value] of Object.entries(saved)) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
+  }
+});
+
 test("fleet and catalog lists keep scope, filters, inactive rows, dates and usage counts in one trip", async () => {
   await pool.query(`
     insert into companies(name,is_active) values ('Demo',true),('Hidden',false);
