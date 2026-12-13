@@ -139,20 +139,22 @@ export async function bucketFigures(
 ): Promise<Map<string, BucketFigures>> {
   const start = bakuDayStart(dateFrom);
   const end = bakuDayEnd(dateTo);
-  const placed = await db
-    .select({
-      start: bucketStartOf(effectiveAt, bucket),
-      records: RECORD_MEASURES.records,
-      entries: RECORD_MEASURES.entries,
-      scaleKg: RECORD_MEASURES.scaleKg,
-      documentKg: RECORD_MEASURES.documentKg,
-      historicalKg: RECORD_MEASURES.historicalKg,
-      cancelled: RECORD_MEASURES.cancelled,
-    })
-    .from(T)
-    .where(and(placedBetween(start, end), ...conds))
-    .groupBy(sql`1`);
-  const exited = await exitsByBucket(start, end, conds, bucket);
+  const [placed, exited] = await Promise.all([
+    db
+      .select({
+        start: bucketStartOf(effectiveAt, bucket),
+        records: RECORD_MEASURES.records,
+        entries: RECORD_MEASURES.entries,
+        scaleKg: RECORD_MEASURES.scaleKg,
+        documentKg: RECORD_MEASURES.documentKg,
+        historicalKg: RECORD_MEASURES.historicalKg,
+        cancelled: RECORD_MEASURES.cancelled,
+      })
+      .from(T)
+      .where(and(placedBetween(start, end), ...conds))
+      .groupBy(sql`1`),
+    exitsByBucket(start, end, conds, bucket),
+  ]);
   const buckets = new Map<string, BucketFigures>();
   for (const p of placed) buckets.set(p.start, { ...p, exits: 0 });
   for (const [key, exits] of exited) {

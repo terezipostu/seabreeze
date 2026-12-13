@@ -988,6 +988,43 @@ describe("the daily digest", () => {
     return res.json;
   };
 
+  test("only permitted departments issue reads, with at most three per block", async () => {
+    const now = baku("11.03.2026 12:00");
+    for (const access of [{ scale: true, hauling: true }, { scale: false, hauling: true }, { scale: true, hauling: false }, { scale: false, hauling: false }]) {
+      for (const read of [
+        () => dailyDigest("2026-03-10", users.admin, access, now),
+        () => tvBoard(users.admin, access, now),
+      ]) {
+        let reads = 0;
+        const onAcquire = () => { reads++; };
+        pool.on("acquire", onAcquire);
+        try {
+          const report = await read();
+          assert.equal(report.scale !== null, access.scale);
+          assert.equal(report.hauling !== null, access.hauling);
+          assert.ok(reads <= 3 * (Number(access.scale) + Number(access.hauling)), `${reads} reads`);
+        } finally {
+          pool.off("acquire", onAcquire);
+        }
+      }
+    }
+  });
+
+  test("a calendar-day hauling report skips shifts and retains all named and unnamed groups", async () => {
+    const now = baku("11.03.2026 12:00");
+    const report = await dailyDigest("2026-03-10", users.admin, { scale: true, hauling: true }, now, true);
+    assert.equal(report.scale, null);
+    assert.deepEqual(report.hauling!.shifts, []);
+    const { trips, byPoint, byContractor, byProject } = report.hauling!;
+    assert.ok(trips > 0);
+    for (const groups of [byPoint, byContractor, byProject]) {
+      assert.equal(groups.reduce((sum, g) => sum + g.trips, 0), trips);
+    }
+    const empty = await dailyDigest("2026-02-01", users.admin, { scale: true, hauling: true }, now);
+    assert.deepEqual(empty.scale!.total, { records: 0, entries: 0, exits: 0, scaleKg: 0, documentKg: 0, historicalKg: 0, cancelled: 0 });
+    assert.deepEqual(empty.hauling!.byPoint, []);
+  });
+
   test("the operational day 10.03: 08:00 to 08:00, two shifts and the rows without a time", async () => {
     const { scale } = await digest("2026-03-10");
     assert.deepEqual(

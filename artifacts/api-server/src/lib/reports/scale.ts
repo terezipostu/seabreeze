@@ -278,8 +278,10 @@ function bucketLabel(bucket: Bucket, start: string, from: string, to: string): s
 
 async function periodReport(c: Context): Promise<Built> {
   const groupBy: Bucket = c.params.groupBy ?? "day";
-  const buckets = await bucketFigures(c.dateFrom, c.dateTo, c.conds, groupBy);
-  const totals = await figuresBetween(c.start, c.end, c.conds);
+  const [buckets, totals] = await Promise.all([
+    bucketFigures(c.dateFrom, c.dateTo, c.conds, groupBy),
+    figuresBetween(c.start, c.end, c.conds),
+  ]);
   const rows = [...buckets.values()]
     .sort((a, b) => (a.start < b.start ? -1 : a.start > b.start ? 1 : 0))
     .map((b): ReportRow => {
@@ -321,11 +323,14 @@ const groupCells = (g: Group): Record<string, ReportCell> => ({ records: g.recor
 const busiestFirst = <G extends Group & { label: string }>(a: G, b: G): number => b.records - a.records || b.cancelled - a.cancelled || byName(a.label, b.label);
 
 async function nameReport(c: Context, column: AnyPgColumn, heading: string, by: { name: "senderCompanyName" | "projectName"; without: WithoutKey }): Promise<Built> {
-  const groups = await db
-    .select({ name: writtenName(column), ...GROUP_MEASURES })
-    .from(T)
-    .where(inScope(c))
-    .groupBy(sql`1`);
+  const [groups, totals] = await Promise.all([
+    db
+      .select({ name: writtenName(column), ...GROUP_MEASURES })
+      .from(T)
+      .where(inScope(c))
+      .groupBy(sql`1`),
+    groupTotals(c),
+  ]);
   const scope = periodScope(c);
   const named = groups.filter((g) => g.name !== null).map((g) => ({ ...g, label: g.name! }));
   const rows = [...named.sort(busiestFirst), ...groups.filter((g) => g.name === null).map((g) => ({ ...g, label: NOT_GIVEN }))].map((g): ReportRow => {
@@ -334,7 +339,7 @@ async function nameReport(c: Context, column: AnyPgColumn, heading: string, by: 
   });
   return {
     columns: [{ key: "name", label: heading, type: "text" }, ...GROUP_COLUMNS],
-    totals: await groupTotals(c),
+    totals,
     notes: [NOTE.names, NOTE.weights, NOTE.cancelled],
     ...inMemory(rows),
   };
@@ -345,11 +350,14 @@ async function nameReport(c: Context, column: AnyPgColumn, heading: string, by: 
 async function operatorReport(c: Context): Promise<Built> {
   // a historical row was made by an import, whoever ran it — all of them are one row
   const creator = sql<number | null>`case when ${historical} then null else ${T.createdById} end`;
-  const groups = await db
-    .select({ origin: T.origin, creator, ...GROUP_MEASURES })
-    .from(T)
-    .where(inScope(c))
-    .groupBy(sql`1`, sql`2`);
+  const [groups, totals] = await Promise.all([
+    db
+      .select({ origin: T.origin, creator, ...GROUP_MEASURES })
+      .from(T)
+      .where(inScope(c))
+      .groupBy(sql`1`, sql`2`),
+    groupTotals(c),
+  ]);
   const ids = groups.flatMap((g) => (g.origin === "panel" && g.creator !== null ? [g.creator] : []));
   const users = ids.length ? await db.select({ id: usersTable.id, fullName: usersTable.fullName }).from(usersTable).where(inArray(usersTable.id, ids)) : [];
   const nameOf = new Map(users.map((u) => [u.id, u.fullName]));
@@ -367,7 +375,7 @@ async function operatorReport(c: Context): Promise<Built> {
   );
   return {
     columns: [{ key: "name", label: "Operator", type: "text" }, ...GROUP_COLUMNS],
-    totals: await groupTotals(c),
+    totals,
     notes: [NOTE.operators, NOTE.weights, NOTE.cancelled],
     ...inMemory(rows),
   };

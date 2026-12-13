@@ -269,6 +269,29 @@ export async function unitTotalsBy(where: SQL | undefined, group: SQL | AnyPgCol
     .from(R)
     .where(where)
     .groupBy(sql`1`, R.unitName);
+  return groupUnitTotals(rows);
+}
+
+type UnitRow = UnitTotal & { key: string | null };
+
+/** Read several independent breakdowns from one set of operations. Each
+ * operation contributes once to each requested axis, even for null names.
+ * Pass null for a disabled axis to get an empty list without grouping by it. */
+export async function unitBreakdowns<Key extends string>(where: SQL, axes: Record<Key, SQL | null>) {
+  const names = Object.keys(axes) as Key[];
+  const values = names.filter((name) => axes[name] !== null).map((name) => sql`(${name}::text, (${axes[name]})::text)`);
+  if (!values.length) throw new Error("Missing breakdown");
+  const { rows } = await db.execute<UnitRow & { axis: Key }>(sql`
+    select part.axis, part.key, ${R.unitName} as unit, ${QTY} as quantity, ${TRIPS} as trips
+    from ${R}
+    cross join lateral (values ${sql.join(values, sql`, `)}) as part(axis, key)
+    where ${where}
+    group by part.axis, part.key, ${R.unitName}
+  `);
+  return Object.fromEntries(names.map((name) => [name, groupUnitTotals(rows.filter((r) => r.axis === name))])) as Record<Key, UnitTotalGroup[]>;
+}
+
+function groupUnitTotals(rows: UnitRow[]): UnitTotalGroup[] {
   const groups = new Map<string | null, UnitTotalGroup>();
   for (const r of rows) {
     let g = groups.get(r.key);

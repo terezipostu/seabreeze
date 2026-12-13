@@ -25,12 +25,12 @@
  */
 import { and, asc, eq, gte, isNull, lt, lte, or, sql, type SQL } from "drizzle-orm";
 import { db, recordsTable, correctionRequestsTable, haulingOperationsTable, OPERATION_TYPES, type OperationType, type User } from "@workspace/db";
-import { RECORD_MEASURES, bucketFigures, exitedBetween, figuresBetween, lastSevenDays } from "../record-measures";
+import { RECORD_MEASURES, bucketFigures, exitedBetween, lastSevenDays } from "../record-measures";
 import { writtenName } from "../record-filters";
 import { onSiteCondition, recordScope } from "../records";
 import { OPERATION_TYPE_LABELS } from "../meta";
-import { operationTotals, unitTotalsBy, type UnitTotal, type UnitTotalGroup } from "../hauling/queries";
-import { bakuDateString, bakuDayEnd, bakuDayStart, isValidDateString } from "../time";
+import { operationTotals, unitBreakdowns, unitTotalsBy, type UnitTotal, type UnitTotalGroup } from "../hauling/queries";
+import { bakuDateString, bakuDayStart, isValidDateString } from "../time";
 
 const T = recordsTable;
 const R = haulingOperationsTable;
@@ -90,14 +90,12 @@ const NOTHING: Figures = { records: 0, entries: 0, scaleKg: 0, documentKg: 0, hi
 
 async function onSiteNow(scope: SQL | undefined) {
   const where = and(onSiteCondition, scope);
-  // the ones that have waited longest
-  const [[count], first] = await Promise.all([
-    db.select({ n: sql<number>`count(*)::int` }).from(T).where(where),
-    db.select({ recordId: T.id, plateNumber: T.plateNumber, entryAt: T.entryAt, senderCompanyName: T.senderCompanyName })
-      .from(T).where(where)
-      .orderBy(asc(sql`coalesce(${T.entryAt}, ${T.createdAt})`), asc(T.id)).limit(12),
-  ]);
-  return { vehiclesOnSite: count?.n ?? 0, onSiteVehicles: first };
+  // Count the whole queue before the limit, including the oldest twelve.
+  const first = await db
+    .select({ n: sql<number>`(count(*) over ())::int`, recordId: T.id, plateNumber: T.plateNumber, entryAt: T.entryAt, senderCompanyName: T.senderCompanyName })
+    .from(T).where(where)
+    .orderBy(asc(sql`coalesce(${T.entryAt}, ${T.createdAt})`), asc(T.id)).limit(12);
+  return { vehiclesOnSite: first[0]?.n ?? 0, onSiteVehicles: first.map(({ n, ...record }) => record) };
 }
 
 async function scaleDigest(w: Window, user: Pick<User, "role">) {
@@ -105,53 +103,48 @@ async function scaleDigest(w: Window, user: Pick<User, "role">) {
   const shift = recordShift(w);
   const ofTheDay = and(sql`(${shift}) is not null`, scope);
 
-  // the total is asked of the database as well: kilograms are not added up a second time here
-  const [perShift, [whole], [exits]] = await Promise.all([
-    db.select({ shift, ...FIGURES }).from(T).where(ofTheDay).groupBy(sql`1`),
-    db.select(FIGURES).from(T).where(ofTheDay),
+  // Neither the shift nor operation type can be null in the filtered input.
+  // GROUPING SETS uses null for the omitted keys of subtotals and the total.
+  const pending = db.select({ n: sql<number>`count(*)::int` }).from(correctionRequestsTable)
+    .where(eq(correctionRequestsTable.status, "pending"));
+  const [figures, [exits], site] = await Promise.all([
+    db.select({ shift, type: sql<OperationType | null>`${T.operationType}`, ...FIGURES })
+      .from(T).where(ofTheDay).groupBy(sql`grouping sets ((1, 2), (1), ())`),
     db.select({
       day: sql<number>`(count(*) filter (where ${T.exitAt} < ${w.nightStart}))::int`,
       night: sql<number>`(count(*) filter (where ${T.exitAt} >= ${w.nightStart}))::int`,
+      pending: sql<number>`(${pending})`,
     }).from(T).where(and(exitedBetween(w.dayStart, w.end), scope)),
+    onSiteNow(scope),
   ]);
   const exitsOf: Record<ShiftKey, number> = { day: exits?.day ?? 0, night: exits?.night ?? 0, untimed: 0 };
 
-  const figuresOf = new Map(perShift.map((s) => [s.shift, s]));
+  const figuresOf = new Map<ShiftKey | null, Figures>();
+  const types = new Map<OperationType, Record<ShiftKey, number>>();
+  for (const { shift: key, type, ...totals } of figures) {
+    if (type === null) {
+      figuresOf.set(key, totals);
+    } else if (key !== null && totals.records > 0) {
+      const counts = types.get(type) ?? { day: 0, night: 0, untimed: 0 };
+      counts[key] = totals.records;
+      types.set(type, counts);
+    }
+  }
   const shifts = (["day", "night", "untimed"] as const)
     // the two shifts always; the rows without a time only when the day has some
     .filter((key) => key !== "untimed" || figuresOf.has(key))
-    .map((key) => {
-      const { shift: _shift, ...figures } = figuresOf.get(key) ?? { shift: key, ...NOTHING };
-      return { key, label: SHIFT_LABELS[key], ...figures, exits: exitsOf[key] };
-    });
+    .map((key) => ({ key, label: SHIFT_LABELS[key], ...(figuresOf.get(key) ?? NOTHING), exits: exitsOf[key] }));
 
-  const perType = await db
-    .select({ shift, type: T.operationType, records: M.records })
-    .from(T)
-    .where(ofTheDay)
-    .groupBy(sql`1`, T.operationType);
-  const types = new Map<OperationType, Record<ShiftKey, number>>();
-  for (const row of perType) {
-    if (row.shift === null || row.records === 0) continue;
-    const counts = types.get(row.type) ?? { day: 0, night: 0, untimed: 0 };
-    counts[row.shift] += row.records;
-    types.set(row.type, counts);
-  }
   const byType = [...types]
     .map(([key, counts]) => ({ key, label: OPERATION_TYPE_LABELS[key], ...counts, total: counts.day + counts.night + counts.untimed }))
     .sort((a, b) => b.total - a.total || OPERATION_TYPES.indexOf(a.key) - OPERATION_TYPES.indexOf(b.key));
 
-  const [pending] = await db
-    .select({ n: sql<number>`count(*)::int` })
-    .from(correctionRequestsTable)
-    .where(eq(correctionRequestsTable.status, "pending"));
-
   return {
     shifts,
-    total: { ...NOTHING, ...whole, exits: exitsOf.day + exitsOf.night },
+    total: { ...(figuresOf.get(null) ?? NOTHING), exits: exitsOf.day + exitsOf.night },
     byType,
-    ...(await onSiteNow(scope)),
-    pendingCorrectionRequests: pending?.n ?? 0,
+    ...site,
+    pendingCorrectionRequests: exits?.pending ?? 0,
   };
 }
 
@@ -175,28 +168,28 @@ function named(groups: UnitTotalGroup[]): NamedTotals[] {
 
 async function haulingDigest(w: Window, calendarDay = false) {
   const ofTheDay = calendarDay ? eq(R.day, w.date) : or(and(gte(R.unloadedAt, w.dayStart), lt(R.unloadedAt, w.end)), and(isNull(R.unloadedAt), eq(R.day, w.date)))!;
-  const [whole, shiftGroups] = await Promise.all([
+  const [whole, groups] = await Promise.all([
     operationTotals(ofTheDay),
-    calendarDay ? Promise.resolve([] as UnitTotalGroup[]) : unitTotalsBy(ofTheDay, operationShift(w)),
+    unitBreakdowns(ofTheDay, {
+      byPoint: writtenName(R.pointName),
+      byProject: writtenName(R.projectName),
+      byContractor: writtenName(R.contractorName),
+      shifts: calendarDay ? null : operationShift(w),
+    }),
   ]);
-  const perShift = new Map(shiftGroups.map((g) => [g.key, g]));
+  const perShift = new Map(groups.shifts.map((g) => [g.key, g]));
   const shifts = (["day", "night", "untimed"] as const)
     .filter((key) => !calendarDay && (key !== "untimed" || perShift.has(key)))
     .map((key) => ({ key, label: SHIFT_LABELS[key], trips: perShift.get(key)?.trips ?? 0, totals: perShift.get(key)?.totals ?? [] }));
-  const [byPoint, byProject, byContractor] = await Promise.all([
-    unitTotalsBy(ofTheDay, writtenName(R.pointName)),
-    unitTotalsBy(ofTheDay, writtenName(R.projectName)),
-    unitTotalsBy(ofTheDay, writtenName(R.contractorName)),
-  ]);
   return {
     shifts,
     trips: whole.trips,
     vehicles: whole.vehicles,
     totals: whole.totals,
     // a name as the operation writes it: two spellings are two rows
-    byPoint: named(byPoint),
-    byProject: named(byProject),
-    byContractor: named(byContractor),
+    byPoint: named(groups.byPoint),
+    byProject: named(groups.byProject),
+    byContractor: named(groups.byContractor),
   };
 }
 
@@ -209,12 +202,11 @@ async function haulingDigest(w: Window, calendarDay = false) {
 export async function dailyDigest(date: string | undefined, user: Pick<User, "role">, access: DigestAccess, now: Date, haulingOnly = false) {
   const currentDate = haulingOnly ? bakuDateString(now) : operationalDayOf(now);
   const w = operationalWindow(isValidDateString(date) ? date : currentDate);
-  return {
-    date: w.date,
-    currentDate,
-    scale: access.scale && !haulingOnly ? await scaleDigest(w, user) : null,
-    hauling: access.hauling ? await haulingDigest(w, haulingOnly) : null,
-  };
+  const [scale, hauling] = await Promise.all([
+    access.scale && !haulingOnly ? scaleDigest(w, user) : null,
+    access.hauling ? haulingDigest(w, haulingOnly) : null,
+  ]);
+  return { date: w.date, currentDate, scale, hauling };
 }
 
 // ---------------------------------------------------------------- the wall screen
@@ -222,12 +214,11 @@ export async function dailyDigest(date: string | undefined, user: Pick<User, "ro
 async function scaleBoard(date: string, days: string[], user: Pick<User, "role">) {
   const scope = recordScope(user);
   const conds = scope ? [scope] : [];
-  const today = await figuresBetween(bakuDayStart(date), bakuDayEnd(date), conds);
-  const perDay = await bucketFigures(days[0]!, date, conds, "day");
-  const [onSite] = await db
-    .select({ n: sql<number>`count(*)::int` })
-    .from(T)
-    .where(and(onSiteCondition, scope));
+  const [perDay, [onSite]] = await Promise.all([
+    bucketFigures(days[0]!, date, conds, "day"),
+    db.select({ n: sql<number>`count(*)::int` }).from(T).where(and(onSiteCondition, scope)),
+  ]);
+  const today = perDay.get(date) ?? { ...NOTHING, exits: 0 };
   return {
     records: today.records,
     entries: today.entries,
@@ -252,8 +243,11 @@ async function scaleBoard(date: string, days: string[], user: Pick<User, "role">
 }
 
 async function haulingBoard(date: string, days: string[]) {
-  const today = await operationTotals(eq(R.day, date));
-  const perDay = new Map((await unitTotalsBy(and(gte(R.day, days[0]!), lte(R.day, date)), R.day)).map((g) => [g.key, g]));
+  const [today, groups] = await Promise.all([
+    operationTotals(eq(R.day, date)),
+    unitTotalsBy(and(gte(R.day, days[0]!), lte(R.day, date)), R.day),
+  ]);
+  const perDay = new Map(groups.map((g) => [g.key, g]));
   return {
     trips: today.trips,
     vehicles: today.vehicles,
@@ -266,9 +260,9 @@ async function haulingBoard(date: string, days: string[]) {
 export async function tvBoard(user: Pick<User, "role">, access: DigestAccess, now: Date) {
   const date = bakuDateString(now);
   const days = lastSevenDays(date);
-  return {
-    date,
-    scale: access.scale ? await scaleBoard(date, days, user) : null,
-    hauling: access.hauling ? await haulingBoard(date, days) : null,
-  };
+  const [scale, hauling] = await Promise.all([
+    access.scale ? scaleBoard(date, days, user) : null,
+    access.hauling ? haulingBoard(date, days) : null,
+  ]);
+  return { date, scale, hauling };
 }
