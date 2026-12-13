@@ -2,6 +2,7 @@ import { randomBytes } from "node:crypto";
 import type { Request, Response, NextFunction, RequestHandler } from "express";
 import { and, eq, gt, inArray, isNotNull, isNull, lt, or, sql } from "drizzle-orm";
 import { activityLogTable, db, sessionsTable, settingsTable, userDevicesTable, usersTable, type Role, type User } from "@workspace/db";
+import { localConnection } from "./first-connection";
 import type { SummaryQuery } from "./summary-query";
 import { hasPermission, ROLE_PERMISSIONS, type Permission } from "./permissions";
 import { gateApplies, readDeviceId } from "./devices";
@@ -157,6 +158,12 @@ export function attachUser(planFor: Plan): RequestHandler {
       // Each projection has its own permission and role checks. The planner
       // supplies the entire list, never a set of client-provided queries.
       const restoring = req.method === "GET" && req.path === "/api/auth/me";
+      // Only the initial local restore can join an in-flight pool warmup.
+      // Build and authorize the live query after the client is available.
+      if (restoring && req.get("X-SB-Overview") === "2") {
+        const opening = localConnection.take();
+        if (opening) await opening;
+      }
       const planned = req.method === "GET" ? planFor(req, sid) : undefined;
       const plans = Array.isArray(planned) ? planned : planned ? [planned] : [];
       const project = () => plans.length === 1 ? guardedProjection(req, plans[0]!)

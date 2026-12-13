@@ -1,6 +1,7 @@
 import { createServer } from "node:http";
 import { pool } from "@workspace/db";
 import app from "./app";
+import { localConnection } from "./lib/first-connection";
 import { shutdownWork } from "./lib/shutdown-work";
 import { createGracefulShutdown } from "./lib/graceful-shutdown";
 import { logger } from "./lib/logger";
@@ -32,6 +33,10 @@ const port = Number(rawPort);
 
 if (Number.isNaN(port) || port <= 0) {
   throw new Error(`Invalid PORT value: "${rawPort}"`);
+}
+
+if (process.env.SEABREEZE_LOCAL_POOL === "1" && process.env.SEABREEZE_WARM_CONNECTION !== "0") {
+  void shutdownWork.track(localConnection.prepare(pool));
 }
 
 shutdownWork.track(seedIfEmpty()
