@@ -1,3 +1,4 @@
+import { combine, selectedRows } from "./summary-query";
 import { and, asc, count, desc, eq, gte, inArray, lt, ne, or, isNull, sql, type SQL } from "drizzle-orm";
 import {
   db,
@@ -164,6 +165,18 @@ export async function listCargo(input: CargoFilters & { page?: number }, reader:
  */
 export async function listWarehouseCargoOverview(input: Omit<CargoFilters, "list"> & { page?: number }, reader: Pick<User, "role" | "botNumberId">) {
   if (!hasPermission(reader, "warehouse.view")) throw new HttpError(403, "Bu əməliyyat üçün icazəniz yoxdur");
+  if ((input.page ?? 1) === 1) return warehouseQuery(input).run();
+  const { grouped, readPage } = warehouseParts(input);
+  const counts = warehouseCounts(input, await grouped.run());
+  const rows = await readPage(counts.page).run();
+  return warehouseResult(counts, rows);
+}
+
+type OverviewInput = Omit<CargoFilters, "list"> & { page?: number };
+
+// Only the authorized warehouse overview has unrestricted linked records.
+// Other cargo lists continue to apply the caller's recordScope.
+function warehouseParts(input: OverviewInput) {
   const filters = { search: input.search, dateFrom: input.dateFrom, dateTo: input.dateTo };
   const readPage = (page: number) => {
     const c = warehouseCargoTable;
@@ -175,23 +188,35 @@ export async function listWarehouseCargoOverview(input: Omit<CargoFilters, "list
       id: c.id, number: c.number, direction: c.direction, createdAt: c.createdAt, origin: c.origin, status: c.status,
     }).from(c).where(cargoConditions({ ...filters, direction: input.direction }))
       .orderBy(...newestFirst).limit(CARGO_PAGE_SIZE).offset((page - 1) * CARGO_PAGE_SIZE).as("visible");
-    return db.select({
+    const columns = {
       id: visible.id, number: visible.number, direction: visible.direction, createdAt: visible.createdAt,
       origin: visible.origin, status: visible.status, recordId: r.id, plateNumber: r.plateNumber,
       netKg: r.netKg, documentWeightKg: r.documentWeightKg, product: recordLinesTable.productName,
-    }).from(visible)
+    };
+    const query = db.select(columns).from(visible)
       .leftJoin(l, eq(l.cargoId, visible.id))
-      .leftJoin(r, and(eq(r.id, l.recordId), ne(r.status, "cancelled"), linkedRecordScope(reader)))
+      .leftJoin(r, and(eq(r.id, l.recordId), ne(r.status, "cancelled")))
       .leftJoin(recordLinesTable, eq(recordLinesTable.recordId, r.id))
       .orderBy(desc(visible.createdAt), desc(visible.number), asc(l.linkedAt), asc(l.id),
         asc(recordLinesTable.sortOrder), asc(recordLinesTable.id));
+    return selectedRows(columns, query);
   };
-  // Only page one is independent of the count. Clamp later pages before reading.
-  const [grouped, first] = await Promise.all([
-    db.select({ direction: warehouseCargoTable.direction, n: count() })
-      .from(warehouseCargoTable).where(cargoConditions(filters)).groupBy(warehouseCargoTable.direction),
-    (input.page ?? 1) === 1 ? readPage(1) : undefined,
-  ]);
+  const columns = { direction: warehouseCargoTable.direction, n: count() };
+  const grouped = selectedRows(columns, db.select(columns)
+    .from(warehouseCargoTable).where(cargoConditions(filters)).groupBy(warehouseCargoTable.direction));
+  return { grouped, readPage };
+}
+
+type WarehouseParts = ReturnType<typeof warehouseParts>;
+type WarehouseRows = Awaited<ReturnType<ReturnType<WarehouseParts["readPage"]>["run"]>>;
+
+// Only the first page is independent of the count. Later pages are clamped.
+export function warehouseQuery(input: OverviewInput) {
+  const { grouped, readPage } = warehouseParts(input);
+  return combine([grouped, readPage(1)], (groups, rows) => warehouseResult(warehouseCounts(input, groups), rows));
+}
+
+function warehouseCounts(input: OverviewInput, grouped: Awaited<ReturnType<WarehouseParts["grouped"]["run"]>>) {
   const summary = { total: 0, incoming: 0, outgoing: 0 };
   for (const group of grouped) {
     summary.total += Number(group.n);
@@ -199,7 +224,10 @@ export async function listWarehouseCargoOverview(input: Omit<CargoFilters, "list
   }
   const total = input.direction ? summary[input.direction] : summary.total;
   const page = Math.min(input.page ?? 1, Math.max(1, Math.ceil(total / CARGO_PAGE_SIZE)));
-  const rows = first ?? await readPage(page);
+  return { summary, total, page };
+}
+
+function warehouseResult({ summary, total, page }: ReturnType<typeof warehouseCounts>, rows: WarehouseRows) {
 
   type ItemRecord = {
     recordId: number; plateNumber: string; products: string[];
