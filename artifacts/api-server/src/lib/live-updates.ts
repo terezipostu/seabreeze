@@ -38,6 +38,15 @@ export function closeLiveStreams() {
 export const subscribe: RequestHandler = (req, res) => {
   const allowed = new Set((Object.keys(scope) as Topic[]).filter(k =>
     scope[k].some(permission => hasPermission(req.user!, permission))));
+  if (!allowed.size) {
+    res.status(403).json({ error: "Bu əməliyyat üçün icazəniz yoxdur" });
+    return;
+  }
+  // JSON clients and plain navigations must never occupy a streaming socket.
+  if (!req.get("Accept")?.toLowerCase().split(",").some(t => t.trim() === "text/event-stream")) {
+    res.status(406).end();
+    return;
+  }
   res.set({
     "Content-Type": "text/event-stream",
     "Cache-Control": "private, no-store, no-transform",

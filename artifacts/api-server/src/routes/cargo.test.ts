@@ -135,19 +135,19 @@ after(async () => {
 test("the new role is denied by default across every registered route", async () => {
   assert.deepEqual(ROLE_PERMISSIONS.chief_storekeeper, ["warehouse.view", "warehouse.export"]);
   const exceptions = new Map([
-    ["get /healthz", 200], ["post /auth/login", 400], ["get /auth/device-status", 400],
+    ["get /live/changes", 406], ["get /healthz", 200], ["post /auth/login", 400], ["get /auth/device-status", 400],
     ["post /auth/device-location", 400], ["get /auth/me", 200], ["post /auth/password", 400],
     ["get /meta", 200], ["get /notices/current", 200], ["put /auth/language", 400],
     ["get /bot/media/:id", 404], ["get /bot/media/:id/download", 404], ["get /bot/form/:token", 404], ["get /bot/form/:token/people", 404], ["get /bot/form/:token/suggest/:field", 404], ["post /bot/form/:token", 404], ["get /bot/pdf/:token", 404],
     ["get /cargo", 200], ["get /cargo/count", 200], ["get /cargo/overview", 200], ["get /cargo/:id", 404],
-    ["get /warehouse/requests", 200], ["get /warehouse/requests/count", 200], ["get /cargo/export", 200], ["get /bot/requests/:id/pdf", 404],
+    ["get /warehouse/requests", 200], ["get /warehouse/requests/count", 200], ["get /cargo/export", 200], ["get /bot/requests/:id/pdf", 404], ["get /bot/requests/:id/pdf-data", 404],
   ]);
   let checked = 0;
   const walk = async (stack: any[]) => {
     for (const layer of stack) {
       if (!layer.route) { if (layer.handle?.stack) await walk(layer.handle.stack); continue; }
-      const path = layer.route.path as string;
-      for (const method of Object.keys(layer.route.methods)) {
+      const paths: string[] = [layer.route.path].flat();
+      for (const path of paths) for (const method of Object.keys(layer.route.methods)) {
         if (path === "/auth/logout") continue;
         const expected = exceptions.get(`${method} ${path}`) ?? 403;
         const response = await api(path.replace(/:[A-Za-z]+/g, "999999"), "warehouse",

@@ -64,7 +64,9 @@ async function read(i: number, path: string) {
 try {
   assert.equal((await fetch(url + "/api/live/changes")).status, 401);
   const signal = AbortSignal.timeout(5000);
-  const live = await fetch(url + "/api/live/changes", { headers: { cookie: cookies[0]! }, signal });
+  const cookie = cookies[0]!;
+  assert.equal((await fetch(url + "/api/live/changes", { headers: { cookie } })).status, 406);
+  const live = await fetch(url + "/api/live/changes", { headers: { cookie, Accept: "text/event-stream" }, signal });
   assert.equal(live.status, 200);
   const stream = live.body!.getReader();
   const chunk = async () => new TextDecoder().decode((await stream.read()).value);
