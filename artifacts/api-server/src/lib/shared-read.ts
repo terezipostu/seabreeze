@@ -6,7 +6,7 @@ export type Summary<T = unknown> = { key: readonly unknown[]; run: () => Promise
 
 // A sign-in or session restore may give the next matching request a head start.
 // One use, exact session and scope, no cookies, no persisted results.
-const prepared = new Map<string, { reading: Promise<unknown>; expires: number; timer: NodeJS.Timeout }>();
+const prepared = new Map<string, { reading: Promise<unknown>; topic: string; expires: number; timer: NodeJS.Timeout }>();
 
 export function forgetSharedReads() {
   pending.clear();
@@ -30,6 +30,17 @@ function ticket(session: string, key: readonly unknown[]) {
   return createHash("sha256").update(JSON.stringify([session, ...key])).digest("hex");
 }
 
+// A matching entry read already overlaps authorization. Avoid duplicating
+// it in the session statement. Only a full key match can consume the result.
+export function preparingTopic(session: string, name: string) {
+  if (!prepared.size) return false;
+  const topic = ticket(session, [name]);
+  for (const item of prepared.values()) {
+    if (item.topic === topic && item.expires > performance.now()) return true;
+  }
+  return false;
+}
+
 export function prepareSummary(session: string, task: Summary) {
   if (prepared.size >= 12) return;
   const id = ticket(session, task.key);
@@ -42,7 +53,7 @@ export function prepareSummary(session: string, task: Summary) {
     prepared.delete(id);
   };
   const ttl = 2500;
-  prepared.set(id, { reading, expires: performance.now() + ttl, timer: setTimeout(discard, ttl).unref() });
+  prepared.set(id, { reading, topic: ticket(session, [task.key[0]]), expires: performance.now() + ttl, timer: setTimeout(discard, ttl).unref() });
   void reading.catch(discard);
 }
 

@@ -88,7 +88,7 @@ router.get("/cargo/overview", requirePermission("warehouse.view"), async (req, r
   }
   try {
     res.setHeader("Cache-Control", "private, no-store");
-    res.json(await readSummary(req.sessionId, warehouseSummary(req.user!, query.data)));
+    res.json(res.locals.summary?.() ?? await readSummary(req.sessionId, warehouseSummary(req.user!, query.data)));
   } catch (err) {
     sendError(res, err);
   }

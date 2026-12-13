@@ -1,6 +1,6 @@
 import { readSummary } from "../lib/shared-read";
 import { Router, type IRouter } from "express";
-import { and, asc, desc, eq, gte, lt, ne, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gte, lt, ne, sql, type SQL } from "drizzle-orm";
 import { db, recordsTable, recordLinesTable, correctionRequestsTable } from "@workspace/db";
 import {
   GetDashboardSummaryQueryParams,
@@ -12,8 +12,9 @@ import { pendingCorrectionsQuery } from "../lib/corrections";
 import { pendingDevicesQuery } from "../lib/devices";
 import { pendingBotRequestsQuery } from "../lib/bot-records";
 import { pendingCargoQuery } from "../lib/cargo";
-import { onSiteCondition, effectiveAt, recordPage } from "../lib/records";
-import { listPeriodTotalsOverlapping } from "../lib/imports";
+import { onSiteCondition, effectiveAt, recordPageQuery } from "../lib/records";
+import { overlappingQuery } from "../lib/imports/sessions";
+import { combine, rawRows, selectedRows } from "../lib/summary-query";
 import { OPERATION_TYPE_LABELS } from "../lib/meta";
 import { bakuDayStart, bakuDayEnd, addDays, shiftWindow, dateProblem } from "../lib/time";
 import { bakuDayOf, exitedBetween, figuresQuery, madeInPanel, notCancelled, periodOf, placedBetween, type RecordFigures } from "../lib/record-measures";
@@ -38,7 +39,7 @@ type SummaryStats = {
 
 /** The cards, seven fixed calendar days and rankings share one snapshot.
  * Exits use their own time, even if the vehicle entered before the window. */
-async function summaryStats(start: Date, end: Date, weekStart: Date) {
+function summaryStats(start: Date, end: Date, weekStart: Date) {
   const r = recordsTable;
   const l = recordLinesTable;
   const inDay = and(notCancelled, placedBetween(start, end));
@@ -50,7 +51,7 @@ async function summaryStats(start: Date, end: Date, weekStart: Date) {
     ) g)`;
   const kg = sql`sum(coalesce(${l.documentWeightKg}, ${r.netKg}, ${r.documentWeightKg}, 0))`;
   const joined = sql`from ${l} inner join ${r} on ${l.recordId} = ${r.id} where ${inDay}`;
-  const { rows } = await db.execute<SummaryStats>(sql`
+  return rawRows<SummaryStats>(sql`
     select (select row_to_json(f) from (${figuresQuery(start, end)}) f) as figures,
            (select count(*)::int from ${r} where ${onSiteCondition}) as on_site,
            (select count(*)::int from ${correctionRequestsTable}
@@ -80,7 +81,6 @@ async function summaryStats(start: Date, end: Date, weekStart: Date) {
              group by ${r.projectName}, ${l.productName} order by ${kg} desc, count(*) desc limit 1
            ) g) as pairs
   `);
-  return rows[0]!;
 }
 
 // The scale shell needs four numbers only. Do not execute a subquery for
@@ -108,71 +108,70 @@ router.get("/dashboard/summary", requirePermission("dashboard.full"), async (req
     return;
   }
   const { dateFrom, dateTo } = periodOf(q.success ? q.data : {}, new Date());
-  res.json(await readSummary(req.sessionId, scaleSummary(req.user!.role, dateFrom, dateTo)));
+  res.json(res.locals.summary?.() ?? await readSummary(req.sessionId, scaleSummary(req.user!.role, dateFrom, dateTo)));
 });
 
 export function scaleSummary(role: string, dateFrom: string, dateTo: string) {
-  return { key: ["dashboard", role, dateFrom, dateTo], run: () => fullSummary(dateFrom, dateTo) };
+  return { key: ["dashboard", role, dateFrom, dateTo], run: () => scaleQuery(dateFrom, dateTo).run() };
 }
 
-async function fullSummary(dateFrom: string, dateTo: string) {
+export function scaleQuery(dateFrom: string, dateTo: string) {
   const start = bakuDayStart(dateFrom);
   const end = bakuDayEnd(dateTo);
   const weekStartStr = addDays(dateTo, -6);
   const weekStart = bakuDayStart(weekStartStr);
 
-  // Keep the same peak of four concurrent reads. All start after access checks.
-  const [ranked, onSiteVehicles, recentRecords, periodTotals] = await Promise.all([
+  return combine([
     summaryStats(start, end, weekStart),
-    recordPage(onSiteCondition, [asc(sql`coalesce(${recordsTable.entryAt}, ${recordsTable.createdAt})`)], 12),
-    recordPage(lt(effectiveAt, end), [desc(effectiveAt), desc(recordsTable.id)], 10),
-    listPeriodTotalsOverlapping(dateFrom, dateTo),
-  ]);
+    recordPageQuery(onSiteCondition, [asc(sql`coalesce(${recordsTable.entryAt}, ${recordsTable.createdAt})`)], 12),
+    recordPageQuery(lt(effectiveAt, end), [desc(effectiveAt), desc(recordsTable.id)], 10),
+    overlappingQuery(dateFrom, dateTo),
+  ], ([ranked], onSiteVehicles, recentRecords, periodTotals) => {
+    const { figures: totals, days: dayRows } = ranked;
+    const dayExits = new Map(ranked.exits.map(r => [r.day, r.exits]));
+    const label = (r: Rank) => ({ ...r, label: r.key });
+    const byCompany = ranked.companies.map(label);
+    const byProject = ranked.projects.map(label);
+    const { types: typeRows, materials: materialRows, pairs: pmRows } = ranked;
+    const byType = typeRows.map((r) => ({ key: r.key, label: OPERATION_TYPE_LABELS[r.key], count: r.count, netKg: r.netKg }));
+    const dayMap = new Map(dayRows.map((r) => [r.day, r]));
+    const last7Days = Array.from({ length: 7 }, (_, i) => {
+      const d = addDays(weekStartStr, i);
+      const r = dayMap.get(d);
+      return { date: d, records: r?.records ?? 0, entries: r?.entries ?? 0, exits: dayExits.get(d) ?? 0, netKg: r?.netKg ?? 0 };
+    });
+    const topMaterial = materialRows[0]
+      ? { key: materialRows[0].key, label: materialRows[0].key, count: materialRows[0].count, netKg: materialRows[0].netKg }
+      : null;
+    const topProjectMaterial = pmRows[0]
+      ? { projectName: pmRows[0].projectName ?? "—", productName: pmRows[0].productName, netKg: pmRows[0].netKg, count: pmRows[0].count }
+      : null;
 
-  const { figures: totals, days: dayRows } = ranked;
-  const dayExits = new Map(ranked.exits.map(r => [r.day, r.exits]));
-  const label = (r: Rank) => ({ ...r, label: r.key });
-  const byCompany = ranked.companies.map(label);
-  const byProject = ranked.projects.map(label);
-  const { types: typeRows, materials: materialRows, pairs: pmRows } = ranked;
-  const byType = typeRows.map((r) => ({ key: r.key, label: OPERATION_TYPE_LABELS[r.key], count: r.count, netKg: r.netKg }));
-  const dayMap = new Map(dayRows.map((r) => [r.day, r]));
-  const last7Days = Array.from({ length: 7 }, (_, i) => {
-    const d = addDays(weekStartStr, i);
-    const r = dayMap.get(d);
-    return { date: d, records: r?.records ?? 0, entries: r?.entries ?? 0, exits: dayExits.get(d) ?? 0, netKg: r?.netKg ?? 0 };
-  });
-  const topMaterial = materialRows[0]
-    ? { key: materialRows[0].key, label: materialRows[0].key, count: materialRows[0].count, netKg: materialRows[0].netKg }
-    : null;
-  const topProjectMaterial = pmRows[0]
-    ? { projectName: pmRows[0].projectName ?? "—", productName: pmRows[0].productName, netKg: pmRows[0].netKg, count: pmRows[0].count }
-    : null;
-
-  return GetDashboardSummaryResponse.parse({
-    date: dateTo,
-    dateFrom,
-    dateTo,
-    recordsToday: totals.records,
-    entriesToday: totals.entries,
-    exitsToday: totals.exits,
-    scaleNetKgToday: totals.scaleKg,
-    documentNetKgToday: totals.documentKg,
-    historicalKgToday: totals.historicalKg,
-    historicalRecordsToday: totals.historicalRecords,
-    vehiclesOnSite: ranked.on_site,
-    pendingCorrectionRequests: ranked.pending,
-    onSiteVehicles,
-    recentRecords,
-    byCompany,
-    byProject,
-    byType,
-    last7Days,
-    topMaterial,
-    topProjectMaterial,
-    mostActiveCompany: byCompany[0] ?? null,
-    mostActiveProject: byProject[0] ?? null,
-    periodTotals,
+    return GetDashboardSummaryResponse.parse({
+      date: dateTo,
+      dateFrom,
+      dateTo,
+      recordsToday: totals.records,
+      entriesToday: totals.entries,
+      exitsToday: totals.exits,
+      scaleNetKgToday: totals.scaleKg,
+      documentNetKgToday: totals.documentKg,
+      historicalKgToday: totals.historicalKg,
+      historicalRecordsToday: totals.historicalRecords,
+      vehiclesOnSite: ranked.on_site,
+      pendingCorrectionRequests: ranked.pending,
+      onSiteVehicles,
+      recentRecords,
+      byCompany,
+      byProject,
+      byType,
+      last7Days,
+      topMaterial,
+      topProjectMaterial,
+      mostActiveCompany: byCompany[0] ?? null,
+      mostActiveProject: byProject[0] ?? null,
+      periodTotals,
+    });
   });
 }
 
@@ -184,7 +183,7 @@ router.get("/dashboard/shift", requirePermission("dashboard.shift", "dashboard.f
   if (problem) { res.status(400).json({ error: problem }); return; }
   const now = new Date();
   const selected = q.data.date || q.data.dateFrom || q.data.dateTo ? periodOf(q.data, now) : null;
-  res.json(await readSummary(req.sessionId, operatorSummary(user, selected, now)));
+  res.json(res.locals.summary?.() ?? await readSummary(req.sessionId, operatorSummary(user, selected, now)));
 });
 
 export function operatorSummary(user: { id: number; role: string }, selected: { dateFrom: string; dateTo: string } | null, now: Date) {
@@ -197,28 +196,27 @@ export function operatorSummary(user: { id: number; role: string }, selected: { 
   const userId = user.id;
   return {
     key: ["shift", userId, user.role, label, start, end, !!selected],
-    run: () => shiftSummary(userId, start, end, label, !!selected),
+    run: () => shiftQuery(userId, start, end, label, !!selected).run(),
   };
 }
 
-async function shiftSummary(userId: number, start: Date, end: Date, label: string, selected: boolean) {
+export function shiftQuery(userId: number | SQL, start: Date, end: Date, label: string, selected: boolean) {
   // Only what the person made in the panel; no imported or other-user records.
   const own = and(eq(recordsTable.createdById, userId), madeInPanel);
   const mine = and(own, gte(recordsTable.createdAt, start), lt(recordsTable.createdAt, end));
-  // Independent reads under the existing authenticated operator scope.
-  const [[t], [open], recent] = await Promise.all([
-    db.select({
-      recordsCount: sql<number>`count(*)::int`,
-      entries: sql<number>`count(*) filter (where ${recordsTable.direction} <> 'out')::int`,
-      exits: sql<number>`count(*) filter (where ${recordsTable.exitAt} is not null)::int`,
-      netKg: sql<number>`coalesce(sum(${weightExpr}) filter (where ${recordsTable.status} <> 'cancelled'), 0)::float`,
-    }).from(recordsTable).where(mine),
-    db.select({ n: sql<number>`count(*)::int` })
-      .from(recordsTable)
-      .where(and(eq(recordsTable.createdById, userId), onSiteCondition)),
-    recordPage(selected ? mine : own, [desc(recordsTable.createdAt), desc(recordsTable.id)], 10),
-  ]);
-  return GetShiftSummaryResponse.parse({
+  const totals = {
+    recordsCount: sql<number>`count(*)::int`,
+    entries: sql<number>`count(*) filter (where ${recordsTable.direction} <> 'out')::int`,
+    exits: sql<number>`count(*) filter (where ${recordsTable.exitAt} is not null)::int`,
+    netKg: sql<number>`coalesce(sum(${weightExpr}) filter (where ${recordsTable.status} <> 'cancelled'), 0)::float`,
+  };
+  const openTrips = { n: sql<number>`count(*)::int` };
+  return combine([
+    selectedRows(totals, db.select(totals).from(recordsTable).where(mine)),
+    selectedRows(openTrips, db.select(openTrips).from(recordsTable)
+      .where(and(eq(recordsTable.createdById, userId), onSiteCondition))),
+    recordPageQuery(selected ? mine : own, [desc(recordsTable.createdAt), desc(recordsTable.id)], 10),
+  ], ([t], [open], recent) => GetShiftSummaryResponse.parse({
     shiftLabel: label,
     shiftStart: start,
     shiftEnd: end,
@@ -228,7 +226,7 @@ async function shiftSummary(userId: number, start: Date, end: Date, label: strin
     netKg: t?.netKg ?? 0,
     openTrips: open?.n ?? 0,
     recentRecords: recent,
-  });
+  }));
 }
 
 export default router;

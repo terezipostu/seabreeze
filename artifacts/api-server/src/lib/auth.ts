@@ -1,8 +1,9 @@
 import { randomBytes } from "node:crypto";
 import type { Request, Response, NextFunction, RequestHandler } from "express";
-import { and, eq, gt, lt, sql } from "drizzle-orm";
-import { activityLogTable, db, sessionsTable, settingsTable, userDevicesTable, usersTable, type User } from "@workspace/db";
-import { hasPermission, type Permission } from "./permissions";
+import { and, eq, gt, inArray, isNotNull, isNull, lt, or, sql } from "drizzle-orm";
+import { activityLogTable, db, sessionsTable, settingsTable, userDevicesTable, usersTable, type Role, type User } from "@workspace/db";
+import type { SummaryQuery } from "./summary-query";
+import { hasPermission, ROLE_PERMISSIONS, type Permission } from "./permissions";
 import { gateApplies, readDeviceId } from "./devices";
 
 export const SESSION_COOKIE = "sb_session";
@@ -91,8 +92,34 @@ export async function destroySession(req: Request, res: Response): Promise<void>
   res.clearCookie(SESSION_COOKIE, { path: "/" });
 }
 
+export type SessionRead = { permissions: Permission[]; query: SummaryQuery<unknown> };
+type Plan = (req: Request, sid: string) => SessionRead | undefined;
+
+// Project a bounded, read-only dashboard inside the current session lookup.
+// Use the same permission table and device policy as the route. No stored
+// identity, browser-provided account or previous permission decision is used.
+function guardedProjection(req: Request, plan: SessionRead) {
+  const roles = Object.keys(ROLE_PERMISSIONS) as Role[];
+  const permitted = (botNumberId: number | null) => inArray(usersTable.role,
+    roles.filter(role => plan.permissions.some(p => hasPermission({ role, botNumberId }, p))));
+  const device = readDeviceId(req);
+  const allowed = and(
+    eq(usersTable.isActive, true),
+    or(
+      and(isNull(usersTable.botNumberId), permitted(null)),
+      and(isNotNull(usersTable.botNumberId), permitted(1)),
+    ),
+    or(
+      eq(usersTable.deviceApproval, false),
+      inArray(usersTable.role, roles.filter(role => !gateApplies({ role, deviceApproval: true }))),
+      device ? and(eq(sessionsTable.deviceId, device), isNotNull(userDevicesTable.id)) : undefined,
+    ),
+  );
+  return sql`case when ${allowed} then ${plan.query.expression} end`;
+}
+
 /**
- * Loads the user for the session cookie (if any). Never rejects.
+ * Loads the user for the session cookie (if any).
  *
  * For a profile bound to approved devices the check is made again on every
  * request: the session must have been opened in the browser that sends it
@@ -100,54 +127,69 @@ export async function destroySession(req: Request, res: Response): Promise<void>
  * profile. A session that fails the check is simply not a session — the
  * request is treated as anonymous.
  */
-export const attachUser: RequestHandler = async (req, _res, next) => {
-  // Public probes return no account-specific information. A browser may
-  // still send a session cookie on every connectivity check.
-  if ((req.method === "GET" || req.method === "HEAD") &&
-      (req.path === "/api/healthz" || req.path === "/api/notices/current")) {
-    next();
-    return;
-  }
-  const signed = req.signedCookies as Record<string, string | false> | undefined;
-  const sid = signed?.[SESSION_COOKIE];
-  if (typeof sid === "string" && sid.length > 0) {
-    // Session restore only needs a single display flag. Include it in the
-    // live session read without adding any settings work to normal requests.
-    const restoring = req.method === "GET" && req.path === "/api/auth/me";
-    const [row] = await db
-      .select({
-        user: usersTable, session: sessionsTable, approvedDeviceId: userDevicesTable.id,
-        ...(restoring ? { journalHidden: sql<boolean | null>`(select ${settingsTable.journalHidden} from ${settingsTable} where ${settingsTable.id} = 1)` } : {}),
-      })
-      .from(sessionsTable)
-      .innerJoin(usersTable, eq(usersTable.id, sessionsTable.userId))
-      .leftJoin(
-        userDevicesTable,
-        and(
-          eq(userDevicesTable.userId, sessionsTable.userId),
-          eq(userDevicesTable.deviceId, sessionsTable.deviceId),
-          eq(userDevicesTable.status, "approved"),
-        ),
-      )
-      .where(
-        and(eq(sessionsTable.id, sid), gt(sessionsTable.expiresAt, new Date())),
-      )
-      .limit(1);
-    if (row && row.user.isActive) {
-      const bound = gateApplies(row.user);
-      const deviceOk =
-        !bound ||
-        (row.session.deviceId !== null && row.approvedDeviceId !== null && readDeviceId(req) === row.session.deviceId);
-      if (deviceOk) {
-        req.user = row.user;
-        req.sessionId = row.session.id;
-        req.deviceVerified = bound;
-        if (typeof row.journalHidden === "boolean") req.sessionJournalHidden = row.journalHidden;
+export function attachUser(planFor: Plan): RequestHandler {
+  return async (req, res, next) => {
+    // Public probes return no account-specific information. A browser may
+    // still send a session cookie on every connectivity check.
+    if ((req.method === "GET" || req.method === "HEAD") &&
+        (req.path === "/api/healthz" || req.path === "/api/notices/current")) {
+      next();
+      return;
+    }
+    const signed = req.signedCookies as Record<string, string | false> | undefined;
+    const sid = signed?.[SESSION_COOKIE];
+    if (typeof sid === "string" && sid.length > 0) {
+      // Session restore only needs a single display flag. Include it in the
+      // live session read without adding any settings work to normal requests.
+      const restoring = req.method === "GET" && req.path === "/api/auth/me";
+      const plan = req.method === "GET" ? planFor(req, sid) : undefined;
+      const [row] = await db
+        .select({
+          user: usersTable, session: sessionsTable, approvedDeviceId: userDevicesTable.id,
+          ...(plan ? { snapshot: guardedProjection(req, plan) } : {}),
+          ...(restoring ? { journalHidden: sql<boolean | null>`(select ${settingsTable.journalHidden} from ${settingsTable} where ${settingsTable.id} = 1)` } : {}),
+        })
+        .from(sessionsTable)
+        .innerJoin(usersTable, eq(usersTable.id, sessionsTable.userId))
+        .leftJoin(
+          userDevicesTable,
+          and(
+            eq(userDevicesTable.userId, sessionsTable.userId),
+            eq(userDevicesTable.deviceId, sessionsTable.deviceId),
+            eq(userDevicesTable.status, "approved"),
+          ),
+        )
+        .where(
+          and(eq(sessionsTable.id, sid), gt(sessionsTable.expiresAt, new Date())),
+        )
+        .limit(1)
+        .catch((err: unknown) => {
+          // Drizzle's message can include session and device parameters.
+          // Keep a diagnostic code without forwarding that message to logs.
+          const code = (err as { cause?: { code?: unknown } } | null)?.cause?.code;
+          const state = typeof code === "string" && /^[A-Z0-9]{5}$/.test(code) ? code : "unknown";
+          throw new Error(`Session lookup failed (${plan ? "dashboard" : "session"}, ${state})`);
+        });
+      if (row && row.user.isActive) {
+        const bound = gateApplies(row.user);
+        const deviceOk =
+          !bound ||
+          (row.session.deviceId !== null && row.approvedDeviceId !== null && readDeviceId(req) === row.session.deviceId);
+        if (deviceOk) {
+          req.user = row.user;
+          // Only the matched route reads this closure, after requirePermission.
+          if (plan && row.snapshot != null && plan.permissions.some(p => hasPermission(row.user, p))) {
+            res.locals.summary = () => plan.query.decode(row.snapshot);
+          }
+          req.sessionId = row.session.id;
+          req.deviceVerified = bound;
+          if (typeof row.journalHidden === "boolean") req.sessionJournalHidden = row.journalHidden;
+        }
       }
     }
-  }
-  next();
-};
+    next();
+  };
+}
 
 export const requireAuth: RequestHandler = (req, res, next) => {
   if (!req.user) {

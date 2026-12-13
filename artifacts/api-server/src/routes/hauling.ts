@@ -102,19 +102,22 @@ router.post("/hauling/refresh", view, async (_req, res): Promise<void> => {
 router.get("/hauling/dashboard", view, async (req, res): Promise<void> => {
   const q = GetHaulingDashboardQueryParams.safeParse(req.query);
   if (!q.success) return bad(res, "Yanlış sorğu parametrləri");
-  res.json(await readSummary(req.sessionId, haulingSummary(req.user!.role, q.data)));
+  res.json(res.locals.summary?.() ?? await readSummary(req.sessionId, haulingSummary(req.user!.role, q.data)));
 });
 
 export function haulingSummary(role: string, params: ReturnType<typeof GetHaulingDashboardQueryParams.parse>) {
-  const { date, ...filters } = params;
-  const filtered = Object.values(filters).some(value => value !== undefined);
+  const period = haulingPeriod(params);
   const leadership = role === "manager" || role === "top_manager";
   return {
     key: ["hauling", role, bakuDateString(new Date()), params],
-    run: async () => GetHaulingDashboardResponse.parse(await dashboard(filtered ? {
-      ...filters, dateFrom: filters.dateFrom ?? date, dateTo: filters.dateTo ?? date,
-    } : date, { leadership })),
+    run: async () => GetHaulingDashboardResponse.parse(await dashboard(period, { leadership })),
   };
+}
+
+export function haulingPeriod(params: ReturnType<typeof GetHaulingDashboardQueryParams.parse>) {
+  const { date, ...filters } = params;
+  const filtered = Object.values(filters).some(value => value !== undefined);
+  return filtered ? { ...filters, dateFrom: filters.dateFrom ?? date, dateTo: filters.dateTo ?? date } : date;
 }
 
 router.get("/hauling/receipts", view, async (req, res): Promise<void> => {

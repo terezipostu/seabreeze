@@ -1,0 +1,159 @@
+import assert from "node:assert/strict";
+import { randomBytes } from "node:crypto";
+import { once } from "node:events";
+import type { AddressInfo } from "node:net";
+import type { Server } from "node:http";
+import { after, before, test } from "node:test";
+import bcrypt from "bcryptjs";
+import { eq } from "drizzle-orm";
+import { prepareTestDatabase } from "@workspace/db/testing";
+
+process.env.DATABASE_URL = await prepareTestDatabase({ label: "dashboard_snapshot" });
+process.env.NODE_ENV = "test";
+process.env.LOG_LEVEL = "silent";
+process.env.SESSION_SECRET = randomBytes(24).toString("hex");
+process.env.SEABREEZE_ENTRY_READS = "0";
+
+const {
+  db, pool, usersTable, sessionsTable, recordsTable, recordLinesTable, userDevicesTable, botNumbersTable,
+} = await import("@workspace/db");
+const { default: app } = await import("../app");
+const date = "2026-11-21";
+const range = `dateFrom=${date}&dateTo=${date}`;
+const shift = `/dashboard/shift?${range}`;
+const scale = `/dashboard/summary?${range}`;
+const cargo = `/cargo/overview?${range}&page=1`;
+const identities = {
+  root: "super_admin", first: "op_1c", second: "op_1c", store: "site_storekeeper",
+} as const;
+type Account = keyof typeof identities;
+const cookies = new Map<Account, string>();
+const ids = new Map<Account, number>();
+let server: Server;
+let base: string;
+let reads = 0;
+
+before(async () => {
+  const password = randomBytes(16).toString("hex");
+  const passwordHash = await bcrypt.hash(password, 4);
+  server = app.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  base = `http://127.0.0.1:${(server.address() as AddressInfo).port}/api`;
+  for (const name of Object.keys(identities) as Account[]) {
+    const username = `snap_${name}`;
+    const [user] = await db.insert(usersTable).values({
+      username, fullName: name, role: identities[name], passwordHash, deviceApproval: name === "second",
+    }).returning();
+    ids.set(name, user!.id);
+    const res = await fetch(base + "/auth/login", {
+      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ username, password }),
+    });
+    await res.text();
+    assert.equal(res.status, 200, name);
+    cookies.set(name, res.headers.getSetCookie().map(v => v.split(";")[0]).join("; "));
+  }
+
+  const createdAt = new Date(`${date}T10:00:00Z`);
+  const records = await db.insert(recordsTable).values((["first", "second"] as const).map((name, i) => ({
+    operationType: "scale" as const, plateNumber: `TEST${i}`, netKg: 1000 + i,
+    createdById: ids.get(name)!, createdAt, entryAt: createdAt,
+  }))).returning();
+  await db.insert(recordLinesTable).values({ recordId: records[0]!.id, productName: "Qum", quantity: 1, unit: "ton" });
+  await pool.query(`with cargo as (
+      insert into warehouse_cargo(number,origin,direction,created_at) values (1,'panel','incoming',$1) returning id
+    ) insert into warehouse_cargo_records(cargo_id,record_id) select id,$2 from cargo`,
+    [createdAt, records[0]!.id]);
+  await pool.query(`insert into hauling_operations(primary_kind,primary_id,day,plate_number,plate_normalized,
+    point_name,point_ext_id,unit_name,quantity,trips,has_excel)
+    values ('excel',1,$1,'TEST0','TEST0','A','p1','m3',2.5,1,true)`, [date]);
+  pool.on("acquire", () => { reads++; });
+});
+
+after(async () => {
+  if (server) await new Promise<void>(resolve => server.close(() => resolve()));
+  await pool.end();
+});
+
+async function get(path: string, cookie: string, enabled = true) {
+  process.env.SEABREEZE_QUERY_SNAPSHOT = enabled ? "1" : "0";
+  const start = reads;
+  const response = await fetch(base + path, { headers: { cookie } });
+  const body = await response.json();
+  return { status: response.status, body, queries: reads - start };
+}
+
+async function compare(path: string, account: Account, single = true) {
+  const cookie = cookies.get(account)!;
+  const normal = await get(path, cookie, false);
+  const combined = await get(path, cookie);
+  assert.equal(normal.status, 200, path);
+  assert.equal(combined.status, normal.status, path);
+  assert.deepEqual(combined.body, normal.body, path);
+  assert.ok(normal.queries > 1, path);
+  assert.equal(combined.queries, single ? 1 : normal.queries, path);
+  return combined.body;
+}
+
+test("one live session read returns the same complete dashboards and linked records", async () => {
+  const body = await compare(scale, "root") as { recordsToday: number };
+  assert.equal(body.recordsToday, 2);
+  await compare(`/hauling/dashboard?date=${date}`, "root");
+  await compare(`/hauling/dashboard?${range}`, "root");
+  await compare(cargo, "root");
+  await compare(cargo + "&direction=incoming", "store");
+});
+
+test("each operator sees just their own shift, including device-bound sessions", async () => {
+  for (const [i, name] of (["first", "second"] as const).entries()) {
+    const body = await compare(shift, name) as {
+      recordsCount: number; netKg: number; openTrips: number; recentRecords: { plateNumber: string }[];
+    };
+    assert.equal(body.recordsCount, 1);
+    assert.equal(body.netKg, 1000 + i);
+    assert.equal(body.openTrips, 1);
+    assert.deepEqual(body.recentRecords.map(r => r.plateNumber), [`TEST${i}`]);
+  }
+});
+
+test("later pages, transport filters and implicit shifts keep their regular reads", async () => {
+  await compare(`/cargo/overview?${range}&page=2`, "root", false);
+  await compare(`/hauling/dashboard?${range}&transportType=Qum`, "root", false);
+  await compare("/dashboard/shift", "first", false);
+  assert.equal((await get("/dashboard/summary?dateFrom=2026-11-22&dateTo=2026-11-21", cookies.get("root")!)).status, 400);
+});
+
+test("a matching prepared dashboard is consumed once and the next request reads live data", async () => {
+  const { prepareSummary } = await import("../lib/shared-read");
+  const { scaleSummary } = await import("./dashboard");
+  const [session] = await db.select().from(sessionsTable).where(eq(sessionsTable.userId, ids.get("root")!));
+  const task = scaleSummary("super_admin", date, date);
+  const expected = await task.run();
+  prepareSummary(session!.id, { key: task.key, run: async () => ({ ...expected, recordsToday: 123 }) });
+  const cookie = cookies.get("root")!;
+  const prepared = await get(scale, cookie);
+  assert.equal(prepared.queries, 1);
+  assert.equal((prepared.body as { recordsToday: number }).recordsToday, 123);
+  const next = await get(scale, cookie);
+  assert.equal(next.queries, 1);
+  assert.equal((next.body as { recordsToday: number }).recordsToday, 2);
+});
+
+test("the next read respects role, bot link, device, active flag and expiration changes", async () => {
+  for (const path of [scale, cargo, "/hauling/dashboard"]) {
+    assert.equal((await get(path, "")).status, 401);
+    assert.equal((await get(path, cookies.get("first")!)).status, 403);
+  }
+  const [bot] = await db.insert(botNumbersTable).values({
+    phone: "+994500000003", firstName: "Test", lastName: "Store", company: "Test", position: "Store", kind: "storekeeper",
+  }).returning();
+  await db.update(usersTable).set({ botNumberId: bot!.id }).where(eq(usersTable.id, ids.get("store")!));
+  assert.equal((await get(cargo, cookies.get("store")!)).status, 403);
+  const bound = cookies.get("second")!;
+  assert.equal((await get(shift, bound.split("; ").filter(c => !c.startsWith("sb_device=")).join("; "))).status, 401);
+  await db.delete(userDevicesTable).where(eq(userDevicesTable.userId, ids.get("second")!));
+  assert.equal((await get(shift, bound)).status, 401);
+  await db.update(usersTable).set({ isActive: false }).where(eq(usersTable.id, ids.get("first")!));
+  assert.equal((await get(shift, cookies.get("first")!)).status, 401);
+  await db.update(sessionsTable).set({ expiresAt: new Date(0) }).where(eq(sessionsTable.userId, ids.get("root")!));
+  assert.equal((await get(scale, cookies.get("root")!)).status, 401);
+});

@@ -4,6 +4,7 @@ import cookieParser from "cookie-parser";
 import pinoHttp from "pino-http";
 import router from "./routes";
 import { logger } from "./lib/logger";
+import { dashboardSnapshot } from "./routes/dashboard-snapshot";
 import { attachUser } from "./lib/auth";
 import { corsOptions } from "./lib/cors";
 import { answerInLanguage, requestLanguage } from "./lib/i18n/response";
@@ -48,7 +49,7 @@ app.use(botWebhookRouter);
 app.use(express.json({ limit: "2mb" }));
 app.use(express.urlencoded({ extended: true }));
 app.use(cookieParser(sessionSecret));
-app.use(attachUser);
+app.use(attachUser(dashboardSnapshot));
 // From here on an answer is worded in the language of the request (lib/i18n); the bot's webhook above stays as it is.
 app.use(requestLanguage);
 
