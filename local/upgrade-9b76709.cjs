@@ -9,12 +9,15 @@ const path = require('node:path');
 const release = '9b76709cc253c7e8280f4e4043cacbd2badd7cd1';
 const previous = '2d4efc629dfdaddbfd7f455c4a056a09a24a8884';
 const server = 'artifacts/api-server/src/index.ts';
-const script = 'local/upgrade-9b76709.cjs';
+const bridge = 'b313affde24af6c670f7235cee670dde828973fd';
 const markers = /^(?:<<<<<<< |=======\r?$|>>>>>>> |\|{7} )/m;
 
 // Only replace exact files from the earlier trial and intermediate report
 // revisions. Unknown conflicts stop before changing the checkout or index.
 const older = new Map([
+  ['artifacts/api-server/src/lib/hauling/sync.ts', ['721a14d8c73454dfa4609596360d8b21fe2d5e88']],
+  ['artifacts/api-server/src/lib/hauling/sync.test.ts', ['daf5b256658acbd8d2725abe39906e186e4174c9']],
+  ['artifacts/api-server/src/lib/hauling/receipt-prefilter.ts', ['ba710c9dc9c2246dfdac4c673083781df9f26ebe']],
   ['local/run.mjs', ['b383282770480fc48595e65c33c85ef45ce6b325', 'f9a0575d99af8eb8ea3366c91e7b91af1e0ab2b8', 'e50bd886dba8f36a3882a23c48e5bbd026a4dec0']],
   ['local/panel-built.mjs', ['7b240f51f0cc87ec46fa3045a0f97910f9d4c4af']],
   ['local/panel-built.test.mjs', ['710f103596bc6c3e6532fb3587f0fee340651490']],
@@ -84,16 +87,24 @@ function upgrade() {
   check(!git('rev-parse','--show-prefix') && git('branch','--show-current') === 'independent-system',
     'Layihenin esas qovlugunda, independent-system budaginda isledin.');
   const head = git('rev-parse','HEAD');
-  const target = git('rev-parse','--verify','refs/remotes/origin/independent-system');
-  check(target === release || (git('rev-parse',target+'^1') === release &&
-    git('diff','--name-only',release,target) === script), 'GitHub versiyasi deyisib. Yenileme dayandirildi.');
+  // The launcher pins the exact checked build. Never merge an unknown newer
+  // revision simply because it was just fetched.
+  const remote = git('rev-parse','--verify','refs/remotes/origin/independent-system');
+  const target = process.argv[2];
+  check(/^[0-9a-f]{40}$/.test(target || '') && git('merge-base',target,remote) === target &&
+    git('merge-base',bridge,target) === bridge, 'GitHub versiyasi deyisib. Yenileme dayandirildi.');
   for (const state of ['MERGE_HEAD','CHERRY_PICK_HEAD','REVERT_HEAD','rebase-merge','rebase-apply']) {
     check(!fs.existsSync(git('rev-parse','--git-path',state)), 'Yarimciq Git emeliyyati: ' + state);
   }
   check(!git('ls-files','-u') && !git('diff','--cached','--name-only','HEAD'), 'Git indeksinde yerli deyisiklik var.');
   check(git('merge-base',previous,head) === previous, 'Evvelki panel yenilemesi tapilmadi.');
   if (git('merge-base',target,head) !== target) {
-    const tree = prepare(head, target);
+    // Resolve the startup changes against their original base first. Both
+    // previews use a temporary index. Only the final tree can be installed.
+    const first = git('merge-base',bridge,head) === bridge ? head :
+      git('merge-base',head,bridge) === head ? bridge :
+      git('commit-tree',prepare(head,bridge),'-p',head,'-p',bridge,'-m','Prepare known Windows startup revisions');
+    const tree = prepare(first, target);
     const changes = fileList('diff','--no-renames','--name-only','-z',head,tree);
     const allowed = new Set(fileList('diff','--name-only','-z',previous,target));
     const dirty = new Set(fileList('diff','--name-only','-z','HEAD'));
