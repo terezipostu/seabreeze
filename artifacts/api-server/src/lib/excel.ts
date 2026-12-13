@@ -1,5 +1,5 @@
 import type { Response } from "express";
-import ExcelJS from "exceljs";
+import type ExcelJS from "exceljs";
 import type { RecordRow, RecordLineRow } from "@workspace/db";
 import {
   EXPORT_COLUMNS,
@@ -15,6 +15,13 @@ export type ExportHeader = {
   periodLabel: string;
   generatedBy: string;
 };
+
+// Load the spreadsheet engine on the first import or export. The module
+// loader shares initialization across concurrent downloads.
+export async function workbookWriter(res: Response) {
+  const { default: Excel } = await import("exceljs");
+  return new Excel.stream.xlsx.WorkbookWriter({ stream: res, useStyles: true, useSharedStrings: false });
+}
 
 const HEADER_BLOCK_ROWS = 5;
 
@@ -117,11 +124,7 @@ export async function streamRecordsXlsx(
 ): Promise<void> {
   xlsxDownloadHeaders(res, fileName);
 
-  const workbook = new ExcelJS.stream.xlsx.WorkbookWriter({
-    stream: res,
-    useStyles: true,
-    useSharedStrings: false,
-  });
+  const workbook = await workbookWriter(res);
   const sheet = workbook.addWorksheet("Qeydlər", {
     views: [{ state: "frozen", ySplit: HEADER_BLOCK_ROWS }],
   });

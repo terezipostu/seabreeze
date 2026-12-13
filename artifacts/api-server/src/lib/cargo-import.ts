@@ -7,7 +7,7 @@
  * status) with the importer's name; the number is always given by the system. Problem rows are reported with the
  * reason and skipped; the good rows are stored in ONE transaction (all or nothing for the stored part).
  */
-import ExcelJS from "exceljs";
+import type ExcelJS from "exceljs";
 import { and, eq, inArray, sql } from "drizzle-orm";
 import {
   db, warehouseCargoTable, warehouseCargoRecordsTable, recordsTable, type BotSender, type CargoDirection, type User,
@@ -85,7 +85,8 @@ function validDate(raw: string): Date | null {
 
 /** Template: the headings, one example row and the rules, in the same column order the import reads. */
 export async function streamCargoImportTemplate(res: Response, fileName: string): Promise<void> {
-  const workbook = new ExcelJS.Workbook();
+  const { default: Excel } = await import("exceljs");
+  const workbook = new Excel.Workbook();
   const sheet = workbook.addWorksheet(CARGO_IMPORT_SHEET, { views: [{ state: "frozen", ySplit: 1 }] });
   sheet.columns = [10, 24, 20, 26, 22, 26, 18, 22].map((width) => ({ width }));
   const head = sheet.addRow([...CARGO_IMPORT_TEMPLATE_COLUMNS]);
@@ -110,7 +111,8 @@ export async function streamCargoImportTemplate(res: Response, fileName: string)
 }
 
 async function readRows(buffer: Buffer) {
-  const workbook = new ExcelJS.Workbook();
+  const { default: Excel } = await import("exceljs");
+  const workbook = new Excel.Workbook();
   try { await workbook.xlsx.load(buffer as unknown as ExcelJS.Buffer); }
   catch { throw new HttpError(400, "Fayl oxunmadı. Düzgün .xlsx faylı seçin"); }
   const sheet = workbook.getWorksheet(CARGO_IMPORT_SHEET) ?? workbook.worksheets[0];

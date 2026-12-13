@@ -4,9 +4,9 @@
  * Tərəzi records linked to them. Nothing but warehouse cargo is in it.
  */
 import type { Response } from "express";
-import ExcelJS from "exceljs";
+import type ExcelJS from "exceljs";
 import type { CargoRow, RecordRow } from "@workspace/db";
-import { HEAD_FILL, commitWorkbook, xlsxDownloadHeaders } from "./excel";
+import { HEAD_FILL, commitWorkbook, workbookWriter, xlsxDownloadHeaders } from "./excel";
 import { OPERATION_TYPE_LABELS, STATUS_LABELS } from "./meta";
 import { formatBakuDateTime } from "./time";
 import {
@@ -90,7 +90,7 @@ export async function streamCargoXlsx(
   rows: ExportRow[],
 ): Promise<void> {
   xlsxDownloadHeaders(res, fileName);
-  const workbook = new ExcelJS.stream.xlsx.WorkbookWriter({ stream: res, useStyles: true, useSharedStrings: false });
+  const workbook = await workbookWriter(res);
   const texts = cargoFilterTexts(filters);
   const headerBlock = (sheet: ExcelJS.Worksheet, title: string, columns: readonly string[]) => {
     const first = sheet.addRow([`${header.companyName} — Mərkəzi Anbar · ${title}`]);

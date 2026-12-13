@@ -23,8 +23,7 @@
  * costs about a second and stays well under 200 MB.
  */
 import { Readable } from "node:stream";
-import ExcelJS from "exceljs";
-import JSZip from "jszip";
+import type ExcelJS from "exceljs";
 import { DAY_MS, EXCEL_EPOCH_MS, cellToString, parseNumberCell } from "../xlsx-cells";
 
 export type ColumnKey = "date" | "company" | "project" | "from" | "to" | "plate" | "trips" | "volume" | "seq";
@@ -376,6 +375,7 @@ const LEADING_PARTS = ["[Content_Types].xml", "_rels/.rels", "xl/workbook.xml", 
  * parts the file holds so the parsed sheets can be checked against it.
  */
 async function normalizeWorkbookZip(buffer: Buffer): Promise<{ buffer: Buffer; worksheetCount: number }> {
+  const { default: JSZip } = await import("jszip");
   const zip = await JSZip.loadAsync(buffer);
   if (!zip.file("xl/workbook.xml")) throw new Error("xl/workbook.xml yoxdur — bu Excel iş kitabı deyil");
   const names = Object.keys(zip.files).filter((n) => !zip.files[n]!.dir);
@@ -390,7 +390,8 @@ async function normalizeWorkbookZip(buffer: Buffer): Promise<{ buffer: Buffer; w
 
 export async function parseContractorWorkbook(input: Buffer): Promise<ParsedWorkbook> {
   const { buffer, worksheetCount } = await normalizeWorkbookZip(input);
-  const reader = new ExcelJS.stream.xlsx.WorkbookReader(Readable.from(buffer), {
+  const { default: Excel } = await import("exceljs");
+  const reader = new Excel.stream.xlsx.WorkbookReader(Readable.from(buffer), {
     entries: "emit",
     sharedStrings: "cache",
     hyperlinks: "ignore",

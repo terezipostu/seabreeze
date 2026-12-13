@@ -4,8 +4,7 @@
  * with the report's notes below it.
  */
 import type { Response } from "express";
-import ExcelJS from "exceljs";
-import { HEAD_FILL, commitWorkbook, xlsxDownloadHeaders } from "../excel";
+import { HEAD_FILL, commitWorkbook, workbookWriter, xlsxDownloadHeaders } from "../excel";
 import { formatBakuDateTime } from "../time";
 import { dayText, periodText, type ReportCell, type ReportColumn, type ReportRow, type ScaleReportExport } from "./scale";
 
@@ -31,7 +30,7 @@ export function reportCellValue(type: ReportColumn["type"], value: ReportCell | 
 
 export async function streamScaleReportXlsx(res: Response, header: ReportFileHeader, fileName: string, { report, filters, eachRow }: ScaleReportExport): Promise<void> {
   xlsxDownloadHeaders(res, fileName);
-  const workbook = new ExcelJS.stream.xlsx.WorkbookWriter({ stream: res, useStyles: true, useSharedStrings: false });
+  const workbook = await workbookWriter(res);
   const sheet = workbook.addWorksheet(report.title.slice(0, 31), { views: [{ state: "frozen", ySplit: REPORT_HEADER_ROWS + 1 }] });
   sheet.columns = report.columns.map((c, i) => ({
     header: undefined,

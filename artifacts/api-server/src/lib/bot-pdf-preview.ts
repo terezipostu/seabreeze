@@ -1,5 +1,4 @@
 import { spawn } from "node:child_process";
-import sharp from "sharp";
 
 /** Render the exact PDF bytes locally, never upload them to a third-party converter.
  * Requires Python and pypdfium2. Override the executable with PDF_PREVIEW_PYTHON.
@@ -64,6 +63,7 @@ async function convertPreview(pdf: Buffer): Promise<Buffer> {
     pages.push(bytes.subarray(offset, offset + length)); offset += length;
   }
   if (!pages.length) throw new Error("Empty PDF preview");
+  const { default: sharp } = await import("sharp");
   // An A4 request normally has one page. Avoid two more JPEG encodes
   // and a full-page composite when no other page needs to be stacked.
   if (pages.length === 1) {

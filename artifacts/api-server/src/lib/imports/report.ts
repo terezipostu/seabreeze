@@ -4,7 +4,8 @@
  * kept from it.
  */
 import type { Response } from "express";
-import ExcelJS from "exceljs";
+import type ExcelJS from "exceljs";
+import { workbookWriter } from "../excel";
 import { and, asc, eq, gt, or } from "drizzle-orm";
 import {
   db,
@@ -90,7 +91,7 @@ export async function streamImportReport(res: Response, session: ImportSessionRo
   const fileName = `idxal-hesabat-${session.id}.xlsx`;
   res.setHeader("Content-Type", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
   res.setHeader("Content-Disposition", `attachment; filename="${fileName}"; filename*=UTF-8''${encodeURIComponent(fileName)}`);
-  const workbook = new ExcelJS.stream.xlsx.WorkbookWriter({ stream: res, useStyles: true, useSharedStrings: false });
+  const workbook = await workbookWriter(res);
   const used = new Set<string>(["xülasə", "dövr cəmləri"]);
   const names = new Map<number, string>();
   for (const s of sheets) names.set(s.id, worksheetName(s, used));

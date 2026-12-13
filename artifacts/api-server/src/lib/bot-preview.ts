@@ -1,5 +1,3 @@
-import sharp from "sharp";
-
 const MAX_HEIGHT = 1100;
 const MAX_WIDTH = 2000;
 const GAP = 8;
@@ -13,6 +11,7 @@ const MAX_BYTES = 4_500_000;
  */
 export async function composePhotoPreview(photos: Buffer[]): Promise<Buffer> {
   if (!photos.length) throw new Error("No photos to compose");
+  const { default: sharp } = await import("sharp");
   const upright = await Promise.all(photos.map(async (bytes) => {
     const { data, info } = await sharp(bytes, { failOn: "none" }).rotate().flatten({ background: "#ffffff" }).toBuffer({ resolveWithObject: true });
     return { data, width: info.width, height: info.height };

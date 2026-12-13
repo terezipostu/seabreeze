@@ -6,8 +6,8 @@
  */
 import { createHash } from "node:crypto";
 import { Readable } from "node:stream";
-import ExcelJS from "exceljs";
-import JSZip from "jszip";
+import type ExcelJS from "exceljs";
+import type JSZip from "jszip";
 import { cellToString, parseNumberCell } from "../xlsx-cells";
 import { readWhen } from "./parse";
 
@@ -45,6 +45,7 @@ const LEADING_PARTS = [
  * pauses to write a batch to the database. The original file is never changed.
  */
 async function loadWorkbookZip(buffer: Buffer): Promise<{ zip: JSZip; worksheets: string[] }> {
+  const { default: JSZip } = await import("jszip");
   let zip: JSZip;
   try {
     zip = await JSZip.loadAsync(buffer);
@@ -84,6 +85,8 @@ export async function* readWorkbook(input: Buffer): AsyncGenerator<WorkbookSheet
   const { zip, worksheets } = await loadWorkbookZip(input).catch((err: unknown) => {
     throw asWorkbookError(err);
   });
+  const { default: JSZip } = await import("jszip");
+  const { default: Excel } = await import("exceljs");
   let sheetNo = 0;
   try {
     for (const path of worksheets) {
@@ -92,7 +95,7 @@ export async function* readWorkbook(input: Buffer): AsyncGenerator<WorkbookSheet
         out.file(part, await zip.file(part)!.async("nodebuffer"));
       }
       const buffer = await out.generateAsync({ type: "nodebuffer", compression: "STORE" });
-      const reader = new ExcelJS.stream.xlsx.WorkbookReader(Readable.from(buffer), {
+      const reader = new Excel.stream.xlsx.WorkbookReader(Readable.from(buffer), {
         entries: "emit", sharedStrings: "cache", hyperlinks: "ignore", styles: "cache", worksheets: "emit",
       });
       const before = sheetNo;

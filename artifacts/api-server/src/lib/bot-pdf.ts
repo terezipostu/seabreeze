@@ -4,8 +4,6 @@ import { existsSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import PDFDocument from "pdfkit";
-import sharp from "sharp";
 import type { BotDocument, BotDocumentSigner, BotRequestRow } from "@workspace/db";
 import {
   CONTACT_PHONE_LABEL, DECLARATION_CONFIRM_LABEL, DECLARATION_OBLIGATION, DECLARATION_ORGANIZATION_LABEL, DOCUMENT_AREA_LABEL, DOCUMENT_ID_LABEL, DOCUMENT_PAPER_ROWS,
@@ -82,6 +80,7 @@ export async function renderDocumentPdf(request: PdfRequest, type: DocumentType,
 }
 
 async function makeDocument(key: string, request: PdfRequest, type: DocumentType, document: BotDocument, options: PdfOptions, signatures: Signatures | null) {
+  const { default: sharp } = await import("sharp");
   // Normalize ink only at render time: retain the stored original signature and its approval gates.
   // A small expansion of the ink mask improves print legibility without changing
   // the original stored image or the signature/stamp size on the page.
@@ -164,7 +163,9 @@ async function makeDocument(key: string, request: PdfRequest, type: DocumentType
 async function drawDocumentPdf(request: PdfRequest, type: DocumentType, document: BotDocument, options: PdfOptions, signatures: Signatures | null, printStamp?: Buffer): Promise<Buffer> {
   const draft = !!options.draft;
   const release = isReleaseLike(type);
-  const [regular, bold, logo] = await Promise.all([asset("DejaVuSans.ttf"), asset("DejaVuSans-Bold.ttf"), asset("logo.png")]);
+  const [regular, bold, logo, { default: PDFDocument }] = await Promise.all([
+    asset("DejaVuSans.ttf"), asset("DejaVuSans-Bold.ttf"), asset("logo.png"), import("pdfkit"),
+  ]);
   return new Promise<Buffer>((resolve, reject) => {
     // Skip PDFKit's file-based default and select the cached font below.
     const pdf = new PDFDocument({ size: "A4", margin: 36, font: "", info: { Title: draft ? DOCUMENT_TITLES[type] : `${DOCUMENT_TITLES[type]} №${request.documentNumber ?? request.number}` } });

@@ -30,7 +30,7 @@ export async function streamContractorRowsXlsx(
   fileName: string,
   iterate: (emit: (r: ContractorReportRowRow) => void) => Promise<void>,
 ): Promise<void> {
-  const workbook = openWorkbook(res, fileName);
+  const workbook = await openWorkbook(res, fileName);
   const sheet = addSheet(workbook, "Sətirlər", { ...header, source: SOURCE }, ROW_COLS);
   let trips = 0;
   let volume = 0;
@@ -82,7 +82,7 @@ const monthLabel = (m: string) => {
 
 /** Three sheets: by contractor, by project, by month (+ contractor × month pivot on the last one). */
 export async function streamContractorSummaryXlsx(res: Response, header: XlsxHeader, fileName: string, s: ContractorSummary): Promise<void> {
-  const workbook = openWorkbook(res, fileName);
+  const workbook = await openWorkbook(res, fileName);
   const h = { ...header, source: SOURCE };
   const totals = (sheet: ReturnType<typeof addSheet>, cells: unknown[]) => {
     const row = sheet.addRow(cells as never);

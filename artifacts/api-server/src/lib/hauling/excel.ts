@@ -1,5 +1,6 @@
 import type { Response } from "express";
-import ExcelJS from "exceljs";
+import type ExcelJS from "exceljs";
+import { workbookWriter } from "../excel";
 import type { HaulingReceiptRow } from "@workspace/db";
 import { formatBakuDate, formatBakuDateTime, formatBakuTime } from "../time";
 import type { HaulingOperationView, ReportColumn, ReportTable } from "./queries";
@@ -14,10 +15,10 @@ export type XlsxHeader = { companyName: string; title: string; periodLabel: stri
 export type Col = { header: string; width: number; numFmt?: string };
 
 /** Sets the download headers and opens a streamed workbook on the response. */
-export function openWorkbook(res: Response, fileName: string): ExcelJS.stream.xlsx.WorkbookWriter {
+export async function openWorkbook(res: Response, fileName: string) {
   res.setHeader("Content-Type", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
   res.setHeader("Content-Disposition", `attachment; filename="${encodeURIComponent(fileName)}"; filename*=UTF-8''${encodeURIComponent(fileName)}`);
-  return new ExcelJS.stream.xlsx.WorkbookWriter({ stream: res, useStyles: true, useSharedStrings: false });
+  return workbookWriter(res);
 }
 
 /** Adds a sheet with the standard five-row header block (title, period, provenance, blank, column headers). */
@@ -36,8 +37,8 @@ export function addSheet(workbook: ExcelJS.stream.xlsx.WorkbookWriter, sheetName
   return sheet;
 }
 
-function startWorkbook(res: Response, fileName: string, sheetName: string, header: XlsxHeader, cols: Col[]) {
-  const workbook = openWorkbook(res, fileName);
+async function startWorkbook(res: Response, fileName: string, sheetName: string, header: XlsxHeader, cols: Col[]) {
+  const workbook = await openWorkbook(res, fileName);
   const sheet = addSheet(workbook, sheetName, header, cols);
   return { workbook, sheet };
 }
@@ -153,7 +154,7 @@ export async function streamReceiptsXlsx(
   fileName: string,
   iterate: (emit: (r: HaulingOperationView) => void) => Promise<void>,
 ): Promise<void> {
-  const { workbook, sheet } = startWorkbook(res, fileName, "Çeklər", header, RECEIPT_COLS);
+  const { workbook, sheet } = await startWorkbook(res, fileName, "Çeklər", header, RECEIPT_COLS);
   try {
     await iterate((r) => {
       sheet.addRow(operationCells(r)).commit();
@@ -182,7 +183,7 @@ export async function streamReportXlsx(res: Response, header: XlsxHeader, fileNa
     width: c.type === "text" ? 24 : c.type === "datetime" ? 18 : 12,
     numFmt: c.type === "qty" ? "0.##" : c.type === "pct" ? "0.0" : undefined,
   }));
-  const { workbook, sheet } = startWorkbook(res, fileName, table.title.slice(0, 30), header, cols);
+  const { workbook, sheet } = await startWorkbook(res, fileName, table.title.slice(0, 30), header, cols);
   const cell = (type: string, v: unknown): string | number => {
     if (v === null || v === undefined) return "";
     if (type === "datetime") return formatBakuDateTime(new Date(v as string));

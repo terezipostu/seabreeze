@@ -15,7 +15,7 @@
  */
 import { createHash } from "node:crypto";
 import type { Response } from "express";
-import ExcelJS from "exceljs";
+import type ExcelJS from "exceljs";
 import { and, asc, eq, gt, inArray, isNull, sql } from "drizzle-orm";
 import {
   db,
@@ -40,7 +40,7 @@ import {
   type RecordLineRow,
   type SettingsRow,
 } from "@workspace/db";
-import { EXPORT_COLUMN_WIDTHS, HEAD_FILL, commitWorkbook, recordTemplateRows, xlsxDownloadHeaders, type ExportCell } from "./excel";
+import { EXPORT_COLUMN_WIDTHS, HEAD_FILL, commitWorkbook, workbookWriter, recordTemplateRows, xlsxDownloadHeaders, type ExportCell } from "./excel";
 import { HttpError } from "./http-error";
 import { BUSY_MESSAGE, adoptLegacySessions, resumeStalledRuns, tryImportLock } from "./imports";
 import { logger } from "./logger";
@@ -805,7 +805,7 @@ async function prepareExport(): Promise<void> {
 export async function downloadResetExport(res: Response): Promise<void> {
   await prepareExport();
   xlsxDownloadHeaders(res, `ilkin-sifirlama-tam-ixrac-${bakuDateString(new Date())}.xlsx`);
-  const workbook = new ExcelJS.stream.xlsx.WorkbookWriter({ stream: res, useStyles: true, useSharedStrings: false });
+  const workbook = await workbookWriter(res);
   let mark: string;
   try {
     // One snapshot for the file and its fingerprint: what is written down is exactly what the file shows.

@@ -1,5 +1,4 @@
 import { eq, sql } from "drizzle-orm";
-import sharp from "sharp";
 import { db, botSignatoriesTable } from "@workspace/db";
 import { foldName } from "./form-lists";
 import { HttpError } from "./http-error";
@@ -51,6 +50,7 @@ export async function saveSignatory(id: number | null, input: Partial<SignatoryI
     if (picture.length > SIGNATURE_MAX_BYTES) throw new HttpError(400, "İmza şəkli çox böyükdür (ən çoxu 1 MB)");
     mime = pictureType(picture);
     if (!mime) throw new HttpError(400, "İmza şəkli yalnız PNG və ya JPG ola bilər");
+    const { default: sharp } = await import("sharp");
     // Decode and normalize the image, preserving transparency. Do not construct a PDF
     // here: PDFKit initialization can fail for reasons unrelated to the uploaded file.
     try {
