@@ -1,3 +1,4 @@
+import { useBreakpoint } from "@/hooks/use-breakpoint";
 import { isLive } from "@/lib/live-updates";
 import { MenuSearch } from "@/components/sb/menu-search";
 import { useEffect, useRef, useState, type ReactNode } from "react";
@@ -74,9 +75,10 @@ export function HaulingShell({ children }: { children: ReactNode }) {
   const leadership = isHaulingLeadership(session.user.role);
   const [location] = useLocation();
   const compactShifts = leadership && (location === `${BASE}/novbeler` || location === `${BASE}/novbeler/`);
+  const desktop = useBreakpoint("lg");
   const [drawer, setDrawer] = useState(false);
 
-  useEffect(() => setDrawer(false), [location]);
+  useEffect(() => setDrawer(false), [location, desktop]);
 
   const qc = useQueryClient();
   const refresh = useRequestHaulingRefresh();
@@ -116,7 +118,7 @@ export function HaulingShell({ children }: { children: ReactNode }) {
   const currentGroup = groups.find((g) => g.items.includes(current!));
   const navLabel = (item: NavItem) => t(leadership && item.href === `${BASE}/novbeler` ? "hl.nav.pointShifts" : item.label);
 
-  const sidebar = (
+  const sidebar = (desktop || drawer) && (
     <div className="flex h-full flex-col px-4 pt-5">
       <Link href={BASE} className="block px-1" data-testid="link-logo" aria-label={t("app.company")}>
         <img src={logo} alt={t("app.company")} width={720} height={226} className="w-full" />
@@ -157,8 +159,8 @@ export function HaulingShell({ children }: { children: ReactNode }) {
 
   return (
     <div className="min-h-[100dvh] bg-[#F3F7FC] text-[#0B1F3A]">
-      <aside className="no-print fixed bottom-0 left-0 top-0 z-30 hidden w-[272px] overflow-y-auto border-r border-[#dce5ef] bg-[#eaf0f8] lg:block">{sidebar}</aside>
-      {drawer && (
+      {desktop && <aside className="no-print fixed bottom-0 left-0 top-0 z-30 hidden w-[272px] overflow-y-auto border-r border-[#dce5ef] bg-[#eaf0f8] lg:block">{sidebar}</aside>}
+      {!desktop && drawer && (
         <div className="no-print fixed inset-0 z-50 lg:hidden">
           <div className="absolute inset-0 bg-[#0b1f3a]/30" onClick={() => setDrawer(false)} />
           <aside className="sb-enter absolute bottom-0 left-0 top-0 w-[250px] overflow-y-auto border-r border-[#dce5ef] bg-[#eaf0f8]">

@@ -1,3 +1,4 @@
+import { useBreakpoint } from "@/hooks/use-breakpoint";
 import { createContext, useCallback, useContext, useEffect, useId, useRef, useState, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import { useLocation } from "wouter";
 import { ChevronDown, ChevronRight, Container, Grid2x2, Lock, Scale, Tractor, Warehouse } from "lucide-react";
@@ -212,19 +213,6 @@ export function DepartmentCards({ variant, onPicked, openedBy = "click" }: {
   );
 }
 
-function useIsDesktop() {
-  const query = "(min-width: 1024px)";
-  const [matches, setMatches] = useState(() => typeof window !== "undefined" && window.matchMedia(query).matches);
-  useEffect(() => {
-    const mq = window.matchMedia(query);
-    const update = () => setMatches(mq.matches);
-    update();
-    mq.addEventListener("change", update);
-    return () => mq.removeEventListener("change", update);
-  }, []);
-  return matches;
-}
-
 const itemClass = "relative -mx-1 flex h-9 w-[calc(100%+0.5rem)] items-center gap-2.5 rounded-md px-3 text-left text-[13px] font-semibold text-[#526982] transition-colors hover:bg-[#dfe9f5] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#b4d2fa]";
 
 /**
@@ -237,7 +225,7 @@ const itemClass = "relative -mx-1 flex h-9 w-[calc(100%+0.5rem)] items-center ga
  * elsewhere close it. In the narrow drawer a tap unfolds the cards in place.
  */
 export function DepartmentsMenu() {
-  const desktop = useIsDesktop();
+  const desktop = useBreakpoint("lg");
   const leaderFlyout = useContext(LeadershipFlyoutContext);
   return (
     <div className="mt-auto pb-4 pt-4">
@@ -302,7 +290,7 @@ function anchorRect(el: HTMLElement): AnchorRect {
  */
 export function LeadershipDepartmentsFlyoutProvider({ children }: { children: ReactNode }) {
   const { session } = useAuth();
-  const desktop = useIsDesktop();
+  const desktop = useBreakpoint("lg");
   const enabled = desktop && isLeadershipRole(session.user.role);
   const [openedBy, setOpenedBy] = useState<OpenReason | null>(null);
   const open = openedBy !== null;

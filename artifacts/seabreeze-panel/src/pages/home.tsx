@@ -1,3 +1,4 @@
+import { useBreakpoint } from "@/hooks/use-breakpoint";
 import { useDashboardFigures } from "@/lib/panel-performance";
 import { shiftQuery } from "@/lib/department-queries";
 import { useViewState } from "@/lib/view-memory";
@@ -240,6 +241,7 @@ function DashSkeleton() {
 }
 
 function ManagementDashboard() {
+  const wide = useBreakpoint("md");
   const { picker, period } = useDashboardPeriod();
   const queryKey = getGetDashboardSummaryQueryKey(period);
   const enabled = useDashboardEnabled(queryKey);
@@ -286,10 +288,7 @@ function ManagementDashboard() {
             <OnSiteWidget d={d} />
             <Section title={t("dash.recent")} extra={<Link href="/records" className="text-[11.5px] font-semibold text-[#1e6fd9]" data-testid="link-all-records">{t("dash.seeAll")} →</Link>}>
               {!d.recentRecords.length ? <EmptyState title={t("dash.noData")} /> : (
-                <>
-                  <div className="hidden md:block"><RecordsTable items={d.recentRecords.slice(0, 6)} /></div>
-                  <div className="md:hidden"><RecordsCards items={d.recentRecords.slice(0, 5)} /></div>
-                </>
+                wide ? <RecordsTable items={d.recentRecords.slice(0, 6)} /> : <RecordsCards items={d.recentRecords.slice(0, 5)} />
               )}
             </Section>
             <Breakdown d={d} report={(kind) => reportHref(kind, period)} />
@@ -306,6 +305,7 @@ function ManagementDashboard() {
 }
 
 function ShiftHome() {
+  const wide = useBreakpoint("md");
   const { can, canAny, session, tracksTrips } = useAuth();
   const { picker, period } = useDashboardPeriod();
   // The server keeps the operator's existing own-record scope. The optional
@@ -358,10 +358,7 @@ function ShiftHome() {
             {!s.recentRecords.length ? (
               <EmptyState title={t("shift.empty")} icon={<ListChecks size={20} />} action={canCreate ? <LinkBtn href="/records/new" variant="primary"><Plus size={13} />{t("nav.newRecord")}</LinkBtn> : undefined} />
             ) : (
-              <>
-                <div className="hidden md:block"><RecordsTable items={s.recentRecords} /></div>
-                <div className="md:hidden"><RecordsCards items={s.recentRecords} /></div>
-              </>
+              wide ? <RecordsTable items={s.recentRecords} /> : <RecordsCards items={s.recentRecords} />
             )}
           </Section>
           {can("records.exit") && s.openTrips > 0 && (

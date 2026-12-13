@@ -1,3 +1,4 @@
+import { useBreakpoint } from "@/hooks/use-breakpoint";
 import { useDashboardFigures } from "@/lib/panel-performance";
 import { refreshNavigation } from "@/lib/scale-navigation";
 import { overviewQuery } from "@/lib/department-queries";
@@ -249,6 +250,7 @@ function WarehouseOverviewContent({ direction, onDirection, period, query, onPag
 }
 
 export function CargoBoard({ variant, title, sub, canDecide = false, canExport = false, embedded = false }: { variant: Variant; title: string; sub: string; canDecide?: boolean; canExport?: boolean; embedded?: boolean }) {
+  const wide = useBreakpoint("md");
   const qc = useQueryClient();
   const { toast } = useToast();
   const search = useSearch();
@@ -367,50 +369,53 @@ export function CargoBoard({ variant, title, sub, canDecide = false, canExport =
           <EmptyState title={t("wh.empty")} text={t("wh.emptyText")} icon={<Package size={20} strokeWidth={1.6} />} />
         ) : (
           <>
-            <div className="hidden overflow-x-auto md:block">
-              <table className="sb-table w-full">
-                <thead><tr>
-                  <th className="px-4 py-2">{t("wh.col.number")}</th>
-                  <th className="px-4 py-2">{t("wh.col.direction")}</th>
-                  <th className="px-4 py-2">{t("wh.col.createdAt")}</th>
-                  <th className="px-4 py-2">{t(panel ? "wh.col.openedBy" : "wh.col.sender")}</th>
-                  {decided && <th className="px-4 py-2">{t("wh.col.statusAt")}</th>}
-                  {!panel && <th className="px-4 py-2 text-right">{t("wh.col.pages")}</th>}
-                  <th className="px-4 py-2 text-right">{recordsLabel}</th>
-                  <th className="px-4 py-2" />
-                </tr></thead>
-                <WindowedRows columns={6 + Number(decided) + Number(!panel)} items={items}>
-                  {(c) => (
-                    <tr key={c.id} className="sb-click" onClick={() => setOpenId(c.id)} data-testid={`row-cargo-${c.id}`}>
-                      <td className="px-4 py-2.5 font-bold" data-testid={`text-cargo-number-${c.id}`}>{c.number}</td>
-                      <td className="px-4 py-2.5"><CargoDirectionTag direction={c.direction} /></td>
-                      <td className="px-4 py-2.5">{fmtDT(c.createdAt)}</td>
-                      <td className="px-4 py-2.5"><CargoFrom cargo={c} /></td>
-                      {decided && <td className="px-4 py-2.5">{fmtDT(c.statusAt)}</td>}
-                      {!panel && <td className="px-4 py-2.5 text-right tabular-nums">{c.pageCount}</td>}
-                      <td className="px-4 py-2.5 text-right font-semibold tabular-nums" data-testid={`text-cargo-records-${c.id}`}>{c.recordCount}</td>
-                      <td className="px-4 py-2.5 text-[#8a99aa]"><ChevronRight size={14} /></td>
-                    </tr>
-                  )}
-                </WindowedRows>
-              </table>
-            </div>
-            <div className="divide-y divide-[#e7edf4] md:hidden">
-              {items.map((c) => (
-                <button key={c.id} type="button" onClick={() => setOpenId(c.id)} className="block w-full p-3.5 text-left hover:bg-[#edf4fe]" data-testid={`card-cargo-${c.id}`}>
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="text-[14.5px] font-bold">{cargoTitle(c)}</span>
-                    <span className="text-[12.5px]"><CargoDirectionTag direction={c.direction} /></span>
-                  </div>
-                  <div className="mt-1 text-[12.5px]"><CargoFrom cargo={c} /></div>
-                  <div className="mt-1 flex flex-wrap gap-x-3 gap-y-0.5 text-[12px] text-[#60758e]">
-                    <span>{fmtDT(c.createdAt)}</span>
-                    {!panel && <span>{t("wh.col.pages")}: <b className="text-[#0b1f3a]">{c.pageCount}</b></span>}
-                    <span>{recordsLabel}: <b className="text-[#0b1f3a]">{c.recordCount}</b></span>
-                  </div>
-                </button>
-              ))}
-            </div>
+            {wide ? (
+              <div className="overflow-x-auto">
+                <table className="sb-table w-full">
+                  <thead><tr>
+                    <th className="px-4 py-2">{t("wh.col.number")}</th>
+                    <th className="px-4 py-2">{t("wh.col.direction")}</th>
+                    <th className="px-4 py-2">{t("wh.col.createdAt")}</th>
+                    <th className="px-4 py-2">{t(panel ? "wh.col.openedBy" : "wh.col.sender")}</th>
+                    {decided && <th className="px-4 py-2">{t("wh.col.statusAt")}</th>}
+                    {!panel && <th className="px-4 py-2 text-right">{t("wh.col.pages")}</th>}
+                    <th className="px-4 py-2 text-right">{recordsLabel}</th>
+                    <th className="px-4 py-2" />
+                  </tr></thead>
+                  <WindowedRows columns={6 + Number(decided) + Number(!panel)} items={items}>
+                    {(c) => (
+                      <tr key={c.id} className="sb-click" onClick={() => setOpenId(c.id)} data-testid={`row-cargo-${c.id}`}>
+                        <td className="px-4 py-2.5 font-bold" data-testid={`text-cargo-number-${c.id}`}>{c.number}</td>
+                        <td className="px-4 py-2.5"><CargoDirectionTag direction={c.direction} /></td>
+                        <td className="px-4 py-2.5">{fmtDT(c.createdAt)}</td>
+                        <td className="px-4 py-2.5"><CargoFrom cargo={c} /></td>
+                        {decided && <td className="px-4 py-2.5">{fmtDT(c.statusAt)}</td>}
+                        {!panel && <td className="px-4 py-2.5 text-right tabular-nums">{c.pageCount}</td>}
+                        <td className="px-4 py-2.5 text-right font-semibold tabular-nums" data-testid={`text-cargo-records-${c.id}`}>{c.recordCount}</td>
+                        <td className="px-4 py-2.5 text-[#8a99aa]"><ChevronRight size={14} /></td>
+                      </tr>
+                    )}
+                  </WindowedRows>
+                </table>
+              </div>
+            ) : (
+              <div className="divide-y divide-[#e7edf4]">
+                {items.map((c) => (
+                  <button key={c.id} type="button" onClick={() => setOpenId(c.id)} className="block w-full p-3.5 text-left hover:bg-[#edf4fe]" data-testid={`card-cargo-${c.id}`}>
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="text-[14.5px] font-bold">{cargoTitle(c)}</span>
+                      <span className="text-[12.5px]"><CargoDirectionTag direction={c.direction} /></span>
+                    </div>
+                    <div className="mt-1 text-[12.5px]"><CargoFrom cargo={c} /></div>
+                    <div className="mt-1 flex flex-wrap gap-x-3 gap-y-0.5 text-[12px] text-[#60758e]">
+                      <span>{fmtDT(c.createdAt)}</span>
+                      {!panel && <span>{t("wh.col.pages")}: <b className="text-[#0b1f3a]">{c.pageCount}</b></span>}
+                      <span>{recordsLabel}: <b className="text-[#0b1f3a]">{c.recordCount}</b></span>
+                    </div>
+                  </button>
+                ))}
+              </div>
+            )}
             <Pager page={q.data.page} pageSize={q.data.pageSize} total={q.data.total} shown={items.length} onPage={setPage} summary={t("wh.paging", { shown: items.length, total: q.data.total })} />
           </>
         )}
@@ -510,6 +515,7 @@ function CargoCard({ cargo, variant }: { cargo: CargoDetail; variant: Variant })
  * itself. In Tərəzi the line opens the record; in Mərkəzi Anbar it is read only.
  */
 function LinkedRecords({ records, variant }: { records: CargoRecord[]; variant: Variant }) {
+  const wide = useBreakpoint("sm");
   const L = useLabels();
   const name = (r: CargoRecord) => {
     const text = t("wh.card.record", { id: r.recordId });
@@ -525,53 +531,52 @@ function LinkedRecords({ records, variant }: { records: CargoRecord[]; variant: 
       {r.status === "cancelled" && <Pill tone="rejected">{t("wh.card.recordCancelled")}</Pill>}
     </div>
   );
-  return (
-    <>
-      <div className="hidden overflow-x-auto rounded-md border border-[#e3eaf3] sm:block">
-        <table className="sb-table w-full">
-          <thead><tr>
-            <th className="px-3 py-2">{t("wh.card.recordCol")}</th>
-            <th className="px-3 py-2">{t("rec.plate")}</th>
-            <th className="px-3 py-2">{t("rec.receiptNo")}</th>
-            <th className="px-3 py-2 text-right">{t("rec.gross")}</th>
-            <th className="px-3 py-2 text-right">{t("rec.tare")}</th>
-            <th className="px-3 py-2 text-right">{t("rec.net")}</th>
-            <th className="px-3 py-2">{t("wh.card.time")}</th>
-          </tr></thead>
-          <WindowedRows columns={7} items={records}>
-            {(r) => (
-              <tr key={r.recordId} data-testid={`row-cargo-record-${r.recordId}`}>
-                <td className="px-3 py-2">{name(r)}{about(r)}</td>
-                <td className="px-3 py-2 font-mono font-semibold">{r.plateNumber}</td>
-                <td className="px-3 py-2 font-semibold" data-testid={`text-cargo-receipt-${r.recordId}`}>{dash(r.receiptNo)}</td>
-                <td className="px-3 py-2 text-right tabular-nums" data-testid={`text-cargo-gross-${r.recordId}`}>{fmtKg(r.grossKg)}</td>
-                <td className="px-3 py-2 text-right tabular-nums" data-testid={`text-cargo-tare-${r.recordId}`}>{fmtKg(r.tareKg)}</td>
-                <td className="px-3 py-2 text-right font-bold tabular-nums" data-testid={`text-cargo-net-${r.recordId}`}>{fmtKg(r.netKg)}</td>
-                <td className="px-3 py-2">{fmtDT(r.at)}</td>
-              </tr>
-            )}
-          </WindowedRows>
-        </table>
-      </div>
-      <div className="space-y-2 sm:hidden">
-        {records.map((r) => (
-          <div key={r.recordId} className="rounded-md border border-[#e3eaf3] p-2.5" data-testid={`card-cargo-record-${r.recordId}`}>
-            <div className="flex flex-wrap items-baseline justify-between gap-2 text-[13.5px]">
-              {name(r)}
-              <span className="font-mono text-[12.5px] font-semibold">{r.plateNumber}</span>
-            </div>
-            {about(r)}
-            <dl className="mt-2 grid grid-cols-2 gap-x-3 gap-y-1.5 text-[12.5px]">
-              <Fact label={t("rec.receiptNo")}>{dash(r.receiptNo)}</Fact>
-              <Fact label={t("wh.card.time")}>{fmtDT(r.at)}</Fact>
-              <Fact label={t("rec.gross")}>{fmtKg(r.grossKg)}</Fact>
-              <Fact label={t("rec.tare")}>{fmtKg(r.tareKg)}</Fact>
-              <Fact label={t("rec.net")}><b>{fmtKg(r.netKg)}</b></Fact>
-            </dl>
+  return wide ? (
+    <div className="overflow-x-auto rounded-md border border-[#e3eaf3]">
+      <table className="sb-table w-full">
+        <thead><tr>
+          <th className="px-3 py-2">{t("wh.card.recordCol")}</th>
+          <th className="px-3 py-2">{t("rec.plate")}</th>
+          <th className="px-3 py-2">{t("rec.receiptNo")}</th>
+          <th className="px-3 py-2 text-right">{t("rec.gross")}</th>
+          <th className="px-3 py-2 text-right">{t("rec.tare")}</th>
+          <th className="px-3 py-2 text-right">{t("rec.net")}</th>
+          <th className="px-3 py-2">{t("wh.card.time")}</th>
+        </tr></thead>
+        <WindowedRows columns={7} items={records}>
+          {(r) => (
+            <tr key={r.recordId} data-testid={`row-cargo-record-${r.recordId}`}>
+              <td className="px-3 py-2">{name(r)}{about(r)}</td>
+              <td className="px-3 py-2 font-mono font-semibold">{r.plateNumber}</td>
+              <td className="px-3 py-2 font-semibold" data-testid={`text-cargo-receipt-${r.recordId}`}>{dash(r.receiptNo)}</td>
+              <td className="px-3 py-2 text-right tabular-nums" data-testid={`text-cargo-gross-${r.recordId}`}>{fmtKg(r.grossKg)}</td>
+              <td className="px-3 py-2 text-right tabular-nums" data-testid={`text-cargo-tare-${r.recordId}`}>{fmtKg(r.tareKg)}</td>
+              <td className="px-3 py-2 text-right font-bold tabular-nums" data-testid={`text-cargo-net-${r.recordId}`}>{fmtKg(r.netKg)}</td>
+              <td className="px-3 py-2">{fmtDT(r.at)}</td>
+            </tr>
+          )}
+        </WindowedRows>
+      </table>
+    </div>
+  ) : (
+    <div className="space-y-2">
+      {records.map((r) => (
+        <div key={r.recordId} className="rounded-md border border-[#e3eaf3] p-2.5" data-testid={`card-cargo-record-${r.recordId}`}>
+          <div className="flex flex-wrap items-baseline justify-between gap-2 text-[13.5px]">
+            {name(r)}
+            <span className="font-mono text-[12.5px] font-semibold">{r.plateNumber}</span>
           </div>
-        ))}
-      </div>
-    </>
+          {about(r)}
+          <dl className="mt-2 grid grid-cols-2 gap-x-3 gap-y-1.5 text-[12.5px]">
+            <Fact label={t("rec.receiptNo")}>{dash(r.receiptNo)}</Fact>
+            <Fact label={t("wh.card.time")}>{fmtDT(r.at)}</Fact>
+            <Fact label={t("rec.gross")}>{fmtKg(r.grossKg)}</Fact>
+            <Fact label={t("rec.tare")}>{fmtKg(r.tareKg)}</Fact>
+            <Fact label={t("rec.net")}><b>{fmtKg(r.netKg)}</b></Fact>
+          </dl>
+        </div>
+      ))}
+    </div>
   );
 }
 

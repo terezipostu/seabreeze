@@ -1,3 +1,4 @@
+import { useBreakpoint } from "@/hooks/use-breakpoint";
 import { refreshNavigation, removePendingRequest } from "@/lib/scale-navigation";
 import { useViewState } from "@/lib/view-memory";
 import { liveInterval } from "@/lib/live-updates";
@@ -42,6 +43,7 @@ function typeParams(type: TypeKey) {
 }
 
 export default function BotRequests() {
+  const wide = useBreakpoint("md");
   const qc = useQueryClient();
   const { toast } = useToast();
   const { can, canAny, session } = useAuth();
@@ -152,54 +154,57 @@ export default function BotRequests() {
           <EmptyState title={t("bot.req.empty")} text={t("bot.req.emptyText")} icon={<MessageSquareText size={20} />} />
         ) : (
           <>
-            <div className="hidden overflow-x-auto md:block">
-              <table className="sb-table w-full">
-                <thead><tr>
-                  <th className="px-4 py-2">{t("bot.req.number")}</th>
-                  <th className="px-4 py-2">{t("bot.req.kind")}</th>
-                  <th className="px-4 py-2">{t("bot.req.statusCol")}</th>
-                  <th className="px-4 py-2">{t("bot.req.createdAt")}</th>
-                  <th className="px-4 py-2">{t("bot.req.sender")}</th>
-                  <th className="px-4 py-2">{t("bot.req.plate")}</th>
-                  <th className="px-4 py-2">{t("bot.req.project")}</th>
-                  <th className="px-4 py-2">{t("bot.req.material")}</th>
-                  <th className="px-4 py-2">{t("bot.req.destination")}</th>
-                  <th className="px-4 py-2" />
-                </tr></thead>
-                <tbody>
-                  {items.map((r) => (
-                    <tr key={r.id} className="sb-click" onClick={() => setOpenId(r.id)} data-testid={`row-request-${r.id}`}>
-                      <td className="px-4 py-2.5 font-bold">{r.number}{isDocumentType(r.requestType) && r.documentNumber != null && <div className="text-[11px] font-semibold text-[#788da7]" data-testid={`text-document-no-${r.id}`}>{DOCUMENT_SHORT_NAME[r.requestType]} № {r.documentNumber}</div>}</td>
-                      <td className="px-4 py-2.5"><KindPill kind={r.kind} /><TypePill type={r.requestType} /><SourcePill source={r.sourceKind} />{r.status === "pending" && r.managerNotice?.state === "waiting" && <span className="ml-1.5 rounded bg-[#fff0cf] px-1.5 py-0.5 text-[11px] font-semibold text-[#9b6b14]" data-testid={`badge-waiting-${r.id}`}>{t("bot.req.waitingBadge")}</span>}</td>
-                      <td className="px-4 py-2.5"><Pill tone={r.status === "cancelled" ? "rejected" : r.status} testId={`pill-status-${r.id}`}>{tk("bot.req.status", requestStatusKey(r))}</Pill></td>
-                      <td className="px-4 py-2.5">{fmtDT(r.createdAt)}</td>
-                      <td className="px-4 py-2.5"><div className="font-semibold">{senderName(r.sender)}</div><div className="text-[11.5px] text-[#788da7]">{r.sender.company}</div></td>
-                      <td className="px-4 py-2.5 font-mono font-semibold">{dash(r.plate)}</td>
-                      <td className="max-w-[180px] truncate px-4 py-2.5">{dash(r.project)}</td>
-                      <td className="max-w-[160px] truncate px-4 py-2.5">{dash(r.material)}</td>
-                      <td className="max-w-[160px] truncate px-4 py-2.5">{dash(r.destination)}</td>
-                      <td className="px-4 py-2.5 text-[#8a99aa]"><ChevronRight size={14} /></td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-            <div className="divide-y divide-[#e7edf4] md:hidden">
-              {items.map((r) => (
-                <button key={r.id} type="button" onClick={() => setOpenId(r.id)} className="block w-full p-3.5 text-left hover:bg-[#edf4fe]" data-testid={`card-request-${r.id}`}>
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-[14.5px] font-bold">{t("bot.req.title", { n: r.number })}</span>
-                    <span><KindPill kind={r.kind} /><TypePill type={r.requestType} /><SourcePill source={r.sourceKind} /></span>
-                  </div>
-                  <div className="mt-1"><Pill tone={r.status === "cancelled" ? "rejected" : r.status}>{tk("bot.req.status", requestStatusKey(r))}</Pill></div>
-                  <div className="mt-1 text-[12.5px] font-semibold">{senderName(r.sender)} · <span className="font-normal text-[#60758e]">{r.sender.company}</span></div>
-                  <div className="mt-1 flex flex-wrap gap-x-3 text-[12px] text-[#60758e]">
-                    <span className="font-mono font-semibold text-[#0b1f3a]">{dash(r.plate)}</span>
-                    <span>{fmtDT(r.createdAt)}</span>
-                  </div>
-                </button>
-              ))}
-            </div>
+            {wide ? (
+              <div className="overflow-x-auto">
+                <table className="sb-table w-full">
+                  <thead><tr>
+                    <th className="px-4 py-2">{t("bot.req.number")}</th>
+                    <th className="px-4 py-2">{t("bot.req.kind")}</th>
+                    <th className="px-4 py-2">{t("bot.req.statusCol")}</th>
+                    <th className="px-4 py-2">{t("bot.req.createdAt")}</th>
+                    <th className="px-4 py-2">{t("bot.req.sender")}</th>
+                    <th className="px-4 py-2">{t("bot.req.plate")}</th>
+                    <th className="px-4 py-2">{t("bot.req.project")}</th>
+                    <th className="px-4 py-2">{t("bot.req.material")}</th>
+                    <th className="px-4 py-2">{t("bot.req.destination")}</th>
+                    <th className="px-4 py-2" />
+                  </tr></thead>
+                  <tbody>
+                    {items.map((r) => (
+                      <tr key={r.id} className="sb-click" onClick={() => setOpenId(r.id)} data-testid={`row-request-${r.id}`}>
+                        <td className="px-4 py-2.5 font-bold">{r.number}{isDocumentType(r.requestType) && r.documentNumber != null && <div className="text-[11px] font-semibold text-[#788da7]" data-testid={`text-document-no-${r.id}`}>{DOCUMENT_SHORT_NAME[r.requestType]} № {r.documentNumber}</div>}</td>
+                        <td className="px-4 py-2.5"><KindPill kind={r.kind} /><TypePill type={r.requestType} /><SourcePill source={r.sourceKind} />{r.status === "pending" && r.managerNotice?.state === "waiting" && <span className="ml-1.5 rounded bg-[#fff0cf] px-1.5 py-0.5 text-[11px] font-semibold text-[#9b6b14]" data-testid={`badge-waiting-${r.id}`}>{t("bot.req.waitingBadge")}</span>}</td>
+                        <td className="px-4 py-2.5"><Pill tone={r.status === "cancelled" ? "rejected" : r.status} testId={`pill-status-${r.id}`}>{tk("bot.req.status", requestStatusKey(r))}</Pill></td>
+                        <td className="px-4 py-2.5">{fmtDT(r.createdAt)}</td>
+                        <td className="px-4 py-2.5"><div className="font-semibold">{senderName(r.sender)}</div><div className="text-[11.5px] text-[#788da7]">{r.sender.company}</div></td>
+                        <td className="px-4 py-2.5 font-mono font-semibold">{dash(r.plate)}</td>
+                        <td className="max-w-[180px] truncate px-4 py-2.5">{dash(r.project)}</td>
+                        <td className="max-w-[160px] truncate px-4 py-2.5">{dash(r.material)}</td>
+                        <td className="max-w-[160px] truncate px-4 py-2.5">{dash(r.destination)}</td>
+                        <td className="px-4 py-2.5 text-[#8a99aa]"><ChevronRight size={14} /></td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            ) : (
+              <div className="divide-y divide-[#e7edf4]">
+                {items.map((r) => (
+                  <button key={r.id} type="button" onClick={() => setOpenId(r.id)} className="block w-full p-3.5 text-left hover:bg-[#edf4fe]" data-testid={`card-request-${r.id}`}>
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[14.5px] font-bold">{t("bot.req.title", { n: r.number })}</span>
+                      <span><KindPill kind={r.kind} /><TypePill type={r.requestType} /><SourcePill source={r.sourceKind} /></span>
+                    </div>
+                    <div className="mt-1"><Pill tone={r.status === "cancelled" ? "rejected" : r.status}>{tk("bot.req.status", requestStatusKey(r))}</Pill></div>
+                    <div className="mt-1 text-[12.5px] font-semibold">{senderName(r.sender)} · <span className="font-normal text-[#60758e]">{r.sender.company}</span></div>
+                    <div className="mt-1 flex flex-wrap gap-x-3 text-[12px] text-[#60758e]">
+                      <span className="font-mono font-semibold text-[#0b1f3a]">{dash(r.plate)}</span>
+                      <span>{fmtDT(r.createdAt)}</span>
+                    </div>
+                  </button>
+                ))}
+              </div>
+            )}
             <Pager page={q.data.page} pageSize={q.data.pageSize} total={q.data.total} shown={items.length} onPage={setPage} />
           </>
         )}

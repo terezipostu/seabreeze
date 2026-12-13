@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { useBreakpoint } from "@/hooks/use-breakpoint";
+import { useMemo, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { CircleCheck, CircleSlash, Pencil, Phone, Plus } from "lucide-react";
 import {
@@ -29,6 +30,7 @@ const toInput = (n: BotNumber): BotNumberInput => ({
 });
 
 export default function BotNumbers() {
+  const wide = useBreakpoint("md");
   const qc = useQueryClient();
   const { toast } = useToast();
   const status = useGetBotStatus({ query: { queryKey: getGetBotStatusQueryKey(), refetchInterval: 30_000 } });
@@ -66,7 +68,10 @@ export default function BotNumbers() {
   const items = q.data ?? [];
   const bossKinds: string[] = edit?.form.kind === "field_chief" ? ["project_lead"] : edit?.form.kind === "storekeeper" ? ["warehouse"] : ["warehouse"];
   const leads = items.filter((n) => bossKinds.includes(n.kind) && n.isActive && n.id !== edit?.id);
-  const leadName = (id: number | null | undefined) => { const l = items.find((n) => n.id === id); return l ? `${l.firstName} ${l.lastName}` : null; };
+  const names = useMemo(() => wide && q.data
+    ? new Map(q.data.map(n => [n.id, [n.firstName, n.lastName].join(" ")]))
+    : undefined, [q.data, wide]);
+  const leadName = (id: number | null | undefined) => id == null ? undefined : names?.get(id);
 
   return (
     <Page
@@ -84,8 +89,8 @@ export default function BotNumbers() {
         {q.isLoading ? <SkeletonRows rows={5} /> : !q.data ? <ErrorState onRetry={() => q.refetch()} /> : !items.length ? (
           <EmptyState title={t("bot.numbers.empty")} text={t("bot.numbers.emptyText")} icon={<Phone size={20} />} />
         ) : (
-          <>
-            <div className="hidden overflow-x-auto md:block">
+          wide ? (
+            <div className="overflow-x-auto">
               <table className="sb-table w-full">
                 <thead><tr>
                   {(["bot.field.phone", "bot.field.firstName", "bot.field.position", "bot.field.company", "bot.field.kind", "bot.supervisor.col", "bot.field.status"] as const).map((k) => <th key={k} className="px-4 py-2">{t(k)}</th>)}
@@ -107,7 +112,8 @@ export default function BotNumbers() {
                 </tbody>
               </table>
             </div>
-            <div className="divide-y divide-[#e7edf4] md:hidden">
+          ) : (
+            <div className="divide-y divide-[#e7edf4]">
               {items.map((n) => (
                 <div key={n.id} className="space-y-2 p-3.5" data-testid={`card-number-${n.id}`}>
                   <div className="flex items-start justify-between gap-2">
@@ -125,7 +131,7 @@ export default function BotNumbers() {
                 </div>
               ))}
             </div>
-          </>
+          )
         )}
       </section>
 

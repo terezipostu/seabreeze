@@ -1,3 +1,4 @@
+import { useBreakpoint } from "@/hooks/use-breakpoint";
 import { MenuSearch } from "@/components/sb/menu-search";
 import { useEffect, useState, type ReactNode } from "react";
 import { Link, useLocation } from "wouter";
@@ -32,14 +33,15 @@ export function TransportShell({ children }: { children: ReactNode }) {
   const { session } = useAuth();
   const leadership = isLeadershipRole(session.user.role);
   const [location] = useLocation();
+  const desktop = useBreakpoint("lg");
   const [drawer, setDrawer] = useState(false);
 
-  useEffect(() => setDrawer(false), [location]);
+  useEffect(() => setDrawer(false), [location, desktop]);
 
   const isActive = (href: string) => (href === BASE ? location === BASE || location === `${BASE}/` : location === href || location.startsWith(href + "/"));
   const current = NAV.find((n) => isActive(n.href));
 
-  const sidebar = (
+  const sidebar = (desktop || drawer) && (
     <div className="flex h-full flex-col px-4 pt-5">
       <Link href={BASE} className="block px-1" data-testid="link-logo" aria-label={t("app.company")}>
         <img src={logo} alt={t("app.company")} width={720} height={226} className="w-full" />
@@ -71,8 +73,8 @@ export function TransportShell({ children }: { children: ReactNode }) {
 
   return (
     <div className="min-h-[100dvh] bg-[#F3F7FC] text-[#0B1F3A]">
-      <aside className="fixed bottom-0 left-0 top-0 z-30 hidden w-[272px] overflow-y-auto border-r border-[#dce5ef] bg-[#eaf0f8] lg:block">{sidebar}</aside>
-      {drawer && (
+      {desktop && <aside className="fixed bottom-0 left-0 top-0 z-30 hidden w-[272px] overflow-y-auto border-r border-[#dce5ef] bg-[#eaf0f8] lg:block">{sidebar}</aside>}
+      {!desktop && drawer && (
         <div className="fixed inset-0 z-50 lg:hidden">
           <div className="absolute inset-0 bg-[#0b1f3a]/30" onClick={() => setDrawer(false)} />
           <aside className="sb-enter absolute bottom-0 left-0 top-0 w-[250px] overflow-y-auto border-r border-[#dce5ef] bg-[#eaf0f8]">
