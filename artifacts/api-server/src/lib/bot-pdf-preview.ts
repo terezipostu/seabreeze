@@ -22,7 +22,19 @@ const SCRIPT = [
   "doc.close()",
 ].join("\n");
 
-export async function renderPdfPreview(pdf: Buffer): Promise<Buffer> {
+// All recipients of a particular authorized rendering get the same immutable
+// PDF buffer. Share its conversion only while it runs, never a send or upload.
+const previews = new WeakMap<Buffer, Promise<Buffer>>();
+
+export function renderPdfPreview(pdf: Buffer): Promise<Buffer> {
+  const current = previews.get(pdf);
+  if (current) return current;
+  const work = convertPreview(pdf).finally(() => previews.delete(pdf));
+  previews.set(pdf, work);
+  return work;
+}
+
+async function convertPreview(pdf: Buffer): Promise<Buffer> {
   const executable = process.env.PDF_PREVIEW_PYTHON?.trim() || (process.platform === "win32" ? "py" : "python3");
   const args = executable === "py" ? ["-3", "-c", SCRIPT] : ["-c", SCRIPT];
   const bytes = await new Promise<Buffer>((resolve, reject) => {
@@ -52,6 +64,14 @@ export async function renderPdfPreview(pdf: Buffer): Promise<Buffer> {
     pages.push(bytes.subarray(offset, offset + length)); offset += length;
   }
   if (!pages.length) throw new Error("Empty PDF preview");
+  // An A4 request normally has one page. Avoid two more JPEG encodes
+  // and a full-page composite when no other page needs to be stacked.
+  if (pages.length === 1) {
+    const result = await sharp(pages[0]!).resize({ width: 1500, height: 4096, fit: "inside", withoutEnlargement: true })
+      .jpeg({ quality: 86 }).toBuffer();
+    if (result.length > 5 * 1024 * 1024) throw new Error("PDF preview exceeds WhatsApp image limit");
+    return result;
+  }
   const resized = await Promise.all(pages.map(page => sharp(page).resize({ width: 1500, withoutEnlargement: true }).jpeg({ quality: 90 }).toBuffer({ resolveWithObject: true })));
   const width = Math.max(...resized.map(p => p.info.width));
   let height = 0;
