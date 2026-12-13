@@ -1,5 +1,7 @@
+import { sharedRead } from "./shared-read";
 import { createHash } from "node:crypto";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync } from "node:fs";
+import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import PDFDocument from "pdfkit";
@@ -24,6 +26,22 @@ function assetPath(name: string): string {
   if (!found) throw new Error(`PDF resursu tapılmadı: ${name}`);
   return found;
 }
+// Only static build assets are shared here. User signatures are looked up for
+// each request and remain part of its render key. Failed reads are retryable.
+const assets = new Map<string, Promise<Buffer>>();
+function asset(name: string) {
+  let loading = assets.get(name);
+  if (!loading) {
+    loading = readFile(assetPath(name)).catch(error => {
+      assets.delete(name);
+      throw error;
+    });
+    assets.set(name, loading);
+  }
+  return loading;
+}
+let processedStamp: Promise<Buffer> | undefined;
+
 /**
  * The official stamp follows the recorded central warehouse chief approval (step 1), not the later leadership decision.
  * A cancelled request never carries the stamp. Older final-approved requests retain their historical stamp.
@@ -59,6 +77,11 @@ export async function renderDocumentPdf(request: PdfRequest, type: DocumentType,
   const key = createHash("sha1").update(JSON.stringify([type, !!options.draft, !!options.hideInternalApproval, request.documentNumber, request.number, request.createdAt, request.sender, request.status, request.approvals, request.decidedAt, request.decidedByName, document, signatures && [signatures.chief, signatures.handover].map((f) => f && [f.name, f.organization, f.phone, f.image && createHash("sha1").update(f.image).digest("hex")])])).digest("hex");
   const known = cache.get(key);
   if (known) return known;
+  // Join only identical renderings, after authorization and signature selection.
+  return sharedRead(["bot-pdf", key], () => makeDocument(key, request, type, document, options, signatures));
+}
+
+async function makeDocument(key: string, request: PdfRequest, type: DocumentType, document: BotDocument, options: PdfOptions, signatures: Signatures | null) {
   // Normalize ink only at render time: retain the stored original signature and its approval gates.
   // A small expansion of the ink mask improves print legibility without changing
   // the original stored image or the signature/stamp size on the page.
@@ -123,8 +146,14 @@ export async function renderDocumentPdf(request: PdfRequest, type: DocumentType,
   const blueSignatures = signatures ? { chief: await blueInk(signatures.chief), handover: await blueInk(signatures.handover) } : null;
   let printStamp: Buffer | undefined;
   if (!options.draft && isStamped(request)) {
-    try { printStamp = await strengthenInk(readFileSync(assetPath("stamp-central.png")), [27, 58, 151], 1); }
-    catch { /* keep the original stamp as a fallback */ }
+    try {
+      const original = await asset("stamp-central.png");
+      processedStamp ??= strengthenInk(original, [27, 58, 151], 1).catch(() => {
+        processedStamp = undefined;
+        return original;
+      });
+      printStamp = await processedStamp;
+    } catch { /* a missing optional stamp must not make the document unreadable */ }
   }
   const made = await drawDocumentPdf(request, type, document, options, blueSignatures, printStamp);
   if (cache.size >= CACHE_MAX) cache.delete(cache.keys().next().value!);
@@ -132,24 +161,27 @@ export async function renderDocumentPdf(request: PdfRequest, type: DocumentType,
   return made;
 }
 
-function drawDocumentPdf(request: PdfRequest, type: DocumentType, document: BotDocument, options: PdfOptions, signatures: Signatures | null, printStamp?: Buffer): Promise<Buffer> {
+async function drawDocumentPdf(request: PdfRequest, type: DocumentType, document: BotDocument, options: PdfOptions, signatures: Signatures | null, printStamp?: Buffer): Promise<Buffer> {
   const draft = !!options.draft;
   const release = isReleaseLike(type);
-  return new Promise((resolve, reject) => {
-    const pdf = new PDFDocument({ size: "A4", margin: 36, font: assetPath("DejaVuSans.ttf"), info: { Title: draft ? DOCUMENT_TITLES[type] : `${DOCUMENT_TITLES[type]} №${request.documentNumber ?? request.number}` } });
+  const [regular, bold, logo] = await Promise.all([asset("DejaVuSans.ttf"), asset("DejaVuSans-Bold.ttf"), asset("logo.png")]);
+  return new Promise<Buffer>((resolve, reject) => {
+    // Skip PDFKit's file-based default and select the cached font below.
+    const pdf = new PDFDocument({ size: "A4", margin: 36, font: "", info: { Title: draft ? DOCUMENT_TITLES[type] : `${DOCUMENT_TITLES[type]} №${request.documentNumber ?? request.number}` } });
     const chunks: Buffer[] = [];
     pdf.on("data", (c: Buffer) => chunks.push(c));
     pdf.on("end", () => resolve(Buffer.concat(chunks)));
     pdf.on("error", reject);
-    pdf.registerFont("regular", assetPath("DejaVuSans.ttf"));
-    pdf.registerFont("bold", assetPath("DejaVuSans-Bold.ttf"));
+    pdf.registerFont("regular", regular);
+    pdf.registerFont("bold", bold);
+    pdf.font("regular");
     const left = 36, width = pdf.page.width - 72, bottom = () => pdf.page.height - 50;
     const line = (y: number) => pdf.moveTo(left, y).lineTo(left + width, y).lineWidth(0.6).strokeColor("#30465f").stroke();
     const need = (height: number) => { if (pdf.y + height > bottom()) pdf.addPage(); };
     const heading = (label: string) => { pdf.font("bold").fontSize(10.5).fillColor("#0b1f3a").text(label, left, pdf.y); pdf.y += 3; };
 
     // Head: logo, title (and the release act's subtitle).
-    pdf.image(readFileSync(assetPath("logo.png")), left, 36, { height: 38 });
+    pdf.image(logo, left, 36, { height: 38 });
     pdf.font("bold").fontSize(14).fillColor("#0b1f3a").text(DOCUMENT_TITLES[type], left + 110, 36, { width: width - 110, align: "center" });
     pdf.font("regular").fontSize(8.5).fillColor("#4b6078").text(DOCUMENT_SUBTITLES[type], left + 110, pdf.y + 2, { width: width - 110, align: "center" });
     pdf.y = 82;
@@ -283,7 +315,7 @@ function drawDocumentPdf(request: PdfRequest, type: DocumentType, document: BotD
         // It overlaps the lower edge of the table a little, as a real stamp does, and shrinks rather than start a second page.
         const y = pdf.y - 22;
         const size = Math.max(70, Math.min(104, bottom() - 30 - y));
-        try { pdf.image(printStamp ?? readFileSync(assetPath("stamp-central.png")), left + width - size - 14, y, { fit: [size, size] }); }
+        try { if (printStamp) pdf.image(printStamp, left + width - size - 14, y, { fit: [size, size] }); }
         catch { /* a missing stamp file never breaks the document; the approval line below is still written */ }
         pdf.y = Math.max(pdf.y, y + size);
       }

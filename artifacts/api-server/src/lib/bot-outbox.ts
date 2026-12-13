@@ -85,7 +85,8 @@ export async function enqueueDecisionNotices(tx: Tx, request: { id: number; send
     if (own) ids.push(own);
   }
   if (request.requestType === "leadership_act" && request.status === "approved" && request.approvals?.some(a => a.role === "central" && a.step === 2 && a.final && a.status === "approved")) {
-    const matches = (await tx.select().from(botNumbersTable)).filter(n => n.isActive && n.approvalInformation);
+    const matches = await tx.select({ phone: botNumbersTable.phone }).from(botNumbersTable)
+      .where(and(eq(botNumbersTable.isActive, true), eq(botNumbersTable.approvalInformation, true)));
     for (const recipient of matches) { const id = await enqueueBotNotice(tx, request.id, "central_information", recipient.phone); if (id) ids.push(id); }
   }
   const received = await tx.select({ phone: botOutboxTable.recipientPhone }).from(botOutboxTable)

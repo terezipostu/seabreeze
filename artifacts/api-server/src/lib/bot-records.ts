@@ -66,10 +66,34 @@ export async function warehouseViewNumber(id: number): Promise<number | undefine
   return row?.viewNumber;
 }
 
-export function serializeBotMedia(row: BotMediaRow) {
+const mediaFields = {
+  id: botMediaTable.id, requestId: botMediaTable.requestId, mimeType: botMediaTable.mimeType,
+  size: botMediaTable.size, caption: botMediaTable.caption, createdAt: botMediaTable.createdAt,
+};
+const noticeFields = {
+  id: botOutboxTable.id, requestId: botOutboxTable.requestId, kind: botOutboxTable.kind,
+  status: botOutboxTable.status, reason: botOutboxTable.reason, delivery: botOutboxTable.delivery,
+  deliveryError: botOutboxTable.deliveryError, attempts: botOutboxTable.attempts,
+  sentAt: botOutboxTable.sentAt, deliveredAt: botOutboxTable.deliveredAt,
+};
+type Media = Pick<BotMediaRow, keyof typeof mediaFields>;
+type Notice = Pick<BotOutboxRow, keyof typeof noticeFields>;
+
+// Preserve database order within a request. Never join unrelated media to a row.
+function byRequest<T extends { requestId: number | null }>(records: T[]) {
+  const groups = new Map<number, T[]>();
+  for (const record of records) {
+    if (record.requestId === null) continue;
+    const group = groups.get(record.requestId);
+    if (group) group.push(record);
+    else groups.set(record.requestId, [record]);
+  }
+  return groups;
+}
+export function serializeBotMedia(row: Media) {
   return { id: row.id, mimeType: row.mimeType, size: row.size, caption: row.caption, createdAt: row.createdAt };
 }
-function serializeNotice(row: BotOutboxRow | undefined) {
+function serializeNotice(row: Notice | undefined) {
   return row ? {
     state: row.status, reason: row.reason, delivery: row.delivery, deliveryError: row.deliveryError,
     attempts: row.attempts, sentAt: row.sentAt, deliveredAt: row.deliveredAt,
@@ -79,9 +103,14 @@ function serializeNotice(row: BotOutboxRow | undefined) {
  * The request goes to several people: the panel shows the notice that needs attention first (one that is waiting or
  * failing), otherwise one that went out. Rows made unnecessary (decided before they went out) count last.
  */
-function managerNoticeOf(rows: BotOutboxRow[]): BotOutboxRow | undefined {
-  const rank = (n: BotOutboxRow) => (n.status === "waiting" ? 0 : n.status === "pending" ? 1 : n.delivery === "failed" ? 2 : n.status === "sent" ? 3 : 4);
-  return [...rows].sort((a, b) => rank(a) - rank(b) || a.id - b.id)[0];
+function managerNoticeOf(rows: Notice[]): Notice | undefined {
+  const rank = (n: Notice) => (n.status === "waiting" ? 0 : n.status === "pending" ? 1 : n.delivery === "failed" ? 2 : n.status === "sent" ? 3 : 4);
+  let best: Notice | undefined;
+  for (const n of rows) {
+    if (n.kind !== "manager_request") continue;
+    if (!best || rank(n) < rank(best) || (rank(n) === rank(best) && n.id < best.id)) best = n;
+  }
+  return best;
 }
 /** The request's status and its notices are separate facts: a notice that did not arrive never changes the status. */
 /**
@@ -95,7 +124,7 @@ function waitingForOf(row: BotRequestRow): "chief" | "leadership" | "final" | nu
   if (open.some((a) => !a.hidden)) return "chief";
   return open.length ? "leadership" : null;
 }
-function serializeRequest(row: BotRequestRow, media: BotMediaRow[], notices: BotOutboxRow[], actor?: User, viewNumber?: number) {
+function serializeRequest(row: BotRequestRow, media: Media[], notices: Notice[], actor?: User, viewNumber?: number) {
   const privileged = actor?.role === "admin" || actor?.role === "super_admin";
   const restricted = row.centralRelated && !privileged;
   const privateDecision = restricted && (row.approvals ?? []).some(a => a.role === "central" && (a.step === 2 || a.hidden) && a.status !== "pending" && a.numberId === row.decidedByNumberId);
@@ -107,11 +136,19 @@ function serializeRequest(row: BotRequestRow, media: BotMediaRow[], notices: Bot
     ...(viewNumber !== undefined ? { number: viewNumber, documentNumber: viewNumber } : {}),
     ...(privateDecision ? { decidedByName: null, decidedAt: null, decidedVia: null } : {}), waitingFor: viewNumber !== undefined ? null : restricted && row.status === "pending" ? "chief" as const : waitingForOf(row),
     approvals: row.approvals ? row.approvals.filter(a => !a.superseded && (!restricted || (!a.hidden && a.step !== 2))).map(({ group: _group, superseded: _superseded, hidden: _hidden, ...a }) => a) : row.approvals, media: media.map(serializeBotMedia),
-    managerNotice: serializeNotice(managerNoticeOf(notices.filter((n) => n.requestId === row.id && n.kind === "manager_request"))),
-    requesterNotice: serializeNotice(notices.find((n) => n.requestId === row.id && n.kind === "requester_decision")),
+    managerNotice: serializeNotice(managerNoticeOf(notices)),
+    requesterNotice: serializeNotice(notices.find((n) => n.kind === "requester_decision")),
   };
 }
-const noticesOf = (ids: number[]) => ids.length ? db.select().from(botOutboxTable).where(inArray(botOutboxTable.requestId, ids)) : Promise.resolve([] as BotOutboxRow[]);
+const noticesOf = async (ids: number[]): Promise<Notice[]> => ids.length
+  ? db.select(noticeFields).from(botOutboxTable).where(and(
+      inArray(botOutboxTable.requestId, ids),
+      inArray(botOutboxTable.kind, ["manager_request", "requester_decision"]),
+    ))
+  : [];
+const mediaOf = async (ids: number[]): Promise<Media[]> => ids.length
+  ? db.select(mediaFields).from(botMediaTable).where(inArray(botMediaTable.requestId, ids)).orderBy(botMediaTable.id)
+  : [];
 type Filters = { search?: string; dateFrom?: string; dateTo?: string; page?: number };
 function period(input: Filters) {
   for (const date of [input.dateFrom, input.dateTo]) {
@@ -185,11 +222,10 @@ export async function listBotRequests(input: Filters & {
     loadPage(),
   ]);
   const ids = rows.map(({ row }) => row.id);
-  const loadMedia = async (): Promise<BotMediaRow[]> => ids.length
-    ? await db.select().from(botMediaTable).where(inArray(botMediaTable.requestId, ids)).orderBy(botMediaTable.id)
-    : [];
-  const [media, notices] = await Promise.all([loadMedia(), noticesOf(ids)]);
-  return { items: rows.map(({ row, viewNumber }) => serializeRequest(row, media.filter(m => m.requestId === row.id), notices, actor, viewNumber)), total: total!.n, page, pageSize };
+  const [media, notices] = await Promise.all([mediaOf(ids).then(byRequest), noticesOf(ids).then(byRequest)]);
+  const items = rows.map(({ row, viewNumber }) =>
+    serializeRequest(row, media.get(row.id) ?? [], notices.get(row.id) ?? [], actor, viewNumber));
+  return { items, total: total!.n, page, pageSize };
 }
 export type MyRequestType = "entry" | "exit" | "declaration" | "release_act";
 /**
@@ -228,9 +264,9 @@ export async function listMyRequests(actor: User, input: Filters & { type?: MyRe
     else if (g.requestType === "release_act") stats.releaseAct += g.n;
     else stats[g.kind] += g.n;
   }
-  const media = rows.length ? await db.select().from(botMediaTable).where(inArray(botMediaTable.requestId, rows.map((r) => r.id))).orderBy(botMediaTable.id) : [];
+  const media = byRequest(await mediaOf(rows.map((r) => r.id)));
   // The delivery details of the managers' notices are no business of the requester.
-  return { stats, items: rows.map((r) => serializeRequest(r, media.filter((m) => m.requestId === r.id), [], actor)), total: total!.n, page, pageSize };
+  return { stats, items: rows.map((r) => serializeRequest(r, media.get(r.id) ?? [], [], actor)), total: total!.n, page, pageSize };
 }
 export async function countBotRequests(sourceKind?: "warehouse") {
   const [row] = await db.select({ pending: count() }).from(botRequestsTable)
@@ -263,8 +299,8 @@ export async function decideBotRequest(id: number, status: "approved" | "cancell
   // After the commit. A notice that cannot go out stays queued; the decision is already final.
   if (decided.notices.length) await kickBotOutbox(decided.notices, botServices);
   const row = decided.row;
-  const media = await db.select().from(botMediaTable).where(eq(botMediaTable.requestId, id)).orderBy(botMediaTable.id);
-  return serializeRequest(row, media, await noticesOf([id]), actor);
+  const [media, notices] = await Promise.all([mediaOf([id]), noticesOf([id])]);
+  return serializeRequest(row, media, notices, actor);
 }
 export async function listBotArchive(input: Filters) {
   const range = period(input), page = input.page ?? 1, pageSize = 20;
