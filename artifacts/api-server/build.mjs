@@ -15,6 +15,12 @@ async function buildAll() {
   await rm(distDir, { recursive: true, force: true });
 
   await esbuild({
+    entryPoints: [path.resolve(artifactDir, "src/lib/hauling/receipt-worker.ts")],
+    outfile: path.join(distDir, "receipt-worker.mjs"),
+    bundle: true, platform: "node", format: "esm",
+  });
+
+  await esbuild({
     entryPoints: [path.resolve(artifactDir, "src/index.ts")],
     platform: "node",
     bundle: true,
