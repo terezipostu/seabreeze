@@ -1,3 +1,4 @@
+import { useDashboardFigures } from "@/lib/panel-performance";
 import { Link } from "wouter";
 import { ArrowRight, Boxes, Clock3, Container, Truck } from "lucide-react";
 import { getGetHaulingDashboardQueryKey, useGetHaulingDashboard, getGetHaulingFiltersQueryKey, useGetHaulingFilters } from "@workspace/api-client-react";
@@ -37,6 +38,7 @@ export default function Dashboard() {
   const names = useGetHaulingFilters({ query: { queryKey: getGetHaulingFiltersQueryKey(), enabled: leadership, staleTime: 15_000, refetchInterval: 30_000 } });
   const q = useGetHaulingDashboard(params, { query: { queryKey: getGetHaulingDashboardQueryKey(params), refetchInterval: HAULING_REFRESH_MS } });
   const d = q.isError ? undefined : q.data;
+  useDashboardFigures("hauling", !!d && !q.isPlaceholderData);
   const openShifts = leadership ? d?.currentOpenShifts ?? 0 : d?.points.filter((p) => p.openShiftNo !== null).length ?? 0;
   const pointCount = leadership ? d?.currentPointCount ?? 0 : d?.points.length ?? 0;
   const pointFiltersActive = leadership && dashboardPointFiltersActive(period.key, filters.params);

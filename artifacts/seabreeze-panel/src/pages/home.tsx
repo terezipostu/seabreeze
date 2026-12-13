@@ -1,3 +1,4 @@
+import { useDashboardFigures } from "@/lib/panel-performance";
 import { shiftQuery } from "@/lib/department-queries";
 import { useViewState } from "@/lib/view-memory";
 import { liveInterval } from "@/lib/live-updates";
@@ -236,6 +237,7 @@ function ManagementDashboard() {
   const { picker, period } = useDashboardPeriod();
   const q = useGetDashboardSummary(period, { query: { queryKey: getGetDashboardSummaryQueryKey(period), refetchInterval: liveInterval(30_000) } });
   const d = q.data;
+  useDashboardFigures("scale", !!d && !q.isPlaceholderData);
   const openTv = useOpenTv();
   return (
     <Page
@@ -305,6 +307,7 @@ function ShiftHome() {
     refetchInterval: liveInterval(30_000),
   });
   const s = q.data;
+  useDashboardFigures("scale", !!s && !q.isPlaceholderData);
   const canCreate = canAny("records.create.scale", "records.create.other");
   return (
     <Page title={t("shift.title")} sub={session.user.fullName}>

@@ -28,3 +28,20 @@ test("the last 60 requests drive the median and nearest-rank p95, and the last f
   assert.equal(sample.stalls, 1);
   assert.deepEqual(sample.recent.map(r => r.ms), [60, 59, 58, 57, 56]);
 });
+
+test("figures track the selected dashboard once and ignore unrelated responses and abandoned visits", () => {
+  const data = measurements();
+  data.change(11, { department: "scale", at: 100 });
+  data.ready("hauling", 120);
+  assert.equal(data.read().figures, undefined);
+  data.ready("scale", 280);
+  data.ready("scale", 300);
+  assert.equal(data.read().figures, 180);
+  data.change(9, { department: "warehouse", at: 420 });
+  data.leave("warehouse");
+  data.ready("warehouse", 525);
+  assert.equal(data.read().figures, undefined);
+  data.change(13);
+  data.ready("scale", 800);
+  assert.equal(data.read().figures, undefined);
+});

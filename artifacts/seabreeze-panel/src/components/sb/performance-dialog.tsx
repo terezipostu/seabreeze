@@ -21,9 +21,10 @@ export default function PerformanceDialog({ onClose }: { onClose: () => void }) 
   }, []);
   const cards = [
     [t("perf.transition"), ms(sample.transition)],
+    [t("perf.figures"), ms(sample.figures)],
     [t("perf.median"), ms(sample.median)],
     [t("perf.p95"), ms(sample.p95)],
-    [t("perf.long"), sample.longTasks ? sample.stalls : "—"],
+
   ] as const;
   const max = Math.max(1, ...sample.recent.map(r => r.ms));
   return (
@@ -60,7 +61,10 @@ export default function PerformanceDialog({ onClose }: { onClose: () => void }) 
           ))}
         </section>
         <div className="flex items-center justify-between gap-2 border-t border-[#dce5ef] pt-3">
-          <span className="text-xs text-[#536980]">{t("perf.pending", { n: pending })}</span>
+          <div className="space-y-1 text-xs text-[#536980]">
+            <p>{t("perf.pending", { n: pending })}</p>
+            <p>{t("perf.stalls", { n: sample.longTasks ? sample.stalls : "—" })}</p>
+          </div>
           <Btn onClick={() => { resetMeasurements(); setSample(readMeasurements()); }} testId="performance-reset">
             <RotateCcw size={13} />{t("common.clear")}
           </Btn>

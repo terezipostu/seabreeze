@@ -3,7 +3,7 @@ import { useLocation } from "wouter";
 import { ChevronDown, ChevronRight, Container, Grid2x2, Lock, Scale, Tractor, Warehouse } from "lucide-react";
 import { Popover, PopoverAnchor, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { useQueryClient } from "@tanstack/react-query";
-import { startDashboardRead } from "@/lib/department-queries";
+import { prepareChoices, startDashboardRead } from "@/lib/department-queries";
 import { preloadRoute } from "@/lib/route-page";
 import { useAuth } from "@/lib/auth";
 import { useDepartment, type Department } from "@/lib/department";
@@ -39,15 +39,18 @@ const RESERVE_CELLS = 4;
 
 const departmentPath = (d: Department) => d === "scale" ? "/" : DEPARTMENT_PREFIX[d];
 
-/** Load code only, one authorized department at a time, while the browser
- * is idle. Data is still requested by the guarded screen on entry. */
+function limitedNetwork() {
+  const network = (navigator as Navigator & { connection?: { saveData?: boolean; effectiveType?: string } }).connection;
+  return network?.saveData || network?.effectiveType?.endsWith("2g");
+}
+
+/** Idle loading outside the visible chooser only warms code. */
 export function useWarmDepartments(online: boolean) {
   const { session } = useAuth();
   const { department } = useDepartment();
   const permissions = session.permissions;
   useEffect(() => {
-    const network = (navigator as Navigator & { connection?: { saveData?: boolean; effectiveType?: string } }).connection;
-    if (!online || network?.saveData || network?.effectiveType?.endsWith("2g")) return;
+    if (!online || limitedNetwork()) return;
     if (permissions.includes("myrequests.view") && !permissions.includes("records.view")) return;
     const paths = CARDS.filter(c => c.department !== department && permissions.includes(c.perm))
       .map(c => departmentPath(c.department));
@@ -101,7 +104,7 @@ export function useDepartmentPick() {
       }
       choose(d, ready, () => {
         if (saved || (d === "scale" ? outsideScale : !location.startsWith(target))) go(target);
-      });
+      }, target.split("?")[0] === departmentPath(d));
     },
     [choose, location, go, department, resume, client, role, can],
   );
@@ -118,7 +121,18 @@ type Variant = "window" | "panel" | "inline";
 export function DepartmentCards({ variant, onPicked }: { variant: Variant; onPicked?: () => void }) {
   const { can, session } = useAuth();
   const leadership = isLeadershipRole(session.user.role);
-  const { department: current } = useDepartment();
+  const { department: current, resume } = useDepartment();
+  const client = useQueryClient();
+  useEffect(() => {
+    if (document.hidden || limitedNetwork()) return;
+    const choices = CARDS.map(c => c.department).filter(d => d !== current && !resume(d));
+    let stop: (() => void) | undefined;
+    // Ignore a flyout that opens only as the pointer crosses the sidebar.
+    const timer = window.setTimeout(() => {
+      stop = prepareChoices(client, session, choices, () => !document.hidden && !limitedNetwork());
+    }, variant === "window" ? 0 : 120);
+    return () => { window.clearTimeout(timer); stop?.(); };
+  }, [client, current, resume, session, variant]);
   const pick = useDepartmentPick();
   /** The window shows square cards in a row; the sidebar menu is a vertical list, one department per line. */
   const list = variant !== "window";

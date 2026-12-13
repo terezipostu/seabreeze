@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { onlineManager, QueryClient } from "@tanstack/react-query";
-import { getGetDashboardSummaryQueryKey, getGetHaulingDashboardQueryKey } from "@workspace/api-client-react";
-import { startDashboardRead, overviewQuery, shiftQuery } from "./department-queries";
+import { getGetMeQueryKey, type AuthSession, getGetDashboardSummaryQueryKey, getGetHaulingDashboardQueryKey } from "@workspace/api-client-react";
+import { prepareChoices, startDashboardRead, overviewQuery, shiftQuery } from "./department-queries";
 import { bakuYmd } from "./baku-time";
 
 test("transport, offline and unauthorized choices never prefetch department data", async () => {
@@ -70,4 +70,48 @@ test("clearing a session cancels the early request and discards its data", async
   await read;
   assert.ok(aborted);
   assert.equal(client.getQueryCache().getAll().length, 0);
+});
+
+test("visible choices start two reads, share a click and drop queued work on dismissal", async t => {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const session = client.setQueryData(getGetMeQueryKey(), {
+    user: { id: 4, role: "admin" }, permissions: ["records.view", "dashboard.full", "hauling.view", "warehouse.view"],
+  } as AuthSession)!;
+  const pending: Array<() => void> = [];
+  const paths: string[] = [];
+  t.mock.method(globalThis, "fetch", (url: string) => new Promise<Response>(resolve => {
+    paths.push(String(url));
+    pending.push(() => resolve(Response.json({ total: 1 })));
+  }));
+  try {
+    const stop = prepareChoices(client, session, ["hauling", "scale", "warehouse"], () => true);
+    assert.equal(paths.length, 2);
+    const clicked = startDashboardRead(client, "scale", "admin", () => true);
+    assert.equal(paths.length, 2);
+    stop();
+    pending.forEach(finish => finish());
+    await clicked;
+    assert.equal(paths.length, 2);
+    assert(!paths.some(path => path.includes("cargo")));
+  } finally { client.clear(); }
+});
+
+test("a hidden chooser, removed session or missing permission never starts an extra read", async t => {
+  const client = new QueryClient();
+  const session = client.setQueryData(getGetMeQueryKey(), {
+    user: { id: 7, role: "admin" }, permissions: ["warehouse.view"],
+  } as AuthSession)!;
+  const paths: string[] = [];
+  t.mock.method(globalThis, "fetch", async (url: string) => {
+    paths.push(String(url));
+    return Response.json({});
+  });
+  prepareChoices(client, session, ["warehouse"], () => false);
+  prepareChoices(client, session, ["scale", "hauling", "transport", "warehouse"], () => true);
+  await new Promise(resolve => setTimeout(resolve, 10));
+  assert.equal(paths.length, 1);
+  assert.match(paths[0]!, /^\/api\/cargo\/overview/);
+  client.clear();
+  prepareChoices(client, session, ["warehouse"], () => true);
+  assert.equal(paths.length, 1);
 });

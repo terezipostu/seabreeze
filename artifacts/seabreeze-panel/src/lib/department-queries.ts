@@ -2,7 +2,7 @@ import { onlineManager, type QueryClient } from "@tanstack/react-query";
 import {
   customFetch, getDashboardSummary, getGetDashboardSummaryQueryKey,
   getGetHaulingDashboardQueryKey, getHaulingDashboard, getGetShiftSummaryQueryKey,
-  type ShiftSummary,
+  getGetMeQueryKey, type AuthSession, type ShiftSummary,
 } from "@workspace/api-client-react";
 import type { Department } from "./department";
 import { bakuYmd } from "./baku-time";
@@ -26,9 +26,8 @@ export function overviewQuery<T>(params: string) {
   };
 }
 
-/** Called only on a confirmed click while the first dashboard module is loading.
- * The mounted page observes the same query, including normal live invalidation.
- * Hover and idle preloads never fetch data. Restored views own their filters. */
+/** The picker, a confirmed click and the mounted screen use the same key.
+ * Restored views own their filters. Never trigger a refresh mutation here. */
 export function startDashboardRead(
   client: QueryClient, department: Department, role: string, can: (perm: string) => boolean,
 ) {
@@ -56,4 +55,29 @@ export function startDashboardRead(
     return client.prefetchQuery(overviewQuery(params.toString()));
   }
   return undefined;
+}
+
+// A visible picker overlaps the user's decision with at most two summary
+// requests. Never poll in the background or speculate about saved filters.
+export function prepareChoices(
+  client: QueryClient, session: Pick<AuthSession, "permissions" | "user">,
+  choices: Department[], visible: () => boolean,
+) {
+  const queue = [...new Set(choices)];
+  let stopped = false;
+  const allowed = new Set<string>(session.permissions);
+  const can = (permission: string) => allowed.has(permission);
+  const next = async () => {
+    while (!stopped && queue.length && visible() && onlineManager.isOnline()) {
+      const current = client.getQueryData<AuthSession>(getGetMeQueryKey());
+      if (current !== session) return;
+      const department = queue.shift()!;
+      await startDashboardRead(client, department, session.user.role, can);
+      // Leave already-started requests alone. A mounted observer can now own
+      // them, and the normal query cache cancellation handles sign-out.
+    }
+  };
+  void next();
+  void next();
+  return () => { stopped = true; };
 }

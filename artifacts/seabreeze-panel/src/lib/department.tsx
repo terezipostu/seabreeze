@@ -50,7 +50,7 @@ export function clearStoredDepartment() {
 type Ctx = {
   department: Department | null;
   resume: (d: Department) => string | undefined;
-  choose: (d: Department, ready: Promise<unknown> | undefined, navigate: () => void) => void;
+  choose: (d: Department, ready: Promise<unknown> | undefined, navigate: () => void, dashboard: boolean) => void;
   /** Back to the department window (the «Şöbələr» menu entry). */
   reset: () => void;
 };
@@ -79,12 +79,14 @@ export function DepartmentProvider({ children }: { children: ReactNode }) {
     else views.current.delete(department);
   }, [department]);
   const switching = useRef(false);
-  const started = useRef<number | undefined>(undefined);
+  const started = useRef<{ at: number; dashboard: boolean } | undefined>(undefined);
   useLayoutEffect(() => {
-    const at = started.current;
+    const timing = started.current;
     started.current = undefined;
-    if (department && at !== undefined) {
-      window.dispatchEvent(new CustomEvent("sb:department-commit", { detail: performance.now() - at }));
+    if (department && timing) {
+      window.dispatchEvent(new CustomEvent("sb:department-commit", {
+        detail: { ...timing, department, duration: performance.now() - timing.at },
+      }));
     }
   }, [department]);
   useLayoutEffect(() => {
@@ -94,7 +96,7 @@ export function DepartmentProvider({ children }: { children: ReactNode }) {
   }, [department]);
   const [waiting, setWaiting] = useState(false);
   useLayoutEffect(() => () => { pending.current++; }, []);
-  const choose = useCallback<Ctx["choose"]>((d, ready, navigate) => {
+  const choose = useCallback<Ctx["choose"]>((d, ready, navigate, dashboard) => {
     const request = ++pending.current;
     const at = performance.now();
     const from = window.location.href;
@@ -108,7 +110,7 @@ export function DepartmentProvider({ children }: { children: ReactNode }) {
         /* storage disabled */
       }
       if (department !== d) {
-        started.current = at;
+        started.current = { at, dashboard };
         remember();
         // Avoid forcing a layout of the new screen just to scroll from 0 to 0.
         switching.current = !!(views.current.get(d)?.top || window.scrollY);

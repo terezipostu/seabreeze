@@ -1,3 +1,4 @@
+import { useDashboardFigures } from "@/lib/panel-performance";
 import { useMemo } from "react";
 import { Link } from "wouter";
 import { addDays, differenceInCalendarDays, isSameMonth } from "date-fns";
@@ -15,6 +16,7 @@ const STATUS_ORDER: MachineStatus[] = ["working", "idle", "repair", "rented_out"
 const STATUS_COLOR: Record<MachineStatus, string> = { working: "#1e6fd9", idle: "#b8cde8", repair: "#d98a84", rented_out: "#4fb38f" };
 
 export default function TransportDashboard() {
+  useDashboardFigures("transport", true);
   const { state, project, counterparty, machine, operator } = useTransport();
   const now = new Date();
 
