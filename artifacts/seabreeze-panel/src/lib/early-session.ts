@@ -1,6 +1,6 @@
 import type { FirstSession } from "./department-queries";
 import { customFetch } from "@workspace/api-client-react/custom-fetch";
-import { canPrepareRead, entryRequest } from "./entry-hint";
+import { canPrepareRead, entryRequest, overviewHint } from "./entry-hint";
 import { readStoredDepartment } from "./stored-department";
 import { CHANNEL, SESSION_CHANGED } from "./offline/session-channel";
 
@@ -34,13 +34,14 @@ function begin() {
   let language = "az";
   try { if (localStorage.getItem("sb.lang") === "ru") language = "ru"; } catch { /* default */ }
   const department = readStoredDepartment();
-  const request = entryRequest(department);
+  const hint = overviewHint(department, "/" + path);
+  const landing = department ?? ("picker" as const);
   const response = customFetch<FirstSession>("/api/auth/me", {
     signal: controller.signal,
     cache: "no-store",
     headers: {
-      ...request?.headers, "X-Language": language,
-      ...(department && request ? { "X-SB-Overview": "1" } : {}),
+      "X-Language": language,
+      ...(hint ? { "X-SB-Start": hint, "X-SB-Overview": "2" } : {}),
     },
   });
   // A normal 401 can arrive before the first observer subscribes.
@@ -64,8 +65,8 @@ function begin() {
     signal.addEventListener("abort", cancel, { once: true });
     return response.then(session => changed ? undefined : ({
       session,
-      department: !signal.aborted && canPrepareRead() && url === location.href &&
-        performance.now() - started < 2500 && department === readStoredDepartment() ? department : null,
+      department: hint && !signal.aborted && canPrepareRead() && url === location.href &&
+        performance.now() - started < 2500 && department === readStoredDepartment() ? landing : null,
     }), error => {
       if (changed && !signal.aborted) return undefined;
       throw error;

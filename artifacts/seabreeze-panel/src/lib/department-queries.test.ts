@@ -5,6 +5,7 @@ import { onlineManager, QueryClient, QueryObserver } from "@tanstack/react-query
 import { getGetMeQueryKey, type AuthSession, getGetDashboardSummaryQueryKey, getGetHaulingDashboardQueryKey } from "@workspace/api-client-react";
 import { landingKey, receiveSession, prepareChoices, prepareFirstVisits, startDashboardRead, overviewQuery, shiftQuery } from "./department-queries";
 import { bakuYmd } from "./baku-time";
+import { createLiveRefresh } from "./live-updates";
 
 test("transport, offline and unauthorized choices never prefetch department data", async () => {
   const client = new QueryClient();
@@ -366,4 +367,99 @@ test("a picker skips an invalidated or still rechecking saved session", async t 
   prepareChoices(client, session, ["warehouse"], () => true);
   assert.equal(fetch.mock.callCount(), 0);
   client.clear();
+});
+
+test("chooser snapshots share the real keys, expire unused and drop on live updates", t => {
+  t.mock.timers.enable({ apis: ["setTimeout", "Date"], now: Date.parse("2026-12-12T20:01:00Z") });
+  const qc = new QueryClient();
+  const live = createLiveRefresh(qc);
+  try {
+    const session = {
+      user: { id: 1, role: "admin" },
+      permissions: ["records.view", "dashboard.full", "hauling.view", "warehouse.view", "transport.view"],
+    } as AuthSession;
+    const day = bakuYmd();
+    const period = { dateFrom: day, dateTo: day };
+    const scale = getGetDashboardSummaryQueryKey(period);
+    const hauling = getGetHaulingDashboardQueryKey({});
+    const warehouse = overviewQuery(new URLSearchParams({ ...period, page: "1" }).toString()).queryKey;
+    const dashboardChoices = ["scale", "shift", "warehouse", "hauling"].map(kind =>
+      ({ kind, day, language: "az", data: { kind } }));
+    const response = { ...session, dashboardChoices };
+    assert.deepEqual(receiveSession(qc, response, "scale", "az"), session);
+    assert.equal(qc.getQueryCache().getAll().length, 3);
+    assert.deepEqual(qc.getQueryData(scale), { kind: "scale" });
+    assert.deepEqual(qc.getQueryData(warehouse), { kind: "warehouse" });
+    assert.deepEqual(qc.getQueryData(hauling), { kind: "hauling" });
+    live.refresh(["requests"]);
+    assert.equal(qc.getQueryState(warehouse), undefined);
+    t.mock.timers.tick(2001);
+    assert.equal(qc.getQueryState(hauling), undefined);
+    assert.deepEqual(qc.getQueryData(scale), { kind: "scale" });
+    qc.clear();
+    for (const target of ["picker", "transport"] as const) {
+      assert.deepEqual(receiveSession(qc, response, target, "az"), session);
+      assert.equal(qc.getQueryCache().getAll().length, 3);
+      live.refresh();
+      assert.equal(qc.getQueryCache().getAll().length, 0);
+    }
+  } finally { live.dispose(); qc.clear(); }
+});
+
+test("a chooser never fills mismatched accounts, days, language, permissions or a newer query", () => {
+  const qc = new QueryClient();
+  const session = { user: { id: 1, role: "manager" }, permissions: ["hauling.view"] } as AuthSession;
+  const day = bakuYmd();
+  const key = getGetHaulingDashboardQueryKey({ dateFrom: day, dateTo: day });
+  const data = { items: [1] };
+  const view = { day, language: "ru", data, kind: "hauling" };
+  const response = { ...session, dashboardChoices: [view, { ...view, kind: "warehouse" }] };
+  try {
+    assert.deepEqual(receiveSession(qc, response, null, "ru"), session);
+    receiveSession(qc, response, "picker", "az");
+    receiveSession(qc, { ...response, dashboardChoices: [{ ...view, day: "2025-01-01" }] }, "picker", "ru");
+    assert.equal(qc.getQueryCache().getAll().length, 0);
+    for (const saved of [{ ...session, user: { id: 2, role: "manager" } }, { ...session, permissions: [] }]) {
+      qc.setQueryData(getGetMeQueryKey(), saved);
+      receiveSession(qc, response, "picker", "ru");
+      assert.equal(qc.getQueryState(key), undefined);
+    }
+    qc.clear();
+    receiveSession(qc, response, "picker", "ru");
+    assert.equal(qc.getQueryCache().getAll().length, 1);
+    assert.deepEqual(qc.getQueryData(key), data);
+    qc.setQueryData(key, { newer: true });
+    receiveSession(qc, response, "picker", "ru");
+    assert.deepEqual(qc.getQueryData(key), { newer: true });
+  } finally { qc.clear(); }
+});
+
+test("an unused pre-stream choice refreshes once while live, preserving figures during the read", async t => {
+  t.mock.timers.enable({ apis: ["setTimeout", "Date"], now: Date.parse("2026-12-12T20:01:00Z") });
+  const client = new QueryClient();
+  const day = bakuYmd();
+  const session = client.setQueryData(getGetMeQueryKey(), {
+    user: { id: 1, role: "admin" }, permissions: ["hauling.view"],
+  } as AuthSession)!;
+  const key = getGetHaulingDashboardQueryKey({});
+  receiveSession(client, {
+    ...session, dashboardChoices: [{ day, kind: "hauling", language: "az", data: { n: 1 } }],
+  }, "transport", "az");
+  let finish!: () => void;
+  const fetch = t.mock.method(globalThis, "fetch", () => new Promise<Response>(resolve => {
+    finish = () => resolve(Response.json({ n: 2 }));
+  }));
+  const stop = prepareFirstVisits(client, session, ["hauling"], () => true, () => true);
+  try {
+    t.mock.timers.tick(1000);
+    assert.equal(fetch.mock.callCount(), 0);
+    t.mock.timers.tick(300);
+    assert.equal(fetch.mock.callCount(), 1);
+    assert.deepEqual(client.getQueryData(key), { n: 1 });
+    finish();
+    await new Promise(resolve => setImmediate(resolve));
+    t.mock.timers.tick(5000);
+    assert.deepEqual(client.getQueryData(key), { n: 2 });
+    assert.equal(fetch.mock.callCount(), 1);
+  } finally { stop(); client.clear(); }
 });

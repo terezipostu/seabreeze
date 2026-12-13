@@ -49,7 +49,8 @@ export function useWarmDepartments(online: boolean) {
   const { department, resume } = useDepartment();
   const permissions = session.permissions;
   useEffect(() => {
-    if (!department || !online || !canPrepareRead()) return;
+    if (!online || !canPrepareRead()) return;
+    if (!department && !client.getQueryCache().getAll().find(q => q.meta?.landingChoice)) return;
     if (permissions.includes("myrequests.view") && !permissions.includes("records.view")) return;
     const candidates = CARDS.filter(c => c.department !== department && c.department !== "transport"
       && permissions.includes(c.perm) && !resume(c.department)).map(c => c.department);

@@ -16,6 +16,15 @@ export function entryHint(department: Department | null, path: string) {
   return undefined;
 }
 
+// Only a local, early session restore can ask for the department choices.
+// A deep link (including one with no remembered department) stays ordinary.
+export function overviewHint(department: Department | null, path: string) {
+  const home = path.replace(/\/$/, "") || "/";
+  if (!department) return home === "/" ? "picker" : undefined;
+  if (department === "transport") return home === "/neqliyyat" ? department : undefined;
+  return entryHint(department, path);
+}
+
 export function entryRequest(department: Department | null) {
   if (!canPrepareRead()) return;
   const path = location.pathname.slice(import.meta.env.BASE_URL.replace(/\/$/, "").length) || "/";
