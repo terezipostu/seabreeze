@@ -177,9 +177,7 @@ export function SkeletonRows({ rows = 6, className = "" }: { rows?: number; clas
   );
 }
 
-export function SkeletonBlock({ className = "" }: { className?: string }) {
-  return <Skeleton className={cn("bg-[#e6edf6]", className)} />;
-}
+export { SkeletonBlock } from "@/components/ui/skeleton";
 
 /** `summary` replaces the left-hand line where the rows are not records (a report counts rows). */
 export function Pager({ page, pageSize, total, shown, onPage, onPrepare, summary }: { onPrepare?: PrepareRead<number>; page: number; pageSize: number; total: number; shown: number; onPage: (p: number) => void; summary?: string }) {

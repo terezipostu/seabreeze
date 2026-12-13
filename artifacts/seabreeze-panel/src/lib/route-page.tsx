@@ -1,5 +1,5 @@
 import { useEffect, useState, type ComponentType } from "react";
-import { SkeletonBlock } from "@/components/sb/ui";
+import { SkeletonBlock } from "@/components/ui/skeleton";
 import { t } from "@/i18n";
 import { routeResource } from "./route-resource";
 

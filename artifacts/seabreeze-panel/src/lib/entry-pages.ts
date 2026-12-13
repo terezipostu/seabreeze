@@ -1,6 +1,6 @@
 import { Splash } from "@/components/sb/splash";
 import { canPrepareRead, overviewHint } from "./entry-hint";
-import { firstScreenHint } from "./early-session";
+import { firstScreenHint, pickerHintDelay } from "./early-session";
 import { readStoredDepartment } from "./stored-department";
 import { preloadRoute, routePage } from "./route-page";
 
@@ -24,7 +24,7 @@ export function prepareEntry() {
     // Importing SignedIn never mounts a screen or asks for department data.
     const timer = route === "/" ? window.setTimeout(() => {
       if (current()) void SignedIn.preload();
-    }, 180) : undefined;
+    }, pickerHintDelay()) : undefined;
     void hint.then(screen => {
       window.clearTimeout(timer);
       if (screen && current()) void (screen === "login" ? LoginPage : SignedIn).preload();

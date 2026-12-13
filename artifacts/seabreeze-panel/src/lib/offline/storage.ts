@@ -7,14 +7,21 @@ const STORES = ["kv", "ops"] as const;
 function openDb(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
     const req = indexedDB.open(DB_NAME, DB_VERSION);
+    let blocked = false;
     req.onupgradeneeded = () => {
       const db = req.result;
       if (!db.objectStoreNames.contains("kv")) db.createObjectStore("kv");
       if (!db.objectStoreNames.contains("ops")) db.createObjectStore("ops", { keyPath: "clientKey" });
     };
-    req.onsuccess = () => resolve(req.result);
+    req.onsuccess = () => {
+      if (blocked) req.result.close();
+      else resolve(req.result);
+    };
     req.onerror = () => reject(req.error ?? new Error("IndexedDB could not be opened"));
-    req.onblocked = () => reject(new Error("IndexedDB is blocked by another tab"));
+    req.onblocked = () => {
+      blocked = true;
+      reject(new Error("IndexedDB is blocked by another tab"));
+    };
   });
 }
 
@@ -25,31 +32,35 @@ function wait<T>(req: IDBRequest<T>): Promise<T> {
   });
 }
 
+// Open at most one connection per tab. A failed speculative open must not
+// disable the normal retry. Only the offline runtime starts transactions.
+let opening: Promise<IDBDatabase> | undefined;
+
+function database() {
+  if (opening) return opening;
+  const reset = () => { if (opening === current) opening = undefined; };
+  const current: Promise<IDBDatabase> = openDb().then(db => {
+    db.onversionchange = () => { db.close(); reset(); };
+    db.onclose = reset;
+    return db;
+  }, error => {
+    reset();
+    throw error;
+  });
+  opening = current;
+  return current;
+}
+
+export function preparePanelStorage() {
+  if (indexedDbAvailable()) void database().catch(() => undefined);
+}
+
 /**
  * The browser's own database. A transaction is asked to be flushed to disk
  * before it reports success («strict»): a record that was shown as kept must
  * survive the computer being switched off the next second.
  */
 export function indexedDbStorage(): OfflineStorage {
-  let opening: Promise<IDBDatabase> | null = null;
-  const database = () =>
-    (opening ??= openDb().then(
-      (db) => {
-        db.onversionchange = () => {
-          db.close();
-          opening = null;
-        };
-        db.onclose = () => {
-          opening = null;
-        };
-        return db;
-      },
-      (err) => {
-        opening = null;
-        throw err;
-      },
-    ));
-
   return {
     async tx<T>(fn: (tx: StoreTx) => Promise<T>): Promise<T> {
       const db = await database();

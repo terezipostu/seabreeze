@@ -58,8 +58,15 @@ export function useWarmDepartments(online: boolean) {
   useEffect(() => {
     if (!online || limitedNetwork()) return;
     if (permissions.includes("myrequests.view") && !permissions.includes("records.view")) return;
-    const paths = CARDS.filter(c => c.department !== department && permissions.includes(c.perm))
-      .map(c => departmentPath(c.department));
+    const choices = CARDS.filter(c => c.department !== department && permissions.includes(c.perm));
+    // Let the browser fetch permitted home code at low priority. Keep module
+    // execution staggered below, and leave the data queue independent.
+    if (canPrepareRead()) {
+      for (const choice of choices) {
+        document.dispatchEvent(new CustomEvent("sb:prepare-home", { detail: choice.department }));
+      }
+    }
+    const paths = choices.map(c => departmentPath(c.department));
     let stopped = false;
     let loading = false;
     let timer: number | undefined;

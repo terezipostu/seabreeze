@@ -2,6 +2,7 @@ import type { FirstSession } from "./department-queries";
 import { customFetch } from "@workspace/api-client-react/custom-fetch";
 import { canPrepareRead, entryRequest, overviewHint, screenHint } from "./entry-hint";
 import { readStoredDepartment } from "./stored-department";
+import { preparePanelStorage } from "./offline/storage";
 import { CHANNEL, SESSION_CHANGED } from "./offline/session-channel";
 
 // This small entry module can run before React and IndexedDB finish.
@@ -44,6 +45,9 @@ function begin() {
       ...(hint ? { "X-SB-Start": hint, "X-SB-Overview": "2" } : {}),
     },
   });
+  // Give the session request priority over optional route downloads.
+  preparePanelStorage();
+  document.dispatchEvent(new Event("sb:entry-request"));
   const screen = screenHint(response, controller.signal);
   function take(signal: AbortSignal) {
     if (url !== location.href || performance.now() - started >= 1500 || !canPrepareRead() || signal.aborted) {
@@ -74,7 +78,7 @@ function begin() {
       signal.removeEventListener("abort", cancel);
     });
   }
-  return { take, screen };
+  return { take, screen, started };
 }
 
 let claim: ReturnType<typeof begin>;
@@ -89,6 +93,12 @@ export function claimFirstSession(signal: AbortSignal) {
 
 export function firstScreenHint() {
   return claim?.screen;
+}
+
+// Measure the grace period from the actual GET. Loading the main bundle
+// and dictionary already consumed some (or all) of this time.
+export function pickerHintDelay() {
+  return claim ? Math.max(0, 75 - (performance.now() - claim.started)) : 0;
 }
 
 export function pendingDepartment() {

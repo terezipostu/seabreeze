@@ -7,7 +7,6 @@ import {
   type AuthSession,
 } from "@workspace/api-client-react";
 import { Splash } from "@/components/sb/splash";
-import { Btn, Modal, ModalFooter } from "@/components/sb/ui";
 import { useToast } from "@/hooks/use-toast";
 import { apiStatus } from "@/lib/format";
 import { LoginPage } from "@/lib/entry-pages";
@@ -30,6 +29,7 @@ type AuthCtx = {
   /** True when the user works with weighbridge trips (entry → on site → exit). The Excel operator only registers documents. */
   tracksTrips: boolean;
   logout: () => void;
+  confirmLogout: { count: number; stay: () => void; leave: () => void } | null;
 };
 
 const Ctx = createContext<AuthCtx | null>(null);
@@ -185,17 +185,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     visibleTypes,
     tracksTrips: visibleTypes === null || visibleTypes.includes("scale"),
     logout: () => void logout(),
+    confirmLogout: leaving === null ? null : {
+      count: leaving,
+      stay: () => setLeaving(null),
+      leave: () => { setLeaving(null); logoutM.mutate(); },
+    },
   };
   return (
     <Ctx.Provider value={value}>
       <Fragment key={signIn}>{children}</Fragment>
-      <Modal open={leaving !== null} onClose={() => setLeaving(null)} title={t("off.logout.title")}>
-        <p className="text-[13px] leading-relaxed text-[#30465f]" data-testid="text-logout-unsent">{t("off.logout.text", { n: leaving ?? 0 })}</p>
-        <ModalFooter>
-          <Btn variant="primary" onClick={() => setLeaving(null)} testId="button-logout-stay">{t("off.logout.stay")}</Btn>
-          <Btn variant="danger" onClick={() => { setLeaving(null); logoutM.mutate(); }} testId="button-logout-leave">{t("off.logout.leave")}</Btn>
-        </ModalFooter>
-      </Modal>
     </Ctx.Provider>
   );
 }

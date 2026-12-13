@@ -3,6 +3,7 @@ import { lazy, Suspense, useEffect, useRef, type ReactNode } from 'react';
 import { ErrorBoundary } from '@/components/error-boundary';
 import { Redirect, Route, Switch, useLocation } from 'wouter';
 import { useAuth } from '@/lib/auth';
+import { Btn, Modal, ModalFooter } from '@/components/sb/ui';
 import { isLeadershipHiddenSection } from '@/lib/leadership';
 import { useQueryClient } from '@tanstack/react-query';
 import { retainShellReads } from '@/lib/shell-reads';
@@ -292,6 +293,27 @@ function DepartmentGate() {
  * other account falls through to the usual screens.
  */
 export default function SignedIn() {
+  // The public entry can render without loading the panel's dialog controls.
+  const { confirmLogout } = useAuth();
+  return (
+    <>
+      <AuthenticatedRoutes />
+      {confirmLogout && (
+        <Modal open onClose={confirmLogout.stay} title={t('off.logout.title')}>
+          <p className="text-[13px] leading-relaxed text-[#30465f]" data-testid="text-logout-unsent">
+            {t('off.logout.text', { n: confirmLogout.count })}
+          </p>
+          <ModalFooter>
+            <Btn variant="primary" onClick={confirmLogout.stay} testId="button-logout-stay">{t('off.logout.stay')}</Btn>
+            <Btn variant="danger" onClick={confirmLogout.leave} testId="button-logout-leave">{t('off.logout.leave')}</Btn>
+          </ModalFooter>
+        </Modal>
+      )}
+    </>
+  );
+}
+
+function AuthenticatedRoutes() {
   useEntryReady();
   const [location] = useLocation();
   const { canAny, session } = useAuth();

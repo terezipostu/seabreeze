@@ -12,4 +12,8 @@ function Skeleton({
   );
 }
 
+export function SkeletonBlock({ className = "" }: { className?: string }) {
+  return <Skeleton className={cn("bg-[#e6edf6]", className)} />;
+}
+
 export { Skeleton };
