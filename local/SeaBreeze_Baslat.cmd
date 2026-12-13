@@ -3,7 +3,7 @@ setlocal EnableExtensions DisableDelayedExpansion
 set "PATH=%SystemRoot%\System32;%PATH%"
 chcp 65001 >nul
 title SeaBreeze - Panel
-echo SeaBreeze Construction - CMD 6.2
+echo SeaBreeze Construction - CMD 7
 echo.
 
 rem This file can live in Downloads, on the desktop or in the local folder.
@@ -44,7 +44,7 @@ set "SB_OPEN=%SB_OPEN%const m=env.match(/^\s*PANEL_PORT\s*=\s*['\x22]?(\d+)['\x2
 set "SB_OPEN=%SB_OPEN%const p=Number(m?.[1]||process.env.PANEL_PORT||5173);"
 set "SB_OPEN=%SB_OPEN%if(!Number.isInteger(p)||p<1||p>65535)process.exit(1);"
 set "SB_OPEN=%SB_OPEN%const once=process.argv[1]==='reopen';"
-set "SB_OPEN=%SB_OPEN%const end=Date.now()+120000;const base='http://127.0.0.1:'+p;"
+set "SB_OPEN=%SB_OPEN%const start=Date.now(),end=start+120000;const base='http://127.0.0.1:'+p;"
 set "SB_OPEN=%SB_OPEN%async function get(path){"
 set "SB_OPEN=%SB_OPEN%const r=await fetch(base+path,{signal:AbortSignal.timeout(once?1000:1400),redirect:'error'});"
 set "SB_OPEN=%SB_OPEN%return r.ok?await r.text():'';"
@@ -55,14 +55,14 @@ set "SB_OPEN=%SB_OPEN%try{"
 set "SB_OPEN=%SB_OPEN%const html=await get('/');"
 set "SB_OPEN=%SB_OPEN%panel=html.includes('SeaBreeze Construction')&&(html.includes('/assets/index-')||html.includes('/src/main.tsx'));"
 set "SB_OPEN=%SB_OPEN%if(panel&&JSON.parse(await get('/api/healthz')).status==='ok'){"
-set "SB_OPEN=%SB_OPEN%if(once)process.exitCode=42;"
+set "SB_OPEN=%SB_OPEN%if(once)process.exitCode=42;else console.log('[Sürət] Panel və API hazırdır — '+(Date.now()-start)+' ms');"
 set "SB_OPEN=%SB_OPEN%const url='http://localhost:'+p+'/';console.log(url);"
 set "SB_OPEN=%SB_OPEN%const b=require('node:child_process').spawn('explorer.exe',[url],{stdio:'ignore',detached:true});"
 set "SB_OPEN=%SB_OPEN%b.on('error',()=>console.log(url));b.unref();return;"
 set "SB_OPEN=%SB_OPEN%}"
 set "SB_OPEN=%SB_OPEN%}catch{}"
 set "SB_OPEN=%SB_OPEN%if(once){if(panel)process.exitCode=43;return;}"
-set "SB_OPEN=%SB_OPEN%if(Date.now()<end)setTimeout(wait,900);"
+set "SB_OPEN=%SB_OPEN%if(Date.now()<end)setTimeout(wait,Date.now()-start<4000?150:450);"
 set "SB_OPEN=%SB_OPEN%}"
 set "SB_OPEN=%SB_OPEN%wait();"
 "%SB_NODE%" -e "%SB_OPEN%" reopen
@@ -91,21 +91,23 @@ for %%I in (pnpm.exe pnpm.cmd pnpm.bat) do if not defined SB_PNPM set "SB_PNPM=%
 
 rem Read Git output directly. Never use a pipe to FINDSTR for branch or conflict checks.
 rem The branch controls only the pinned upgrade. Launch from the available scripts.
-set "SB_FIX=aefd0e1ee87cbc509312eb3d8508d58110c08f76"
+set "SB_FIX=d2ed3063608de63bd26ef9128674f83caa87962c"
 set "SB_TRIED=0"
 set "SB_CHECK=const fs=require('node:fs'),cp=require('node:child_process');"
 set "SB_CHECK=%SB_CHECK%const withGit=process.env.SB_NO_GIT!=='1';const git=(...args)=>cp.execFileSync(process.env.SB_GIT||'git',args,{encoding:'utf8',windowsHide:true}).trim();"
 set "SB_CHECK=%SB_CHECK%const branch=withGit?git('branch','--show-current'):'';if(withGit)console.log('Git budağı:',branch||'detached HEAD');"
 set "SB_CHECK=%SB_CHECK%const path=require('node:path');let gd='.git';if(!withGit&&!fs.statSync(gd).isDirectory()){const ptr=fs.readFileSync(gd,'utf8').trim().match(/^gitdir: (.+)$/);if(!ptr)process.exit(14);gd=ptr[1];if(!fs.existsSync(gd))process.exit(14)}"
-set "SB_CHECK=%SB_CHECK%if((withGit&&git('ls-files','-u'))||['MERGE_HEAD','CHERRY_PICK_HEAD','REVERT_HEAD','rebase-merge','rebase-apply'].some(k=>fs.existsSync(withGit?git('rev-parse','--git-path',k):path.join(gd,k))))process.exit(14);"
+set "SB_CHECK=%SB_CHECK%const states=['MERGE_HEAD','CHERRY_PICK_HEAD','REVERT_HEAD','rebase-merge','rebase-apply'];"
+set "SB_CHECK=%SB_CHECK%const paths=withGit?git('rev-parse',...states.flatMap(k=>['--git-path',k])).split(/\r?\n/):states.map(k=>path.join(gd,k));"
+set "SB_CHECK=%SB_CHECK%if(paths.length!==states.length||paths.some(k=>fs.existsSync(k))||(withGit&&git('ls-files','-u')))process.exit(14);"
 set "SB_CHECK=%SB_CHECK%if(['package.json','local/run.mjs','artifacts/seabreeze-panel/src/components/sb/shell.tsx','artifacts/seabreeze-panel/src/lib/debounced-filter.ts'].some(f=>fs.existsSync(f)&&/^(<<<<<<< |\|{7} |=======\r?$|>>>>>>> )/m.test(fs.readFileSync(f,'utf8'))))process.exit(14);"
 set "SB_CHECK=%SB_CHECK%const scripts=JSON.parse(fs.readFileSync('package.json','utf8').replace(/^\uFEFF/,'')).scripts||{};"
 set "SB_CHECK=%SB_CHECK%const has=(name,mode)=>scripts['local:'+name]==='node local/run.mjs '+mode;"
 set "SB_CHECK=%SB_CHECK%const run=fs.readFileSync('local/run.mjs','utf8');const exists=k=>fs.existsSync('local/'+k+'.mjs');"
-set "SB_CHECK=%SB_CHECK%if(['compiled-cache','panel-built','startup-utils','shutdown-utils'].some(k=>run.includes('./'+k+'.mjs')&&!exists(k)))process.exit(15);"
+set "SB_CHECK=%SB_CHECK%if(['compiled-cache','panel-built','startup-utils','shutdown-utils','timing'].some(k=>run.includes('./'+k+'.mjs')&&!exists(k)))process.exit(15);"
 set "SB_CHECK=%SB_CHECK%const updated=withGit&&!!process.env.SB_FIX&&cp.spawnSync(process.env.SB_GIT||'git',['merge-base','--is-ancestor',process.env.SB_FIX,'HEAD'],{windowsHide:true}).status===0;"
 set "SB_CHECK=%SB_CHECK%if(branch==='independent-system'&&!updated&&process.env.SB_TRIED==='0')process.exit(12);"
-set "SB_CHECK=%SB_CHECK%if(withGit&&!updated)console.log('V6.1 tətbiq edilməyib. Mövcud versiya açılır.');"
+set "SB_CHECK=%SB_CHECK%if(withGit&&!updated)console.log('V7 tətbiq edilməyib. Mövcud versiya açılır.');"
 set "SB_CHECK=%SB_CHECK%if(has('start','built')&&exists('panel-built'))process.exit(0);"
 set "SB_CHECK=%SB_CHECK%if(has('built','built')&&exists('panel-built'))process.exit(10);"
 set "SB_CHECK=%SB_CHECK%if(has('dev','dev'))process.exit(11);process.exit(13);"
@@ -159,7 +161,8 @@ if "%SB_NO_GIT%"=="1" goto launch
 git merge-base --is-ancestor %SB_FIX% HEAD >nul 2>&1
 if errorlevel 1 goto launch
 set "SB_DIRECT=1"
-echo SeaBreeze V6.1 yeniləməsi aktivdir.
+echo SeaBreeze V7 yeniləməsi aktivdir.
+if not defined SEABREEZE_LOCAL_TIMING set "SEABREEZE_LOCAL_TIMING=1"
 rem Preserve explicit environment and local settings. The local file takes precedence.
 if not defined SEABREEZE_HAULING_SKIP_UNCHANGED_RECEIPTS set "SEABREEZE_HAULING_SKIP_UNCHANGED_RECEIPTS=1"
 if not defined SEABREEZE_HAULING_RECEIPT_JSONB set "SEABREEZE_HAULING_RECEIPT_JSONB=1"
@@ -267,7 +270,7 @@ goto failed
 echo Node.js işə düşmədi. Node.js quraşdırılmasını yoxlayın.
 goto failed
 :no_pnpm
-echo Köhnə yerli versiya üçün pnpm tapılmadı. V6.1 yeniləməsi tətbiq olunmayıb.
+echo Köhnə yerli versiya üçün pnpm tapılmadı. V7 yeniləməsi tətbiq olunmayıb.
 echo VS Code terminalında pnpm --version və git --version əmrlərini yoxlayın.
 goto failed
 :no_script

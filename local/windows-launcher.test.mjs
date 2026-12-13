@@ -202,3 +202,39 @@ test('compatibility build runs only the two fixed workspace commands and cleans 
   assert.equal(path.dirname(path.dirname(entry)), temp);
   assert.throws(() => readFileSync(entry), { code: 'ENOENT' });
 });
+
+test('all Git state files still block upgrade after batching path checks', t => {
+  const { cwd, git, choose } = fixture(t, 'independent-system', ['start']);
+  for (const name of ['MERGE_HEAD','CHERRY_PICK_HEAD','REVERT_HEAD','rebase-merge','rebase-apply']) {
+    const file = path.resolve(cwd, git('rev-parse', '--git-path', name));
+    if (name.startsWith('rebase-')) mkdirSync(file);
+    else writeFileSync(file, 'pending');
+    assert.equal(choose(), 'unfinished', name);
+    rmSync(file, { recursive: true, force: true });
+  }
+  assert.equal(choose(), 'upgrade');
+});
+
+test('a checkout needing timing support must have the module before starting', t => {
+  const { cwd, choose } = fixture(t, 'main', ['start']);
+  writeFileSync(path.join(cwd, 'local/run.mjs'), "import('./timing.mjs');");
+  assert.equal(choose(), 'incomplete');
+  writeFileSync(path.join(cwd, 'local/timing.mjs'), '');
+  assert.equal(choose(), 'ready');
+});
+
+test('fresh startup waits for the API and reports readiness before a single browser launch', t => {
+  const { cwd } = fixture(t, 'independent-system', ['start']);
+  writeFileSync(path.join(cwd, '.env'), 'PANEL_PORT=41234\r\n');
+  const mock = [
+    "let attempts=0;",
+    "global.fetch=async url=>({ok:true,text:async()=>url.endsWith('/api/healthz')?",
+    "JSON.stringify({status:++attempts===1?'starting':'ok'}):'SeaBreeze Construction /assets/index-app.js'});",
+    "require('node:child_process').spawn=(exe,args)=>{console.log('OPEN',attempts,args[0]);return {on(){},unref(){}}};",
+  ].join('');
+  const r = spawnSync(process.execPath, ['-e', mock + embedded('SB_OPEN')], { cwd, encoding: 'utf8', timeout: 5000 });
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(r.stdout, /Panel və API hazırdır — \d+ ms/);
+  assert.equal(r.stdout.match(/OPEN/g)?.length, 1);
+  assert.match(r.stdout, /OPEN 2 http:\/\/localhost:41234\//);
+});
