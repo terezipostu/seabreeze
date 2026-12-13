@@ -54,7 +54,7 @@ import {
   REPORT_TITLES,
 } from "../lib/hauling/queries";
 import { streamReceiptsXlsx, streamReportXlsx } from "../lib/hauling/excel";
-import { decideMatchReviews, getOperation, listFilterNames, listMatchReviews } from "../lib/hauling/operations/reviews";
+import { countMatchReviews, decideMatchReviews, getOperation, listFilterNames, listMatchReviews } from "../lib/hauling/operations/reviews";
 
 const router: IRouter = Router();
 
@@ -150,6 +150,12 @@ router.get("/hauling/receipts/:id", view, async (req, res): Promise<void> => {
 });
 
 // ---------------------------------------------------------------- «Yoxlama»: doubtful matches
+
+// The navigation badge needs no source records or candidate operations.
+router.get("/hauling/match-reviews/count", manage, async (_req, res): Promise<void> => {
+  res.setHeader("Cache-Control", "no-store");
+  res.json({ total: await countMatchReviews() });
+});
 
 router.get("/hauling/match-reviews", manage, async (req, res): Promise<void> => {
   const q = ListHaulingMatchReviewsQueryParams.safeParse(req.query);

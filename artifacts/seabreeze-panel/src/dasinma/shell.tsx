@@ -5,8 +5,8 @@ import { Link, useLocation } from "wouter";
 import {
   BarChart3, BookOpen, CalendarDays, Clock3, FileClock, FileUp, GitCompareArrows, LayoutGrid, ListOrdered, Menu, PieChart, Receipt, X,
 } from "lucide-react";
-import { useQueryClient } from "@tanstack/react-query";
-import { getListHaulingMatchReviewsQueryKey, useListHaulingMatchReviews, useRequestHaulingRefresh } from "@workspace/api-client-react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { customFetch, useRequestHaulingRefresh } from "@workspace/api-client-react";
 import { useAuth } from "@/lib/auth";
 import { DepartmentsMenu } from "@/components/sb/department-cards";
 import { NoticeStrip } from "@/components/sb/notice-strip";
@@ -101,8 +101,12 @@ export function HaulingShell({ children }: { children: ReactNode }) {
 
   const manage = can("hauling.manage");
   // How many rows wait on «Yoxlama» — asked only by those who can decide.
-  const waitingParams = { page: 1, pageSize: 1 };
-  const waiting = useListHaulingMatchReviews(waitingParams, { query: { enabled: manage, queryKey: getListHaulingMatchReviewsQueryKey(waitingParams), staleTime: 30_000 } }).data?.total ?? 0;
+  const waiting = useQuery({
+    enabled: manage,
+    queryKey: ["/api/hauling/match-reviews/count"] as const,
+    queryFn: ({ queryKey, signal }) => customFetch<{ total: number }>(queryKey[0], { signal, responseType: "json" }),
+    staleTime: 30_000,
+  }).data?.total ?? 0;
   const groups = NAV.map((g) => ({ ...g, items: g.items.filter((i) => (!i.manage || manage) && (!leadership || (i.href !== `${BASE}/cekler` && i.href !== `${BASE}/hesabatlar`)) && !isLeadershipHiddenSection(session.user.role, "hauling", i.href)) })).filter((g) => g.items.length);
   const all = groups.flatMap((g) => g.items);
   const isActive = (href: string) => (href === BASE ? location === BASE || location === `${BASE}/` : location === href || location.startsWith(href + "/"));

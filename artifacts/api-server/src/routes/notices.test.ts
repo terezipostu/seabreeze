@@ -179,6 +179,17 @@ describe("notices through the panel's routes (the real clock)", () => {
   let firstId = 0;
   let secondId = 0;
 
+  test("public probes skip session reads and management requests still authenticate", async (t) => {
+    const reads = t.mock.method(pool, "query");
+    assert.equal((await call("GET", "/healthz", { as: "admin" })).status, 200);
+    assert.equal(reads.mock.callCount(), 0);
+    assert.equal((await call("GET", "/notices/current", { as: "admin" })).status, 200);
+    assert.equal(reads.mock.callCount(), 1);
+    assert.equal((await call("GET", "/notices", { as: "op" })).status, 403);
+    assert.equal(reads.mock.callCount(), 2);
+    assert.equal((await call("GET", "/notices")).status, 401);
+  });
+
   test("with nothing announced an outsider is told only the time", async () => {
     const res = await call("GET", "/notices/current");
     assert.equal(res.status, 200);

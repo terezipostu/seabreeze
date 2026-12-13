@@ -201,6 +201,10 @@ describe("Daşınma — tarixi fayl ekranın göndərdiyi sorğularla", () => {
     assert.equal((await call("operator", "GET", "/api/hauling/match-reviews?page=1&pageSize=20")).status, 403);
     const reviews = await call("admin", "GET", "/api/hauling/match-reviews?page=1&pageSize=20");
     assert.deepEqual([reviews.status, reviews.json.total], [200, 0]);
+    const count = "/api/hauling/match-reviews/count";
+    assert.deepEqual(await call("admin", "GET", count), { status: 200, json: { total: reviews.json.total } });
+    assert.equal((await call("manager", "GET", count)).status, 403);
+    assert.equal((await call("operator", "GET", count)).status, 403);
     // an answer must say which comparison it is for: rows without it are not accepted, a row that is not listed is refused
     assert.equal((await call("admin", "POST", "/api/hauling/match-reviews/decision", { ids: [1], decision: "same" })).status, 400);
     assert.equal((await call("admin", "POST", "/api/hauling/match-reviews/decision", { rows: [{ id: 1 }], decision: "same" })).status, 400);

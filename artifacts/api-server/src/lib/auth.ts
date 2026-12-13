@@ -49,6 +49,13 @@ export async function destroySession(req: Request, res: Response): Promise<void>
  * request is treated as anonymous.
  */
 export const attachUser: RequestHandler = async (req, _res, next) => {
+  // Public probes return no account-specific information. A browser may
+  // still send a session cookie on every connectivity check.
+  if ((req.method === "GET" || req.method === "HEAD") &&
+      (req.path === "/api/healthz" || req.path === "/api/notices/current")) {
+    next();
+    return;
+  }
   const signed = req.signedCookies as Record<string, string | false> | undefined;
   const sid = signed?.[SESSION_COOKIE];
   if (typeof sid === "string" && sid.length > 0) {
