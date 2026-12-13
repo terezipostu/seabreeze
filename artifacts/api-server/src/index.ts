@@ -104,7 +104,7 @@ server.on("error", (err) => {
   logger.error({ err }, "Error listening on port");
   process.exit(1);
 });
-server.listen(port, () => {
+server.listen({ port, host: process.env.SEABREEZE_BIND_HOST?.trim() || undefined }, () => {
   if (shutdownWork.draining) return;
   logger.info({ port }, "Server listening");
   // In the background: nothing waits for it on startup, but shutdown tracks it.

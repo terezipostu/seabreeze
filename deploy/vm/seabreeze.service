@@ -1,0 +1,25 @@
+[Unit]
+Description=SeaBreeze Construction API
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=seabreeze
+Group=seabreeze
+WorkingDirectory=/srv/seabreeze/current/artifacts/api-server
+EnvironmentFile=/etc/seabreeze/api.env
+ExecStart=/usr/bin/node --enable-source-maps dist/index.mjs
+Restart=on-failure
+RestartSec=5
+TimeoutStopSec=135
+KillSignal=SIGTERM
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectHome=true
+ProtectSystem=strict
+StateDirectory=seabreeze
+
+[Install]
+WantedBy=multi-user.target

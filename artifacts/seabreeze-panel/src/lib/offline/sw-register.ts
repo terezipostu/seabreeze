@@ -16,8 +16,14 @@ export function registerServiceWorker(): void {
     if (hadWorker) newer = true;
   });
   window.addEventListener("load", () => {
-    void navigator.serviceWorker.register(`${base}sw.js`, { scope: base }).catch(() => undefined);
-  });
+    const register = () => {
+      void navigator.serviceWorker.register(`${base}sw.js`, { scope: base }).catch(() => undefined);
+    };
+    // A fresh install fills the entire offline cache. Give the initial
+    // session and screen priority. Existing offline clients check at once.
+    if (hadWorker) register();
+    else window.setTimeout(register, 1_200);
+  }, { once: true });
 }
 
 /** A newer version of the panel has been fetched; the page picks it up with its next full load. */
