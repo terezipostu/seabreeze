@@ -10,12 +10,12 @@ import { BOT_MEDIA_LIMIT, botTransport, sniffBotMedia, WhatsAppSendError, type B
 import {
   BOT_DECIDERS, BOT_DOCUMENT_INCOMPLETE, BOT_EXPIRED, BOT_KIND_NAMES, botCanCreate, botPhotoCap, botPhotosNeeded, BOT_PHOTOS_FULL, BOT_RECEIPT,
   BOT_STALE_BUTTON, BOT_UNKNOWN, MANAGER_REQUEST_GONE, botConfirm, botEditLink, botFormLink, botGreeting, botIncomplete,
-  BOT_CANCELLED_BY_SENDER, parseKindChoice, botMinPhotos, botPhotos, botSure, firstMissingField, managerAlreadyDecided, managerDecisionDone, managerNothingPending,
-  parseBotButton, parseManagerButton, parseTemplateOpen, requestAcceptedText, parseApproverButton, approverRecorded, approverFinalDone, APPROVER_NOT_YOURS, APPROVER_ALREADY_ANSWERED, APPROVER_SUPERSEDED,
+  BOT_CANCELLED_BY_SENDER, parseKindChoice, botMinPhotos, botPhotos, botSure, firstMissingField, managerNothingPending,
+  parseBotButton, parseManagerButton, parseTemplateOpen, requestAcceptedText, parseApproverButton, APPROVER_NOT_YOURS,
   BOT_REQUEST_TYPE_NAMES,
 } from "./bot-messages";
-import { sameName, CHIEF_CANNOT_CREATE, centralStaffOf, isRealChief, planCentralApproval, personNameOf } from "./central";
-import { applyBotStatuses, botStatuses, dispatchBotOutbox, enqueueBotNotice, enqueueDecisionNotices, enqueueManagerRequests, kickBotOutbox, type Tx } from "./bot-outbox";
+import { acceptsGeneralDecision, canTakeCentralStep, CHIEF_CANNOT_CREATE, centralStaffOf, isRealChief, planCentralApproval, personNameOf } from "./central";
+import { applyBotStatuses, botStatuses, dispatchBotOutbox, enqueueBotNotices, enqueueDecisionNotices, enqueueManagerRequests, kickBotOutbox, type Tx } from "./bot-outbox";
 import { BOT_DRAFT_TTL_MS, botFormUrl } from "./bot-form-token";
 import { botDraftPdfToken, botPdfUrl } from "./bot-pdf-token";
 import { rememberFormValues } from "./form-lists";
@@ -204,16 +204,8 @@ function promptFor(draft: Draft, step: Step, greeting: BotReply, origin: string,
   return botFormLink(botFormUrl(origin, numberId, draft.startedAt));
 }
 
-/** How a finished decision is told to someone who pressed an old button: who decided, and where. */
-const decidedBy = (r: { decidedVia: "panel" | "whatsapp" | null; decidedByName: string | null }) =>
-  r.decidedVia === "whatsapp" ? r.decidedByName : r.decidedByName ? `paneldə, ${r.decidedByName}` : "paneldə";
-
-/**
- * What a number that may decide can do: press «Təsdiqlə» / «Ləğv et» under a request (Departament Müdiri, Texniki Admin).
- * The decision is made here, on the server, and only when the request is still pending — the button itself carries only
- * the request's id. The first decision wins (the request row is locked); every later press, in whatever direction,
- * only hears who decided. A decision never starts or touches a request of the person's own.
- */
+/** Lock the request before deciding. Repeat and opposite presses stay silent,
+ * including presses after a panel decision. Notifications go through the outbox. */
 async function applyManagerMessage(tx: Tx, msg: Incoming, manager: BotNumberRow, now: Date, outbox: number[]): Promise<BotReply | null> {
   const press = parseManagerButton(msg.text);
   if (!press) {
@@ -222,8 +214,7 @@ async function applyManagerMessage(tx: Tx, msg: Incoming, manager: BotNumberRow,
   }
   const [current] = await tx.select().from(botRequestsTable).where(eq(botRequestsTable.id, press.requestId)).for("update");
   // A request still waiting for its preliminary approvals has no final decision to take: the managers are not even shown it (the panel says the same).
-  if (!current || current.approvalStage !== "final" || current.centralRelated || !manager.generalApproval) return { text: MANAGER_REQUEST_GONE };
-  // A repeated click, the opposite click or an old button after a decision elsewhere: nothing changes, the final status is told.
+  if (!current || !manager.generalApproval || !acceptsGeneralDecision(current)) return { text: MANAGER_REQUEST_GONE };
   if (current.status !== "pending") return null;
   const name = `${manager.firstName} ${manager.lastName}`.trim();
   const [decided] = await tx.update(botRequestsTable).set({
@@ -250,13 +241,23 @@ async function applyApproverMessage(tx: Tx, msg: Incoming, person: BotNumberRow,
   const [current] = await tx.select().from(botRequestsTable).where(eq(botRequestsTable.id, press.requestId)).for("update");
   const mine = current?.approvals?.find((a) => a.role === "central" && a.numberId === person.id);
   if (!current || !mine) return { text: APPROVER_NOT_YOURS };
-  if (mine.step === 2 && !person.finalApproval) return null;
-  if (mine.status !== "pending") return null;
-  if (current.status !== "pending") return null;
-  if (mine.superseded) return null;
+  if (current.status !== "pending" || !canTakeCentralStep(current, mine, person)) return null;
   if (mine.step && current.approvals!.some(a => a.role === "central" && (a.step ?? 0) < mine.step! && a.status === "pending" && !a.superseded)) return null;
   if (current.approvalStage !== "preliminary") return { text: MANAGER_REQUEST_GONE };
-  const hidden = mine.hidden === true;
+  // A legacy request with no second step, or a revoked final grant, must
+  // not be stamped as a completed leadership decision by the first signer.
+  if (current.requestType === "leadership_act" && press.decision === "approved" && mine.step !== 2) {
+    const finals = current.approvals!.filter(a => a.role === "central" && a.step === 2 && a.final &&
+      a.status === "pending" && !a.superseded && a.numberId !== person.id && a.numberId !== current.createdByNumberId);
+    const assigned = new Map(finals.map(a => [a.numberId, a.phone]));
+    const eligible = !mine.final && assigned.size ? await tx.select({ id: botNumbersTable.id, phone: botNumbersTable.phone })
+      .from(botNumbersTable).where(and(inArray(botNumbersTable.id, [...assigned.keys()]),
+        eq(botNumbersTable.isActive, true), eq(botNumbersTable.finalApproval, true))) : [];
+    if (!eligible.some(n => assigned.get(n.id) === n.phone)) {
+      return { text: "Yekun təsdiqləyici aktiv deyil. Müraciət təsdiqlənmədi. Admin ilə əlaqə saxlayın." };
+    }
+  }
+  const hidden = mine.hidden === true || mine.step === 2;
   // Equal approvers (the Baş anbardar and his substitute): the first approval completes their stage; the other one is not asked any more.
   const equalIds = new Set(mine.group ? current.approvals!.filter((a) => a.role === "central" && a.group === mine.group && a.numberId !== person.id && a.status === "pending").map((a) => a.numberId) : []);
   const approvals: BotApproval[] = current.approvals!.map((a) => (a === mine || (a.role === "central" && a.numberId === person.id)
@@ -309,13 +310,13 @@ async function applyApproverMessage(tx: Tx, msg: Incoming, person: BotNumberRow,
   // A sequential flow: the next step is asked only now, after this step approved (the earlier cancel path already stopped everything).
   const nextStep = mine.step ? approvals.filter((a) => a.role === "central" && a.status === "pending" && !a.superseded && (a.step ?? 0) > mine.step!).map((a) => a.step!).sort((a, b) => a - b)[0] : undefined;
   if (nextStep) {
-    for (const next of approvals.filter((a) => a.role === "central" && a.status === "pending" && a.step === nextStep)) {
-      const id = await enqueueBotNotice(tx, current.id, "approver_request", next.phone);
-      if (id) outbox.push(id);
-    }
+    const recipients = approvals.filter(a => a.role === "central" && a.status === "pending" && !a.superseded && a.step === nextStep);
+    outbox.push(...await enqueueBotNotices(tx, current.id, "approver_request", recipients.map(a => a.phone)));
     return null;
   }
-  if (!waiting) outbox.push(...await enqueueManagerRequests(tx, current.id));
+  if (!waiting && acceptsGeneralDecision({ ...current, approvals, approvalStage: "final" })) {
+    outbox.push(...await enqueueManagerRequests(tx, current.id));
+  }
   return null;
 }
 
@@ -553,10 +554,7 @@ async function applyMessage(
       await tx.delete(botDraftsTable).where(eq(botDraftsTable.numberId, registered.id));
       // Written with the request: the notices exist exactly when the request does.
       if (plan.related && plan.waiting.length) {
-        for (const approver of plan.waiting) {
-          const id = await enqueueBotNotice(tx, request!.id, "approver_request", approver.phone);
-          if (id) outbox.push(id);
-        }
+        outbox.push(...await enqueueBotNotices(tx, request!.id, "approver_request", plan.waiting.map(a => a.phone)));
       } else outbox.push(...await enqueueManagerRequests(tx, request!.id));
       return mark({ text: requestAcceptedText(request!.number) + (documentType ? `\n${DOCUMENT_ID_LABEL[documentType]}: ${documentNumber}` : "") });
     }

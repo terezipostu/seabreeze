@@ -4,7 +4,7 @@ import {
   type BotDelivery, type BotOutboxKind, type BotOutboxReason, type BotOutboxRow,
 } from "@workspace/db";
 import { approverDocumentMessage, centralFinalApprovalMessage, centralFinalInformation, isDocumentType, managerDocumentMessage } from "./bot-document";
-import { BOT_DECIDERS, botCanDecide, centralApprovedText, centralCancelledText, managerDecisionNotice, managerRequestTemplate, requestApprovedText, requestCancelledText, managerRequestMessage } from "./bot-messages";
+import { centralApprovedText, centralCancelledText, managerDecisionNotice, managerRequestTemplate, requestApprovedText, requestCancelledText, managerRequestMessage } from "./bot-messages";
 import { WhatsAppSendError, type BotReply } from "./bot-transport";
 import { uploadDraftPhotos, uploadDraftPreview } from "./bot-confirm";
 import { pdfLine, sendBotReply } from "./bot-send";
@@ -12,7 +12,7 @@ import type { BotServices } from "./bot-intake";
 import { botPdfUrl, botPublicOrigin, botRequestPdfToken } from "./bot-pdf-token";
 import { logger } from "./logger";
 import { shutdownWork } from "./shutdown-work";
-import { sameName } from "./central";
+import { acceptsGeneralDecision, canTakeCentralStep } from "./central";
 import { mainPhoneId } from "./bot-phone";
 import { renderDocumentPdf } from "./bot-pdf";
 import { renderPdfPreview } from "./bot-pdf-preview";
@@ -39,17 +39,21 @@ const MAX_BACKOFF_MS = 15 * 60_000;
 const TEMPLATE_RECHECK_MS = 10 * 60_000;
 const TEMPLATE_RETRY_MS = 30 * 60_000;
 
-/** Inside the caller's transaction. A second call for the same request, kind and recipient does nothing and returns null. */
-export async function enqueueBotNotice(tx: Tx, requestId: number, kind: BotOutboxKind, recipientPhone = ""): Promise<number | null> {
-  const [row] = await tx.insert(botOutboxTable).values({ requestId, kind, recipientKey: recipientPhone, recipientPhone: recipientPhone || null })
-    .onConflictDoNothing().returning({ id: botOutboxTable.id });
-  return row?.id ?? null;
+/** Queue a recipient set in the request's transaction. Retries rely on the
+ * unique (request, kind, recipient) key and send only newly inserted rows. */
+export async function enqueueBotNotices(tx: Tx, requestId: number, kind: BotOutboxKind, phones: string[]): Promise<number[]> {
+  if (!phones.length) return [];
+  const rows = await tx.insert(botOutboxTable).values(phones.map(phone => ({
+    requestId, kind, recipientKey: phone, recipientPhone: phone || null,
+  }))).onConflictDoNothing().returning({ id: botOutboxTable.id });
+  return rows.map(row => row.id);
 }
 
 /** The active numbers that may decide a request: the only recipients of a finished request. */
 async function deciders(tx: Pick<Tx, "select">) {
-  const rows = await tx.select().from(botNumbersTable).where(and(eq(botNumbersTable.generalApproval, true), eq(botNumbersTable.isActive, true))).orderBy(asc(botNumbersTable.id));
-  return rows;
+  return tx.select({ phone: botNumbersTable.phone }).from(botNumbersTable)
+    .where(and(eq(botNumbersTable.generalApproval, true), eq(botNumbersTable.isActive, true)))
+    .orderBy(asc(botNumbersTable.id));
 }
 
 /**
@@ -63,17 +67,12 @@ export async function enqueueManagerRequests(tx: Tx, requestId: number): Promise
     const [row] = await tx.insert(botOutboxTable).values({ requestId, kind: "manager_request", status: "waiting", reason: "no_recipient" }).onConflictDoNothing().returning({ id: botOutboxTable.id });
     return row ? [row.id] : [];
   }
-  const ids: number[] = [];
-  for (const person of people) {
-    const id = await enqueueBotNotice(tx, requestId, "manager_request", person.phone);
-    if (id) ids.push(id);
-  }
-  return ids;
+  return enqueueBotNotices(tx, requestId, "manager_request", people.map(p => p.phone));
 }
 
 /**
  * Inside the transaction that saves a decision: the result goes to the sender (unless the sender is the one who just
- * decided and was told on the spot) and, naming who decided, to every OTHER person the request was already sent to
+ * decided) and, naming who decided, to every OTHER person the request was already sent to
  * (the sender gets one message, not two, when he is among them). What had not gone out yet is not needed any more.
  */
 export async function enqueueDecisionNotices(tx: Tx, request: { id: number; sender: { phone: string }; status?: string; requestType?: BotRequestRow["requestType"]; approvals?: BotRequestRow["approvals"] }, decidedByPhone: string | null): Promise<number[]> {
@@ -81,21 +80,19 @@ export async function enqueueDecisionNotices(tx: Tx, request: { id: number; send
     .where(and(eq(botOutboxTable.requestId, request.id), inArray(botOutboxTable.kind, ["manager_request", "approver_request", "central_reminder"]), inArray(botOutboxTable.status, ["pending", "waiting"])));
   const ids: number[] = [];
   if (decidedByPhone !== request.sender.phone) {
-    const own = await enqueueBotNotice(tx, request.id, "requester_decision");
-    if (own) ids.push(own);
+    ids.push(...await enqueueBotNotices(tx, request.id, "requester_decision", [""]));
   }
   if (request.requestType === "leadership_act" && request.status === "approved" && request.approvals?.some(a => a.role === "central" && a.step === 2 && a.final && a.status === "approved")) {
     const matches = await tx.select({ phone: botNumbersTable.phone }).from(botNumbersTable)
       .where(and(eq(botNumbersTable.isActive, true), eq(botNumbersTable.approvalInformation, true)));
-    for (const recipient of matches) { const id = await enqueueBotNotice(tx, request.id, "central_information", recipient.phone); if (id) ids.push(id); }
+    const phones = matches.map(n => n.phone).filter(phone => phone !== decidedByPhone && phone !== request.sender.phone);
+    ids.push(...await enqueueBotNotices(tx, request.id, "central_information", phones));
   }
   const received = await tx.select({ phone: botOutboxTable.recipientPhone }).from(botOutboxTable)
     .where(and(eq(botOutboxTable.requestId, request.id), eq(botOutboxTable.kind, "manager_request"), eq(botOutboxTable.status, "sent")));
-  for (const { phone } of received) {
-    if (!phone || phone === decidedByPhone || phone === request.sender.phone) continue;
-    const id = await enqueueBotNotice(tx, request.id, "manager_decision", phone);
-    if (id) ids.push(id);
-  }
+  const phones = received.map(n => n.phone).filter((phone): phone is string =>
+    !!phone && phone !== decidedByPhone && phone !== request.sender.phone);
+  ids.push(...await enqueueBotNotices(tx, request.id, "manager_decision", phones));
   return ids;
 }
 
@@ -117,15 +114,15 @@ async function dispatchOne(id: number, services: Services): Promise<void> {
   try {
     const [request] = await db.select().from(botRequestsTable).where(eq(botRequestsTable.id, row.requestId));
     if (!request) return void await hold({ status: "skipped", reason: null });
-    // Decided in the panel before the notice went out: the buttons would only say «already decided».
-    if (row.kind === "manager_request" && (request.status !== "pending" || request.centralRelated)) return void await hold({ status: "skipped", reason: null });
+    // A closed request or a warehouse-only stage must not receive general decision buttons.
+    if (row.kind === "manager_request" && (request.status !== "pending" || !acceptsGeneralDecision(request))) return void await hold({ status: "skipped", reason: null });
     if (row.kind === "requester_decision" && request.status === "pending") return void await hold({ status: "skipped", reason: null });
     // A preliminary approval (Mərkəzi Anbar acts) is asked only while the request still waits for it; afterwards (decided, or already final) the row is closed.
     if (row.kind === "approver_request" && (request.status !== "pending" || request.approvalStage !== "preliminary")) return void await hold({ status: "skipped", reason: null });
 
     if (row.kind === "central_information" && (request.requestType !== "leadership_act" || request.status !== "approved" || !request.approvals?.some(a => a.step === 2 && a.final && a.status === "approved"))) return void await hold({ status: "skipped", reason: null });
     const finalApprover = request.requestType === "leadership_act" ? request.approvals?.find(a => a.role === "central" && a.step === 2 && a.final && a.phone === row.recipientPhone) : undefined;
-    if (row.kind === "central_reminder" && (request.status !== "pending" || finalApprover?.status !== "pending")) return void await hold({ status: "skipped", reason: null });
+    if (row.kind === "central_reminder" && (request.status !== "pending" || finalApprover?.status !== "pending" || finalApprover.superseded)) return void await hold({ status: "skipped", reason: null });
     if (row.kind === "approver_request" && !request.approvals?.some(a => a.role === "central" && a.phone === row.recipientPhone && a.status === "pending" && !a.superseded)) return void await hold({ status: "skipped", reason: null });
     if (row.kind === "manager_decision" && request.status === "pending") return void await hold({ status: "skipped", reason: null });
 
@@ -134,11 +131,7 @@ async function dispatchOne(id: number, services: Services): Promise<void> {
       const people = await deciders(db);
       if (!people.length) return void await hold({ status: "waiting", reason: "no_recipient", recipientPhone: null });
       const fresh = await db.transaction(async (tx) => {
-        const made: number[] = [];
-        for (const person of people) {
-          const made1 = await enqueueBotNotice(tx, row.requestId, "manager_request", person.phone);
-          if (made1) made.push(made1);
-        }
+        const made = await enqueueBotNotices(tx, request.id, "manager_request", people.map(p => p.phone));
         await tx.update(botOutboxTable).set({ status: "skipped", reason: null, claimedUntil: null }).where(eq(botOutboxTable.id, row.id));
         return made;
       });
@@ -148,10 +141,17 @@ async function dispatchOne(id: number, services: Services): Promise<void> {
     const phone = row.kind === "requester_decision" ? request.sender.phone : row.recipientPhone!;
 
     const [number] = await db.select().from(botNumbersTable).where(eq(botNumbersTable.phone, phone));
+    // Check the stored recipient ID too. A reused phone number does not transfer a pending approval.
+    if (row.kind === "approver_request" || row.kind === "central_reminder") {
+      const assigned = request.approvals?.find(a => a.role === "central" && a.numberId === number?.id && a.phone === phone);
+      if (!number || !assigned || !canTakeCentralStep(request, assigned, number)) {
+        return void await hold({ status: "skipped", reason: null });
+      }
+    }
     // A person who was switched off, or whose number no longer may decide, gets nothing more.
-    // A preliminary approver is a registered person of any kind; only the final approvers must be of a kind that may decide.
+    // General and information recipients need their own explicit grants.
     const allowed = !!number && (row.kind === "approver_request" || row.kind === "central_reminder" || (row.kind === "central_information" ? number.approvalInformation : number.generalApproval));
-    if (row.kind !== "requester_decision" && (!number?.isActive || !allowed || (finalApprover && !number.finalApproval))) return void await hold({ status: "skipped", reason: null, recipientPhone: phone });
+    if (row.kind !== "requester_decision" && (!number?.isActive || !allowed)) return void await hold({ status: "skipped", reason: null, recipientPhone: phone });
     let phoneId = mainPhoneId() ?? number?.phoneId ?? null;
     if (!phoneId) {
       const [any] = await db.select({ id: botNumbersTable.phoneId }).from(botNumbersTable).where(isNotNull(botNumbersTable.phoneId)).orderBy(desc(botNumbersTable.id)).limit(1);

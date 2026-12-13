@@ -121,7 +121,7 @@ function waitingForOf(row: BotRequestRow): "chief" | "leadership" | "final" | nu
   if (row.status !== "pending" || !row.centralRelated) return null;
   if (row.approvalStage === "final") return "final";
   const open = (row.approvals ?? []).filter((a) => a.role === "central" && a.status === "pending" && !a.superseded);
-  if (open.some((a) => !a.hidden)) return "chief";
+  if (open.some((a) => !a.hidden && a.step !== 2)) return "chief";
   return open.length ? "leadership" : null;
 }
 function serializeRequest(row: BotRequestRow, media: Media[], notices: Notice[], actor?: User, viewNumber?: number) {
@@ -134,7 +134,7 @@ function serializeRequest(row: BotRequestRow, media: Media[], notices: Notice[],
     ...rest,
     requestType: mergesLeadershipActs(actor?.role) && row.requestType === "leadership_act" ? "release_act" as const : row.requestType,
     ...(viewNumber !== undefined ? { number: viewNumber, documentNumber: viewNumber } : {}),
-    ...(privateDecision ? { decidedByName: null, decidedAt: null, decidedVia: null } : {}), waitingFor: viewNumber !== undefined ? null : restricted && row.status === "pending" ? "chief" as const : waitingForOf(row),
+    ...(privateDecision ? { decidedByName: null, decidedAt: null, decidedVia: null } : {}), waitingFor: viewNumber !== undefined ? null : waitingForOf(row),
     approvals: row.approvals ? row.approvals.filter(a => !a.superseded && (!restricted || (!a.hidden && a.step !== 2))).map(({ group: _group, superseded: _superseded, hidden: _hidden, ...a }) => a) : row.approvals, media: media.map(serializeBotMedia),
     managerNotice: serializeNotice(managerNoticeOf(notices)),
     requesterNotice: serializeNotice(notices.find((n) => n.kind === "requester_decision")),

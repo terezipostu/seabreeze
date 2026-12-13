@@ -1,17 +1,14 @@
 import { and, eq, isNull, ne } from "drizzle-orm";
 import {
   db, botNumbersTable, botFormAreasTable, centralStaffTable, usersTable, botAuthorityChangesTable,
-  type BotApproval, type BotDocument, type BotNumberRow, type BotRequestType, type CentralStaffRow,
+  type BotApproval, type BotDocument, type BotNumberRow, type BotRequestRow, type BotRequestType, type CentralStaffRow,
 } from "@workspace/db";
 import { foldName } from "./form-lists";
 import { capitalizeWords } from "./bot-messages";
 import { logger } from "./logger";
 
-/**
- * Mərkəzi Anbar acts (28.11.2026): the Baş anbardar and his seven subordinates make «Buraxılış aktı» and «Rəhbərliyin buraxılış aktı» only,
- * the area is always «Mərkəzi Anbar», and the act first needs its PRELIMINARY approvals (who exactly depends on who made it), then goes to
- * the usual final approvers. Any other creator whose act names the area «Mərkəzi Anbar» goes through Bəhmən's preliminary approval.
- */
+/** Staff acts use the selected supervisor. An outside creator choosing the
+ * central area needs a preliminary warehouse check before general approval. */
 export const CENTRAL_AREA = "Mərkəzi Anbar";
 export const isCentralArea = (area: string | null | undefined) => !!area && foldName(area) === foldName(CENTRAL_AREA);
 
@@ -85,6 +82,33 @@ function modeForStaff(staff: CentralStaffRow | undefined, type: BotRequestType, 
 export const CENTRAL_NOT_READY = "Mərkəzi Anbar üzrə təsdiqləyici şəxslərin qeydiyyatı tapılmadı. Müraciət göndərilmədi, Admin ilə əlaqə saxlayın.";
 export const handoverNotFound = (name: string) => name ? `«${name}» adlı Anbardar üçün qeydiyyatdan keçmiş WhatsApp nömrəsi tapılmadı. Siyahıdan seçin.` : "Malı təhvil verən Anbardarı siyahıdan seçin.";
 
+/** Receiving the decision buttons and pressing them must use the same
+ * boundary. Only the outside-creator flow can return to general approval.
+ * Neither the area label alone nor an incomplete approval history suffices. */
+export function acceptsGeneralDecision(request: Pick<BotRequestRow, "approvalStage" | "centralRelated" | "requestType" | "approvals">) {
+  if (request.approvalStage !== "final") return false;
+  if (!request.centralRelated) return true;
+  if (request.requestType !== "release_act") return false;
+  const checks = request.approvals?.filter(a => a.role === "central" && !a.superseded);
+  return checks?.length === 1 && checks[0]!.group === "chief" && !checks[0]!.step &&
+    !checks[0]!.final && checks[0]!.status === "approved";
+}
+
+/** Delivery and decision must agree on the exact assigned number and stage.
+ * A recycled phone number cannot take over an existing approval. */
+export function canTakeCentralStep(
+  request: Pick<BotRequestRow, "requestType" | "approvals" | "createdByNumberId">,
+  assigned: BotApproval,
+  number: Pick<BotNumberRow, "id" | "phone" | "isActive" | "finalApproval">,
+) {
+  if (!number.isActive || assigned.role !== "central" || assigned.numberId !== number.id ||
+      assigned.phone !== number.phone || assigned.status !== "pending" || assigned.superseded) return false;
+  if (assigned.step !== 2) return true;
+  return request.requestType === "leadership_act" && !!assigned.final && number.finalApproval &&
+    number.id !== request.createdByNumberId && !!request.approvals?.some(a =>
+      a.role === "central" && a.step === 1 && a.numberId !== number.id && !a.superseded && a.status === "approved");
+}
+
 export type Plan =
   | { related: false }
   | { related: true; approvals: BotApproval[]; waiting: BotNumberRow[] }
@@ -102,8 +126,7 @@ export async function planCentralApproval(tx: Pick<Db, "select">, creator: BotNu
   if (!mode) return type === "leadership_act" ? { refusal: CENTRAL_NOT_READY } : { related: false };
   const chief = membership && !membership.isChief ? (membership.chiefNumberId ? (await tx.select().from(botNumbersTable).where(eq(botNumbersTable.id, membership.chiefNumberId)))[0] : null) : await chiefNumber(tx);
   if (!chief?.isActive) return { refusal: "Tabe olduğunuz rəhbərin aktiv bot nömrəsi tapılmadı. Admin ilə əlaqə saxlayın." };
-  // A subordinate's act (28.11 → 27.11 rework): the Baş anbardar's decision is FINAL for «Buraxılış aktı»; the leadership act asks him first,
-  // then (only after his approval) the internal approver, whose decision is final.
+  // A staff release act ends with its supervisor. Leadership acts always require another signer.
   const staffMade = mode === "subordinate";
   const finalPeople = type === "leadership_act" ? await tx.select().from(botNumbersTable).where(and(
     eq(botNumbersTable.isActive, true), eq(botNumbersTable.finalApproval, true),
@@ -115,18 +138,21 @@ export async function planCentralApproval(tx: Pick<Db, "select">, creator: BotNu
     // The Baş anbardar's temporary substitute names the handing-over Anbardar himself (never himself).
     const found = await numbersNamed(tx, document.handover?.name ?? "");
     if (found.length !== 1 || found[0]!.id === creator.id || isHiddenApprover(found[0]!)) return { refusal: handoverNotFound(document.handover?.name ?? "") };
-    wanted.push({ row: found[0]!, hidden: false });
+    wanted.push({ row: found[0]!, hidden: false, ...(type === "leadership_act" ? { step: 1 } : {}) });
   } else {
-    // The Baş anbardar and his temporary substitute are equal at this stage: both are asked, the first valid decision completes it.
+    // Only external acts use the chief/deputy group. Staff acts have one assigned supervisor.
     const equals = (staffMade ? [chief] : [chief, ...(await deputyNumbers(tx))]).filter((r) => r.isActive && r.phone);
     if (!equals.length) return { refusal: CENTRAL_NOT_READY };
     for (const row of equals) wanted.push({
-      row, hidden: false, ...(equals.length > 1 ? { group: "chief" } : {}),
-      ...(staffMade ? { step: 1, ...(!finalPeople.length ? { final: true } : {}) } : {}),
+      row, hidden: false, ...(!staffMade ? { group: "chief" } : {}),
+      ...(staffMade ? { step: 1, ...(type === "release_act" ? { final: true } : {}) } : {}),
     });
   }
   if (type === "leadership_act") {
-    for (const extra of finalPeople) wanted.push({ row: extra, hidden: false, group: "leadership-final", step: 2, final: true });
+    // Missing/revoked grants must never turn the first stage into a final decision.
+    const eligible = finalPeople.filter(n => n.phone && !wanted.some(w => w.row.id === n.id));
+    if (!eligible.length) return { refusal: CENTRAL_NOT_READY };
+    for (const extra of eligible) wanted.push({ row: extra, hidden: true, group: "leadership-final", step: 2, final: true });
   }
   const approvals: BotApproval[] = [{
     role: "requester", numberId: creator.id, name: personNameOf(creator), phone: creator.phone, position: creator.position || undefined, status: "approved", decidedAt: now.toISOString(),
