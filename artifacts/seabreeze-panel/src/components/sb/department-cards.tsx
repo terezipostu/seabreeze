@@ -6,7 +6,7 @@ import { Popover, PopoverAnchor, PopoverContent, PopoverTrigger } from "@/compon
 import { useQueryClient } from "@tanstack/react-query";
 import { prepareChoices, prepareFirstVisits, startDashboardRead } from "@/lib/department-queries";
 import { isLive } from "@/lib/live-updates";
-import { canPrepareRead, limitedNetwork } from "@/lib/entry-hint";
+import { canPrepareRead, DEPARTMENT_PREFIX, limitedNetwork } from "@/lib/entry-hint";
 import { preloadRoute } from "@/lib/route-page";
 import { useAuth } from "@/lib/auth";
 import { useDepartment, type Department } from "@/lib/department";
@@ -36,8 +36,6 @@ const CARDS: Card[] = [
   { department: "transport", label: "dept.transport", icon: Tractor, perm: "transport.view" },
 ];
 
-/** The address every screen of a department starts with; Tərəzi has none of its own. */
-export const DEPARTMENT_PREFIX: Record<Exclude<Department, "scale">, string> = { hauling: "/dasinma", transport: "/neqliyyat", warehouse: "/anbar" };
 const RESERVE_CELLS = 4;
 
 const departmentPath = (d: Department) => d === "scale" ? "/" : DEPARTMENT_PREFIX[d];

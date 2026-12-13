@@ -13,16 +13,17 @@ import { newerVersionReady } from '@/lib/offline/sw-register';
 import { TV_PATH } from '@/lib/tv';
 import { t } from '@/i18n';
 import { DepartmentNoAccess } from '@/components/sb/department-no-access';
-import { DEPARTMENT_PREFIX, LeadershipDepartmentsFlyoutProvider, useWarmDepartments } from '@/components/sb/department-cards';
+import { HaulingApp, Home, TransportApp, WarehouseApp } from '@/lib/entry-pages';
+import { LeadershipDepartmentsFlyoutProvider, useWarmDepartments } from '@/components/sb/department-cards';
 import { OfflineDepartment, OfflinePlaceholder } from '@/components/sb/offline-placeholder';
 import { Shell } from '@/components/sb/shell';
 import { MyShell } from '@/components/sb/my-shell';
+import { prepareOfflinePages } from '@/lib/offline-pages';
 import { preloadRoute, routePage, useRouteIntent } from '@/lib/route-page';
 import NotFound from '@/pages/not-found';
 import DepartmentPicker from '@/pages/departments';
 
 // Keep the scale tables and dashboard off the login and other departments' startup paths.
-const Home = routePage(() => import('@/pages/home'), '/');
 const Records = routePage(() => import('@/pages/records'), '/records');
 const pageModules = {
   recordNew: () => import('@/pages/record-new'),
@@ -75,10 +76,6 @@ const BotArchive = routePage(pageModules.botArchive, '/archive-documents');
 const MyRequests = routePage(() => import('@/pages/my-requests'));
 // The wall screen stands outside every department's shell and is loaded only when it is opened.
 const Tv = lazy(() => import('@/pages/tv'));
-// Each department has its own bundle, warmed by an enabled card or loaded on entry.
-const TransportApp = routePage(() => import('@/neqliyyat/app'), DEPARTMENT_PREFIX.transport);
-const HaulingApp = routePage(() => import('@/dasinma/app'), DEPARTMENT_PREFIX.hauling);
-const WarehouseApp = routePage(() => import('@/anbar/app'), DEPARTMENT_PREFIX.warehouse);
 
 // Keep the three offline workflows available even in development without a service worker.
 function OfflinePages() {
@@ -86,17 +83,7 @@ function OfflinePages() {
   const register = can('records.create.scale');
   useEffect(() => {
     if (!tracksTrips) return;
-    const warm = () => {
-      if (register) preloadRoute('/records/new');
-      preloadRoute('/on-site');
-      preloadRoute('/waiting');
-    };
-    if (typeof window.requestIdleCallback === 'function') {
-      const id = window.requestIdleCallback(warm, { timeout: 4000 });
-      return () => window.cancelIdleCallback(id);
-    }
-    const id = window.setTimeout(warm, 1500);
-    return () => window.clearTimeout(id);
+    return prepareOfflinePages(register, preloadRoute);
   }, [tracksTrips, register]);
   return null;
 }

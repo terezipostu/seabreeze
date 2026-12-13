@@ -24,7 +24,7 @@ export function languagePreload(): Plugin {
         // The main entry imports the same URL. The module runs only once.
         return [...(session ? [{
           tag: 'script', injectTo: 'head-prepend' as const,
-          attrs: { type: 'module', async: true, crossorigin: true, src: session },
+          attrs: { type: 'module', async: true, crossorigin: true, fetchpriority: "high", src: session },
         }] : []), {
           tag: 'script',
           injectTo: 'head-prepend',

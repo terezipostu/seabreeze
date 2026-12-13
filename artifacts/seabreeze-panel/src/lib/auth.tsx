@@ -10,11 +10,10 @@ import { Splash } from "@/components/sb/splash";
 import { Btn, Modal, ModalFooter } from "@/components/sb/ui";
 import { useToast } from "@/hooks/use-toast";
 import { apiStatus } from "@/lib/format";
-import { LoginPage, SignedIn } from "@/lib/entry-pages";
+import { LoginPage } from "@/lib/entry-pages";
 import { clearStoredDepartment, readStoredDepartment } from "@/lib/department";
 import { claimFirstSession, pendingDepartment } from "@/lib/early-session";
-import { canPrepareRead, entryRequest, overviewHint } from "@/lib/entry-hint";
-import { preloadRoute } from "@/lib/route-page";
+import { entryRequest } from "@/lib/entry-hint";
 import { offline } from "@/lib/offline/runtime";
 import { useOnline } from "@/lib/offline/hooks";
 import { languageOfSession, languageSignedOut, sendUnsavedLanguage } from "@/lib/language";
@@ -50,19 +49,6 @@ const ME = getGetMeQueryKey();
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const qc = useQueryClient();
-  // Returning to a department can overlap the code download with /auth/me.
-  useEffect(() => {
-    const department = readStoredDepartment();
-    if (!department) { void LoginPage.preload(); return; }
-    const path = location.pathname;
-    void SignedIn.preload().then(() => {
-      // SignedIn registers its routes on import. Only fetch the matching
-      // home module, without mounting a page or starting another data read.
-      const route = path.slice(import.meta.env.BASE_URL.length - 1).replace(/\/$/, "") || "/";
-      if (canPrepareRead() && path === location.pathname && department === readStoredDepartment() &&
-          overviewHint(department, route) === department) void preloadRoute(route);
-    });
-  }, []);
   const { toast } = useToast();
   const [initialKey, setInitialKey] = useState(() =>
     landingKey(qc.getQueryData<AuthSession>(ME), pendingDepartment()));

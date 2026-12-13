@@ -2,6 +2,7 @@ import { createRoot } from 'react-dom/client';
 import { setLanguageGetter } from '@workspace/api-client-react';
 
 import App from './App';
+import { prepareEntry } from '@/lib/entry-pages';
 import { ErrorBoundary } from '@/components/error-boundary';
 import { offline } from '@/lib/offline/runtime';
 import { registerServiceWorker } from '@/lib/offline/sw-register';
@@ -35,7 +36,10 @@ function render() {
   );
 }
 
-void Promise.all([prepareLanguage(), Promise.race([
+// Code preparation does not gate the first render or read any session data.
+const language = prepareLanguage();
+void language.then(prepareEntry).catch(() => undefined);
+void Promise.all([language, Promise.race([
   offline.start(queryClient).catch(() => undefined),
   new Promise((resolve) => setTimeout(resolve, START_WAIT_MS)),
 ])]).then(render).catch(() => {

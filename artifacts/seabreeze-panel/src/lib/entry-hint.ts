@@ -9,9 +9,11 @@ export function canPrepareRead() {
   return navigator.onLine && !document.hidden && !limitedNetwork();
 }
 
+export const DEPARTMENT_PREFIX = { hauling: "/dasinma", transport: "/neqliyyat", warehouse: "/anbar" } as const;
+
 export function entryHint(department: Department | null, path: string) {
   if (department === null) return "picker";
-  const home = { scale: "/", hauling: "/dasinma", warehouse: "/anbar", transport: null }[department];
+  const home = department === "scale" ? "/" : department === "transport" ? null : DEPARTMENT_PREFIX[department];
   if (home && (path.replace(/\/$/, "") || "/") === home) return department;
   return undefined;
 }
@@ -21,7 +23,7 @@ export function entryHint(department: Department | null, path: string) {
 export function overviewHint(department: Department | null, path: string) {
   const home = path.replace(/\/$/, "") || "/";
   if (!department) return home === "/" ? "picker" : undefined;
-  if (department === "transport") return home === "/neqliyyat" ? department : undefined;
+  if (department === "transport") return home === DEPARTMENT_PREFIX.transport ? department : undefined;
   return entryHint(department, path);
 }
 
