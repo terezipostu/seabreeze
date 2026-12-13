@@ -19,7 +19,8 @@ const { OFFERED_KINDS } = await import("../lib/bot-registry");
 after(async () => { await pool.end(); });
 
 test("the offered kinds have the agreed bot rights", () => {
-  assert.deepEqual([...OFFERED_KINDS].sort(), ["department_head", "operator", "request", "tech_admin"]);
+  assert.deepEqual([...OFFERED_KINDS].sort(), ["department_head", "operator", "request", "storekeeper", "tech_admin", "warehouse"]);
+  for (const kind of ["warehouse", "storekeeper"] as const) assert.deepEqual([botCanCreate(kind), botCanDecide(kind)], [true, false]);
   assert.deepEqual([botCanCreate("request"), botCanDecide("request")], [true, false]);
   assert.deepEqual([botCanCreate("operator"), botCanDecide("operator")], [false, false]); // receipts only
   assert.deepEqual([botCanCreate("tech_admin"), botCanDecide("tech_admin")], [true, true]);

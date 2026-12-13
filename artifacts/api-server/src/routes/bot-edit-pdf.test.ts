@@ -56,7 +56,7 @@ const ACCEPTED_RE = /^Məlumatlar qəbul edildi və aidiyyəti şəxslərdən t�
 const getPdf = (token: string) => fetch(`${base}/api/bot/pdf/${token}`);
 const requestsOf = () => db.select().from(botRequestsTable).orderBy(botRequestsTable.id);
 const idOf = async (phone: string) => (await db.select().from(botNumbersTable).where(eq(botNumbersTable.phone, `+${phone}`)))[0]!.id;
-const person = (phone: string, first: string, last: string, kind: string, extra: Record<string, unknown> = {}) => ({ phone: `+${phone}`, firstName: first, lastName: last, position: `${first} vəzifəsi`, company: "Şirkət", kind: kind as any, isActive: true, phoneId: "10001", lastInboundAt: new Date(), ...extra });
+const person = (phone: string, first: string, last: string, kind: string, extra: Record<string, unknown> = {}) => ({ generalApproval: kind === "department_head" || kind === "tech_admin", phone: `+${phone}`, firstName: first, lastName: last, position: `${first} vəzifəsi`, company: "Şirkət", kind: kind as any, isActive: true, phoneId: "10001", lastInboundAt: new Date(), ...extra });
 const last = (from: string, title: string) => buttonsOf(to(from).at(-1)).find((b) => b.title === title)!.id;
 const isPdf = (b: Buffer) => b.subarray(0, 5).toString() === "%PDF-";
 const pages = (b: Buffer) => (b.toString("latin1").match(/\/Type \/Page\b/g) ?? []).length;

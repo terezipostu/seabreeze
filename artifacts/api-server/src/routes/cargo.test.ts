@@ -211,7 +211,11 @@ test("receipt and invoice are read from linked records, never copied", async () 
     [cargo.records[0].recordId, cargo.records[0].receiptNo, cargo.records[0].grossKg, cargo.records[0].tareKg, cargo.records[0].netKg],
     [scaleRecord, receiptNo(1), 25000, 10000, 15000],
   );
-  const doc = await ok("/records", "doc", { ...invoice(), cargo: { direction: "outgoing" } }, undefined, 201);
+  // The operator form accepts document weight only on a paper scale
+  // receipt. An admin invoice still carries its historical document weight.
+  const weighted = { ...invoice(), cargo: { direction: "outgoing" } };
+  assert.equal((await api("/records", "doc", weighted)).status, 400);
+  const doc = await ok("/records", "admin", weighted, undefined, 201);
   invoiceRecord = doc.id;
   panel = (await ok(`/records/${invoiceRecord}`, "doc")).cargo.id;
   const p = await sameCargo(panel);

@@ -28,7 +28,7 @@ let server: Server, base = "", n = 0;
 const files = new Map<string, Buffer>();
 const oldStorage = botServices.storage;
 const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aWQAAAABJRU5ErkJggg==", "base64");
-const A = "994500000001", TA = "994500000021", DM = "994500000022", DM_OPEN = "994500000023";
+const A = "994500000001", TA = "994500000021", DM = "994500000022", DM_OPEN = "994500000023", DM_NO_APPROVAL = "994500000024";
 const text = (body: string) => ({ type: "text", text: { body } });
 const button = (id: string) => ({ type: "interactive", interactive: { type: "button_reply", button_reply: { id } } });
 const photo = (id = "photo1") => ({ type: "image", image: { id, caption: "" } });
@@ -78,8 +78,12 @@ before(async () => {
   fake.files.set("photo2", png);
   const person = (phone: string, first: string, kind: "standard" | "tech_admin" | "department_head", extra: object = {}) => ({ phone: `+${phone}`, firstName: first, lastName: "Test", position: "V", company: "Ş", kind, ...extra });
   await db.insert(botNumbersTable).values([
-    person(A, "Ad", "standard"), person(TA, "Texniki", "tech_admin"), person(DM, "Müdir", "department_head"),
-    person(DM_OPEN, "Açıq", "department_head", { lastInboundAt: new Date(Date.now() - 60_000), phoneId: "10001" }),
+    person(A, "Ad", "standard"),
+    // Approval is an explicit per-number permission, not implied by kind.
+    person(TA, "Texniki", "tech_admin", { generalApproval: true }),
+    person(DM, "Müdir", "department_head", { generalApproval: true }),
+    person(DM_OPEN, "Açıq", "department_head", { generalApproval: true, lastInboundAt: new Date(Date.now() - 60_000), phoneId: "10001" }),
+    person(DM_NO_APPROVAL, "İcazəsiz", "department_head", { generalApproval: false, lastInboundAt: new Date(), phoneId: "10001" }),
   ]);
   server = app.listen(0, "127.0.0.1");
   await new Promise<void>((resolve) => server.once("listening", resolve));
@@ -347,6 +351,12 @@ test("8. Texniki Admin and Departament Müdiri get the request without writing �
   // Inside the window: the request itself with its photos and buttons, at once.
   const isRequest = (r: any) => r.interactive?.action?.buttons?.some((b: any) => b.reply.id === managerButtonId(request.id, "approved"));
   assert.equal(to(DM_OPEN).filter(isRequest).length, 1);
+  assert.equal(to(DM_NO_APPROVAL).filter(isRequest).length, 0);
+  assert.equal(templatesFor(DM_NO_APPROVAL, request.number).length, 0);
+  // A number of the same kind without the permission may not decide,
+  // even if it has the exact button id from another recipient.
+  await send(button(managerButtonId(request.id, "approved")), DM_NO_APPROVAL);
+  assert.equal((await db.select().from(botRequestsTable).where(eq(botRequestsTable.id, request.id)))[0]!.status, "pending");
   // Outside it: a template (the only message WhatsApp allows then), once, never the free-form request.
   for (const phone of [TA, DM]) {
     assert.equal(templatesFor(phone, request.number).length, 1, phone);

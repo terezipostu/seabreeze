@@ -65,7 +65,7 @@ const outboxOf = async (requestId: number, kind: "manager_request" | "manager_de
   (await db.select().from(botOutboxTable).where(and(eq(botOutboxTable.requestId, requestId), eq(botOutboxTable.kind, kind))).orderBy(botOutboxTable.id)).at(-1);
 const statusOf = async (id: number) => (await db.select().from(botRequestsTable).where(eq(botRequestsTable.id, id)))[0]!;
 const sentToManager = (id: number) => to(M).filter((r) => r.interactive?.action?.buttons?.some((b: any) => b.reply.id === managerButtonId(id, "approved")));
-const person = (phone: string, kind: string, extra: object = {}) => ({ phone, firstName: "Ad", lastName: "Soyad", position: "Vəzifə", company: "Şirkət", kind, isActive: true, ...extra });
+const person = (phone: string, kind: string, extra: object = {}) => ({ generalApproval: kind === "department_head" || kind === "tech_admin", phone, firstName: "Ad", lastName: "Soyad", position: "Vəzifə", company: "Şirkət", kind, isActive: true, ...extra });
 
 before(async () => {
   await fake.start();
@@ -94,8 +94,8 @@ after(async () => {
   await fake.close(); await pool.end();
 });
 
-test("the four kinds are created, listed, changed and kept without duplicates; a cancelled kind is refused", async () => {
-  const kinds = ["department_head", "tech_admin", "request", "operator"];
+test("active kinds are created, listed, changed and kept without duplicates; a cancelled kind is refused", async () => {
+  const kinds = ["department_head", "tech_admin", "request", "operator", "warehouse"];
   const made: Record<string, number> = {};
   for (const [i, kind] of kinds.entries()) {
     const created = await api("/bot/numbers", person(`05000001${i}0`.slice(0, 10), kind));
@@ -110,8 +110,14 @@ test("the four kinds are created, listed, changed and kept without duplicates; a
   // A change of role is saved at once and the person's old draft is dropped.
   assert.equal((await api(`/bot/numbers/${made["operator"]}`, person("0500000130", "request"), "PUT")).status, 200);
   assert.equal(((await api("/bot/numbers")).json as any[]).find((x) => x.id === made["operator"]).kind, "request");
-  // 26.11.2026: every other kind is cancelled and cannot be given, on a new number or by changing one.
-  for (const kind of ["standard", "receipt", "warehouse", "field_chief", "project_lead", "storekeeper", "material_coordinator", "warehouse_inspector", "work_executor", "storekeeper_assistant", "registration_operator"]) {
+  // A storekeeper needs a named active warehouse supervisor.
+  assert.equal((await api("/bot/numbers", person("0500000150", "storekeeper"))).status, 400);
+  const subordinate = await api("/bot/numbers", person("0500000150", "storekeeper", { supervisorId: made["warehouse"] }));
+  assert.equal(subordinate.status, 201);
+  assert.equal(subordinate.json.supervisorId, made["warehouse"]);
+  await db.delete(botNumbersTable).where(eq(botNumbersTable.id, subordinate.json.id));
+  // Retired kinds cannot be given to a new number or assigned by changing one.
+  for (const kind of ["standard", "receipt", "field_chief", "project_lead", "material_coordinator", "warehouse_inspector", "work_executor", "storekeeper_assistant", "registration_operator"]) {
     assert.equal((await api("/bot/numbers", person("0500000150", kind))).status, 400, kind);
     assert.equal((await api(`/bot/numbers/${made["request"]}`, person("0500000110", kind), "PUT")).status, 400, kind);
   }

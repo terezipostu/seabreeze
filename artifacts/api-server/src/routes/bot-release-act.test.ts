@@ -15,6 +15,7 @@ import { prepareTestDatabase } from "@workspace/db/testing";
 import { WhatsAppTestServer } from "../test/whatsapp-server";
 process.env["DATABASE_URL"] = await prepareTestDatabase({ label: "botreleaseact" });
 process.env["NODE_ENV"] = "test";
+process.env["PUBLIC_APP_URL"] = "https://example.test";
 process.env["LOG_LEVEL"] = "silent";
 process.env["SESSION_SECRET"] ??= randomBytes(24).toString("hex");
 const { db, pool, botNumbersTable, botDraftsTable, botMediaTable, botRequestsTable, botOutboxTable, botDocumentSeriesTable, activityLogTable, usersTable } = await import("@workspace/db");
@@ -40,7 +41,7 @@ const to = (phone: string) => fake.replies.filter((r) => r.to === phone);
 const bodyOf = (r: any): string => r?.text?.body ?? r?.interactive?.body?.text ?? "";
 const buttonsOf = (r: any): { id: string; title: string }[] => (r?.interactive?.action?.buttons ?? []).map((b: any) => b.reply);
 const managerMessages = (phone: string, id: number) => to(phone).filter((r) => buttonsOf(r).some((b) => b.id === managerButtonId(id, "approved")));
-const person = (phone: string, first: string, last: string, kind: string, isActive = true) => ({ phone: `+${phone}`, firstName: first, lastName: last, position: "Vəzifə", company: "Şirkət", kind: kind as any, isActive, phoneId: "10001", lastInboundAt: new Date() });
+const person = (phone: string, first: string, last: string, kind: string, isActive = true) => ({ generalApproval: kind === "department_head" || kind === "tech_admin", phone: `+${phone}`, firstName: first, lastName: last, position: "Vəzifə", company: "Şirkət", kind: kind as any, isActive, phoneId: "10001", lastInboundAt: new Date() });
 const ITEMS = [{ name: "Qum", quantity: "2,5", unit: "ton", note: "Ehtiyat" }];
 const RELEASE = {
   area: "bakı ofis", organization: "Podratçı Tikinti MMC", contactPhone: "+994 55 111 22 33", responsible: "əli vəliyev", plate: "10 aa 123",
@@ -410,3 +411,20 @@ async function sendActLike(kind: "declaration") {
   assert.equal(all.length, before + 1);
   return all.at(-1)!;
 }
+
+test("parallel PDF opens reuse one rendering only for the same document and disclosure options", async () => {
+  const { renderDocumentPdf } = await import("../lib/bot-pdf");
+  const row = await sendAct(A);
+  const document = row.document!;
+  const view = { ...row, documentNumber: 900001 };
+  const read = () => renderDocumentPdf(view, "release_act", document);
+  const copies = await Promise.all(Array.from({ length: 10 }, read));
+  assert.equal(copies[0]!.subarray(0, 5).toString(), "%PDF-");
+  assert.ok(copies.every(data => data === copies[0]));
+  assert.equal(await read(), copies[0]);
+  const restricted = await renderDocumentPdf(view, "release_act", document, { hideInternalApproval: true });
+  const changed = await renderDocumentPdf(view, "release_act", { ...document, organization: "Başqa şirkət" });
+  assert.notEqual(restricted, copies[0]);
+  assert.notEqual(changed, copies[0]);
+  await cancel(row.id);
+});

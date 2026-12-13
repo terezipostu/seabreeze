@@ -16,6 +16,7 @@ import { prepareTestDatabase } from "@workspace/db/testing";
 import { WhatsAppTestServer } from "../test/whatsapp-server";
 process.env["DATABASE_URL"] = await prepareTestDatabase({ label: "botrequesttypes" });
 process.env["NODE_ENV"] = "test";
+process.env["PUBLIC_APP_URL"] = "https://example.test";
 process.env["LOG_LEVEL"] = "silent";
 process.env["SESSION_SECRET"] ??= randomBytes(24).toString("hex");
 const { db, pool, botNumbersTable, botDraftsTable, botMediaTable, botRequestsTable, usersTable, botFormItemsTable, botFormUnitsTable } = await import("@workspace/db");
@@ -44,7 +45,7 @@ const buttonsOf = (r: any): { id: string; title: string }[] => (r?.interactive?.
 const rowsOf = (r: any): { id: string; title: string }[] => r?.interactive?.action?.sections?.[0]?.rows ?? [];
 const requestMessages = (phone: string, id: number) => to(phone).filter((r) => buttonsOf(r).some((b) => b.id === managerButtonId(id, "approved")));
 const photosTo = (phone: string) => to(phone).filter((r) => r.type === "image");
-const person = (phone: string, first: string, last: string, company: string, kind: "standard" | "tech_admin" | "department_head" | "storekeeper" | "field_chief") => ({ phone: `+${phone}`, firstName: first, lastName: last, position: "Vəzifə", company, kind, isActive: true, phoneId: "10001", lastInboundAt: new Date() }); // inside their 24 hours: the full request, not a template
+const person = (phone: string, first: string, last: string, company: string, kind: "standard" | "tech_admin" | "department_head" | "storekeeper" | "field_chief") => ({ generalApproval: kind === "department_head" || kind === "tech_admin", phone: `+${phone}`, firstName: first, lastName: last, position: "Vəzifə", company, kind, isActive: true, phoneId: "10001", lastInboundAt: new Date() }); // inside their 24 hours: the full request, not a template
 const eqRequest = (id: number) => eq(botMediaTable.requestId, id);
 const eqId = (id: number) => eq(botRequestsTable.id, id);
 const ANSWERS = { project: "Layihə X", material: "Qum", plate: "99-AA-001", destination: "Sahə 2", purpose: "Dolğu" };

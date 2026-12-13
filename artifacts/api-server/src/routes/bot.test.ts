@@ -471,7 +471,7 @@ test("Texniki Admin number: makes requests like a standard number; changing the 
   assert.equal(lastTo("994500000007"), "2 şəkil göndərin."); // the first photo gets no answer
   assert.equal((await db.select().from(botDraftsTable).where(eq(botDraftsTable.numberId, created.json.id))).length, 1);
   // Becomes Departament Müdiri: the draft is dropped, he creates nothing any more.
-  assert.equal((await api(`/bot/numbers/${created.json.id}`, "admin", { ...input, kind: "department_head" }, "PUT")).status, 200);
+  assert.equal((await api(`/bot/numbers/${created.json.id}`, "admin", { ...input, kind: "department_head", generalApproval: true }, "PUT")).status, 200);
   assert.equal((await db.select().from(botDraftsTable).where(eq(botDraftsTable.numberId, created.json.id))).length, 0);
   const media = (await db.select().from(botMediaTable)).length;
   await send(text("Salam"), "994500000007");

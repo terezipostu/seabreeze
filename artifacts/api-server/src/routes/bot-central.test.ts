@@ -42,10 +42,11 @@ const bodyOf = (r: any): string => r?.text?.body ?? r?.interactive?.body?.text ?
 const buttonsOf = (r: any): { id: string; title: string }[] => (r?.interactive?.action?.buttons ?? []).map((b: any) => b.reply);
 const asked = (phone: string, id: number) => to(phone).filter((r) => buttonsOf(r).some((b) => b.id === approverButtonId(id, "approved")));
 const finalAsked = (phone: string, id: number) => to(phone).filter((r) => buttonsOf(r).some((b) => b.id === managerButtonId(id, "approved")));
-const person = (phone: string, first: string, last: string, kind: string) => ({ phone: `+${phone}`, firstName: first, lastName: last, position: "Vəzifə", company: "SeaBreeze", kind: kind as any, isActive: true, phoneId: "10001", lastInboundAt: new Date() });
+const person = (phone: string, first: string, last: string, kind: string) => ({ generalApproval: kind === "department_head" || kind === "tech_admin", finalApproval: phone === MIRZEYEV, phone: `+${phone}`, firstName: first, lastName: last, position: "Vəzifə", company: "SeaBreeze", kind: kind as any, isActive: true, phoneId: "10001", lastInboundAt: new Date() });
 const linkOf = (from: string) => to(from).map((r) => /\/bot-form\/([\w-]+)/.exec(bodyOf(r))?.[1]).filter(Boolean).at(-1)!;
 const postForm = (link: string, body: unknown) => fetch(`${base}/api/bot/form/${link}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
 const FORM = {
+  destination: "Sahə 2",
   area: "Başqa yer", organization: "SeaBreeze", contactPhone: "+994 55 111 22 33", responsible: "Əli Vəliyev", plate: "10 AA 123",
   purposes: ["sale"], purposeOther: "", returnDeclarationNo: "", items: [{ name: "Qum", quantity: "2,5", unit: "ton", note: "" }],
   chief: { name: "Kimsə Başqa", organization: "SeaBreeze", phone: "+994 50 000 00 00" }, handover: { name: "Kimsə Başqa", organization: "", phone: "" },

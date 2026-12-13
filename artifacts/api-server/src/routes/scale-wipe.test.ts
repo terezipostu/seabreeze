@@ -186,7 +186,9 @@ describe("Tərəzi məlumatlarının silinməsi", () => {
     assert.equal(all.items[0].sourceKind, "warehouse");
     const cancelled = (await api("/bot/requests?status=cancelled&requestType=warehouse", "root")).json;
     assert.deepEqual(cancelled.items.map((x: any) => [x.number, x.status]), [[202, "cancelled"]]);
-    assert.equal((await api("/bot/requests?status=pending&requestType=regular", "root")).json.total, 0);
+    // Document type and source are independent. The only surviving regular request is the warehouse entry.
+    const regular = (await api("/bot/requests?status=pending&requestType=regular", "root")).json;
+    assert.deepEqual(regular.items.map((x: any) => [x.number, x.sourceKind]), [[201, "warehouse"]]);
     assert.equal((await api("/bot/requests?status=pending&kind=exit", "root")).json.total, 0);
     assert.equal((await api("/bot/requests?status=pending&kind=entry", "root")).json.total, 1);
     // The decision of the Departament Müdiri's side shows in both lists, one row, one status.

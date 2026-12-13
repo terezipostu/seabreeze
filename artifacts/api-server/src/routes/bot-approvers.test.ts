@@ -70,7 +70,7 @@ const rowsOf = (id: number, kind: "manager_request" | "manager_decision" | "requ
   db.select().from(botOutboxTable).where(and(eq(botOutboxTable.requestId, id), eq(botOutboxTable.kind, kind))).orderBy(botOutboxTable.id);
 const statusOf = async (id: number) => (await db.select().from(botRequestsTable).where(eq(botRequestsTable.id, id)))[0]!;
 const number = async (phone: string) => (await db.select().from(botNumbersTable).where(eq(botNumbersTable.phone, `+${phone}`)))[0]!;
-const person = (phone: string, first: string, last: string, kind: "standard" | "department_head" | "tech_admin" | "field_chief", isActive = true) => ({ phone: `+${phone}`, firstName: first, lastName: last, position: "Vəzifə", company: "Şirkət", kind, isActive });
+const person = (phone: string, first: string, last: string, kind: "standard" | "department_head" | "tech_admin" | "field_chief", isActive = true) => ({ generalApproval: kind === "department_head" || kind === "tech_admin", phone: `+${phone}`, firstName: first, lastName: last, position: "Vəzifə", company: "Şirkət", kind, isActive });
 
 before(async () => {
   await fake.start();
