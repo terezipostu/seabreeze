@@ -159,7 +159,18 @@ router.post("/auth/logout", requireAuth, async (req, res): Promise<void> => {
 
 router.get("/auth/me", requireAuth, async (req, res): Promise<void> => {
   renewDeviceCookie(req, res);
-  res.json(GetMeResponse.parse(await sessionPayload(req.user!, req.deviceVerified === true, req.sessionJournalHidden)));
+  res.setHeader("Cache-Control", "private, no-store");
+  const session = GetMeResponse.parse(await sessionPayload(req.user!, req.deviceVerified === true, req.sessionJournalHidden));
+  if (res.locals.summary) {
+    try {
+      const firstDashboard = res.locals.summary();
+      res.json({ ...session, firstDashboard });
+      return;
+    } catch {
+      req.log?.warn("Skipping unavailable dashboard during session restore");
+    }
+  }
+  res.json(session);
   prepareEntry(req.user!, req.sessionId, req.get("X-SB-Start"));
 });
 

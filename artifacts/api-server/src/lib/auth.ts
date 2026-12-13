@@ -92,8 +92,17 @@ export async function destroySession(req: Request, res: Response): Promise<void>
   res.clearCookie(SESSION_COOKIE, { path: "/" });
 }
 
-export type SessionRead = { permissions: Permission[]; query: SummaryQuery<unknown> };
-type Plan = (req: Request, sid: string) => SessionRead | undefined;
+type Reader = Pick<User, "role" | "botNumberId">;
+export type SessionRead = {
+  permissions: Permission[];
+  matches?: (user: Reader) => boolean;
+  query: SummaryQuery<unknown>;
+};
+type Plan = (req: Request, sid: string) => SessionRead | [SessionRead, SessionRead] | undefined;
+
+function permittedRead(plan: SessionRead, user: Reader) {
+  return plan.permissions.some(p => hasPermission(user, p)) && (plan.matches?.(user) ?? true);
+}
 
 // Project a bounded, read-only dashboard inside the current session lookup.
 // Use the same permission table and device policy as the route. No stored
@@ -101,7 +110,7 @@ type Plan = (req: Request, sid: string) => SessionRead | undefined;
 function guardedProjection(req: Request, plan: SessionRead) {
   const roles = Object.keys(ROLE_PERMISSIONS) as Role[];
   const permitted = (botNumberId: number | null) => inArray(usersTable.role,
-    roles.filter(role => plan.permissions.some(p => hasPermission({ role, botNumberId }, p))));
+    roles.filter(role => permittedRead(plan, { role, botNumberId })));
   const device = readDeviceId(req);
   const allowed = and(
     eq(usersTable.isActive, true),
@@ -139,14 +148,16 @@ export function attachUser(planFor: Plan): RequestHandler {
     const signed = req.signedCookies as Record<string, string | false> | undefined;
     const sid = signed?.[SESSION_COOKIE];
     if (typeof sid === "string" && sid.length > 0) {
-      // Session restore only needs a single display flag. Include it in the
-      // live session read without adding any settings work to normal requests.
+      // Direct landings may have two mutually exclusive views. Check each
+      // against the live account in SQL and again before decoding the result.
       const restoring = req.method === "GET" && req.path === "/api/auth/me";
-      const plan = req.method === "GET" ? planFor(req, sid) : undefined;
-      const [row] = await db
+      const planned = req.method === "GET" ? planFor(req, sid) : undefined;
+      const [plan, alternative] = Array.isArray(planned) ? planned : [planned];
+      const lookup = (withDashboard: boolean) => db
         .select({
           user: usersTable, session: sessionsTable, approvedDeviceId: userDevicesTable.id,
-          ...(plan ? { snapshot: guardedProjection(req, plan) } : {}),
+          ...(withDashboard && plan ? { snapshot: guardedProjection(req, plan) } : {}),
+          ...(withDashboard && alternative ? { otherSnapshot: guardedProjection(req, alternative) } : {}),
           ...(restoring ? { journalHidden: sql<boolean | null>`(select ${settingsTable.journalHidden} from ${settingsTable} where ${settingsTable.id} = 1)` } : {}),
         })
         .from(sessionsTable)
@@ -170,6 +181,14 @@ export function attachUser(planFor: Plan): RequestHandler {
           const state = typeof code === "string" && /^[A-Z0-9]{5}$/.test(code) ? code : "unknown";
           throw new Error(`Session lookup failed (${plan ? "dashboard" : "session"}, ${state})`);
         });
+      // A dashboard failure cannot prevent session verification. The retry
+      // reads only the live session and the normal screen will load its data.
+      const [row] = await (restoring && plan
+        ? lookup(true).catch(() => {
+            req.log?.warn("Retrying session restore without dashboard");
+            return lookup(false);
+          })
+        : lookup(true));
       if (row && row.user.isActive) {
         const bound = gateApplies(row.user);
         const deviceOk =
@@ -177,9 +196,11 @@ export function attachUser(planFor: Plan): RequestHandler {
           (row.session.deviceId !== null && row.approvedDeviceId !== null && readDeviceId(req) === row.session.deviceId);
         if (deviceOk) {
           req.user = row.user;
-          // Only the matched route reads this closure, after requirePermission.
-          if (plan && row.snapshot != null && plan.permissions.some(p => hasPermission(row.user, p))) {
+          // Only the matched handler decodes the authorized result.
+          if (plan && row.snapshot != null && permittedRead(plan, row.user)) {
             res.locals.summary = () => plan.query.decode(row.snapshot);
+          } else if (alternative && row.otherSnapshot != null && permittedRead(alternative, row.user)) {
+            res.locals.summary = () => alternative.query.decode(row.otherSnapshot);
           }
           req.sessionId = row.session.id;
           req.deviceVerified = bound;

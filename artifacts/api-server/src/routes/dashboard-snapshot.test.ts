@@ -5,7 +5,10 @@ import type { AddressInfo } from "node:net";
 import type { Server } from "node:http";
 import { after, before, test } from "node:test";
 import bcrypt from "bcryptjs";
-import { eq } from "drizzle-orm";
+import cookieParser from "cookie-parser";
+import express from "express";
+import { eq, sql } from "drizzle-orm";
+import { bakuDateString } from "../lib/time";
 import { prepareTestDatabase } from "@workspace/db/testing";
 
 process.env.DATABASE_URL = await prepareTestDatabase({ label: "dashboard_snapshot" });
@@ -18,13 +21,13 @@ const {
   db, pool, usersTable, sessionsTable, recordsTable, recordLinesTable, userDevicesTable, botNumbersTable,
 } = await import("@workspace/db");
 const { default: app } = await import("../app");
-const date = "2026-11-21";
+const date = bakuDateString(new Date());
 const range = `dateFrom=${date}&dateTo=${date}`;
 const shift = `/dashboard/shift?${range}`;
 const scale = `/dashboard/summary?${range}`;
 const cargo = `/cargo/overview?${range}&page=1`;
 const identities = {
-  root: "super_admin", first: "op_1c", second: "op_1c", store: "site_storekeeper",
+  root: "super_admin", boss: "manager", first: "op_1c", second: "op_1c", store: "site_storekeeper",
 } as const;
 type Account = keyof typeof identities;
 const cookies = new Map<Account, string>();
@@ -74,12 +77,12 @@ after(async () => {
   await pool.end();
 });
 
-async function get(path: string, cookie: string, enabled = true) {
+async function get(path: string, cookie: string, enabled = true, headers: Record<string, string> = {}) {
   process.env.SEABREEZE_QUERY_SNAPSHOT = enabled ? "1" : "0";
   const start = reads;
-  const response = await fetch(base + path, { headers: { cookie } });
+  const response = await fetch(base + path, { headers: { cookie, ...headers } });
   const body = await response.json();
-  return { status: response.status, body, queries: reads - start };
+  return { status: response.status, body, queries: reads - start, cache: response.headers.get("cache-control") };
 }
 
 async function compare(path: string, account: Account, single = true) {
@@ -138,6 +141,90 @@ test("a matching prepared dashboard is consumed once and the next request reads 
   assert.equal((next.body as { recordsToday: number }).recordsToday, 2);
 });
 
+async function restore(account: Account, hint: string, language = "az", cookie = cookies.get(account)!) {
+  process.env.SEABREEZE_ENTRY_READS = "1";
+  try {
+    return await get("/auth/me", cookie, true, {
+      "X-SB-Start": hint, "X-SB-Overview": "1", "X-Language": language,
+    });
+  } finally {
+    process.env.SEABREEZE_ENTRY_READS = "0";
+  }
+}
+
+test("opt-in restore matches separate localized GETs for each permission and period", async () => {
+  for (const [account, hint, kind, path] of [
+    ["root", "scale", "scale", scale],
+    ["first", "scale", "shift", shift],
+    ["second", "scale", "shift", shift],
+    ["root", "hauling", "hauling", "/hauling/dashboard"],
+    ["boss", "hauling", "hauling", `/hauling/dashboard?${range}`],
+    ["store", "warehouse", "warehouse", cargo],
+  ] as const) {
+    const cookie = cookies.get(account)!;
+    const plain = await get("/auth/me", cookie);
+    assert.equal(plain.status, 200);
+    assert.ok(!("firstDashboard" in (plain.body as object)));
+    for (const language of ["az", "ru"]) {
+      const direct = await get(path, cookie, false, { "X-Language": language });
+      assert.equal(direct.status, 200);
+      const result = await restore(account, hint, language);
+      assert.equal(result.status, 200);
+      assert.equal(result.cache, "private, no-store");
+      assert.equal(result.queries, 1, hint);
+      assert.deepEqual(result.body, {
+        ...(plain.body as object), firstDashboard: { kind, day: date, language, data: direct.body },
+      });
+    }
+  }
+});
+
+test("a hint cannot choose an unauthorized department, arbitrary path, date or account", async () => {
+  for (const hint of ["hauling", "warehouse", "/dashboard/summary", "scale?date=2020-01-01", "transport"]) {
+    const result = await restore("first", hint);
+    assert.equal(result.status, 200);
+    assert.ok(!("firstDashboard" in (result.body as object)));
+  }
+  const lost = cookies.get("second")!.split("; ").filter(c => !c.startsWith("sb_device=")).join("; ");
+  assert.equal((await restore("second", "scale", "az", lost)).status, 401);
+  assert.equal((await restore("root", "scale", "az", "")).status, 401);
+  const disabled = await get("/auth/me", cookies.get("root")!, true, { "X-SB-Start": "scale", "X-SB-Overview": "1" });
+  assert.ok(!("firstDashboard" in (disabled.body as object)));
+});
+
+test("a failed optional projection retries only the session and still enforces device approval", async () => {
+  const { attachUser, requireAuth } = await import("../lib/auth");
+  const isolated = express();
+  isolated.use(cookieParser(process.env.SESSION_SECRET));
+  isolated.use(attachUser(() => ({
+    permissions: ["dashboard.shift"],
+    query: {
+      expression: sql`(select 1 / 0)`,
+      decode: () => assert.fail("unavailable projection"),
+      run: async () => assert.fail("no ordinary dashboard in the session retry"),
+    },
+  })));
+  isolated.get("/api/auth/me", requireAuth, (req, res) => {
+    res.json({ user: req.user!.id, extra: !!res.locals.summary });
+  });
+  const listener = isolated.listen(0, "127.0.0.1");
+  await once(listener, "listening");
+  try {
+    const url = `http://127.0.0.1:${(listener.address() as AddressInfo).port}/api/auth/me`;
+    const cookie = cookies.get("second")!;
+    const before = reads;
+    const result = await fetch(url, { headers: { cookie } });
+    assert.deepEqual(await result.json(), { user: ids.get("second"), extra: false });
+    assert.equal(reads - before, 2);
+    const lost = cookie.split("; ").filter(c => !c.startsWith("sb_device=")).join("; ");
+    const denied = await fetch(url, { headers: { cookie: lost } });
+    assert.equal(denied.status, 401);
+    await denied.text();
+  } finally {
+    await new Promise<void>(resolve => listener.close(() => resolve()));
+  }
+});
+
 test("the next read respects role, bot link, device, active flag and expiration changes", async () => {
   for (const path of [scale, cargo, "/hauling/dashboard"]) {
     assert.equal((await get(path, "")).status, 401);
@@ -148,12 +235,15 @@ test("the next read respects role, bot link, device, active flag and expiration 
   }).returning();
   await db.update(usersTable).set({ botNumberId: bot!.id }).where(eq(usersTable.id, ids.get("store")!));
   assert.equal((await get(cargo, cookies.get("store")!)).status, 403);
+  assert.ok(!("firstDashboard" in ((await restore("store", "warehouse")).body as object)));
   const bound = cookies.get("second")!;
   assert.equal((await get(shift, bound.split("; ").filter(c => !c.startsWith("sb_device=")).join("; "))).status, 401);
   await db.delete(userDevicesTable).where(eq(userDevicesTable.userId, ids.get("second")!));
   assert.equal((await get(shift, bound)).status, 401);
+  assert.equal((await restore("second", "scale")).status, 401);
   await db.update(usersTable).set({ isActive: false }).where(eq(usersTable.id, ids.get("first")!));
   assert.equal((await get(shift, cookies.get("first")!)).status, 401);
   await db.update(sessionsTable).set({ expiresAt: new Date(0) }).where(eq(sessionsTable.userId, ids.get("root")!));
   assert.equal((await get(scale, cookies.get("root")!)).status, 401);
+  assert.equal((await restore("root", "scale")).status, 401);
 });
