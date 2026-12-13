@@ -114,6 +114,9 @@ export default defineConfig({
   build: {
     outDir,
     emptyOutDir: true,
+    // The compression plugin already writes both encodings. Avoid another
+    // gzip pass just to print per-file sizes in the local launcher.
+    reportCompressedSize: !localBuilt,
     rollupOptions: {
       output: {
         manualChunks: {

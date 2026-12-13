@@ -128,6 +128,20 @@ const builds = [compile("api", apiDir, ["./build.mjs"], apiEnv)];
 if (built) builds.push(compile("panel", panelDir, [vite, "build", "--config", "vite.config.ts"], {
   ...panelEnv, NODE_ENV: "production", VITE_SEABREEZE_LOCAL_BUILT: "1",
 }));
+// The pinned launcher requests this only on installation. Database indexes
+// and the two local output trees are independent. As with the standalone
+// check, index failure is reported and does not block the existing panel.
+if (built && process.argv.slice(3).includes("--check-indexes")) {
+  builds.push((async () => {
+    console.log("Məlumat bazasının oxu indeksləri yoxlanılır...");
+    try {
+      const { installReadIndexes } = await import("./read-indexes.mjs");
+      await installReadIndexes(env.DATABASE_URL);
+    } catch {
+      console.warn("İndekslər tam qurulmadı. Sonra node local/run.mjs indexes ilə təkrar yoxlaya bilərsiniz.");
+    }
+  })());
+}
 const failures = (await Promise.allSettled(builds)).filter(result => result.status === "rejected");
 if (failures.length) {
   for (const failure of failures) console.error(failure.reason.message);

@@ -22,3 +22,24 @@ A disposable PostgreSQL server held 88,000 synthetic scale records, 3,000 linked
 The scale group used 6 HTTP requests and 21 pool checkouts before, then 3 requests and 9 checkouts. After the pause, scale opened 9 new connections before and 0 after. Hauling opened 6 before and 0 after. The summary and list data matched across test databases apart from automatically generated timestamps. The checks do not model real TLS handshakes, production traffic, server-side connection limits, external sync or browser rendering. A remote database may close idle sockets sooner. Long-distance latency on each necessary round trip remains.
 
 The first start of a new release includes a build. For repeat startup timing, stop the running launcher with the stop command, wait for shutdown and reopen the same CMD file. For endpoint timing, inspect the fixed labels printed by the local launcher. An API deployed near PostgreSQL can eliminate much of the latency between those services. Moving it requires a deployment environment and a plan for any workstation-only scale and document access.
+
+## V7.3 reports and local builds, 13 December 2026
+
+- The operating-day digest reads shift totals, operation types and the grand total from one set of weighbridge records. Exits use their own dates. The on-site count covers the full queue while the names remain limited to the first twelve. Hauling groups the same operations by point, project, contractor and, when needed, shift. The calendar-day view omits shifts. Each department still requires its existing permission.
+- The TV view reuses the current day from the weekly series. The period, company, project and operator reports overlap independent reads. Signature lists request only presence and public list fields. Fetching an actual signature still requires the existing image or document route and permissions.
+- The Windows installer checks indexes alongside both compilers on a new release. The launcher waits for all jobs before starting the servers. A compiler failure stops startup. A failed index check emits a warning as before. On a subsequent start unchanged and intact compiled files can be reused. The local build avoids recomputing compressed sizes for the console while retaining the compressed assets.
+
+### Comparison against V7.2
+
+The same synthetic record counts as above were used with 154 ms of extra latency in each direction, preconnected pool clients and no concurrent requests. These are medians of three authenticated HTTP reads through JSON parsing. The daily report includes session validation and dropped from fourteen pool checkouts to seven.
+
+| Read | V7.2, ms | V7.3, ms |
+| --- | ---: | ---: |
+| Daily digest, both departments | 2304 | 733 |
+| Daily digest, hauling calendar day | 965 | 634 |
+| TV, both departments | 2271 | 641 |
+| Period, 30 days | 1418 | 755 |
+| Company, 30 days | 1045 | 657 |
+| List of 75 synthetic signatories | 648 | 628 |
+
+The report payloads matched, as did the signature list apart from generated timestamps. The signature list avoids transferring about 4.3 MB of sample image text from the database in this test. An actual time saving depends on image sizes and bandwidth. Pool contention, cold connections, Excel generation and browser rendering are outside the comparison. A local build can take longer on a resource-constrained computer when two compilers run at once. Compare first installation separately from opening an already built release. The launcher timing begins after preparing the release copy, so it excludes Git download time.

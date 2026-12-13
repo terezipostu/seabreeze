@@ -19,7 +19,7 @@ function fixture(t) {
   write(".env", "DATABASE_URL=mock\nSESSION_SECRET=test\nPANEL_PORT=17845\nAPI_PORT=17846\n");
   const env = { ...process.env, PATH: path.join(cwd, "empty") };
   delete env.npm_execpath;
-  const run = mode => spawnSync(process.execPath, ["local/run.mjs", mode], { cwd, env, encoding: "utf8", timeout: 10000 });
+  const run = (...args) => spawnSync(process.execPath, ["local/run.mjs", ...args], { cwd, env, encoding: "utf8", timeout: 10000 });
   return { write, run };
 }
 
@@ -43,6 +43,7 @@ test("local builds use installed Node tools with no pnpm on PATH", t => {
   write("artifacts/api-server/node_modules/esbuild/index.js", "");
   write("artifacts/api-server/build.mjs", "import fs from 'node:fs';fs.mkdirSync('dist');fs.writeFileSync('dist/index.mjs','');console.log('api built');");
   write("artifacts/seabreeze-panel/node_modules/vite/package.json", "{}");
+  write("local/read-indexes.mjs", "export function installReadIndexes() { console.log('unexpected index check') }");
   // Stop the fixture before a real server starts.
   write("artifacts/seabreeze-panel/node_modules/vite/bin/vite.js",
     "if (process.argv.slice(2).join(' ') === 'build --config vite.config.ts' && process.env.VITE_SEABREEZE_LOCAL_BUILT === '1') console.log('panel built');process.exit(2)");
@@ -50,6 +51,7 @@ test("local builds use installed Node tools with no pnpm on PATH", t => {
   assert.equal(result.status, 1);
   assert.match(result.stdout, /api built/);
   assert.match(result.stdout, /panel built/);
+  assert.doesNotMatch(result.stdout, /unexpected index check/);
 });
 
 test("both compilers can run together and a failed build cannot start either server", t => {
@@ -67,6 +69,9 @@ test("both compilers can run together and a failed build cannot start either ser
   write("artifacts/api-server/build.mjs", `
     const other = '../seabreeze-panel/started';
     ${barrier}
+    for (let i = 0; i < 200 && !fs.existsSync('../../started'); ++i)
+      await new Promise(resolve => setTimeout(resolve, 20));
+    if (!fs.existsSync('../../started')) throw new Error('index check unavailable');
     await new Promise(resolve => setTimeout(resolve, 120));
     fs.mkdirSync('dist');
     fs.writeFileSync('dist/index.mjs', 'console.log("unexpected API start")');
@@ -79,8 +84,19 @@ test("both compilers can run together and a failed build cannot start either ser
       process.exit(7);
     })();
   `);
-  const result = run("built");
+  write("local/read-indexes.mjs", `
+    export async function installReadIndexes() {
+      const other = 'artifacts/api-server/started';
+      ${barrier}
+      console.log('checked indexes');
+      throw new Error('sensitive database details');
+    }
+  `);
+  const result = run("built", "--check-indexes");
   assert.equal(result.status, 1);
+  assert.match(result.stdout, /checked indexes/);
+  assert.match(result.stderr, /İndekslər tam qurulmadı/);
+  assert.doesNotMatch(result.stderr, /sensitive database details/);
   assert.match(result.stdout, /API finished/);
   assert.match(result.stderr, /Panel yığılmadı \(7\)/);
   assert.doesNotMatch(result.stdout, /unexpected API start|Panel ünvanı/);
