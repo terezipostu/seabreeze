@@ -807,6 +807,15 @@ describe("İkinci vahid və mənbədəki dəyişiklik", () => {
     assert.equal(list.total, 27);
     assert.deepEqual(list.totals, o.totals);
     const day = await queries.dashboard("2026-03-11");
+    // One vehicle appears under three units. Count it once per point and
+    // once in the dashboard, even when it also visited a different point.
+    assert.equal(day.vehicles, 6);
+    const point = day.points.find(p => p.name === "Aypara")!;
+    assert.deepEqual([point.unloads, point.vehicles, point.totals], [8, 5, [
+      { unit: "m³", quantity: 106, trips: 5 },
+      { unit: "ton", quantity: 42.5, trips: 2 },
+      { unit: null, quantity: 7, trips: 1 },
+    ]]);
     assert.deepEqual([day.unloads, day.totals], [10, [{ unit: "m³", quantity: 149, trips: 7 }, { unit: "ton", quantity: 42.5, trips: 2 }, { unit: null, quantity: 7, trips: 1 }]]);
   });
 

@@ -165,9 +165,27 @@ export async function listCargo(input: CargoFilters & { page?: number }, reader:
 export async function listWarehouseCargoOverview(input: Omit<CargoFilters, "list"> & { page?: number }, reader: Pick<User, "role" | "botNumberId">) {
   if (!hasPermission(reader, "warehouse.view")) throw new HttpError(403, "Bu əməliyyat üçün icazəniz yoxdur");
   const filters = { search: input.search, dateFrom: input.dateFrom, dateTo: input.dateTo };
-  const readPage = (page: number) => db.select().from(warehouseCargoTable)
-    .where(cargoConditions({ ...filters, direction: input.direction }))
-    .orderBy(...newestFirst).limit(CARGO_PAGE_SIZE).offset((page - 1) * CARGO_PAGE_SIZE);
+  const readPage = (page: number) => {
+    const c = warehouseCargoTable;
+    const l = warehouseCargoRecordsTable;
+    const r = recordsTable;
+    // Limit cargo before expanding links. A cargo without a visible record
+    // and a record without a product must both survive the outer joins.
+    const visible = db.select({
+      id: c.id, number: c.number, direction: c.direction, createdAt: c.createdAt, origin: c.origin, status: c.status,
+    }).from(c).where(cargoConditions({ ...filters, direction: input.direction }))
+      .orderBy(...newestFirst).limit(CARGO_PAGE_SIZE).offset((page - 1) * CARGO_PAGE_SIZE).as("visible");
+    return db.select({
+      id: visible.id, number: visible.number, direction: visible.direction, createdAt: visible.createdAt,
+      origin: visible.origin, status: visible.status, recordId: r.id, plateNumber: r.plateNumber,
+      netKg: r.netKg, documentWeightKg: r.documentWeightKg, product: recordLinesTable.productName,
+    }).from(visible)
+      .leftJoin(l, eq(l.cargoId, visible.id))
+      .leftJoin(r, and(eq(r.id, l.recordId), ne(r.status, "cancelled"), linkedRecordScope(reader)))
+      .leftJoin(recordLinesTable, eq(recordLinesTable.recordId, r.id))
+      .orderBy(desc(visible.createdAt), desc(visible.number), asc(l.linkedAt), asc(l.id),
+        asc(recordLinesTable.sortOrder), asc(recordLinesTable.id));
+  };
   // Only page one is independent of the count. Clamp later pages before reading.
   const [grouped, first] = await Promise.all([
     db.select({ direction: warehouseCargoTable.direction, n: count() })
@@ -183,45 +201,35 @@ export async function listWarehouseCargoOverview(input: Omit<CargoFilters, "list
   const page = Math.min(input.page ?? 1, Math.max(1, Math.ceil(total / CARGO_PAGE_SIZE)));
   const rows = first ?? await readPage(page);
 
-  // Batch reads for the visible page, never a separate request per cargo.
-  // Keep different documents' weights distinct; do not add a paper receipt
-  // to its physical weighing, or substitute Brutto for an unknown Netto.
-  const links = (await linkedRecords(rows.map(r => r.id), reader)).filter(link => link.record.status !== "cancelled");
-  const recordIds = links.map(link => link.record.id);
-  const productRows = recordIds.length ? await db.select({
-    recordId: recordLinesTable.recordId, product: recordLinesTable.productName,
-  }).from(recordLinesTable).where(inArray(recordLinesTable.recordId, recordIds))
-    .orderBy(asc(recordLinesTable.sortOrder), asc(recordLinesTable.id)) : [];
-  const productsByRecord = new Map<number, string[]>();
-  for (const line of productRows) {
-    const products = productsByRecord.get(line.recordId) ?? [];
-    if (!products.includes(line.product)) products.push(line.product);
-    productsByRecord.set(line.recordId, products);
-  }
-  const byCargo = new Map<number, {
+  type ItemRecord = {
     recordId: number; plateNumber: string; products: string[];
     weightKg: number | null; weightKind: "net" | "document" | null;
-  }[]>();
-  for (const link of links) {
-    const r = link.record;
-    const records = byCargo.get(link.cargoId) ?? [];
-    records.push({
-      recordId: r.id,
-      plateNumber: r.plateNumber,
-      products: productsByRecord.get(r.id) ?? [],
-      weightKg: r.netKg ?? r.documentWeightKg ?? null,
-      weightKind: r.netKg != null ? "net" : r.documentWeightKg != null ? "document" : null,
-    });
-    byCargo.set(link.cargoId, records);
-  }
-  return {
-    summary, total, page, pageSize: CARGO_PAGE_SIZE,
-    items: rows.map(r => ({
-      id: r.id, number: r.number, direction: r.direction,
-      createdAt: r.createdAt, list: cargoListOf(r),
-      records: byCargo.get(r.id) ?? [],
-    })),
   };
+  type Row = (typeof rows)[number];
+  type Item = Pick<Row, "id" | "number" | "direction" | "createdAt"> & { list: CargoList; records: ItemRecord[] };
+  const items = new Map<number, Item>();
+  for (const row of rows) {
+    const { id, number, direction, createdAt, recordId } = row;
+    let item = items.get(id);
+    if (!item) {
+      item = { id, number, direction, createdAt, list: cargoListOf(row), records: [] };
+      items.set(id, item);
+    }
+    if (recordId === null || row.plateNumber === null) continue;
+    // A unique link precedes all of its ordered product rows. Count its
+    // weight once, preferring the actual Netto over a document value.
+    let record = item.records.at(-1);
+    if (record?.recordId !== recordId) {
+      record = {
+        recordId, plateNumber: row.plateNumber, products: [],
+        weightKg: row.netKg ?? row.documentWeightKg ?? null,
+        weightKind: row.netKg != null ? "net" : row.documentWeightKg != null ? "document" : null,
+      };
+      item.records.push(record);
+    }
+    if (row.product !== null && !record.products.includes(row.product)) record.products.push(row.product);
+  }
+  return { summary, total, page, pageSize: CARGO_PAGE_SIZE, items: [...items.values()] };
 }
 
 export async function countCargo() {

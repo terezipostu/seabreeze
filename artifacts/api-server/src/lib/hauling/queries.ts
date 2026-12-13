@@ -319,14 +319,18 @@ export async function listReceipts(f: PeriodFilter, page: number, pageSize: numb
 
 /** The receipt list and point-shift drilldown share the same serializers and paging. */
 async function listReceiptsWhere(where: SQL, page: number, pageSize: number) {
-  const [totals, [count], rows] = await Promise.all([
-    unitTotals(where),
-    db.select({ n: sql<number>`count(*)::int` }).from(R).where(where),
+  // Count operations in the same pass as the units. A contractor row may
+  // represent multiple trips, and a page past the end still needs the total.
+  const [groups, rows] = await Promise.all([
+    db.select({ unit: R.unitName, quantity: QTY, trips: TRIPS, rows: sql<number>`count(*)::int` })
+      .from(R).where(where).groupBy(R.unitName)
+      .orderBy(MOST_TRIPS, sql`${R.unitName} asc nulls last`),
     views().where(where).orderBy(...LATEST_FIRST).limit(pageSize).offset((page - 1) * pageSize),
   ]);
+  const totals = groups.map(({ unit, quantity, trips }) => ({ unit, quantity, trips }));
   return {
     items: rows.map((v) => serializeReceipt(flat(v))),
-    total: count?.n ?? 0,
+    total: groups.reduce((n, g) => n + g.rows, 0),
     trips: totals.reduce((n, u) => n + u.trips, 0),
     page,
     pageSize,
@@ -539,25 +543,63 @@ type PointDay = {
   totals: UnitTotal[];
 };
 
+/** Return point and unit totals together. GROUPING flags distinguish a real
+ * null unit or a point without an external ID from an omitted grouping key.
+ * Distinct vehicles must be counted again at each level, never summed. */
+async function dashboardTotals(where: SQL) {
+  const loose = sql`case when ${R.pointExtId} is null then ${R.pointName} end`;
+  type Group = {
+    all_points: number; all_units: number; point_id: string | null; point_name: string | null;
+    unit: string | null; trips: number; vehicles: number; quantity: number;
+  };
+  const { rows } = await db.execute<Group>(sql`
+    select grouping(${R.pointExtId}) as all_points, grouping(${R.unitName}) as all_units,
+      ${R.pointExtId} as point_id, max(${R.pointName}) as point_name,
+      ${R.unitName} as unit, ${TRIPS} as trips, ${VEHICLES} as vehicles, ${QTY} as quantity
+    from ${R} where ${where}
+    group by grouping sets ((), (${R.unitName}), (${R.pointExtId}, ${loose}),
+      (${R.pointExtId}, ${loose}, ${R.unitName}))
+    order by ${MOST_TRIPS}, ${R.pointExtId} asc nulls last, ${loose} asc nulls last, ${R.unitName} asc nulls last
+  `);
+  const units: UnitTotal[] = [];
+  const points: Group[] = [];
+  const perUnit = new Map<string, Map<string | null, UnitTotal>>();
+  const key = (g: Group) => JSON.stringify([g.point_id, g.point_id === null ? g.point_name : null]);
+  let unloads = 0, vehicles = 0;
+  for (const g of rows) {
+    if (g.all_units) {
+      if (g.all_points) { unloads = g.trips; vehicles = g.vehicles; }
+      else points.push(g);
+    } else {
+      const line = { unit: g.unit, trips: g.trips, quantity: g.quantity };
+      if (g.all_points) units.push(line);
+      else if (line.trips > 0) {
+        const k = key(g);
+        const group = perUnit.get(k) ?? new Map<string | null, UnitTotal>();
+        group.set(line.unit, line);
+        perUnit.set(k, group);
+      }
+    }
+  }
+  const perPoint = points.map(g => {
+    const group = perUnit.get(key(g));
+    return {
+      pointExtId: g.point_id, pointName: g.point_name, unloads: g.trips, vehicles: g.vehicles,
+      totals: units.flatMap(u => group?.get(u.unit) ?? []),
+    };
+  });
+  return { units, unloads, vehicles, perPoint };
+}
+
 export async function dashboard(dateParam?: string | PeriodFilter, options: { leadership?: boolean } = {}) {
   const filtered = typeof dateParam === "object" && dateParam !== null;
   const single = typeof dateParam === "string" ? dateParam : undefined;
   const period = await resolveReceiptFilter(typeof dateParam === "object" ? dateParam : { dateFrom: single, dateTo: single }, {}, { leadershipMaterials: options.leadership === true });
   const date = period.dateFrom;
-  const dayWhere = period.where;
-  const [units, [tot]] = await Promise.all([
-    unitTotals(dayWhere),
-    db.select({ unloads: TRIPS, vehicles: VEHICLES }).from(R).where(dayWhere),
-  ]);
-  // An operation without a point id is grouped by the point name it carries: different spellings stay different rows.
-  const looseName = sql`case when ${R.pointExtId} is null then ${R.pointName} end`;
   const P = haulingPointsTable;
   const S = haulingShiftsTable;
-  // Points the source lists and does not call inactive; an unrecognised status is not taken for «inactive».
-  const [pointRows, points, openShifts, recent] = await Promise.all([
-    db.select({ pointExtId: R.pointExtId, pointName: sql<string | null>`max(${R.pointName})`, unloads: TRIPS, vehicles: VEHICLES, ...unitAggregates(units) } as never)
-      .from(R).where(dayWhere).groupBy(R.pointExtId, looseName)
-      .orderBy(MOST_TRIPS, sql`${R.pointExtId} asc nulls last`, sql`${looseName} asc nulls last`),
+  const [{ units, unloads, vehicles, perPoint }, points, openShifts, recent] = await Promise.all([
+    dashboardTotals(period.where),
     db.select().from(P)
       .where(and(isNull(P.missingSince), sql`${P.isActive} is distinct from false`))
       .orderBy(sql`${P.name} asc nulls last`, asc(P.id)),
@@ -567,13 +609,13 @@ export async function dashboard(dateParam?: string | PeriodFilter, options: { le
     // The filtered leadership dashboard does not request recent operations.
     filtered ? Promise.resolve([]) : views().orderBy(...LATEST_FIRST).limit(20),
   ]);
-  const perPoint = pointRows as Array<Record<string, unknown>>;
+  type PointTotal = (typeof perPoint)[number];
   const openByPoint = new Map<string, HaulingShiftRow>();
   for (const s of openShifts) if (s.pointExtId && !openByPoint.has(s.pointExtId)) openByPoint.set(s.pointExtId, s);
-  const dayByPoint = new Map<string, Record<string, unknown>>();
-  for (const p of perPoint) if (typeof p["pointExtId"] === "string") dayByPoint.set(p["pointExtId"], p);
+  const dayByPoint = new Map<string, PointTotal>();
+  for (const p of perPoint) if (p.pointExtId !== null) dayByPoint.set(p.pointExtId, p);
 
-  const row = (extId: string | null, name: string | null, agg: Record<string, unknown> | undefined): PointDay => {
+  const row = (extId: string | null, name: string | null, agg: PointTotal | undefined): PointDay => {
     const open = extId === null ? undefined : openByPoint.get(extId);
     return {
       extId,
@@ -581,25 +623,25 @@ export async function dashboard(dateParam?: string | PeriodFilter, options: { le
       openShiftNo: open?.shiftNo ?? null,
       openShiftSince: open?.startedAt ?? null,
       operatorName: open?.operatorName ?? null,
-      unloads: Number(agg?.["unloads"] ?? 0),
-      vehicles: Number(agg?.["vehicles"] ?? 0),
-      totals: agg ? plain(unitLines(agg, units)) : [],
+      unloads: agg?.unloads ?? 0,
+      vehicles: agg?.vehicles ?? 0,
+      totals: agg?.totals ?? [],
     };
   };
   const listed = new Set(points.map((p) => p.extId));
   const rows: PointDay[] = points.map((p) => row(p.extId, p.name, dayByPoint.get(p.extId)));
   // Operations of the day at a point that is not in the list above (inactive, no longer listed, or without an id).
   for (const p of perPoint) {
-    const extId = typeof p["pointExtId"] === "string" ? p["pointExtId"] : null;
+    const extId = p.pointExtId;
     if (extId !== null && listed.has(extId)) continue;
-    rows.push(row(extId, typeof p["pointName"] === "string" ? p["pointName"] : null, p));
+    rows.push(row(extId, p.pointName, p));
   }
 
   const currentOpenShifts = points.filter((p) => openByPoint.get(p.extId)?.shiftNo != null).length;
   return {
     date,
-    unloads: tot?.unloads ?? 0,
-    vehicles: tot?.vehicles ?? 0,
+    unloads,
+    vehicles,
     totals: units,
     // Keep every configured point visible, even if the selected period or
     // material has no operations there. Only an explicit destination filter
