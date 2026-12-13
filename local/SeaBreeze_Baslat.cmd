@@ -3,7 +3,7 @@ setlocal EnableExtensions DisableDelayedExpansion
 set "PATH=%SystemRoot%\System32;%PATH%"
 chcp 65001 >nul
 title SeaBreeze - Panel
-echo SeaBreeze Construction - CMD 7
+echo SeaBreeze Construction - CMD 7.1
 echo.
 
 rem This file can live in Downloads, on the desktop or in the local folder.
@@ -22,6 +22,7 @@ set "SB_GIT="
 set "SB_NO_GIT=0"
 set "SB_PNPM="
 set "SB_DIRECT="
+set "SB_COPY="
 set "SB_COMPAT="
 set "SB_PNPM_JS="
 set "SB_ACTION=built"
@@ -46,7 +47,7 @@ set "SB_OPEN=%SB_OPEN%if(!Number.isInteger(p)||p<1||p>65535)process.exit(1);"
 set "SB_OPEN=%SB_OPEN%const once=process.argv[1]==='reopen';"
 set "SB_OPEN=%SB_OPEN%const start=Date.now(),end=start+120000;const base='http://127.0.0.1:'+p;"
 set "SB_OPEN=%SB_OPEN%async function get(path){"
-set "SB_OPEN=%SB_OPEN%const r=await fetch(base+path,{signal:AbortSignal.timeout(once?1000:1400),redirect:'error'});"
+set "SB_OPEN=%SB_OPEN%const r=await fetch(base+path,{signal:AbortSignal.timeout(once?1000:3500),redirect:'error'});"
 set "SB_OPEN=%SB_OPEN%return r.ok?await r.text():'';"
 set "SB_OPEN=%SB_OPEN%}"
 set "SB_OPEN=%SB_OPEN%async function wait(){"
@@ -91,7 +92,7 @@ for %%I in (pnpm.exe pnpm.cmd pnpm.bat) do if not defined SB_PNPM set "SB_PNPM=%
 
 rem Read Git output directly. Never use a pipe to FINDSTR for branch or conflict checks.
 rem The branch controls only the pinned upgrade. Launch from the available scripts.
-set "SB_FIX=d2ed3063608de63bd26ef9128674f83caa87962c"
+set "SB_FIX=10e6d23418196bc99bdeed823bcb9cf7b8a979aa"
 set "SB_TRIED=0"
 set "SB_CHECK=const fs=require('node:fs'),cp=require('node:child_process');"
 set "SB_CHECK=%SB_CHECK%const withGit=process.env.SB_NO_GIT!=='1';const git=(...args)=>cp.execFileSync(process.env.SB_GIT||'git',args,{encoding:'utf8',windowsHide:true}).trim();"
@@ -107,7 +108,7 @@ set "SB_CHECK=%SB_CHECK%const run=fs.readFileSync('local/run.mjs','utf8');const 
 set "SB_CHECK=%SB_CHECK%if(['compiled-cache','panel-built','startup-utils','shutdown-utils','timing'].some(k=>run.includes('./'+k+'.mjs')&&!exists(k)))process.exit(15);"
 set "SB_CHECK=%SB_CHECK%const updated=withGit&&!!process.env.SB_FIX&&cp.spawnSync(process.env.SB_GIT||'git',['merge-base','--is-ancestor',process.env.SB_FIX,'HEAD'],{windowsHide:true}).status===0;"
 set "SB_CHECK=%SB_CHECK%if(branch==='independent-system'&&!updated&&process.env.SB_TRIED==='0')process.exit(12);"
-set "SB_CHECK=%SB_CHECK%if(withGit&&!updated)console.log('V7 tətbiq edilməyib. Mövcud versiya açılır.');"
+set "SB_CHECK=%SB_CHECK%if(withGit&&!updated)console.log('V7.1 tətbiq edilməyib. Mövcud versiya açılır.');"
 set "SB_CHECK=%SB_CHECK%if(has('start','built')&&exists('panel-built'))process.exit(0);"
 set "SB_CHECK=%SB_CHECK%if(has('built','built')&&exists('panel-built'))process.exit(10);"
 set "SB_CHECK=%SB_CHECK%if(has('dev','dev'))process.exit(11);process.exit(13);"
@@ -126,9 +127,22 @@ goto failed
 
 :upgrade
 set "SB_TRIED=1"
+rem The versioned copy can be reopened offline once the pinned commit is present.
+git merge-base --is-ancestor %SB_FIX% refs/remotes/origin/independent-system >nul 2>&1
+if not errorlevel 1 goto pinned
 echo GitHub yeniləməsi yoxlanılır...
 git fetch --no-tags origin independent-system
 if errorlevel 1 goto fallback
+:pinned
+git merge-base --is-ancestor %SB_FIX% refs/remotes/origin/independent-system >nul 2>&1
+if errorlevel 1 goto fallback
+rem Only fast-forward a clean checkout. Local history and edits stay in place.
+git merge-base --is-ancestor HEAD %SB_FIX% >nul 2>&1
+if errorlevel 2 goto fallback
+if errorlevel 1 goto release_copy
+git diff --quiet HEAD --
+if errorlevel 2 goto fallback
+if errorlevel 1 goto release_copy
 git cat-file -e %SB_FIX%:local/upgrade-9b76709.cjs
 if errorlevel 1 goto fallback
 git show %SB_FIX%:local/upgrade-9b76709.cjs | node - %SB_FIX%
@@ -141,8 +155,27 @@ if errorlevel 1 echo İndekslər tam qurulmadı. Sonra node local/run.mjs indexe
 goto choose
 
 :fallback
-echo Yeniləmə tamamlanmadı. Mövcud versiyanın işə salınması yoxlanılır.
-goto choose
+echo V7.1 hazırlana bilmədi. Əvvəlki versiya avtomatik açılmadı.
+goto failed
+
+:release_copy
+echo Yerli kod və dəyişikliklər saxlanılır. GitHub versiyası ayrıca yoxlanılır.
+git cat-file -e %SB_FIX%:local/release-copy.cjs
+if errorlevel 1 goto fallback
+git show %SB_FIX%:local/release-copy.cjs | "%SB_NODE%" - %SB_FIX%
+if errorlevel 1 goto fallback
+set "SB_COPY=.cache\sb-%SB_FIX:~0,12%"
+if not exist "%SB_COPY%\local\run.mjs" goto fallback
+if exist "%SB_COPY%\artifacts\api-server\dist\.local-api.json" goto copy_ready
+echo Məlumat bazasının oxu indeksləri yoxlanılır...
+"%SB_NODE%" "%SB_COPY%\local\run.mjs" indexes --installed
+if errorlevel 1 echo İndekslər tam qurulmadı. Panelin işə salınması davam edir.
+
+:copy_ready
+set "SB_MODE=local:start"
+set "SB_DIRECT=1"
+echo SeaBreeze V7.1 ayrıca nüsxədən açılır.
+goto options
 
 :built
 echo Mövcud yığılmış versiya seçildi. Yeni optimallaşdırmalar tam tətbiq olunmaya bilər.
@@ -161,7 +194,8 @@ if "%SB_NO_GIT%"=="1" goto launch
 git merge-base --is-ancestor %SB_FIX% HEAD >nul 2>&1
 if errorlevel 1 goto launch
 set "SB_DIRECT=1"
-echo SeaBreeze V7 yeniləməsi aktivdir.
+echo SeaBreeze V7.1 yeniləməsi aktivdir.
+:options
 if not defined SEABREEZE_LOCAL_TIMING set "SEABREEZE_LOCAL_TIMING=1"
 rem Preserve explicit environment and local settings. The local file takes precedence.
 if not defined SEABREEZE_HAULING_SKIP_UNCHANGED_RECEIPTS set "SEABREEZE_HAULING_SKIP_UNCHANGED_RECEIPTS=1"
@@ -196,7 +230,13 @@ echo Panel hazır olanda brauzer açılacaq. Bu pəncərəni açıq saxlayın.
 start "" /b "%SB_NODE%" -e "%SB_OPEN%"
 set "SB_OPEN="
 if not defined SB_DIRECT goto legacy_start
+if defined SB_COPY goto run_copy
 "%SB_NODE%" local\run.mjs %SB_ACTION%
+if errorlevel 1 goto failed
+exit /b 0
+
+:run_copy
+"%SB_NODE%" "%SB_COPY%\local\run.mjs" built --installed
 if errorlevel 1 goto failed
 exit /b 0
 
@@ -270,7 +310,7 @@ goto failed
 echo Node.js işə düşmədi. Node.js quraşdırılmasını yoxlayın.
 goto failed
 :no_pnpm
-echo Köhnə yerli versiya üçün pnpm tapılmadı. V7 yeniləməsi tətbiq olunmayıb.
+echo Köhnə yerli versiya üçün pnpm tapılmadı. V7.1 yeniləməsi tətbiq olunmayıb.
 echo VS Code terminalında pnpm --version və git --version əmrlərini yoxlayın.
 goto failed
 :no_script

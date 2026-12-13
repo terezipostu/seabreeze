@@ -238,3 +238,19 @@ test('fresh startup waits for the API and reports readiness before a single brow
   assert.equal(r.stdout.match(/OPEN/g)?.length, 1);
   assert.match(r.stdout, /OPEN 2 http:\/\/localhost:41234\//);
 });
+
+test('a divergent install launches the separate pinned copy without trying to merge it', () => {
+  const section = (start, end) => launcher.slice(launcher.indexOf('\n:' + start), launcher.indexOf('\n:' + end));
+  const selection = section('pinned', 'fallback');
+  assert.match(selection, /git merge-base --is-ancestor HEAD %SB_FIX%[^\n]*\r?\nif errorlevel 2 goto fallback\r?\nif errorlevel 1 goto release_copy/);
+  assert.match(selection, /git diff --quiet HEAD --\r?\nif errorlevel 2 goto fallback\r?\nif errorlevel 1 goto release_copy/);
+  const copy = section('release_copy', 'built');
+  assert.match(copy, /git show %SB_FIX%:local\/release-copy.cjs \| "%SB_NODE%" - %SB_FIX%/);
+  assert.ok(copy.includes('set "SB_COPY=.cache\\sb-%SB_FIX:~0,12%"'));
+  assert.ok(copy.includes('indexes --installed'));
+  assert.ok(copy.includes('goto options'));
+  assert.doesNotMatch(copy, /git (merge|switch|checkout|reset|clean)\b/);
+  assert.ok(section('open_browser', 'run_copy').includes('if defined SB_COPY goto run_copy'));
+  assert.ok(section('run_copy', 'legacy_start').includes('"%SB_NODE%" "%SB_COPY%\\local\\run.mjs" built --installed'));
+  assert.ok(section('fallback', 'release_copy').includes("goto failed"));
+});
