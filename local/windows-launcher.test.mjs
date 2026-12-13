@@ -35,8 +35,8 @@ function fixture(t, branch, modes) {
   writeFileSync(path.join(cwd, 'package.json'), JSON.stringify({ scripts }));
   writeFileSync(path.join(cwd, 'local/run.mjs'), '');
   if (modes.includes('built') || modes.includes('start')) writeFileSync(path.join(cwd, 'local/panel-built.mjs'), '');
-  function choose(tried = '0', pinned) {
-    const env = { ...process.env, SB_TRIED: tried, SB_FIX: pinned || "f".repeat(40) };
+  function choose(tried = '0', pinned, extra = {}) {
+    const env = { ...process.env, SB_TRIED: tried, SB_FIX: pinned || "f".repeat(40), ...extra };
     const result = spawnSync(process.execPath, ['-e', check], { cwd, env, encoding: 'utf8' });
     assert.notEqual(result.status, 1, result.stderr);
     const jump = lines.find(l => l.startsWith('if "%SB_RESULT%"=="' + result.status + '" goto '));
@@ -94,4 +94,40 @@ test('the browser can recognize both the built entry and Vite', () => {
   const open = embedded('SB_OPEN');
   assert.ok(open.includes('/assets/index-') && open.includes('/src/main.tsx') && open.includes('/api/healthz'));
   assert.equal(spawnSync(process.execPath, ['--check','-'], { input: open }).status, 0);
+});
+
+test('without Git only the installed version is selected and unfinished work is protected', t => {
+  const { cwd, choose } = fixture(t, 'independent-system', ['start']);
+  const absent = { SB_NO_GIT: '1', SB_GIT: path.join(cwd, 'absent.exe'), PATH: '' };
+  assert.equal(choose('0', undefined, absent), 'ready');
+  writeFileSync(path.join(cwd, '.git', 'MERGE_HEAD'), 'unfinished');
+  assert.equal(choose('0', undefined, absent), 'unfinished');
+});
+
+test('without Git, committed conflict markers in the previously broken files still block launch', t => {
+  const { cwd, choose } = fixture(t, 'main', ['dev']);
+  for (const file of ['lib/debounced-filter.ts', 'components/sb/shell.tsx']) {
+    const full = path.join(cwd, 'artifacts/seabreeze-panel/src', file);
+    mkdirSync(path.dirname(full), { recursive: true });
+    writeFileSync(full, 'import "react";\r\n<<<<<<< HEAD\r\n');
+    assert.equal(choose('0', undefined, { SB_NO_GIT: '1', PATH: '' }), 'unfinished');
+    rmSync(full);
+  }
+});
+
+test('the pinned install can upgrade and start before any legacy pnpm requirement', () => {
+  assert.doesNotMatch(launcher, /^where |goto no_tools/im);
+  assert.ok(launcher.includes('%%~$PATH:I') && launcher.includes('%ProgramFiles%\\nodejs'));
+  assert.ok(launcher.includes('%LOCALAPPDATA%\\Programs\\Git\\cmd'));
+  assert.ok(launcher.includes('%APPDATA%\\npm'));
+  const upgrade = launcher.slice(launcher.indexOf('\n:upgrade'), launcher.indexOf('\n:fallback'));
+  assert.doesNotMatch(upgrade, /pnpm/i);
+  assert.ok(upgrade.includes('"%SB_NODE%" local\\run.mjs indexes'));
+  assert.ok(launcher.includes('"%SB_NODE%" local\\run.mjs %SB_ACTION%'));
+  assert.ok(launcher.includes('if defined SB_DIRECT goto open_browser'));
+  assert.ok(launcher.includes('if not defined SB_NODE goto no_node'));
+  for (const line of lines) {
+    const jump = line.match(/(?:^| )goto ([a-z_]+)$/i);
+    if (jump) assert.ok(lines.includes(':' + jump[1]), line);
+  }
 });
