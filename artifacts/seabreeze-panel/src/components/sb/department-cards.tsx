@@ -61,7 +61,9 @@ export function useWarmDepartments(online: boolean) {
     const choices = CARDS.filter(c => c.department !== department && permissions.includes(c.perm));
     // Let the browser fetch permitted home code at low priority. Keep module
     // execution staggered below, and leave the data queue independent.
-    if (canPrepareRead()) {
+    // The login chooser already prepares dashboard data. Don't compete
+    // with that first frame by starting every home download on sign-in.
+    if (department && canPrepareRead()) {
       for (const choice of choices) {
         document.dispatchEvent(new CustomEvent("sb:prepare-home", { detail: choice.department }));
       }
