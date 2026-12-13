@@ -1,3 +1,4 @@
+import { useEntryReady } from "@/components/sb/splash";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useForm } from "react-hook-form";
 import { useQueryClient } from "@tanstack/react-query";
@@ -66,6 +67,7 @@ function storeWait(username: string | null) {
 }
 
 export default function LoginPage() {
+  useEntryReady();
   const qc = useQueryClient();
   const [show, setShow] = useState(false);
   const [error, setError] = useState<string | null>(null);

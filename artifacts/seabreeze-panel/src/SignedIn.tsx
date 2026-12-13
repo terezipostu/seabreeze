@@ -1,3 +1,4 @@
+import { useEntryReady } from '@/components/sb/splash';
 import { lazy, Suspense, useEffect, useRef, type ReactNode } from 'react';
 import { ErrorBoundary } from '@/components/error-boundary';
 import { Redirect, Route, Switch, useLocation } from 'wouter';
@@ -13,7 +14,7 @@ import { newerVersionReady } from '@/lib/offline/sw-register';
 import { TV_PATH } from '@/lib/tv';
 import { t } from '@/i18n';
 import { DepartmentNoAccess } from '@/components/sb/department-no-access';
-import { HaulingApp, Home, TransportApp, WarehouseApp } from '@/lib/entry-pages';
+import { DEPARTMENT_PREFIX } from '@/lib/entry-hint';
 import { LeadershipDepartmentsFlyoutProvider, useWarmDepartments } from '@/components/sb/department-cards';
 import { OfflineDepartment, OfflinePlaceholder } from '@/components/sb/offline-placeholder';
 import { Shell } from '@/components/sb/shell';
@@ -24,6 +25,7 @@ import NotFound from '@/pages/not-found';
 import DepartmentPicker from '@/pages/departments';
 
 // Keep the scale tables and dashboard off the login and other departments' startup paths.
+const Home = routePage(() => import('@/pages/home'), '/');
 const Records = routePage(() => import('@/pages/records'), '/records');
 const pageModules = {
   recordNew: () => import('@/pages/record-new'),
@@ -76,6 +78,12 @@ const BotArchive = routePage(pageModules.botArchive, '/archive-documents');
 const MyRequests = routePage(() => import('@/pages/my-requests'));
 // The wall screen stands outside every department's shell and is loaded only when it is opened.
 const Tv = lazy(() => import('@/pages/tv'));
+
+// Register department routes here so the login entry does not split the
+// authenticated shell into a chain of small shared chunks.
+const TransportApp = routePage(() => import('@/neqliyyat/app'), DEPARTMENT_PREFIX.transport);
+const HaulingApp = routePage(() => import('@/dasinma/app'), DEPARTMENT_PREFIX.hauling);
+const WarehouseApp = routePage(() => import('@/anbar/app'), DEPARTMENT_PREFIX.warehouse);
 
 // Keep the three offline workflows available even in development without a service worker.
 function OfflinePages() {
@@ -284,6 +292,7 @@ function DepartmentGate() {
  * other account falls through to the usual screens.
  */
 export default function SignedIn() {
+  useEntryReady();
   const [location] = useLocation();
   const { canAny, session } = useAuth();
   const monitor = location !== TV_PATH;

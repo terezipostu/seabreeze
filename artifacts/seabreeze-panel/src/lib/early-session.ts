@@ -1,6 +1,6 @@
 import type { FirstSession } from "./department-queries";
 import { customFetch } from "@workspace/api-client-react/custom-fetch";
-import { canPrepareRead, entryRequest, overviewHint } from "./entry-hint";
+import { canPrepareRead, entryRequest, overviewHint, screenHint } from "./entry-hint";
 import { readStoredDepartment } from "./stored-department";
 import { CHANNEL, SESSION_CHANGED } from "./offline/session-channel";
 
@@ -16,7 +16,7 @@ function begin() {
   const url = location.href;
   const started = performance.now();
   const discard = () => {
-    if (claim !== take) return;
+    if (claim?.take !== take) return;
     release();
     channel.close();
     controller.abort();
@@ -44,8 +44,7 @@ function begin() {
       ...(hint ? { "X-SB-Start": hint, "X-SB-Overview": "2" } : {}),
     },
   });
-  // A normal 401 can arrive before the first observer subscribes.
-  void response.catch(() => undefined);
+  const screen = screenHint(response, controller.signal);
   function take(signal: AbortSignal) {
     if (url !== location.href || performance.now() - started >= 1500 || !canPrepareRead() || signal.aborted) {
       discard();
@@ -75,7 +74,7 @@ function begin() {
       signal.removeEventListener("abort", cancel);
     });
   }
-  return take;
+  return { take, screen };
 }
 
 let claim: ReturnType<typeof begin>;
@@ -84,7 +83,11 @@ if (import.meta.env.VITE_SEABREEZE_LOCAL_BUILT === "1") {
 }
 
 export function claimFirstSession(signal: AbortSignal) {
-  return claim?.(signal);
+  return claim?.take(signal);
+}
+
+export function firstScreenHint() {
+  return claim?.screen;
 }
 
 export function pendingDepartment() {

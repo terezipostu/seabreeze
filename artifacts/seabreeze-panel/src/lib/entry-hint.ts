@@ -34,3 +34,15 @@ export function entryRequest(department: Department | null) {
   if (hint) return { headers: { "X-SB-Start": hint } };
   return undefined;
 }
+
+// A 401 may arrive before React mounts. Keep only a code-loading hint, never
+// the response or its data. The normal session claim still owns the result.
+export function screenHint(response: Promise<unknown>, signal: AbortSignal) {
+  return response.then(
+    () => signal.aborted ? undefined : "panel" as const,
+    (error: unknown) => {
+      const status = (error as { status?: number } | null)?.status;
+      return !signal.aborted && (status === 401 || status === 403) ? "login" as const : undefined;
+    },
+  );
+}

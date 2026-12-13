@@ -32,8 +32,6 @@
       @keyframes sb-name-in { from { opacity:0;transform:translateX(-7px); } to {opacity:1;transform:none;} }
       @keyframes sb-brand-title-in { from {opacity:0;transform:translateY(6px);} to {opacity:1;transform:translateY(0);} }
       @keyframes sb-brand-line-in { from {transform:scaleX(0);} to {transform:scaleX(1);} }
-      .sb-brand-reveal.is-ready { animation:sb-brand-exit 90ms ease-out both; }
-      @keyframes sb-brand-exit { to {opacity:0;visibility:hidden;} }
       @media print, (prefers-reduced-motion: reduce) { .sb-brand-reveal { display:none; } }
     </style>
     <title>SeaBreeze Construction · Dolğu, Daşınma və Tərəzi Nəzarəti Departamenti</title>
@@ -87,9 +85,9 @@
         const fallback = setTimeout(hide, 1800);
         addEventListener("keydown", hide);
         addEventListener("pointerdown", hide);
-        boot.addEventListener("animationend", event => {
-          if (event.target === boot) hide();
-        });
+        // The login card and department picker have their own entrance.
+        // Clear the loading layer before that first interactive frame.
+        boot.addEventListener("sb:ready", hide, { once: true });
       })();
     </script>
     <div id="root"></div>

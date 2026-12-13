@@ -155,11 +155,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     clearStoredDepartment();
   }, [signedOut, qc]);
 
-  const screenReady = !!session || !me.isLoading;
-  useLayoutEffect(() => {
-    if (screenReady) document.getElementById("boot")?.classList.add("is-ready");
-  }, [screenReady]);
-
   if (!session) {
     if (me.isLoading) return <Splash />;
     if (status !== undefined && !signedOut) return <Splash error onRetry={() => me.refetch()} />;

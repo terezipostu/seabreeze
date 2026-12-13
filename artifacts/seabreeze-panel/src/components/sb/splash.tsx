@@ -1,8 +1,18 @@
+import { useLayoutEffect } from "react";
 import { t } from "@/i18n";
 
 const logo = `${import.meta.env.BASE_URL}images/seabreeze-logo-alpha.png`;
 
+// The session decision can arrive before the route module. Dismiss the
+// brand layer when the destination (or a retry screen) actually mounts.
+export function useEntryReady(ready = true) {
+  useLayoutEffect(() => {
+    if (ready) document.getElementById("boot")?.dispatchEvent(new Event("sb:ready"));
+  }, [ready]);
+}
+
 export function Splash({ error, onRetry }: { error?: boolean; onRetry?: () => void }) {
+  useEntryReady(!!error);
   return (
     <div className="flex min-h-[100dvh] flex-col items-center justify-center bg-[#F3F7FC] px-6" data-testid="screen-splash">
       <div className="sb-enter flex flex-col items-center px-6 py-8">
