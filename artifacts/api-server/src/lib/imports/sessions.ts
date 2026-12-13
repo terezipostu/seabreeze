@@ -3,6 +3,7 @@
  * each sheet, the lists of source rows, and the lock that lets one import be
  * processed at a time.
  */
+import { selectedRows } from "../summary-query";
 import { and, asc, desc, eq, gt, gte, inArray, isNotNull, lte, sql } from "drizzle-orm";
 import {
   db,
@@ -1151,8 +1152,8 @@ export async function listPeriodTotals(sessionId: number) {
  * both included). A total whose period could not be read as dates belongs
  * to no day and is not listed here.
  */
-export async function listPeriodTotalsOverlapping(dateFrom: string, dateTo: string, limit = 200, department: ImportDepartment = "scale") {
-  return periodTotals()
+export function overlappingQuery(dateFrom: string, dateTo: string, limit = 200, department: ImportDepartment = "scale") {
+  const query = periodTotals()
     .where(
       and(
         eq(importSessionsTable.department, department),
@@ -1168,6 +1169,11 @@ export async function listPeriodTotalsOverlapping(dateFrom: string, dateTo: stri
       asc(importPeriodTotalsTable.id),
     )
     .limit(limit);
+  return selectedRows(PERIOD_TOTAL, query);
+}
+
+export async function listPeriodTotalsOverlapping(dateFrom: string, dateTo: string, limit = 200, department: ImportDepartment = "scale") {
+  return overlappingQuery(dateFrom, dateTo, limit, department).run();
 }
 
 /** The value a row gives for a column, after corrections — used by the lists that show one column of many rows. */

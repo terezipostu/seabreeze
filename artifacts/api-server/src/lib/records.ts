@@ -1,4 +1,5 @@
-import { and, asc, desc, eq, inArray, ne, sql, type SQL } from "drizzle-orm";
+import { combine, selectedRows } from "./summary-query";
+import { getTableColumns, and, asc, desc, eq, inArray, ne, sql, type SQL } from "drizzle-orm";
 import {
   db,
   recordsTable,
@@ -714,6 +715,10 @@ function serializeOne(
  * ID indexes. Do not join lines into the outer list or change its paging.
  */
 export async function recordPage(where: SQL | undefined, order: SQL[], limit: number, offset = 0) {
+  return recordPageQuery(where, order, limit, offset).run();
+}
+
+export function recordPageQuery(where: SQL | undefined, order: SQL[], limit: number, offset = 0) {
   const r = recordsTable;
   const line = recordLinesTable;
   const correction = correctionRequestsTable;
@@ -728,16 +733,17 @@ export async function recordPage(where: SQL | undefined, order: SQL[], limit: nu
   }).from(line).where(eq(line.recordId, r.id));
   const pending = db.select({ n: sql`count(*)::int` }).from(correction)
     .where(and(eq(correction.recordId, r.id), eq(correction.status, "pending")));
-  const rows = await db.select({
-    record: r, lines: sql<RecordLineRow[] | null>`(${lines})`,
+  const fields = {
+    ...getTableColumns(r), lines: sql<RecordLineRow[] | null>`(${lines})`,
     author: name(r.createdById), canceller: name(r.cancelledById), pending: sql<number>`(${pending})`,
-  }).from(r).where(where).orderBy(...order).limit(limit).offset(offset);
-  return rows.map(({ record, lines, author, canceller, pending }) => {
+  };
+  const query = db.select(fields).from(r).where(where).orderBy(...order).limit(limit).offset(offset);
+  return combine([selectedRows(fields, query)], rows => rows.map(({ lines, author, canceller, pending, ...record }) => {
     const users = new Map<number, string>();
     if (record.createdById !== null && author !== null) users.set(record.createdById, author);
     if (record.cancelledById !== null && canceller !== null) users.set(record.cancelledById, canceller);
     return serializeOne(record, lines ?? [], users, pending);
-  });
+  }));
 }
 
 export async function serializeRecords(rows: RecordRow[]) {
