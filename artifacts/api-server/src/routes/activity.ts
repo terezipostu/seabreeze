@@ -42,17 +42,13 @@ router.get("/activity", requirePermission("journal.view"), async (req, res): Pro
   if (isValidDateString(q.data.dateFrom)) conds.push(gte(activityLogTable.createdAt, bakuDayStart(q.data.dateFrom)));
   if (isValidDateString(q.data.dateTo)) conds.push(lt(activityLogTable.createdAt, bakuDayEnd(q.data.dateTo)));
   const where = conds.length ? and(...conds) : undefined;
-  const [{ total }] = await db
-    .select({ total: sql<number>`count(*)::int` })
-    .from(activityLogTable)
-    .where(where);
-  const rows = await db
-    .select()
-    .from(activityLogTable)
-    .where(where)
-    .orderBy(desc(activityLogTable.createdAt), desc(activityLogTable.id))
-    .limit(q.data.pageSize)
-    .offset((q.data.page - 1) * q.data.pageSize);
+  const [[{ total }], rows] = await Promise.all([
+    db.select({ total: sql<number>`count(*)::int` }).from(activityLogTable).where(where),
+    db.select().from(activityLogTable).where(where)
+      .orderBy(desc(activityLogTable.createdAt), desc(activityLogTable.id))
+      .limit(q.data.pageSize)
+      .offset((q.data.page - 1) * q.data.pageSize),
+  ]);
   res.json(
     ListActivityResponse.parse({
       items: rows.map((a) => ({

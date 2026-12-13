@@ -1,7 +1,7 @@
 import { Router, type IRouter, type Request, type RequestHandler, type Response } from "express";
 import bcrypt from "bcryptjs";
-import { and, asc, eq, inArray, isNotNull, ne } from "drizzle-orm";
-import { db, usersTable, botNumbersTable, type Role, type User } from "@workspace/db";
+import { and, asc, eq, inArray, exists, ne } from "drizzle-orm";
+import { db, usersTable, userDevicesTable, botNumbersTable, type Role, type User } from "@workspace/db";
 import {
   ListUsersResponse,
   ListUserBotNumbersResponse,
@@ -32,7 +32,7 @@ import {
   saveUserPhoto,
   serializeProfile,
 } from "../lib/profiles";
-import { applyAccountDeviceChange, gateApplies, isDeviceVerified, profilesWithApprovedDevice } from "../lib/devices";
+import { applyAccountDeviceChange, gateApplies, isDeviceVerified } from "../lib/devices";
 
 const router: IRouter = Router();
 
@@ -92,24 +92,30 @@ async function botNumberNames(ids: (number | null)[]): Promise<Map<number, strin
 }
 
 router.get("/users", requirePermission("users.manage"), async (req, res): Promise<void> => {
+  // EXISTS preserves one row per user even with several approved browsers.
   const rows = await db
-    .select()
+    .select({
+      user: usersTable,
+      number: { firstName: botNumbersTable.firstName, lastName: botNumbersTable.lastName },
+      verified: exists(db.select({ id: userDevicesTable.id }).from(userDevicesTable)
+        .where(and(eq(userDevicesTable.userId, usersTable.id), eq(userDevicesTable.status, "approved")))),
+    })
     .from(usersTable)
+    .leftJoin(botNumbersTable, eq(botNumbersTable.id, usersTable.botNumberId))
     .where(isSuperAdmin(req.user) ? undefined : ne(usersTable.role, "super_admin"))
     .orderBy(asc(usersTable.fullName));
-  const verified = await profilesWithApprovedDevice();
-  const names = await botNumberNames(rows.map((u) => u.botNumberId));
-  res.json(ListUsersResponse.parse(rows.map((u) => serializeUser(u, verified.has(u.id), u.botNumberId === null ? null : names.get(u.botNumberId) ?? null))));
+  res.json(ListUsersResponse.parse(rows.map(({ user, number, verified }) =>
+    serializeUser(user, Boolean(verified), number ? personOf(number) : null))));
 });
 
 /** The numbers an account of a field role can be linked to, with the account each already belongs to. */
 router.get("/users/bot-numbers", requirePermission("users.manage"), async (_req, res): Promise<void> => {
-  const numbers = await db.select().from(botNumbersTable)
-    .where(inArray(botNumbersTable.kind, ["project_lead", "field_chief", "storekeeper"])).orderBy(asc(botNumbersTable.firstName), asc(botNumbersTable.id));
-  const linked = await db.select({ id: usersTable.id, botNumberId: usersTable.botNumberId }).from(usersTable).where(isNotNull(usersTable.botNumberId));
-  const owner = new Map(linked.map((u) => [u.botNumberId!, u.id]));
-  res.json(ListUserBotNumbersResponse.parse(numbers.map((n) => ({
-    id: n.id, name: personOf(n), position: n.position, phone: n.phone, kind: n.kind, isActive: n.isActive, linkedUserId: owner.get(n.id) ?? null,
+  const rows = await db.select({ number: botNumbersTable, linkedUserId: usersTable.id }).from(botNumbersTable)
+    .leftJoin(usersTable, eq(usersTable.botNumberId, botNumbersTable.id))
+    .where(inArray(botNumbersTable.kind, ["project_lead", "field_chief", "storekeeper"]))
+    .orderBy(asc(botNumbersTable.firstName), asc(botNumbersTable.id));
+  res.json(ListUserBotNumbersResponse.parse(rows.map(({ number: n, linkedUserId }) => ({
+    id: n.id, name: personOf(n), position: n.position, phone: n.phone, kind: n.kind, isActive: n.isActive, linkedUserId,
   }))));
 });
 

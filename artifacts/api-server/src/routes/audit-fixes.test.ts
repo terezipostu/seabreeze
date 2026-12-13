@@ -320,3 +320,43 @@ describe("BUG-010: the login lock belongs to a username as tried from one addres
     assert.equal(loginLocked("another-name", "5.5.5.5", t0 + 100), false);
   });
 });
+
+describe("directory read budgets", () => {
+  test("fleet lists preserve nulls and trip times, without per-row database calls", async () => {
+    const { companiesTable, driversTable, vehiclesTable } = await import("@workspace/db");
+    const [owner] = await db.insert(companiesTable).values({ name: "Directory test" }).returning();
+    const [driver] = await db.insert(driversTable).values({ fullName: "Demo Test", phone: "1234" }).returning();
+    const [v] = await db.insert(vehiclesTable).values([
+      { plateNumber: "90ZZ191", lastDriverId: driver!.id, ownerCompanyId: owner!.id },
+      { plateNumber: "90ZZ192" }, { plateNumber: "90ZZ193", isActive: false },
+    ]).returning();
+    const at = new Date("2026-12-13T08:20:30Z");
+    await db.insert(recordsTable).values({
+      createdById: users.root.id, operationType: "scale", plateNumber: v!.plateNumber,
+      vehicleId: v!.id, driverId: driver!.id, entryAt: at, direction: "in",
+    });
+    async function list(path: string) {
+      let reads = 0;
+      const acquired = () => { reads++; };
+      pool.on("acquire", acquired);
+      try {
+        const r = await call("GET", "/api/" + path, { as: "root" });
+        assert.equal(r.status, 200, r.text);
+        assert.equal(reads, 2, path + " needs one live session check and one data query");
+        return r.json;
+      } finally {
+        pool.off("acquire", acquired);
+      }
+    }
+    const vehicles = await list("vehicles?q=90-ZZ-19");
+    assert.equal(vehicles.length, 2);
+    assert.deepEqual(vehicles.map((row: any) => [row.plateNumber, row.ownerCompanyName, row.lastDriverName, row.tripCount, row.lastTripAt]), [
+      ["90ZZ191", owner!.name, driver!.fullName, 1, at.toISOString()],
+      ["90ZZ192", null, null, 0, null],
+    ]);
+    const [d] = await list("drivers?q=Demo");
+    assert.deepEqual([d.id, d.tripCount, d.lastTripAt], [driver!.id, 1, at.toISOString()]);
+    assert.ok((await list("users")).some((u: any) => u.id === users.root.id));
+    await list("users/bot-numbers");
+  });
+});

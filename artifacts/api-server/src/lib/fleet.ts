@@ -1,4 +1,4 @@
-import { desc, eq, inArray, sql } from "drizzle-orm";
+import { asc, desc, eq, inArray, sql, type SQL } from "drizzle-orm";
 import {
   db,
   vehiclesTable,
@@ -11,14 +11,52 @@ import {
 
 type Stats = { tripCount: number; lastTripAt: Date | null };
 
+// Use the same time and counting rules for lists, cards and lookups.
+const tripCount = sql<number>`count(*)::int`;
+const lastTripAt = sql<Date | null>`max(coalesce(${recordsTable.entryAt}, ${recordsTable.exitAt}, ${recordsTable.operationDate}, ${recordsTable.createdAt}))`
+  .mapWith((value) => new Date(value));
+
+/** Restrict the aggregate to the selected IDs before joining optional details.
+ * A sparse search should never send all vehicle or driver IDs to the API. */
+export function listVehicles(where: SQL | undefined) {
+  const page = db.$with("vehicle_page").as(db.select().from(vehiclesTable)
+    .where(where).orderBy(asc(vehiclesTable.plateNumber)).limit(500));
+  const stats = db.$with("vehicle_trips").as(db.select({
+    vehicleId: recordsTable.vehicleId, count: tripCount.as("trips"), last: lastTripAt.as("latest"),
+  }).from(recordsTable).innerJoin(page, eq(recordsTable.vehicleId, page.id)).groupBy(recordsTable.vehicleId));
+  return db.with(page, stats).select({
+    id: page.id, plateNumber: page.plateNumber, make: page.make,
+    ownerCompanyId: page.ownerCompanyId, ownerCompanyName: companiesTable.name,
+    lastDriverId: driversTable.id, lastDriverName: driversTable.fullName, lastDriverPhone: driversTable.phone,
+    note: page.note, tripCount: sql<number>`coalesce(${stats.count}, 0)`, lastTripAt: stats.last, createdAt: page.createdAt,
+  }).from(page)
+    .leftJoin(stats, eq(stats.vehicleId, page.id))
+    .leftJoin(companiesTable, eq(companiesTable.id, page.ownerCompanyId))
+    .leftJoin(driversTable, eq(driversTable.id, page.lastDriverId))
+    .orderBy(asc(page.plateNumber));
+}
+
+export function listDrivers(where: SQL | undefined) {
+  const page = db.$with("driver_page").as(db.select().from(driversTable)
+    .where(where).orderBy(asc(driversTable.fullName), asc(driversTable.id)).limit(500));
+  const stats = db.$with("driver_trips").as(db.select({
+    driverId: recordsTable.driverId, count: tripCount.as("trips"), last: lastTripAt.as("latest"),
+  }).from(recordsTable).innerJoin(page, eq(recordsTable.driverId, page.id)).groupBy(recordsTable.driverId));
+  return db.with(page, stats).select({
+    id: page.id, fullName: page.fullName, phone: page.phone, createdAt: page.createdAt,
+    tripCount: sql<number>`coalesce(${stats.count}, 0)`, lastTripAt: stats.last,
+  }).from(page).leftJoin(stats, eq(stats.driverId, page.id))
+    .orderBy(asc(page.fullName), asc(page.id));
+}
+
 export async function vehicleStats(ids: number[]): Promise<Map<number, Stats>> {
   const map = new Map<number, Stats>();
   if (!ids.length) return map;
   const rows = await db
     .select({
       vehicleId: recordsTable.vehicleId,
-      tripCount: sql<number>`count(*)::int`,
-      lastTripAt: sql<Date | null>`max(coalesce(${recordsTable.entryAt}, ${recordsTable.exitAt}, ${recordsTable.operationDate}, ${recordsTable.createdAt}))`,
+      tripCount,
+      lastTripAt,
     })
     .from(recordsTable)
     .where(inArray(recordsTable.vehicleId, ids))
@@ -27,7 +65,7 @@ export async function vehicleStats(ids: number[]): Promise<Map<number, Stats>> {
     if (r.vehicleId !== null)
       map.set(r.vehicleId, {
         tripCount: r.tripCount,
-        lastTripAt: r.lastTripAt ? new Date(r.lastTripAt) : null,
+        lastTripAt: r.lastTripAt,
       });
   }
   return map;
@@ -39,8 +77,8 @@ export async function driverStats(ids: number[]): Promise<Map<number, Stats>> {
   const rows = await db
     .select({
       driverId: recordsTable.driverId,
-      tripCount: sql<number>`count(*)::int`,
-      lastTripAt: sql<Date | null>`max(coalesce(${recordsTable.entryAt}, ${recordsTable.exitAt}, ${recordsTable.operationDate}, ${recordsTable.createdAt}))`,
+      tripCount,
+      lastTripAt,
     })
     .from(recordsTable)
     .where(inArray(recordsTable.driverId, ids))
@@ -49,7 +87,7 @@ export async function driverStats(ids: number[]): Promise<Map<number, Stats>> {
     if (r.driverId !== null)
       map.set(r.driverId, {
         tripCount: r.tripCount,
-        lastTripAt: r.lastTripAt ? new Date(r.lastTripAt) : null,
+        lastTripAt: r.lastTripAt,
       });
   }
   return map;
@@ -67,15 +105,15 @@ export function serializeDriver(d: Driver, stats?: Stats) {
 }
 
 export async function serializeVehicles(rows: Vehicle[]) {
-  const stats = await vehicleStats(rows.map((v) => v.id));
   const companyIds = [...new Set(rows.map((v) => v.ownerCompanyId).filter((v): v is number => v !== null))];
   const driverIds = [...new Set(rows.map((v) => v.lastDriverId).filter((v): v is number => v !== null))];
-  const companies = companyIds.length
-    ? await db.select().from(companiesTable).where(inArray(companiesTable.id, companyIds))
-    : [];
-  const drivers = driverIds.length
-    ? await db.select().from(driversTable).where(inArray(driversTable.id, driverIds))
-    : [];
+  const [stats, companies, drivers] = await Promise.all([
+    vehicleStats(rows.map((v) => v.id)),
+    companyIds.length ? db.select({ id: companiesTable.id, name: companiesTable.name })
+      .from(companiesTable).where(inArray(companiesTable.id, companyIds)) : [],
+    driverIds.length ? db.select({ id: driversTable.id, fullName: driversTable.fullName, phone: driversTable.phone })
+      .from(driversTable).where(inArray(driversTable.id, driverIds)) : [],
+  ]);
   const cMap = new Map(companies.map((c) => [c.id, c]));
   const dMap = new Map(drivers.map((d) => [d.id, d]));
   return rows.map((v) => {
@@ -104,14 +142,10 @@ export async function findVehicleByPlate(plate: string): Promise<Vehicle | null>
 }
 
 export async function lastDriverForVehicle(vehicleId: number): Promise<Driver | null> {
-  const [rec] = await db
-    .select({ driverId: recordsTable.driverId })
-    .from(recordsTable)
-    .where(sql`${recordsTable.vehicleId} = ${vehicleId} and ${recordsTable.driverId} is not null`)
-    .orderBy(desc(recordsTable.id))
-    .limit(1);
-  if (!rec?.driverId) return null;
-  const [d] = await db.select().from(driversTable).where(eq(driversTable.id, rec.driverId));
+  const [d] = await db.select().from(driversTable).where(eq(driversTable.id,
+    db.select({ driverId: recordsTable.driverId }).from(recordsTable)
+      .where(sql`${recordsTable.vehicleId} = ${vehicleId} and ${recordsTable.driverId} is not null`)
+      .orderBy(desc(recordsTable.id)).limit(1)));
   return d ?? null;
 }
 

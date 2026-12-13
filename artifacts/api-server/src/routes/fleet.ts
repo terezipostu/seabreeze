@@ -1,5 +1,5 @@
 import { Router, type IRouter } from "express";
-import { and, asc, count, desc, eq, ilike, or } from "drizzle-orm";
+import { and, count, desc, eq, ilike, or } from "drizzle-orm";
 import { db, vehiclesTable, driversTable, recordsTable, type User } from "@workspace/db";
 import {
   ListDriversQueryParams,
@@ -35,6 +35,8 @@ import {
   findVehicleByPlate,
   lastDriverForVehicle,
   listVehicleMakes,
+  listVehicles,
+  listDrivers,
   serializeDriver,
   serializeVehicles,
 } from "../lib/fleet";
@@ -60,21 +62,13 @@ router.get("/drivers", requirePermission("vehicles.view"), async (req, res): Pro
     res.status(400).json({ error: "Yanlış sorğu parametrləri" });
     return;
   }
-  const rows = await db
-    .select()
-    .from(driversTable)
-    .where(
-      and(
-        eq(driversTable.isActive, true),
-        q.data.q
-          ? or(ilike(driversTable.fullName, `%${q.data.q}%`), ilike(driversTable.phone, `%${q.data.q}%`))
-          : undefined,
-      ),
-    )
-    .orderBy(asc(driversTable.fullName))
-    .limit(500);
-  const stats = await driverStats(rows.map((d) => d.id));
-  res.json(ListDriversResponse.parse(rows.map((d) => serializeDriver(d, stats.get(d.id)))));
+  const where = and(
+    eq(driversTable.isActive, true),
+    q.data.q
+      ? or(ilike(driversTable.fullName, `%${q.data.q}%`), ilike(driversTable.phone, `%${q.data.q}%`))
+      : undefined,
+  );
+  res.json(ListDriversResponse.parse(await listDrivers(where)));
 });
 
 router.post("/drivers", requirePermission("catalogs.add", "vehicles.manage"), async (req, res): Promise<void> => {
@@ -114,8 +108,10 @@ router.get("/drivers/:id", requirePermission("vehicles.view"), async (req, res):
     res.status(404).json({ error: "Sürücü tapılmadı" });
     return;
   }
-  const stats = await driverStats([d.id]);
-  const recentRecords = await recentRecordsWhere(eq(recordsTable.driverId, d.id), req.user!);
+  const [stats, recentRecords] = await Promise.all([
+    driverStats([d.id]),
+    recentRecordsWhere(eq(recordsTable.driverId, d.id), req.user!),
+  ]);
   res.json(GetDriverResponse.parse({ ...serializeDriver(d, stats.get(d.id)), recentRecords }));
 });
 
@@ -226,23 +222,16 @@ router.get("/vehicles", requirePermission("vehicles.view"), async (req, res): Pr
     return;
   }
   const term = q.data.q ? normalizePlate(q.data.q) : "";
-  const rows = await db
-    .select()
-    .from(vehiclesTable)
-    .where(
-      and(
-        eq(vehiclesTable.isActive, true),
-        q.data.q
-          ? or(
-              ilike(vehiclesTable.plateNumber, `%${term}%`),
-              ilike(vehiclesTable.make, `%${q.data.q}%`),
-            )
-          : undefined,
-      ),
-    )
-    .orderBy(asc(vehiclesTable.plateNumber))
-    .limit(500);
-  res.json(ListVehiclesResponse.parse(await serializeVehicles(rows)));
+  const where = and(
+    eq(vehiclesTable.isActive, true),
+    q.data.q
+      ? or(
+          ilike(vehiclesTable.plateNumber, `%${term}%`),
+          ilike(vehiclesTable.make, `%${q.data.q}%`),
+        )
+      : undefined,
+  );
+  res.json(ListVehiclesResponse.parse(await listVehicles(where)));
 });
 
 router.post("/vehicles", requirePermission("catalogs.add", "vehicles.manage"), async (req, res): Promise<void> => {
@@ -332,8 +321,10 @@ router.get("/vehicles/:id", requirePermission("vehicles.view"), async (req, res)
     res.status(404).json({ error: "NV tapılmadı" });
     return;
   }
-  const [s] = await serializeVehicles([v]);
-  const recentRecords = await recentRecordsWhere(eq(recordsTable.vehicleId, v.id), req.user!);
+  const [[s], recentRecords] = await Promise.all([
+    serializeVehicles([v]),
+    recentRecordsWhere(eq(recordsTable.vehicleId, v.id), req.user!),
+  ]);
   res.json(GetVehicleResponse.parse({ ...s, recentRecords }));
 });
 
