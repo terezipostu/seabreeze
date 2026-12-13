@@ -11,7 +11,7 @@ import {
   getGetDashboardSummaryQueryKey, getGetDashboardSummaryQueryOptions, useGetDashboardSummary,
   type DashboardSummary, type GroupStat,
 } from "@workspace/api-client-react";
-import { useAuth } from "@/lib/auth";
+import { useAuth, useDashboardEnabled } from "@/lib/auth";
 import { useLabels } from "@/lib/meta";
 import { elapsed, fmtD, fmtKg, fmtNum, fmtTime, fmtTon } from "@/lib/format";
 import { useOpenTv } from "@/lib/tv";
@@ -241,7 +241,9 @@ function DashSkeleton() {
 
 function ManagementDashboard() {
   const { picker, period } = useDashboardPeriod();
-  const q = useGetDashboardSummary(period, { query: { queryKey: getGetDashboardSummaryQueryKey(period), refetchInterval: liveInterval(30_000) } });
+  const queryKey = getGetDashboardSummaryQueryKey(period);
+  const enabled = useDashboardEnabled(queryKey);
+  const q = useGetDashboardSummary(period, { query: { queryKey, enabled, refetchInterval: liveInterval(30_000) } });
   const d = q.data;
   useDashboardFigures("scale", !!d && !q.isPlaceholderData);
   const openTv = useOpenTv();
@@ -258,7 +260,7 @@ function ManagementDashboard() {
       }
     >
       <DashboardPeriodFilter picker={picker} period={period} />
-      {q.isLoading ? (
+      {!enabled || q.isLoading ? (
         <DashSkeleton />
       ) : q.isError || !d ? (
         <div className="sb-card"><ErrorState onRetry={() => q.refetch()} /></div>
@@ -308,8 +310,10 @@ function ShiftHome() {
   const { picker, period } = useDashboardPeriod();
   // The server keeps the operator's existing own-record scope. The optional
   // dates only change the time window; other callers of the shift API are unchanged.
+  const shift = shiftQuery(period);
+  const enabled = useDashboardEnabled(shift.queryKey);
   const q = useQuery({
-    ...shiftQuery(period),
+    ...shift, enabled,
     refetchInterval: liveInterval(30_000),
   });
   const s = q.data;
@@ -330,7 +334,7 @@ function ShiftHome() {
           <ArrowRight size={22} className="transition-transform group-hover:translate-x-1" />
         </Link>
       )}
-      {q.isLoading ? (
+      {!enabled || q.isLoading ? (
         <SkeletonBlock className="h-[90px] w-full rounded-lg" />
       ) : q.isError || !s ? (
         <div className="sb-card"><ErrorState onRetry={() => q.refetch()} /></div>

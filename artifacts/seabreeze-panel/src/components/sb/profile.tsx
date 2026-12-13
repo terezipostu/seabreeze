@@ -7,7 +7,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { useAuth } from "@/lib/auth";
 import { useLabels } from "@/lib/meta";
 import { apiBase } from "@/lib/format";
-import { t } from "@/i18n";
+import { t, tk } from "@/i18n";
 import { cn } from "@/lib/utils";
 import { btnClass } from "./ui";
 import { ChangePasswordDialog } from "./change-password";
@@ -244,7 +244,8 @@ export function ProfileName({ userId, name, seed, className, testId }: { userId:
  */
 export function OwnProfileBlock({ withMenu = true, large = false, className }: { withMenu?: boolean; large?: boolean; className?: string }) {
   const { session, logout } = useAuth();
-  const L = useLabels();
+  // All roles are in both dictionaries. Avoid requesting the full set of
+  // record field rules just to show a role in every department's sidebar.
   const u = session.user;
   const [cardOpen, setCardOpen] = useState(false);
   const [pwOpen, setPwOpen] = useState(false);
@@ -266,7 +267,7 @@ export function OwnProfileBlock({ withMenu = true, large = false, className }: {
             {u.deviceVerified && <AccountBadge size={large ? 19 : 16} />}
             <span className={cn("truncate font-semibold", large ? "text-[16px] leading-5" : "text-[13.5px] leading-4")} data-testid="text-user-name">{u.fullName}</span>
           </span>
-          <span className={cn("block truncate text-[#6f8298]", large ? "text-[13px] leading-4" : "mt-0.5 text-[12px] leading-4")} data-testid="text-user-role">{u.position ?? L.role(u.role)}</span>
+          <span className={cn("block truncate text-[#6f8298]", large ? "text-[13px] leading-4" : "mt-0.5 text-[12px] leading-4")} data-testid="text-user-role">{u.position ?? tk("role", u.role)}</span>
         </span>
       </button>
       {withMenu && (

@@ -1,9 +1,9 @@
 import type { Department } from "./department";
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { onlineManager, QueryClient } from "@tanstack/react-query";
+import { onlineManager, QueryClient, QueryObserver } from "@tanstack/react-query";
 import { getGetMeQueryKey, type AuthSession, getGetDashboardSummaryQueryKey, getGetHaulingDashboardQueryKey } from "@workspace/api-client-react";
-import { prepareChoices, prepareFirstVisits, startDashboardRead, overviewQuery, shiftQuery } from "./department-queries";
+import { landingKey, receiveSession, prepareChoices, prepareFirstVisits, startDashboardRead, overviewQuery, shiftQuery } from "./department-queries";
 import { bakuYmd } from "./baku-time";
 
 test("transport, offline and unauthorized choices never prefetch department data", async () => {
@@ -172,4 +172,84 @@ test("idle work skips hidden and cancelled screens, denied roles and unverified 
   t.mock.timers.tick(6100);
   assert.equal(calls, 0);
   client.clear();
+});
+
+test("a session landing seeds only the same role and today's exact dashboard key", t => {
+  t.mock.timers.enable({ apis: ["Date"], now: Date.parse("2026-12-12T20:01:00Z") });
+  const day = "2026-12-13";
+  const dates = { dateFrom: day, dateTo: day };
+  for (const [department, kind, role, permissions, key] of [
+    ["scale", "scale", "admin", ["records.view", "dashboard.full"], getGetDashboardSummaryQueryKey(dates)],
+    ["scale", "shift", "op_1c", ["records.view", "dashboard.shift"], shiftQuery(dates).queryKey],
+    ["hauling", "hauling", "super_admin", ["hauling.view"], getGetHaulingDashboardQueryKey({})],
+    ["hauling", "hauling", "manager", ["hauling.view"], getGetHaulingDashboardQueryKey(dates)],
+    ["warehouse", "warehouse", "chief_storekeeper", ["warehouse.view"], overviewQuery(new URLSearchParams({ ...dates, page: "1" }).toString()).queryKey],
+  ] as const) {
+    const qc = new QueryClient();
+    const session = { user: { id: 1, role }, permissions: [...permissions] } as AuthSession;
+    const data = { value: 71 };
+    const response = { ...session, firstDashboard: { kind, data, day, language: "ru" } };
+    const stored = receiveSession(qc, response, department, "ru");
+    assert.deepEqual(stored, session);
+    assert.equal("firstDashboard" in stored, false);
+    assert.deepEqual(qc.getQueryData(key), data);
+    assert.equal(qc.getQueryCache().getAll().length, 1);
+    qc.clear();
+  }
+});
+
+test("a stale landing cannot fill another screen or overwrite a newer or restored view", () => {
+  const qc = new QueryClient();
+  const day = bakuYmd();
+  const key = getGetDashboardSummaryQueryKey({ dateFrom: day, dateTo: day });
+  const session = { user: { id: 1, role: "admin" }, permissions: ["records.view", "dashboard.full"] } as AuthSession;
+  const firstDashboard = { kind: "scale", day, language: "az", data: { old: true } };
+  const reply = { ...session, firstDashboard };
+  for (const department of ["hauling", "warehouse", "transport", null] as const) {
+    assert.deepEqual(receiveSession(qc, reply, department, "az"), session);
+  }
+  receiveSession(qc, reply, "scale", "ru");
+  receiveSession(qc, { ...reply, permissions: ["records.view"] }, "scale", "az");
+  receiveSession(qc, { ...reply, firstDashboard: { ...firstDashboard, day: "1999-01-01" } }, "scale", "az");
+  receiveSession(qc, session, "scale", "az");
+  assert.equal(qc.getQueryCache().getAll().length, 0);
+  qc.setQueryData(getGetMeQueryKey(), { user: { id: 2 } });
+  receiveSession(qc, reply, "scale", "az");
+  assert.equal(qc.getQueryState(key), undefined);
+  qc.clear();
+  qc.setQueryData(key, { fresh: true });
+  receiveSession(qc, reply, "scale", "az");
+  assert.deepEqual(qc.getQueryData(key), { fresh: true });
+  qc.clear();
+});
+
+test("a reload fills the paused observer once, leaving changed accounts and filters alone", async () => {
+  const day = bakuYmd();
+  const qc = new QueryClient();
+  const session = { user: { id: 2, role: "op_1c" }, permissions: ["records.view", "dashboard.shift"] } as AuthSession;
+  const data = { recordsCount: 3 };
+  const reply = { ...session, firstDashboard: { kind: "shift", day, language: "az", data } };
+  qc.setQueryData(getGetMeQueryKey(), session);
+  const queryKey = shiftQuery({ dateFrom: day, dateTo: day }).queryKey;
+  const observer = new QueryObserver(qc, {
+    queryKey, enabled: false, staleTime: 2000,
+    queryFn: async () => assert.fail("no second shift read on reload"),
+  });
+  const unsubscribe = observer.subscribe(() => {});
+  try {
+    assert.equal(landingKey(session, "scale"), qc.getQueryCache().find({ queryKey })?.queryHash);
+    assert.equal(landingKey(session, "hauling"), undefined);
+    assert.equal(landingKey(session, null), undefined);
+    const changed = { ...reply, user: { ...session.user, id: 3 } };
+    receiveSession(qc, changed, "scale", "az");
+    assert.equal(qc.getQueryData(queryKey), undefined);
+    receiveSession(qc, reply, "scale", "az");
+    observer.setOptions({ ...observer.options, enabled: true });
+    assert.equal(observer.getCurrentResult().fetchStatus, "idle");
+    assert.deepEqual(qc.getQueryData(queryKey), data);
+    assert.equal(qc.getQueryData(shiftQuery({ dateFrom: "2001-01-01", dateTo: day }).queryKey), undefined);
+  } finally {
+    unsubscribe();
+    qc.clear();
+  }
 });

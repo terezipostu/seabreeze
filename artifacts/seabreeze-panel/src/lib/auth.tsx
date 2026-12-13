@@ -1,5 +1,5 @@
 import { createContext, Fragment, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
-import { useQueryClient } from "@tanstack/react-query";
+import { hashKey, useQueryClient, type QueryKey } from "@tanstack/react-query";
 import {
   getGetMeQueryKey, getMe,
   useGetMe,
@@ -12,15 +12,17 @@ import { useToast } from "@/hooks/use-toast";
 import { apiStatus } from "@/lib/format";
 import { LoginPage, SignedIn } from "@/lib/entry-pages";
 import { clearStoredDepartment, readStoredDepartment } from "@/lib/department";
-import { claimFirstSession } from "@/lib/early-session";
+import { claimFirstSession, pendingDepartment } from "@/lib/early-session";
 import { entryRequest } from "@/lib/entry-hint";
 import { offline } from "@/lib/offline/runtime";
 import { useOnline } from "@/lib/offline/hooks";
 import { languageOfSession, languageSignedOut, sendUnsavedLanguage } from "@/lib/language";
-import { t } from "@/i18n";
+import { getLang, t } from "@/i18n";
+import { landingKey, receiveSession } from "@/lib/department-queries";
 
 type AuthCtx = {
   session: AuthSession;
+  waitingKey?: string;
   can: (perm: string) => boolean;
   canAny: (...perms: string[]) => boolean;
   /** Operation types this user sees records of; `null` = all (server-decided). */
@@ -38,6 +40,11 @@ export function useAuth(): AuthCtx {
   return c;
 }
 
+export function useDashboardEnabled(key: QueryKey) {
+  const { waitingKey } = useAuth();
+  return !waitingKey || waitingKey !== hashKey(key);
+}
+
 const ME = getGetMeQueryKey();
 
 export function AuthProvider({ children }: { children: ReactNode }) {
@@ -47,14 +54,30 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     void (readStoredDepartment() ? SignedIn : LoginPage).preload();
   }, []);
   const { toast } = useToast();
+  const [initialKey, setInitialKey] = useState(() =>
+    landingKey(qc.getQueryData<AuthSession>(ME), pendingDepartment()));
   const me = useGetMe({
     query: {
       queryKey: ME, retry: false, staleTime: 60_000,
-      queryFn: ({ signal }) => claimFirstSession(signal) ?? getMe({
-        signal, ...(qc.getQueryData(ME) === undefined ? entryRequest(readStoredDepartment()) : undefined),
-      }),
+      queryFn: async ({ signal }) => {
+        const initial = await claimFirstSession(signal);
+        if (initial) {
+          return receiveSession(qc, initial.session, signal.aborted ? null : initial.department, getLang());
+        }
+        return getMe({
+          signal, ...(qc.getQueryData(ME) === undefined ? entryRequest(readStoredDepartment()) : undefined),
+        });
+      },
     },
   });
+  // Never hold navigation or other filters. An older API, a failed check
+  // or a slow connection releases the regular dashboard read.
+  const waitingKey = me.isFetching && !me.isFetchedAfterMount ? initialKey : undefined;
+  useEffect(() => {
+    if (!waitingKey) return;
+    const timer = window.setTimeout(() => setInitialKey(undefined), 1500);
+    return () => window.clearTimeout(timer);
+  }, [waitingKey]);
   /** How many of the user's own operations would stay behind on this computer; set while the question is on screen. */
   const [leaving, setLeaving] = useState<number | null>(null);
   const logoutM = useLogout({
@@ -165,7 +188,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const set = new Set(session.permissions);
   const visibleTypes = session.visibleOperationTypes ?? null;
   const value: AuthCtx = {
-    session,
+    session, waitingKey,
     can: (p) => set.has(p),
     canAny: (...ps) => ps.some((p) => set.has(p)),
     visibleTypes,

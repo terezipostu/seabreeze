@@ -1,4 +1,4 @@
-import { onlineManager, type QueryClient } from "@tanstack/react-query";
+import { hashKey, onlineManager, type QueryClient } from "@tanstack/react-query";
 import {
   customFetch, getDashboardSummary, getGetDashboardSummaryQueryKey,
   getGetHaulingDashboardQueryKey, getHaulingDashboard, getGetShiftSummaryQueryKey,
@@ -26,43 +26,79 @@ export function overviewQuery<T>(params: string) {
   };
 }
 
-/** The picker, a confirmed click and the mounted screen use the same key.
- * Restored views own their filters. Never trigger a refresh mutation here. */
-export function startDashboardRead(
-  client: QueryClient, department: Department, role: string, can: (perm: string) => boolean,
-  onlyMissing = false,
-) {
-  if (!onlineManager.isOnline() || department === "transport") return;
-  function request<T>(options: {
-    queryKey: readonly unknown[];
-    queryFn: (context: { signal: AbortSignal }) => Promise<T>;
-  }) {
-    if (onlyMissing && client.getQueryState(options.queryKey)) return;
-    return client.prefetchQuery({ ...options, ...(onlyMissing ? { retry: false, meta: { idleDashboard: true } } : {}) });
-  }
+// The picker, initial session and a confirmed click share the exact keys
+// used by mounted screens. Saved filters have their own separate keys.
+function dashboardRequest(department: Department, role: string, can: (perm: string) => boolean) {
   const today = bakuYmd();
   const dates = { dateFrom: today, dateTo: today };
   if (department === "scale" && can("records.view")) {
     if (can("dashboard.full")) {
-      return request({
+      return {
+        kind: "scale",
         queryKey: getGetDashboardSummaryQueryKey(dates),
-        queryFn: ({ signal }) => getDashboardSummary(dates, { signal }),
-      });
+        queryFn: ({ signal }: { signal: AbortSignal }) => getDashboardSummary(dates, { signal }),
+      };
     }
-    if (can("dashboard.shift")) return request(shiftQuery(dates));
+    if (can("dashboard.shift")) return { kind: "shift", ...shiftQuery(dates) };
   }
   if (department === "hauling" && can("hauling.view")) {
     const params = isLeadershipRole(role) ? dates : {};
-    return request({
+    return {
+      kind: "hauling",
       queryKey: getGetHaulingDashboardQueryKey(params),
-      queryFn: ({ signal }) => getHaulingDashboard(params, { signal }),
-    });
+      queryFn: ({ signal }: { signal: AbortSignal }) => getHaulingDashboard(params, { signal }),
+    };
   }
   if (department === "warehouse" && can("warehouse.view")) {
     const params = new URLSearchParams({ ...dates, page: "1" });
-    return request(overviewQuery(params.toString()));
+    return { kind: "warehouse", ...overviewQuery(params.toString()) };
   }
   return undefined;
+}
+
+export function startDashboardRead(
+  client: QueryClient, department: Department, role: string, can: (perm: string) => boolean,
+  onlyMissing = false,
+) {
+  if (!onlineManager.isOnline()) return;
+  const request = dashboardRequest(department, role, can);
+  if (!request || (onlyMissing && client.getQueryState(request.queryKey))) return;
+  return client.prefetchQuery<unknown>({
+    queryKey: request.queryKey, queryFn: request.queryFn,
+    ...(onlyMissing ? { retry: false, meta: { idleDashboard: true } } : {}),
+  });
+}
+
+export type FirstSession = AuthSession & {
+  firstDashboard?: { kind: string; day: string; language: string; data: unknown };
+};
+
+// An offline session can mount a dashboard before the live account check
+// finishes. Only its exact default key may wait for the same response.
+export function landingKey(session: AuthSession | undefined, department: Department | null) {
+  if (!department || !session) return;
+  const view = dashboardRequest(department, session.user.role, p => session.permissions.includes(p));
+  return view && hashKey(view.queryKey);
+}
+
+// Strip the extra field before React Query can persist /auth/me to IndexedDB.
+// A normal screen read wins if it already started, including offline restores.
+export function receiveSession(
+  client: QueryClient, response: FirstSession, department: Department | null, language: string,
+): AuthSession {
+  const { firstDashboard: first, ...session } = response;
+  if (!first || !department || first.day !== bakuYmd() || first.language !== language ||
+      first.data == null || !onlineManager.isOnline()) return session;
+  const saved = client.getQueryData<AuthSession>(getGetMeQueryKey());
+  if (saved && (saved.user.id !== session.user.id || saved.user.role !== session.user.role ||
+      landingKey(saved, department) !== landingKey(session, department))) return session;
+  const view = dashboardRequest(department, session.user.role, p => session.permissions.includes(p));
+  if (!view || view.kind !== first.kind) return session;
+  const current = client.getQueryState(view.queryKey);
+  if (!current || (current.status === "pending" && current.fetchStatus === "idle" && !current.isInvalidated)) {
+    client.setQueryData(view.queryKey, first.data);
+  }
+  return session;
 }
 
 // A visible picker overlaps the user's decision with at most two summary

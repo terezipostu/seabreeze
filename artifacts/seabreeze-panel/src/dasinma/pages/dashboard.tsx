@@ -7,7 +7,7 @@ import { Page, Section, SkeletonRows, ErrorState, EmptyState } from "@/component
 import { elapsed, fmtNum, fmtTime } from "@/lib/format";
 import { t } from "@/i18n";
 import { cn } from "@/lib/utils";
-import { useAuth } from "@/lib/auth";
+import { useAuth, useDashboardEnabled } from "@/lib/auth";
 import { DumpingTruckIcon, VolumeMeasurementIcon, HaulingFleetIcon, CheckpointIcon } from "@/components/sb/hauling-metric-icons";
 import { leadershipReportRange } from "../dashboard-period";
 import { dashboardPointFiltersActive, hideTestDashboardPoints, orderDashboardPoints, visibleDashboardPoints } from "../dashboard-points";
@@ -38,7 +38,9 @@ export default function Dashboard() {
   const selected = periodLabel.charAt(0).toLocaleUpperCase("az-AZ") + periodLabel.slice(1);
   const params = leadership ? { dateFrom: from, dateTo: to, project: filters.params.project, point: filters.params.point, transportType: filters.params.transportType } : {};
   const names = useGetHaulingFilters({ query: { queryKey: getGetHaulingFiltersQueryKey(), enabled: leadership, staleTime: 15_000, refetchInterval: 30_000 } });
-  const q = useGetHaulingDashboard(params, { query: { queryKey: getGetHaulingDashboardQueryKey(params), refetchInterval: HAULING_REFRESH_MS } });
+  const queryKey = getGetHaulingDashboardQueryKey(params);
+  const enabled = useDashboardEnabled(queryKey);
+  const q = useGetHaulingDashboard(params, { query: { queryKey, enabled, refetchInterval: HAULING_REFRESH_MS } });
   const d = q.isError ? undefined : q.data;
   useDashboardFigures("hauling", !!d && !q.isPlaceholderData);
   const openShifts = leadership ? d?.currentOpenShifts ?? 0 : d?.points.filter((p) => p.openShiftNo !== null).length ?? 0;
@@ -93,7 +95,7 @@ export default function Dashboard() {
           </div>
         </section>
       )}
-      {q.isLoading ? (
+      {!enabled || q.isLoading ? (
         <SkeletonRows />
       ) : q.isError ? (
         <ErrorState onRetry={() => void q.refetch()} />

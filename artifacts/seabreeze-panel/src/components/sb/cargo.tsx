@@ -15,6 +15,7 @@ import {
   type Cargo, type CargoDecisionInputAction, type CargoDetail, type CargoDirection, type CargoList, type CargoRecord, type ListCargoParams,
 } from "@workspace/api-client-react";
 import { useToast } from "@/hooks/use-toast";
+import { useDashboardEnabled } from "@/lib/auth";
 import { useLabels } from "@/lib/meta";
 import { apiBase, apiErrorMessage, apiStatus, fmtDT, fmtKg, fmtNum } from "@/lib/format";
 import { bakuYmd, periodRange, PeriodPicker, usePeriod, type PeriodControl, type PeriodKey } from "@/dasinma/shared";
@@ -234,7 +235,7 @@ function WarehouseOverviewContent({ direction, onDirection, period, query, onPag
             </WindowedRows>
           </table>
         </div>
-        {query.isLoading ? <SkeletonRows rows={5} /> : !data ? (
+        {query.isPending ? <SkeletonRows rows={5} /> : !data ? (
           <ErrorState onRetry={() => query.refetch()} text={apiStatus(query.error) === 400 ? apiErrorMessage(query.error) : undefined} />
         ) : !data.items.length ? (
           <EmptyState title={t("wh.empty")} text={t("wh.emptyText")} icon={<Package size={20} strokeWidth={1.6} />} />
@@ -276,9 +277,11 @@ export function CargoBoard({ variant, title, sub, canDecide = false, canExport =
   if (warehouseDirection !== "all") warehouseParams.set("direction", warehouseDirection);
   const warehouseExportQuery = warehouseParams.toString();
   warehouseParams.set("page", String(page));
+  const firstPage = overviewQuery<WarehouseOverview>(warehouseParams.toString());
+  const enabled = useDashboardEnabled(firstPage.queryKey);
   const overview = useQuery({
-    ...overviewQuery<WarehouseOverview>(warehouseParams.toString()),
-    enabled: warehouse, refetchInterval: liveInterval(30_000),
+    ...firstPage,
+    enabled: warehouse && enabled, refetchInterval: liveInterval(30_000),
   });
   function prepareOverview(nextPage: number, key?: PeriodKey) {
     const input = new URLSearchParams(warehouseParams);

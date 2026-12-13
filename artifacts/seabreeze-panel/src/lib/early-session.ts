@@ -1,4 +1,4 @@
-import type { AuthSession } from "@workspace/api-client-react";
+import type { FirstSession } from "./department-queries";
 import { customFetch } from "@workspace/api-client-react/custom-fetch";
 import { canPrepareRead, entryRequest } from "./entry-hint";
 import { readStoredDepartment } from "./stored-department";
@@ -18,12 +18,12 @@ function begin() {
   const discard = () => {
     if (claim !== take) return;
     release();
+    channel.close();
     controller.abort();
   };
   const timer = window.setTimeout(discard, 1500);
   function release() {
     claim = undefined;
-    channel.close();
     window.clearTimeout(timer);
     window.removeEventListener("pagehide", discard);
     document.removeEventListener("visibilitychange", discard);
@@ -33,11 +33,15 @@ function begin() {
   document.addEventListener("visibilitychange", discard);
   let language = "az";
   try { if (localStorage.getItem("sb.lang") === "ru") language = "ru"; } catch { /* default */ }
-  const request = entryRequest(readStoredDepartment());
-  const response = customFetch<AuthSession>("/api/auth/me", {
+  const department = readStoredDepartment();
+  const request = entryRequest(department);
+  const response = customFetch<FirstSession>("/api/auth/me", {
     signal: controller.signal,
     cache: "no-store",
-    headers: { ...request?.headers, "X-Language": language },
+    headers: {
+      ...request?.headers, "X-Language": language,
+      ...(department && request ? { "X-SB-Overview": "1" } : {}),
+    },
   });
   // A normal 401 can arrive before the first observer subscribes.
   void response.catch(() => undefined);
@@ -47,9 +51,28 @@ function begin() {
       return undefined;
     }
     release();
+    // The session can still change in another tab after React has claimed
+    // the request but before the response arrives. Recheck it in that case.
+    let changed = false;
     const cancel = () => controller.abort();
+    channel.onmessage = ({ data }) => {
+      if (data === SESSION_CHANGED) {
+        changed = true;
+        cancel();
+      }
+    };
     signal.addEventListener("abort", cancel, { once: true });
-    return response.finally(() => signal.removeEventListener("abort", cancel));
+    return response.then(session => changed ? undefined : ({
+      session,
+      department: !signal.aborted && canPrepareRead() && url === location.href &&
+        performance.now() - started < 2500 && department === readStoredDepartment() ? department : null,
+    }), error => {
+      if (changed && !signal.aborted) return undefined;
+      throw error;
+    }).finally(() => {
+      channel.close();
+      signal.removeEventListener("abort", cancel);
+    });
   }
   return take;
 }
@@ -61,4 +84,10 @@ if (import.meta.env.VITE_SEABREEZE_LOCAL_BUILT === "1") {
 
 export function claimFirstSession(signal: AbortSignal) {
   return claim?.(signal);
+}
+
+export function pendingDepartment() {
+  if (!claim) return null;
+  const department = readStoredDepartment();
+  return department && entryRequest(department) ? department : null;
 }
