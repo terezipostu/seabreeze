@@ -42,3 +42,14 @@ export function hideTestDashboardPoints<T extends { name: string | null }>(point
     return name !== "testmenteqe" && name !== "testmenteqesi";
   });
 }
+
+/** Conservative lower bound for the regular dashboard. Ignore page padding
+ * when counting 240px columns. Short grids and tall screens keep the table
+ * in the first render. No synchronous DOM measurement during navigation. */
+export function receiptsBelowFold(points: number, width: number, height: number) {
+  const available = width >= 1024 ? width - 272 : width;
+  const columns = Math.max(1, Math.floor(available / 240));
+  // Allow 300px for the combined headers, metrics and section titles,
+  // and 128px for each complete or partial row of point cards.
+  return 300 + Math.ceil(points / columns) * 128 > height;
+}

@@ -10,10 +10,12 @@ import { cn } from "@/lib/utils";
 import { useAuth, useDashboardEnabled } from "@/lib/auth";
 import { DumpingTruckIcon, VolumeMeasurementIcon, HaulingFleetIcon, CheckpointIcon } from "@/components/sb/hauling-metric-icons";
 import { leadershipReportRange } from "../dashboard-period";
-import { dashboardPointFiltersActive, hideTestDashboardPoints, orderDashboardPoints, visibleDashboardPoints } from "../dashboard-points";
-import type { ReactNode } from "react";
+import { dashboardPointFiltersActive, hideTestDashboardPoints, orderDashboardPoints, receiptsBelowFold, visibleDashboardPoints } from "../dashboard-points";
+import { startTransition, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { flushSync } from "react-dom";
+import type { HaulingReceipt } from "@workspace/api-client-react";
 import { LEADERSHIP_MATERIALS, NameSelect, SourceMarks, when, useNameFilters } from "../operations";
-import { BASE, HAULING_REFRESH_MS, isHaulingLeadership, Metric, MissingMark, StatusBanner, Table, Td, PeriodPicker, bakuYmd, fmtD, periodRange, qty, totalsMetric, totalsText, unitWord, useHaulingStatus, usePeriod } from "../shared";
+import { BASE, HAULING_REFRESH_MS, isHaulingLeadership, Metric, MissingMark, StatusBanner, Table, Td, PeriodPicker, bakuYmd, fmtD, periodRange, qty, totalsMetric, totalsText, unitWord, usePeriod } from "../shared";
 
 function PeriodBadge({ children }: { children: ReactNode }) {
   return <span className="inline-flex min-h-7 max-w-full items-center rounded bg-[#1e6fd9] px-2.5 py-1 text-[12px] font-semibold leading-4 text-white whitespace-normal">{children}</span>;
@@ -25,7 +27,6 @@ function PointHeading({ label, unit }: { label: string; unit: string }) {
 
 export default function Dashboard() {
   const qc = useQueryClient();
-  const { status } = useHaulingStatus();
   const { session } = useAuth();
   const leadership = isHaulingLeadership(session.user.role);
   const period = usePeriod("today");
@@ -54,7 +55,7 @@ export default function Dashboard() {
 
   return (
     <Page title={t(leadership ? "hl.dash.leaderTitle" : "hl.dash.title")} sub={leadership ? t("hl.dash.periodSub", { period: selected }) : t("hl.dash.sub")}>
-      <StatusBanner status={status} />
+      <StatusBanner />
       <div className={cn("mb-4 grid gap-px overflow-hidden rounded-[9px] border border-[#dce5ef] bg-[#dce5ef]", leadership ? "grid-cols-1 min-[480px]:grid-cols-2 xl:grid-cols-4" : "grid-cols-2 sm:grid-cols-4")}>
         {leadership ? <>
           <div className="bg-[#fcfdff]"><Metric label={t("hl.dash.leaderUnloadsLabel")} value={d ? fmtNum(d.unloads) : "—"} icon={DumpingTruckIcon} iconSize={50.625} iconPlacement="bottom" accent note={<PeriodBadge>{selected}</PeriodBadge>} noteClassName="whitespace-normal overflow-visible" testId="metric-unloads" /></div>
@@ -163,26 +164,63 @@ export default function Dashboard() {
             {d!.recentReceipts.length === 0 ? (
               <EmptyState title={t("hl.noData")} />
             ) : (
-              <Table head={[t("hl.col.receiptNo"), t("hl.col.date"), t("hl.col.plate"), t("hl.col.driver"), t("hl.col.project"), t("hl.col.type"), t("hl.col.quantity"), t("hl.col.trips"), t("hl.col.point"), t("hl.col.source")]} right={[6, 7]} testId="table-recent">
-                {d!.recentReceipts.map((r) => (
-                  <tr key={r.id} data-testid={`row-recent-${r.id}`}>
-                    <Td><b>{r.receiptNo ?? "—"}</b>{r.missingInSource && <MissingMark />}</Td>
-                    <Td>{when(r)}</Td>
-                    <Td><b>{r.plateNumber ?? "—"}</b></Td>
-                    <Td>{r.driverName ?? "—"}</Td>
-                    <Td>{r.projectName ?? "—"}</Td>
-                    <Td>{r.transportTypeName ?? "—"}</Td>
-                    <Td right>{qty(r.quantity)} <span className="text-[#7a8da4]">{unitWord(r.unitName)}</span></Td>
-                    <Td right>{fmtNum(r.trips)}</Td>
-                    <Td>{r.pointName ?? "—"}</Td>
-                    <Td><SourceMarks sources={r.sources} /></Td>
-                  </tr>
-                ))}
-              </Table>
+              <RecentReceipts rows={d!.recentReceipts} points={visiblePoints.length} />
             )}
           </Section>}
         </div>
       )}
     </Page>
+  );
+}
+
+/** Let the browser paint the visible grid first. Fill the lower table
+ * during idle time even without scrolling so find-in-page still works.
+ * Scrolling near the table or printing promotes it immediately. */
+function RecentReceipts({ rows, points }: { rows: HaulingReceipt[]; points: number }) {
+  const slot = useRef<HTMLDivElement>(null);
+  const [ready, setReady] = useState(() =>
+    typeof IntersectionObserver === "undefined" || typeof window.requestIdleCallback !== "function" ||
+    window.scrollY > 0 || !receiptsBelowFold(points, window.innerWidth, window.innerHeight));
+  useLayoutEffect(() => {
+    if (ready) return;
+    let active = true;
+    let idle: number | undefined;
+    const show = () => flushSync(() => setReady(true));
+    const observer = new IntersectionObserver(([entry]) => {
+      if (!active) return;
+      if (entry?.isIntersecting) setReady(true);
+      else if (idle === undefined) {
+        idle = window.requestIdleCallback(() => startTransition(() => setReady(true)), { timeout: 500 });
+      }
+    }, { rootMargin: "160px 0px" });
+    observer.observe(slot.current!);
+    window.addEventListener("beforeprint", show);
+    return () => {
+      active = false;
+      observer.disconnect();
+      if (idle !== undefined) window.cancelIdleCallback(idle);
+      window.removeEventListener("beforeprint", show);
+    };
+  }, [ready]);
+
+  // Reserve the header and single-line rows to keep scroll restoration stable.
+  if (!ready) return <div ref={slot} aria-busy="true" style={{ height: 38 + rows.length * 37 }} />;
+  return (
+    <Table head={[t("hl.col.receiptNo"), t("hl.col.date"), t("hl.col.plate"), t("hl.col.driver"), t("hl.col.project"), t("hl.col.type"), t("hl.col.quantity"), t("hl.col.trips"), t("hl.col.point"), t("hl.col.source")]} right={[6, 7]} testId="table-recent">
+      {rows.map((r) => (
+        <tr key={r.id} data-testid={`row-recent-${r.id}`}>
+          <Td><b>{r.receiptNo ?? "—"}</b>{r.missingInSource && <MissingMark />}</Td>
+          <Td>{when(r)}</Td>
+          <Td><b>{r.plateNumber ?? "—"}</b></Td>
+          <Td>{r.driverName ?? "—"}</Td>
+          <Td>{r.projectName ?? "—"}</Td>
+          <Td>{r.transportTypeName ?? "—"}</Td>
+          <Td right>{qty(r.quantity)} <span className="text-[#7a8da4]">{unitWord(r.unitName)}</span></Td>
+          <Td right>{fmtNum(r.trips)}</Td>
+          <Td>{r.pointName ?? "—"}</Td>
+          <Td><SourceMarks sources={r.sources} /></Td>
+        </tr>
+      ))}
+    </Table>
   );
 }

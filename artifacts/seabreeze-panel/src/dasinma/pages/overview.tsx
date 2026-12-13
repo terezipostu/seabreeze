@@ -11,7 +11,7 @@ import { fmtNum } from "@/lib/format";
 import { t } from "@/i18n";
 import { cn } from "@/lib/utils";
 import { NameFilters, useNameFilters } from "../operations";
-import { BASE, Bars, ExportButtons, Metric, PeriodPicker, PrintHeader, StatusBanner, Table, Td, UnitTabs, buildQuery, fmtD, ofUnit, pct, qty, totalsMetric, unitWord, useHaulingStatus, usePeriod } from "../shared";
+import { BASE, Bars, ExportButtons, Metric, PeriodPicker, PrintHeader, StatusBanner, Table, Td, UnitTabs, buildQuery, fmtD, ofUnit, pct, qty, totalsMetric, unitWord, usePeriod } from "../shared";
 
 /** Quantity and share of a row in the chosen unit; a row with no receipt in that unit has none. */
 const inUnit = (s: HaulingStat, unit: string | null) => ofUnit(s.totals, unit) ?? { quantity: 0, share: 0 };
@@ -94,7 +94,6 @@ function PeriodTotals({ items }: { items: HaulingPeriodTotal[] }) {
 
 export default function Overview() {
   const { can } = useAuth();
-  const { status } = useHaulingStatus();
   const period = usePeriod("month");
   const filters = useNameFilters();
 
@@ -130,7 +129,7 @@ export default function Overview() {
 
   return (
     <Page title={t("hl.ov.title")} sub={t("hl.ov.sub")} actions={<ExportButtons excelPath={exportPath} disabled={!d || d.trips === 0} testId="overview" />}>
-      <StatusBanner status={status} />
+      <StatusBanner />
       <PrintHeader title={t("hl.ov.title")} from={period.range.from} to={period.range.to} />
       <div className="no-print mb-4 flex flex-col gap-2">
         <PeriodPicker period={period} />

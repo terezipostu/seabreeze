@@ -9,12 +9,11 @@ import { Page, Pager } from "@/components/sb/ui";
 import { fmtNum } from "@/lib/format";
 import { t } from "@/i18n";
 import { NameFilters, OperationDialog, SourceMarks, useNameFilters, when } from "../operations";
-import { HAULING_REFRESH_MS, DataState, ExportButtons, MissingMark, PeriodPicker, periodRange, PrintHeader, StatusBanner, Table, Td, buildQuery, qty, totalsText, unitWord, useHaulingStatus, useListPage, usePeriod } from "../shared";
+import { HAULING_REFRESH_MS, DataState, ExportButtons, MissingMark, PeriodPicker, periodRange, PrintHeader, StatusBanner, Table, Td, buildQuery, qty, totalsText, unitWord, useListPage, usePeriod } from "../shared";
 
 const PAGE_SIZE = 50;
 
 export default function Receipts() {
-  const { status } = useHaulingStatus();
   const period = usePeriod("today");
   const [q, setQ] = useViewState("q", "");
   const [debounced, commitSearch] = useSettledSearch(q.trim());
@@ -69,7 +68,7 @@ export default function Receipts() {
 
   return (
     <Page title={t("hl.rc.title")} sub={t("hl.rc.sub")} actions={<ExportButtons excelPath={exportPath} disabled={!data || data.total === 0} testId="receipts" />}>
-      <StatusBanner status={status} />
+      <StatusBanner />
       <PrintHeader title={t("hl.rc.title")} from={period.range.from} to={period.range.to} />
       <div className="no-print mb-3 flex flex-col gap-2">
         <PeriodPicker period={period} onPrepare={key => prepare(1, periodRange(key))} />

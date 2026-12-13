@@ -11,7 +11,7 @@ import { t, type TKey } from "@/i18n";
 import { NameFilters, useNameFilters } from "../operations";
 import { PointShiftDetail, type PointShiftDetailSelection } from "../point-shift-detail";
 import { PointShiftAnalytics, type PointAnalyticsRow } from "../point-shift-analytics";
-import { DataState, HAULING_REFRESH_MS, MissingMark, PeriodPicker, Select, StatusBanner, Table, Td, bakuYmd, buildQuery, fmtD, isHaulingLeadership, periodRange, totalsText, useHaulingStatus, useListPage, usePeriod, type UnitLine } from "../shared";
+import { DataState, HAULING_REFRESH_MS, MissingMark, PeriodPicker, Select, StatusBanner, Table, Td, bakuYmd, buildQuery, fmtD, isHaulingLeadership, periodRange, totalsText, useListPage, usePeriod, type UnitLine } from "../shared";
 
 const PAGE_SIZE = 50;
 
@@ -21,7 +21,6 @@ export default function Shifts() {
 }
 
 function OriginalShifts() {
-  const { status } = useHaulingStatus();
   const period = usePeriod("week");
   const filters = useNameFilters();
   const point = filters.state.point;
@@ -61,7 +60,7 @@ function OriginalShifts() {
 
   return (
     <Page title={t("hl.sh.title")} sub={t("hl.sh.sub")}>
-      <StatusBanner status={status} />
+      <StatusBanner />
       {open.data && open.data.items.length > 0 && (
         <section className="sb-card mb-4" data-testid="section-open-shifts">
           <div className="flex items-center gap-2 px-4 py-3">
@@ -126,7 +125,6 @@ const PARTS: { key: Exclude<ShiftPart, "untimed" | "outside">; title: TKey }[] =
 ];
 
 function LeadershipShifts() {
-  const { status } = useHaulingStatus();
   const period = usePeriod("today");
   // Update elapsed time even when the server returns unchanged cached rows.
   // Never replace the actual opening timestamp with a scheduled shift time.
@@ -193,7 +191,7 @@ function LeadershipShifts() {
         <h1 className="text-[25px] font-bold leading-8 tracking-[-.7px] sm:text-[27px]" data-testid="text-page-title">{t("hl.nav.pointShifts")}</h1>
         <p className="mt-0.5 text-[12.5px] text-[#73849a]">{t("hl.sh.leadSub")}</p>
       </div>
-      <div className="shrink-0 empty:hidden"><StatusBanner status={status} /></div>
+      <div className="shrink-0 empty:hidden"><StatusBanner /></div>
       <div className="sb-point-shifts-layout">
         <div className="sb-point-shifts-tables">
       <section className="sb-card sb-point-shifts-table" data-testid="section-open-shifts">

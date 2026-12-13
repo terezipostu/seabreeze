@@ -11,7 +11,7 @@ import { t, type TKey } from "@/i18n";
 import { cn } from "@/lib/utils";
 import { LEADERSHIP_REPORT_WIDTH, NameFilters, useNameFilters } from "../operations";
 import { leadershipReportRange } from "../dashboard-period";
-import { BASE, DataState, ExportButtons, PeriodPicker, PrintHeader, StatusBanner, Table, Td, buildQuery, fmtD, pct, qty, unitName, unitWord, useHaulingStatus, usePeriod, isHaulingLeadership, bakuYmd, periodRange } from "../shared";
+import { BASE, DataState, ExportButtons, PeriodPicker, PrintHeader, StatusBanner, Table, Td, buildQuery, fmtD, pct, qty, unitName, unitWord, usePeriod, isHaulingLeadership, bakuYmd, periodRange } from "../shared";
 
 const KINDS = Object.values(HaulingReportKind);
 type Kind = (typeof KINDS)[number];
@@ -36,7 +36,6 @@ const NUMERIC = new Set(["int", "qty", "pct"]);
 export default function ReportDetail() {
   const { session } = useAuth();
   const leadership = isHaulingLeadership(session.user.role);
-  const { status } = useHaulingStatus();
   const search = useSearch();
   const [, go] = useLocation();
   const fromUrl = new URLSearchParams(search).get("kind");
@@ -69,7 +68,7 @@ export default function ReportDetail() {
 
   return (
     <Page title={t("hl.rp.title")} sub={leadership ? undefined : t("hl.rp.sub")} actions={leadership ? undefined : <ExportButtons excelPath={exportPath} disabled={!d || d.rows.length === 0} testId="report" />}>
-      <StatusBanner status={status} />
+      <StatusBanner />
       <PrintHeader title={`${t("hl.rp.title")} · ${title}`} from={range.from} to={range.to} />
       <div className="no-print mb-3 flex flex-col gap-2">
         <div className="flex flex-wrap gap-1 rounded-md border border-[#d7e1ed] bg-[#fcfdff] p-1" role="tablist" data-testid="tabs-report-kind">

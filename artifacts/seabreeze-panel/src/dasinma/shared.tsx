@@ -7,7 +7,7 @@ import { DateTimeField } from "@/components/sb/date-time-field";
 import { AnimatedMetric } from "@/components/sb/panel-motion";
 import { useMemo, type ReactNode } from "react";
 import { AlertTriangle, FileSpreadsheet, Printer } from "lucide-react";
-import { getGetHaulingStatusQueryKey, useGetHaulingStatus, type HaulingStatus } from "@workspace/api-client-react";
+import { getGetHaulingStatusQueryKey, useGetHaulingStatus } from "@workspace/api-client-react";
 import { Btn, EmptyState, ErrorState, SkeletonRows } from "@/components/sb/ui";
 import { useAuth } from "@/lib/auth";
 import { apiBase, fmtDT, fmtNum } from "@/lib/format";
@@ -185,11 +185,6 @@ export function UnitTabs({ units, value, onChange }: { units: Array<string | nul
 
 // ------------------------------------------------------------------ state of the reading
 
-export function useHaulingStatus(): { status: HaulingStatus | undefined; isLoading: boolean; refetch: () => void } {
-  const q = useGetHaulingStatus({ query: { queryKey: getGetHaulingStatusQueryKey(), refetchInterval: 60_000, staleTime: 30_000 } });
-  return { status: q.data, isLoading: q.isLoading, refetch: () => void q.refetch() };
-}
-
 /**
  * Short notice at the top of the Daşınma screens while the figures cannot be
  * taken as complete: the reading is not set up, nothing has been read yet, or
@@ -197,7 +192,10 @@ export function useHaulingStatus(): { status: HaulingStatus | undefined; isLoadi
  * detail, and leads nowhere — nothing about the reading is managed in the
  * panel. While all is well nothing is rendered.
  */
-export function StatusBanner({ status }: { status: HaulingStatus | undefined }) {
+export function StatusBanner() {
+  const { data: status } = useGetHaulingStatus({
+    query: { queryKey: getGetHaulingStatusQueryKey(), refetchInterval: 60_000, staleTime: 30_000 },
+  });
   if (!status || status.state === "ok") return null;
   const view = {
     not_configured: { testId: "banner-not-configured", tone: "border-[#f0dfb8] bg-[#fff8e8] text-[#7a5a14]", title: t("hl.sync.notConfigured"), text: t("hl.sync.notConfiguredText") },

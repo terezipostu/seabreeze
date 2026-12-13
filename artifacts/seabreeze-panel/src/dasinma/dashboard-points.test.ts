@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { dashboardPointFiltersActive, hideTestDashboardPoints, orderDashboardPoints, visibleDashboardPoints } from "./dashboard-points";
+import { dashboardPointFiltersActive, hideTestDashboardPoints, orderDashboardPoints, receiptsBelowFold, visibleDashboardPoints } from "./dashboard-points";
 
 const zero = { name: "Ada1", unloads: 0, vehicles: 0, totals: [], openShiftNo: 27 };
 const match = { name: "Aypara", unloads: 10, vehicles: 4, totals: [{ quantity: 180, trips: 10 }], openShiftNo: 28 };
@@ -54,4 +54,13 @@ test("leadership dashboard hides only the test checkpoint, not actual points or 
   assert.deepEqual(hideTestDashboardPoints(input).map(p => p.name), ["Ada1", "Test Sahəsi", "Aypara", null]);
   assert.equal(input.length, 7);
   assert.equal(input[1]!.unloads, 10);
+});
+
+test("receipts render eagerly under short grids and on tall screens", () => {
+  assert.equal(receiptsBelowFold(4, 1366, 800), false);
+  assert.equal(receiptsBelowFold(14, 1366, 800), true);
+  assert.equal(receiptsBelowFold(14, 1920, 1080), false);
+  assert.equal(receiptsBelowFold(14, 390, 844), true);
+  assert.equal(receiptsBelowFold(2, 390, 844), false);
+  assert.equal(receiptsBelowFold(1, 200, 500), false);
 });

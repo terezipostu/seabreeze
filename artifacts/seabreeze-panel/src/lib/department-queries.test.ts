@@ -176,7 +176,7 @@ test("idle work skips hidden and cancelled screens, denied roles and unverified 
   client.clear();
 });
 
-test("the first two eligible dashboards can overlap sidebar counts, not a page request", async t => {
+test("initial dashboards can overlap counts and a background sync trigger, and wait for page data", async t => {
   t.mock.timers.enable({ apis: ["setTimeout"] });
   const client = new QueryClient();
   const session = client.setQueryData(getGetMeQueryKey(), {
@@ -196,6 +196,12 @@ test("the first two eligible dashboards can overlap sidebar counts, not a page r
     });
     return () => { finish(); return request; };
   };
+  let finishSync!: () => void;
+  const sync = client.getMutationCache().build(client, {
+    meta: { backgroundRefresh: true },
+    mutationFn: () => new Promise<void>(done => { finishSync = done; }),
+  }).execute(undefined);
+  await Promise.resolve();
   const badge = pending("/api/dashboard/navigation", true);
   const foreground = pending("/api/records", false);
   const stop = prepareFirstVisits(client, session,
@@ -210,6 +216,9 @@ test("the first two eligible dashboards can overlap sidebar counts, not a page r
     assert.equal(paths.length, 2);
     release.forEach(finish => finish());
     await click;
+    assert.equal(client.isMutating(), 1);
+    finishSync();
+    await sync;
     await badge();
     t.mock.timers.tick(6000);
     assert.equal(paths.length, 2);

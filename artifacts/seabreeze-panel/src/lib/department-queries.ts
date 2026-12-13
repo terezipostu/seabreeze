@@ -152,7 +152,7 @@ export function prepareChoices(
 
 // A fast selection can close the chooser before it has filled the cache.
 // Wait for a verified session, a live stream and foreground work. Sidebar
-// counts may overlap the same two background reads allowed in the chooser.
+// counts and the sync trigger may overlap the same two background reads allowed in the chooser.
 export function prepareFirstVisits(
   client: QueryClient, session: AuthSession, choices: Department[],
   visible: () => boolean, live: () => boolean,
@@ -191,7 +191,8 @@ export function prepareFirstVisits(
     if (stopped || !visible() || !onlineManager.isOnline()) return stop();
     const me = client.getQueryState<AuthSession>(getGetMeQueryKey());
     if (me?.data !== session || me.status !== "success") return stop();
-    if (!live() || me.isInvalidated || me.fetchStatus !== "idle" || client.isMutating() ||
+    if (!live() || me.isInvalidated || me.fetchStatus !== "idle" ||
+        client.isMutating({ predicate: m => !m.meta?.backgroundRefresh }) ||
         client.isFetching({ predicate: q => !q.meta?.departmentBadge })) return;
 
     // Unsubscribe before prefetching so our own writes cannot re-arm the queue.

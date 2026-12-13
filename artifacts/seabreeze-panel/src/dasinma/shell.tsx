@@ -7,13 +7,14 @@ import {
   BarChart3, BookOpen, CalendarDays, Clock3, FileClock, FileUp, GitCompareArrows, LayoutGrid, ListOrdered, Menu, PieChart, Receipt, X,
 } from "lucide-react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { customFetch, useRequestHaulingRefresh } from "@workspace/api-client-react";
+import { customFetch, getRequestHaulingRefreshMutationOptions } from "@workspace/api-client-react";
 import { useAuth } from "@/lib/auth";
 import { DepartmentsMenu } from "@/components/sb/department-cards";
 import { NoticeStrip } from "@/components/sb/notice-strip";
 import { OwnProfileBlock } from "@/components/sb/profile";
 import { t, type TKey } from "@/i18n";
 import { cn } from "@/lib/utils";
+import { refreshOnOpen, remainingChecks } from "./open-refresh";
 import { BASE, isHaulingLeadership } from "./shared";
 import { isLeadershipHiddenSection } from "@/lib/leadership";
 
@@ -60,6 +61,18 @@ export const NAV: NavGroup[] = [
   },
 ];
 
+// Only mounted inside a visible, permitted menu item.
+function ReviewBadge() {
+  // How many rows wait on «Yoxlama» — asked only by those who can decide.
+  const waiting = useQuery({
+    queryKey: ["/api/hauling/match-reviews/count"] as const,
+    meta: { departmentBadge: true },
+    queryFn: ({ queryKey, signal }) => customFetch<{ total: number }>(queryKey[0], { signal, responseType: "json" }),
+    staleTime: 30_000,
+  }).data?.total ?? 0;
+  return waiting > 0 ? <span className="ml-auto rounded bg-[#fff3db] px-1.5 py-0.5 text-[10.5px] font-bold text-[#8a5f12]" data-testid="badge-reviews">{waiting}</span> : null;
+}
+
 /**
  * Shell of the Daşınma section: same layout language as the weighbridge
  * panel — plain logo with the signed-in user's profile under it, grouped left
@@ -81,35 +94,32 @@ export function HaulingShell({ children }: { children: ReactNode }) {
   useEffect(() => setDrawer(false), [location, desktop]);
 
   const qc = useQueryClient();
-  const refresh = useRequestHaulingRefresh();
-  const asked = useRef(false);
+  // The auth provider remounts this tree on account changes. Rechecking
+  // the same account while this screen is open is not a new opening.
+  const opening = useRef(session);
   useEffect(() => {
-    if (asked.current) return;
-    asked.current = true;
+    let active = true;
     const timers: ReturnType<typeof setTimeout>[] = [];
     const reload = () =>
       !isLive() && !document.hidden && void qc.invalidateQueries({
         predicate: (q) => typeof q.queryKey[0] === "string" && q.queryKey[0].startsWith("/api/hauling/") && !q.queryKey[0].startsWith("/api/hauling/contractor-reports"),
       });
-    refresh.mutate(undefined, {
-      onSuccess: (r) => {
-        if (r.started) for (const ms of [8_000, 30_000]) timers.push(setTimeout(reload, ms));
-      },
+    // No UI observes the result of this background request. Keep mutation
+    // error reporting without rerendering the shell on pending/success.
+    void refreshOnOpen(opening.current, () => {
+      const options = getRequestHaulingRefreshMutationOptions({ mutation: { meta: { backgroundRefresh: true } } });
+      return qc.getMutationCache().build(qc, options).execute(undefined);
+    }).then(confirmed => {
+      if (!active || confirmed === null) return;
+      for (const delay of remainingChecks(confirmed)) timers.push(setTimeout(reload, delay));
     });
-    return () => timers.forEach(clearTimeout);
-    // Once per opening of the department.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+    return () => {
+      active = false;
+      timers.forEach(clearTimeout);
+    };
+  }, [qc]);
 
   const manage = can("hauling.manage");
-  // How many rows wait on «Yoxlama» — asked only by those who can decide.
-  const waiting = useQuery({
-    enabled: manage,
-    queryKey: ["/api/hauling/match-reviews/count"] as const,
-    meta: { departmentBadge: true },
-    queryFn: ({ queryKey, signal }) => customFetch<{ total: number }>(queryKey[0], { signal, responseType: "json" }),
-    staleTime: 30_000,
-  }).data?.total ?? 0;
   const groups = NAV.map((g) => ({ ...g, items: g.items.filter((i) => (!i.manage || manage) && (!leadership || (i.href !== `${BASE}/cekler` && i.href !== `${BASE}/hesabatlar`)) && !isLeadershipHiddenSection(session.user.role, "hauling", i.href)) })).filter((g) => g.items.length);
   const all = groups.flatMap((g) => g.items);
   const isActive = (href: string) => (href === BASE ? location === BASE || location === `${BASE}/` : location === href || location.startsWith(href + "/"));
@@ -146,7 +156,7 @@ export function HaulingShell({ children }: { children: ReactNode }) {
                 >
                   <n.icon size={16} strokeWidth={1.7} />
                   <span className="truncate">{navLabel(n)}</span>
-                  {n.href === REVIEWS && waiting > 0 && <span className="ml-auto rounded bg-[#fff3db] px-1.5 py-0.5 text-[10.5px] font-bold text-[#8a5f12]" data-testid="badge-reviews">{waiting}</span>}
+                  {n.href === REVIEWS && <ReviewBadge />}
                 </Link>
               ))}
             </nav>
