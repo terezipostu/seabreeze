@@ -5,8 +5,11 @@
  * SeaBreeze Construction — Dolğu, Daşınma və Tərəzi Nəzarəti Departamenti (weighbridge checkpoint) API. Interface language: the panel sends `X-Language: az | ru` with every request. Error messages and the names the server itself words (roles, record types, statuses, fields, reports, reasons) are answered in that language; without the header the signed-in account's language is used, then Azerbaijani. Entered data, journal texts, Excel exports and bot messages are never translated.
  * OpenAPI spec version: 0.1.0
  */
+import type { HaulingFiltersNamesById } from './haulingFiltersNamesById';
 
 export interface HaulingFilters {
+  /** Current operation labels by ADS ID, for following renames in selected filters. */
+  namesById?: HaulingFiltersNamesById;
   points: string[];
   projects: string[];
   transportTypes: string[];

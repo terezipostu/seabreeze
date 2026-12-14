@@ -2408,7 +2408,24 @@ export interface HaulingOverview {
   periodTotals: HaulingPeriodTotal[];
 }
 
+export type HaulingFiltersNamesByIdPoint = {[key: string]: string};
+
+export type HaulingFiltersNamesByIdProject = {[key: string]: string};
+
+export type HaulingFiltersNamesByIdTransportType = {[key: string]: string};
+
+/**
+ * Current operation labels by ADS ID, for following renames in selected filters.
+ */
+export type HaulingFiltersNamesById = {
+  point: HaulingFiltersNamesByIdPoint;
+  project: HaulingFiltersNamesByIdProject;
+  transportType: HaulingFiltersNamesByIdTransportType;
+};
+
 export interface HaulingFilters {
+  /** Current operation labels by ADS ID, for following renames in selected filters. */
+  namesById?: HaulingFiltersNamesById;
   points: string[];
   projects: string[];
   transportTypes: string[];

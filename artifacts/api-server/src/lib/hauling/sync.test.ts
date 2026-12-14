@@ -1314,6 +1314,88 @@ describe("Panelin gördüyü", () => {
     assert.equal((await queries.overview({ ...PERIOD, project: "Layihə B" })).trips, 9);
   });
 
+  test("Haraya və daşınma növü: ADS-də ad dəyişəndə əvvəlki reyslər və növbələr eyni ID ilə tapılır", async () => {
+    await fresh();
+    assert.equal((await read())?.status, "ok");
+    const before = await queries.listReceipts({ ...PERIOD, point: "Ada", transportType: "Torpaq" }, 1, 50);
+    const shifts = await queries.listShifts({ ...PERIOD, point: "Ada" }, 1, 50);
+    assert.ok(before.trips > 0 && shifts.total > 0);
+    source.data.receipts = without(source.data.receipts, 10_001);
+    assert.equal((await read())?.status, "ok");
+
+    const point = "Yeni ada", transportType = "Dəniz qumu";
+    src(source.data.points, 1)["name"] = point;
+    src(source.data.transportTypes, 1)["name"] = transportType;
+    assert.equal((await read())?.status, "ok");
+    const names = await call("GET", "/api/hauling/filters", "boss");
+    assert.equal(names.status, 200);
+    const labels = names.json as { points: string[]; transportTypes: string[]; namesById: Record<string, Record<string, string>> };
+    assert.deepEqual(labels.points, ["Aypara", point]);
+    assert.deepEqual(labels.transportTypes, [transportType, "Zibil"]);
+    assert.equal(labels.namesById.point?.["1"], point);
+    assert.equal(labels.namesById.transportType?.["1"], transportType);
+    const filter = { ...PERIOD, point, transportType };
+    const dash = await call("GET", `/api/hauling/dashboard?${new URLSearchParams(filter)}`, "boss");
+    assert.equal(dash.status, 200);
+    assert.equal((dash.json as { unloads: number }).unloads, before.trips);
+    const after = await queries.listReceipts(filter, 1, 50);
+    assert.deepEqual(after.items.map(r => r.id), before.items.map(r => r.id));
+    assert.deepEqual(after.totals, before.totals);
+    assert.equal(after.items.filter(r => r.missingInSource).length, 1);
+    assert.equal((await queries.report("transport_type", filter)).totals.trips, before.trips);
+    const current = await queries.listShifts({ ...PERIOD, point: [point] }, 1, 50);
+    assert.deepEqual(current.items.map(s => s.id), shifts.items.map(s => s.id));
+    assert.ok(current.items.every(s => s.pointName === point));
+    assert.equal((await queries.listShifts({ ...PERIOD, point: "Ada" }, 1, 50)).total, 0);
+    const raw = await receipt("10001");
+    assert.deepEqual([raw.pointName, raw.transportTypeName], ["Ada", "Torpaq"]);
+
+    // A subsequent receipt change re-resolves a day containing both spellings.
+    Object.assign(src(source.data.receipts, 10_002), { pointName: point, goodsType: transportType });
+    assert.equal((await read())?.status, "ok");
+    assert.equal((await queries.overview(filter)).trips, before.trips);
+    assert.equal((await queries.overview({ ...PERIOD, point: [point, "Aypara"], transportType: [transportType, "Zibil"] })).trips, 24);
+    const { liveChangedDays } = await import("./operations/resolve");
+    assert.deepEqual(await liveChangedDays(), []);
+  });
+
+  test("ADS-də Qum və Dəniz qumu ayrı növlərdirsə, rəhbərlik filtri onların reyslərini qarışdırmır", async () => {
+    await fresh();
+    src(source.data.transportTypes, 1)["name"] = "Dəniz qumu";
+    src(source.data.transportTypes, 2)["name"] = "Qum";
+    assert.equal((await read())?.status, "ok");
+    const options = { leadership: true };
+    for (const [transportType, trips] of [["Qum", 3], ["Dəniz qumu", 21], [["Dəniz qumu", "Qum"], 24]] as const) {
+      const filter = { ...PERIOD, transportType: typeof transportType === "string" ? transportType : [...transportType] };
+      assert.equal((await queries.dashboard(filter, options)).unloads, trips);
+      assert.equal((await queries.report("transport_type", filter, options)).totals.trips, trips);
+    }
+  });
+
+  test("server açılanda köhnə məntəqə adını yeniləyir, ID-siz və adsız mənbələrə toxunmur", async () => {
+    await fresh();
+    Object.assign(src(source.data.receipts, 10_001), { pointId: null, goodsTypeId: null });
+    Object.assign(src(source.data.receipts, 10_002), { pointName: null, goodsType: null });
+    src(source.data.transportTypes, 1)["name"] = "Yeni torpaq";
+    assert.equal((await read())?.status, "ok");
+    const { refreshUnsettled, liveChangedDays } = await import("./operations/resolve");
+    await db.update(haulingPointsTable).set({ name: "Sahil" }).where(eq(haulingPointsTable.extId, "1"));
+    const pending = await liveChangedDays();
+    assert.ok(pending.length > 0);
+    assert.equal(await refreshUnsettled(), pending.length);
+    assert.deepEqual(await liveChangedDays(), []);
+    assert.equal(await refreshUnsettled(), 0);
+    const rows = (await queries.listReceipts(PERIOD, 1, 50)).items;
+    const pair = (id: string) => {
+      const row = rows.find(item => item.extId === id)!;
+      return [row.pointName, row.transportTypeName];
+    };
+    assert.deepEqual(pair("10001"), ["Ada", "Torpaq"]);
+    assert.deepEqual(pair("10002"), [null, null]);
+    assert.deepEqual(pair("10003"), ["Sahil", "Yeni torpaq"]);
+    assert.equal((await shiftRow("501"))?.pointName, "Ada");
+  });
+
   test("vəziyyət bir sözdür: nə vaxt, nə ünvan, nə mənbənin adı", async () => {
     await fresh();
     assert.deepEqual((await call("GET", "/api/hauling/status", "boss")).json, { state: "pending" });

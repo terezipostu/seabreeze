@@ -198,28 +198,39 @@ const byName = (a: string, b: string): number => a.localeCompare(b, "az");
 /** The names the operations of a period carry (all of them when no period is given), exactly as written. */
 export async function listFilterNames(period: { dateFrom?: string; dateTo?: string } = {}) {
   const within = and(period.dateFrom ? gte(O.day, period.dateFrom) : undefined, period.dateTo ? lte(O.day, period.dateTo) : undefined);
-  // Keep the four existing DISTINCT sets, but return them in one SQL round
-  // trip. Sort exactly as before, in JavaScript with the Azerbaijani locale.
-  const names = (col: AnyPgColumn) => sql`array(
-    select distinct ${col} from ${O} where ${and(isNotNull(col), within)!}
+  // Keep the visible options and their ADS identities in one snapshot.
+  type Named = { name: string; id: string | null };
+  const names = (col: AnyPgColumn, id: AnyPgColumn) => sql`(
+    select coalesce(json_agg(n), '[]'::json) from (
+      select distinct ${col} as name, ${id} as id from ${O} where ${and(isNotNull(col), within)!}
+    ) n
   )`;
   const result = await db.execute<{
-    points: string[]; projects: string[]; transport_types: string[]; contractors: string[];
+    points: Named[]; projects: Named[]; transport_types: Named[]; contractors: string[];
   }>(sql`
     select
-      ${names(O.pointName)} as points,
-      ${names(O.projectName)} as projects,
-      ${names(O.transportTypeName)} as transport_types,
+      ${names(O.pointName, O.pointExtId)} as points,
+      ${names(O.projectName, O.projectExtId)} as projects,
+      ${names(O.transportTypeName, O.transportTypeExtId)} as transport_types,
       array(select distinct unnest(${O.contractorNames})
         from ${O} where ${within ?? sql`true`}) as contractors
   `);
   const row = result.rows[0]!;
-  const sorted = (values: string[]) => values.filter((n) => n.trim() !== "").sort(byName);
+  const sorted = (values: string[]) => [...new Set(values.filter(n => n.trim()))].sort(byName);
+  // Unlinked imports and conflicting names for a single ID cannot prove a rename.
+  const byId = (rows: Named[]) => {
+    const names = new Map<string, string | null>();
+    for (const { id, name } of rows) {
+      if (id && name.trim()) names.set(id, names.has(id) && names.get(id) !== name ? null : name);
+    }
+    return Object.fromEntries([...names].filter((pair): pair is [string, string] => pair[1] !== null));
+  };
   return {
-    points: sorted(row.points),
-    projects: sorted(row.projects),
-    transportTypes: sorted(row.transport_types),
+    points: sorted(row.points.map(r => r.name)),
+    projects: sorted(row.projects.map(r => r.name)),
+    transportTypes: sorted(row.transport_types.map(r => r.name)),
     contractors: sorted(row.contractors),
+    namesById: { point: byId(row.points), project: byId(row.projects), transportType: byId(row.transport_types) },
   };
 }
 

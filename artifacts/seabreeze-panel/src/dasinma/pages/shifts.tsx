@@ -279,7 +279,9 @@ function LeadershipShifts() {
         </div>
         <PointShiftAnalytics points={activity.isError ? undefined : report?.points} selected={selected} now={now} />
       </div>
-      {detail && <PointShiftDetail selection={detail} onClose={() => setDetail(null)} />}
+      {detail && <PointShiftDetail
+        selection={{ ...detail, name: points.find(p => p.key === detail.pointKey)?.name ?? detail.name }}
+        onClose={() => setDetail(null)} />}
     </div>
   );
 }

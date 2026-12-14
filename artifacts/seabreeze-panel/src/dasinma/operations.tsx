@@ -1,3 +1,5 @@
+import { liveInterval } from "@/lib/live-updates";
+import { followRenames } from "./filter-names";
 import { useViewState } from "@/lib/view-memory";
 import { memo, useCallback, useMemo, type ReactNode } from "react";
 import { useSettledSearch } from "@/lib/debounced-filter";
@@ -5,7 +7,7 @@ import { SearchField } from "@/components/sb/search-field";
 import { Link } from "wouter";
 import {
   getGetHaulingFiltersQueryKey, getGetHaulingOperationQueryKey, useGetHaulingFilters, useGetHaulingOperation,
-  type HaulingSource, type HaulingSourceRow,
+  type HaulingFiltersNamesById, type HaulingSource, type HaulingSourceRow,
 } from "@workspace/api-client-react";
 import { ErrorState, Modal, SkeletonRows } from "@/components/sb/ui";
 import { useAuth } from "@/lib/auth";
@@ -28,13 +30,15 @@ export const sourceLabel = (kind: HaulingSource): string => t(`hl.src.${kind}` a
 type FilterState = { plate: string; point: string[]; transportType: string[]; project: string[]; contractor: string[]; source: HaulingSource[] };
 const NO_FILTERS: FilterState = { plate: "", point: [], transportType: [], project: [], contractor: [], source: [] };
 
-/**
- * Period aside, every list and report is narrowed the same way. A name is
- * compared exactly as it is written — two spellings are two entries of a
- * list; a plate is compared without spaces, dashes and letter case.
- */
-export function useNameFilters() {
-  const [state, setState] = useViewState<FilterState>("state", NO_FILTERS);
+type SavedFilters = { state: FilterState; namesById?: HaulingFiltersNamesById };
+
+export function useNameFilters(enabled = true) {
+  const { data: names } = useGetHaulingFilters({ query: {
+    queryKey: getGetHaulingFiltersQueryKey(), enabled, staleTime: 15_000, refetchInterval: liveInterval(30_000),
+  } });
+  const [saved, setSaved] = useViewState<SavedFilters>("nameFilters", { state: NO_FILTERS });
+  const ids = names?.namesById;
+  const state = useMemo(() => followRenames(saved.state, saved.namesById, ids), [saved, ids]);
   const [plate, commitPlate] = useSettledSearch(state.plate.trim());
   const params = useMemo(
     () => ({
@@ -48,9 +52,13 @@ export function useNameFilters() {
     [plate, state.point, state.transportType, state.project, state.contractor, state.source],
   );
   const set = useCallback(<K extends keyof FilterState>(key: K, value: FilterState[K]) => {
-    setState((s) => s[key] === value ? s : { ...s, [key]: value });
-  }, []);
-  return { state, set, params, commitPlate };
+    setSaved(previous => {
+      const current = followRenames(previous.state, previous.namesById, ids);
+      if (current[key] === value) return previous;
+      return { state: { ...current, [key]: value }, namesById: ids ?? previous.namesById };
+    });
+  }, [ids, setSaved]);
+  return { state, set, params, commitPlate, names };
 }
 
 type NameFilterKey = "point" | "transportType" | "project" | "contractor";
@@ -62,7 +70,6 @@ const NAME_FILTERS: { key: NameFilterKey; list: "points" | "transportTypes" | "p
 ];
 
 export const LEADERSHIP_REPORT_WIDTH = "w-full max-w-[1040px]";
-export const LEADERSHIP_MATERIALS = ["Qum", "Torpaq", "Skala"] as const;
 
 /** A search keystroke or a dashboard refresh should not rebuild hundreds
  * of unrelated options. Pass the original query arrays and stable setter. */
@@ -85,7 +92,7 @@ export const NameSelect = memo(function NameSelect({ field, label, options, valu
 });
 
 export function NameFilters({ filters, testId, only, children, leadershipReport = false }: { filters: ReturnType<typeof useNameFilters>; testId: string; only?: NameFilterKey[]; children?: ReactNode; leadershipReport?: boolean }) {
-  const names = useGetHaulingFilters({ query: { queryKey: getGetHaulingFiltersQueryKey(), staleTime: 60_000 } });
+  const { names } = filters;
   const shown = NAME_FILTERS.filter((f) => !only || only.includes(f.key));
   const nameSelect = (field: NameFilterKey, label: TKey, options?: readonly string[]) => (
     <NameSelect key={field} field={field} label={label} options={options} value={filters.state[field]}
@@ -94,12 +101,12 @@ export function NameFilters({ filters, testId, only, children, leadershipReport 
   if (leadershipReport) {
     return (
       <div className={cn(LEADERSHIP_REPORT_WIDTH, "grid grid-cols-2 gap-2 sm:grid-cols-3 min-[1280px]:grid-cols-[minmax(0,1.5fr)_minmax(0,1.1fr)_minmax(0,1.2fr)_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)]")} data-testid="leadership-report-filters">
-        {nameSelect("project", "hl.dash.from", names.data?.projects)}
-        {nameSelect("point", "hl.dash.to", names.data?.points)}
-        {nameSelect("transportType", "hl.f.type", LEADERSHIP_MATERIALS)}
+        {nameSelect("project", "hl.dash.from", names?.projects)}
+        {nameSelect("point", "hl.dash.to", names?.points)}
+        {nameSelect("transportType", "hl.f.type", names?.transportTypes)}
         <SearchField compact className="w-full" placeholder={t("hl.f.plate")} value={filters.state.plate}
           onChange={text => filters.set("plate", text)} onCommit={text => filters.commitPlate(text.trim())} testId={`input-${testId}-plate`} />
-        {nameSelect("contractor", "hl.f.contractor", names.data?.contractors)}
+        {nameSelect("contractor", "hl.f.contractor", names?.contractors)}
         <MultiSelect fullWidth className="min-w-0 w-full" value={filters.state.source} onChange={v => filters.set("source", v)} testId={`select-${testId}-source`} ariaLabel={t("hl.f.source")}>
           <option value="">{t("hl.f.source")}: {t("common.all")}</option>
           {SOURCES.map(s => <option key={s} value={s}>{sourceLabel(s)}</option>)}
@@ -114,7 +121,7 @@ export function NameFilters({ filters, testId, only, children, leadershipReport 
         <SearchField compact className="w-full sm:w-[155px]" placeholder={t("hl.f.plate")} value={filters.state.plate}
           onChange={text => filters.set("plate", text)} onCommit={text => filters.commitPlate(text.trim())} testId={`input-${testId}-plate`} />
       )}
-      {shown.map(f => nameSelect(f.key, f.label, names.data?.[f.list]))}
+      {shown.map(f => nameSelect(f.key, f.label, names?.[f.list]))}
       {!only && (
         <MultiSelect value={filters.state.source} onChange={(v) => filters.set("source", v)} testId={`select-${testId}-source`} ariaLabel={t("hl.f.source")}>
           <option value="">{t("hl.f.source")}: {t("common.all")}</option>

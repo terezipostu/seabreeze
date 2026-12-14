@@ -17,6 +17,7 @@
  * Rows the source no longer lists stay counted and carry `missingInSource`.
  * Nothing here writes.
  */
+import { catalogName } from "./catalog-name";
 import { datePeriods, inPeriods, values, type Choices } from "./filter-values";
 import { combine, rawRows, runDashboard, runSnapshot, selectedRows, type SummaryQuery } from "../summary-query";
 import { getTableColumns, and, arrayOverlaps, asc, desc, eq, gte, ilike, inArray, isNotNull, isNull, lt, lte, or, sql, type SQL } from "drizzle-orm";
@@ -107,14 +108,17 @@ function receiptFilter(f: PeriodFilter, defaults: { dateFrom?: string; dateTo?: 
   if (projects.length) conds.push(inArray(R.projectName, projects));
   if (points.length) conds.push(inArray(R.pointName, points));
   if (materials.length) {
-    // Leadership material labels include aliases such as "Dəniz qumu".
-    const material = sql`lower(btrim(${R.transportTypeName}))`;
-    const exact = materials.filter(name => !options.leadershipMaterials || !["Qum", "Torpaq", "Skala"].includes(name));
-    const matches = exact.length ? [inArray(R.transportTypeName, exact)] : [];
+    const matches = [inArray(R.transportTypeName, materials)];
     if (options.leadershipMaterials) {
-      if (materials.includes("Qum")) matches.push(sql`${material} ~ '(^|[[:space:]])qum(u)?$'`);
-      for (const type of ["Torpaq", "Skala"]) {
-        if (materials.includes(type)) matches.push(sql`${material} = ${type.toLowerCase()}`);
+      // Old clients sent category names. Allow an alias only if it is not
+      // itself a filter choice, e.g. "Qum" must never absorb "Dəniz qumu".
+      const material = sql`lower(btrim(${R.transportTypeName}))`;
+      for (const type of ["Qum", "Torpaq", "Skala"]) {
+        if (!materials.includes(type)) continue;
+        const alias = type === "Qum"
+          ? sql`${material} ~ '(^|[[:space:]])qum(u)?$'`
+          : sql`${material} = ${type.toLowerCase()}`;
+        matches.push(sql`(not exists (select 1 from ${R} where ${R.transportTypeName} = ${type}) and ${alias})`);
       }
     }
     conds.push(or(...matches)!);
@@ -474,9 +478,11 @@ export async function listShifts(f: ShiftFilter, page: number, pageSize: number)
     conds.push(inArray(S.pointExtId, db.select({ extId: haulingPointsTable.extId })
       .from(haulingPointsTable).where(eq(haulingPointsTable.id, f.pointId))));
   }
-  if (points.length) conds.push(inArray(S.pointName, points));
+  const pointName = catalogName(S.pointName, haulingPointsTable.name);
+  const pointJoin = eq(haulingPointsTable.extId, S.pointExtId);
+  if (points.length) conds.push(inArray(pointName, points));
   const [stored, history] = await Promise.all([
-    db.select({ id: S.id, at: S.startedAt }).from(S).where(and(...conds)),
+    db.select({ id: S.id, at: S.startedAt }).from(S).leftJoin(haulingPointsTable, pointJoin).where(and(...conds)),
     (statuses.length && !statuses.includes("closed")) || f.pointId ? [] : db
       .select({ day: R.day, label: R.shiftLabel, point: R.pointName, firstId: sql<number>`min(${R.id})::int` })
       .from(R)
@@ -503,7 +509,8 @@ export async function listShifts(f: ShiftFilter, page: number, pageSize: number)
   const pageKeys = keys.slice((page - 1) * pageSize, page * pageSize);
   const storedIds = pageKeys.flatMap((k) => (k.stored === null ? [] : [k.stored]));
   const [storedRows, historicalItems] = await Promise.all([
-    storedIds.length ? db.select().from(S).where(inArray(S.id, storedIds)) : [],
+    storedIds.length ? db.select({ ...getTableColumns(S), pointName }).from(S)
+      .leftJoin(haulingPointsTable, pointJoin).where(inArray(S.id, storedIds)) : [],
     historicalShiftItems(pageKeys.flatMap((k) => (k.historical ? [k.historical] : []))),
   ]);
   const storedById = new Map(storedRows.map((s) => [s.id, serializeShift(s)]));

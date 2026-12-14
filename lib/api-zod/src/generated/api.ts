@@ -4223,6 +4223,11 @@ export const GetHaulingOperationResponse = zod.object({
  * @summary The names the operations carry, exactly as written, for the filter lists
  */
 export const GetHaulingFiltersResponse = zod.object({
+  "namesById": zod.object({
+  "point": zod.record(zod.string(), zod.string()),
+  "project": zod.record(zod.string(), zod.string()),
+  "transportType": zod.record(zod.string(), zod.string())
+}).optional().describe('Current operation labels by ADS ID, for following renames in selected filters.'),
   "points": zod.array(zod.string()),
   "projects": zod.array(zod.string()),
   "transportTypes": zod.array(zod.string()),

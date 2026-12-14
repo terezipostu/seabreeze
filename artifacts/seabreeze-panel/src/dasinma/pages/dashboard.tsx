@@ -3,7 +3,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useDashboardFigures } from "@/lib/panel-performance";
 import { Link } from "wouter";
 import { ArrowRight, Boxes, Clock3, Container, Truck } from "lucide-react";
-import { getGetHaulingDashboardQueryKey, getGetHaulingDashboardQueryOptions, useGetHaulingDashboard, getGetHaulingFiltersQueryKey, useGetHaulingFilters } from "@workspace/api-client-react";
+import { getGetHaulingDashboardQueryKey, getGetHaulingDashboardQueryOptions, useGetHaulingDashboard } from "@workspace/api-client-react";
 import { Page, Section, SkeletonRows, ErrorState, EmptyState } from "@/components/sb/ui";
 import { elapsed, fmtNum, fmtTime } from "@/lib/format";
 import { t } from "@/i18n";
@@ -14,7 +14,7 @@ import { dashboardPointFiltersActive, hideTestDashboardPoints, orderDashboardPoi
 import type { ReactNode } from "react";
 import { DashboardTail } from "@/components/sb/dashboard-tail";
 import type { HaulingReceipt } from "@workspace/api-client-react";
-import { LEADERSHIP_MATERIALS, NameSelect, SourceMarks, when, useNameFilters } from "../operations";
+import { NameSelect, SourceMarks, when, useNameFilters } from "../operations";
 import { BASE, HAULING_REFRESH_MS, isHaulingLeadership, Metric, MissingMark, StatusBanner, Table, Td, PeriodPicker, qty, totalsMetric, totalsText, unitWord, useHaulingPeriod } from "../shared";
 
 function PeriodBadge({ children }: { children: ReactNode }) {
@@ -30,13 +30,12 @@ export default function Dashboard() {
   const { session } = useAuth();
   const leadership = isHaulingLeadership(session.user.role);
   const period = useHaulingPeriod("today", leadership);
-  const filters = useNameFilters();
+  const filters = useNameFilters(leadership);
   const { range } = period;
   const periodLabel = period.key === "today" ? t("hl.dash.periodToday")
     : period.key === "yesterday" ? t("hl.dash.periodYesterday") : period.caption;
   const selected = periodLabel.charAt(0).toLocaleUpperCase("az-AZ") + periodLabel.slice(1);
   const params = leadership ? { ...dateParams(range), project: filters.params.project, point: filters.params.point, transportType: filters.params.transportType } : {};
-  const names = useGetHaulingFilters({ query: { queryKey: getGetHaulingFiltersQueryKey(), enabled: leadership, staleTime: 15_000, refetchInterval: 30_000 } });
   const queryKey = getGetHaulingDashboardQueryKey(params);
   const enabled = useDashboardEnabled(queryKey);
   const q = useGetHaulingDashboard(params, { query: { queryKey, enabled, refetchInterval: HAULING_REFRESH_MS } });
@@ -76,17 +75,17 @@ export default function Dashboard() {
           <div className="grid grid-cols-3 gap-2">
             <div className="min-w-0 space-y-1">
               <span className="sb-label">{t("hl.dash.from")}</span>
-              <NameSelect field="project" label="hl.dash.from" options={names.data?.projects} value={filters.state.project}
+              <NameSelect field="project" label="hl.dash.from" options={filters.names?.projects} value={filters.state.project}
                 set={filters.set} layout="dashboard" testId="dashboard" />
             </div>
             <div className="min-w-0 space-y-1">
               <span className="sb-label">{t("hl.dash.to")}</span>
-              <NameSelect field="point" label="hl.dash.to" options={names.data?.points} value={filters.state.point}
+              <NameSelect field="point" label="hl.dash.to" options={filters.names?.points} value={filters.state.point}
                 set={filters.set} layout="dashboard" testId="dashboard" />
             </div>
             <div className="min-w-0 space-y-1">
               <span className="sb-label">{t("hl.dash.material")}</span>
-              <NameSelect field="transportType" label="hl.dash.material" options={LEADERSHIP_MATERIALS} value={filters.state.transportType}
+              <NameSelect field="transportType" label="hl.dash.material" options={filters.names?.transportTypes} value={filters.state.transportType}
                 set={filters.set} layout="dashboard" testId="dashboard" />
             </div>
           </div>

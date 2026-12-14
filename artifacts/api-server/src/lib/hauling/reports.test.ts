@@ -645,6 +645,11 @@ describe("Siyahılar və soraqçalar", () => {
       projects: ["Layihə A", "Layihə B", "Zibil sahəsi"].sort((a, b) => a.localeCompare(b, "az")),
       transportTypes: ["Torpaq", "Zibil"],
       contractors: [],
+      namesById: {
+        point: { "1": "Ada", "2": "Aypara" },
+        project: { "1": "Layihə A", "2": "Layihə B", "3": "Zibil sahəsi" },
+        transportType: { "1": "Torpaq", "2": "Zibil" },
+      },
     };
     assert.deepEqual(await listFilterNames(), expected);
     assert.deepEqual(await listFilterNames(PERIOD), expected);
@@ -652,6 +657,7 @@ describe("Siyahılar və soraqçalar", () => {
     assert.deepEqual(await listFilterNames({ dateTo: PERIOD.dateTo }), expected);
     assert.deepEqual(await listFilterNames({ dateFrom: "2000-01-01", dateTo: "2000-01-02" }), {
       points: [], projects: [], transportTypes: [], contractors: [],
+      namesById: { point: {}, project: {}, transportType: {} },
     });
     const none = await queries.listReceipts({ ...PERIOD, pointId: 999_999 }, 1, 10);
     assert.deepEqual(pick(none, ["items", "total", "trips", "totals"]), { items: [], total: 0, trips: 0, totals: [] });

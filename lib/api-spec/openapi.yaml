@@ -6574,6 +6574,23 @@ components:
       type: object
       required: [points, projects, transportTypes, contractors]
       properties:
+        namesById:
+          description: Current operation labels by ADS ID, for following renames in selected filters.
+          type: object
+          required: [point, project, transportType]
+          properties:
+            point:
+              type: object
+              additionalProperties:
+                type: string
+            project:
+              type: object
+              additionalProperties:
+                type: string
+            transportType:
+              type: object
+              additionalProperties:
+                type: string
         points:
           type: array
           items:

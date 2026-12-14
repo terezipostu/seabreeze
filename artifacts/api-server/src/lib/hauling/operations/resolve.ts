@@ -22,7 +22,9 @@ import {
   haulingMatchReviewsTable,
   haulingOperationSourcesTable,
   haulingOperationsTable,
+  haulingPointsTable,
   haulingProjectsTable,
+  haulingTransportTypesTable,
   haulingReceiptsTable,
   importRowsTable,
   importSheetsTable,
@@ -34,8 +36,9 @@ import {
   type InsertHaulingOperation,
 } from "@workspace/db";
 import { logger } from "../../logger";
-import { addDays, bakuDateString, bakuDayStart } from "../../time";
+import { addDays, bakuDayStart } from "../../time";
 import { normalizePlate } from "../../text";
+import { catalogName } from "../catalog-name";
 import { haulingReasonLabel } from "../history/parse";
 import {
   CONTRACTOR_UNIT,
@@ -55,6 +58,8 @@ export type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
 
 const R = haulingReceiptsTable;
 const P = haulingProjectsTable;
+const A = haulingPointsTable;
+const T = haulingTransportTypesTable;
 const H = haulingHistoryRowsTable;
 const C = contractorReportRowsTable;
 const F = contractorReportFilesTable;
@@ -68,12 +73,20 @@ const LOCK_KEY = 29060001;
 const WRITE_CHUNK = 500;
 const DAYS_PER_TRANSACTION = 10;
 
-// A receipt can retain an old spelling even after ADS renames the project,
-// especially when it is no longer returned by ADS. Only the operation label
-// follows the exact project ID. Preserve unnamed receipts and the original
-// receipt text used for matching, review fingerprints and source details.
-const LIVE_PROJECT_NAME = sql<string | null>`case when ${R.projectName} is not null
-  then coalesce(nullif(${P.name}, ''), ${R.projectName}) end`;
+// The operation follows the ADS catalogs even for retained receipts. Source
+// details, matching, review fingerprints and LIVE_STAMP use the original text.
+const LIVE_NAMES = {
+  projectName: catalogName(R.projectName, P.name),
+  pointName: catalogName(R.pointName, A.name),
+  transportTypeName: catalogName(R.transportTypeName, T.name),
+};
+const CATALOG_JOINS = sql`
+  left join ${P} on ${P.extId} = ${R.projectExtId}
+  left join ${A} on ${A.extId} = ${R.pointExtId}
+  left join ${T} on ${T.extId} = ${R.transportTypeExtId}`;
+const LABEL_CHANGED = sql`(${O.projectName} is distinct from ${LIVE_NAMES.projectName}
+  or ${O.pointName} is distinct from ${LIVE_NAMES.pointName}
+  or ${O.transportTypeName} is distinct from ${LIVE_NAMES.transportTypeName})`;
 
 /** Everything of a receipt an operation is written from; when it changes, the day is resolved again. */
 const LIVE_STAMP = sql<string>`md5(row(${R.receiptNo}, ${R.unloadedAt}, ${R.plateNumber}, ${R.driverName}, ${R.isCardless}, ${R.cardNo}, ${R.projectExtId}, ${R.projectName}, ${R.transportTypeExtId}, ${R.transportTypeName}, ${R.quantity}, ${R.unitName}, ${R.pointExtId}, ${R.pointName}, ${R.shiftExtId}, ${R.shiftNo}, ${R.operatorName}, ${R.peredokExtId}, ${R.peredokName}, ${R.printCount}, ${R.note}, ${R.missingSince})::text)`;
@@ -239,11 +252,14 @@ async function loadDay(tx: Tx | typeof db, day: string): Promise<{ src: DaySourc
   const buckets: Buckets = new Map();
   const bucket = (plate: string): BucketInput => bucketOf(buckets, plate);
 
-  const receipts = await tx.select({ row: R, stamp: LIVE_STAMP, projectName: LIVE_PROJECT_NAME })
-    .from(R).leftJoin(P, eq(P.extId, R.projectExtId))
+  const receipts = await tx.select({ row: R, stamp: LIVE_STAMP, ...LIVE_NAMES })
+    .from(R)
+    .leftJoin(P, eq(P.extId, R.projectExtId))
+    .leftJoin(A, eq(A.extId, R.pointExtId))
+    .leftJoin(T, eq(T.extId, R.transportTypeExtId))
     .where(and(gte(R.unloadedAt, from), lt(R.unloadedAt, to)));
-  for (const { row, stamp, projectName } of receipts) {
-    src.live.set(row.id, { row: { ...row, projectName }, stamp });
+  for (const { row, stamp, ...names } of receipts) {
+    src.live.set(row.id, { row: { ...row, ...names }, stamp });
     const source: LiveSource = {
       kind: "live",
       id: row.id,
@@ -485,33 +501,59 @@ export async function refreshDays(days: Iterable<string | null | undefined>): Pr
   return list.length;
 }
 
-const LOCAL_DAY = sql<string>`to_char(${R.unloadedAt} + interval '4 hours', 'YYYY-MM-DD')`;
+const LOCAL_DAY = sql<string>`to_char(${R.unloadedAt} at time zone 'UTC' + interval '4 hours', 'YYYY-MM-DD')`;
 
-/** Include catalog-only renames even when the receipt sync returned no changes. */
-export async function liveChangedDays(): Promise<string[]> {
-  // One DB round trip and one statement snapshot for the two existing scans.
-  // PostgreSQL JSON scalar encoding gives ISO timestamp/date strings without
-  // depending on the session's DateStyle or the driver's raw date parsers.
-  const result = await db.execute<{ at: string | null; old_day: string | null }>(sql`
-    select to_json(${R.unloadedAt}) as at, to_json(${O.day}) as old_day
+/** One snapshot, at most one row per pair of affected Baku days and change kind. */
+async function scanLiveChanges() {
+  const result = await db.execute<{ day: string | null; old_day: string | null; labels_only: boolean }>(sql`
+    select ${LOCAL_DAY} as day, to_char(${O.day}, 'YYYY-MM-DD') as old_day,
+      ${O.liveStamp} is not distinct from ${LIVE_STAMP} as labels_only
     from ${R}
-    left join ${O} on ${O.primaryKind} = ${"live"} and ${O.primaryId} = ${R.id}
-    left join ${P} on ${P.extId} = ${R.projectExtId}
-    where ${O.id} is null or ${O.liveStamp} is distinct from ${LIVE_STAMP}
-      or ${O.projectName} is distinct from ${LIVE_PROJECT_NAME}
-    union all
-    select null::json, to_json(${O.day})
+    left join ${O} on ${O.primaryKind} = 'live' and ${O.primaryId} = ${R.id}
+    ${CATALOG_JOINS}
+    where ${O.id} is null or ${O.liveStamp} is distinct from ${LIVE_STAMP} or ${LABEL_CHANGED}
+    union
+    select null, to_char(${O.day}, 'YYYY-MM-DD'), false
     from ${O}
-    where ${O.primaryKind} = ${"live"}
+    where ${O.primaryKind} = 'live'
       and not exists (select 1 from ${R} where ${R.id} = ${O.primaryId})
   `);
-  return uniqueDays(result.rows.flatMap((c) =>
-    [c.at === null ? null : bakuDateString(new Date(c.at)), c.old_day]));
+  const rebuild: string[] = [], relabel: string[] = [];
+  for (const row of result.rows) {
+    const days = row.labels_only ? relabel : rebuild;
+    if (row.day) days.push(row.day);
+    if (row.old_day) days.push(row.old_day);
+  }
+  return { rebuild, relabel };
 }
 
-/** After a read of the live source: only the days it changed are resolved again. */
+export async function liveChangedDays(): Promise<string[]> {
+  const { rebuild, relabel } = await scanLiveChanges();
+  return uniqueDays([...rebuild, ...relabel]);
+}
+
+/** A catalog rename can affect thousands of receipts. Update just the derived
+ * names together, without recomputing matches for every day in the history. */
+async function refreshChanges(extraDays: string[]) {
+  const { rebuild, relabel } = await scanLiveChanges();
+  if (relabel.length) {
+    await db.transaction(async (tx) => {
+      await lockResolver(tx);
+      await tx.execute(sql`
+        update ${O} set project_name = ${LIVE_NAMES.projectName},
+          point_name = ${LIVE_NAMES.pointName}, transport_type_name = ${LIVE_NAMES.transportTypeName}
+        from ${R} ${CATALOG_JOINS}
+        where ${O.primaryKind} = 'live' and ${O.primaryId} = ${R.id}
+          and ${LABEL_CHANGED} and ${O.liveStamp} is not distinct from ${LIVE_STAMP}
+      `);
+    });
+  }
+  await refreshDays([...rebuild, ...extraDays]);
+  return uniqueDays([...rebuild, ...relabel, ...extraDays]).length;
+}
+
 export async function refreshLiveChanges(): Promise<number> {
-  return refreshDays(await liveChangedDays());
+  return refreshChanges([]);
 }
 
 /**
@@ -594,7 +636,7 @@ export async function unsettledDays(): Promise<string[]> {
 
 /** Everything a previous run of the server may have left unfinished. */
 export async function refreshUnsettled(): Promise<number> {
-  return refreshDays([...(await liveChangedDays()), ...(await unsettledDays())]);
+  return refreshChanges(await unsettledDays());
 }
 
 /** Every day any source or operation has — after the one-time reset, and in tests. */
