@@ -1,4 +1,4 @@
-import { useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowDown, ArrowUp, ArrowUpDown, ChevronDown, ChevronLeft, ChevronRight, PackageOpen } from "lucide-react";
 import type { ConstructionFigures, ConstructionGroup } from "@workspace/scale";
@@ -6,7 +6,7 @@ import { PeriodPicker, periodCaption, periodRange, type PeriodControl } from "@/
 import { t } from "@/i18n";
 import { useDashboardEnabled } from "@/lib/auth";
 import { constructionQuery } from "@/lib/department-queries";
-import { NO_FILTERS, summarize, projects, type Project, type WeightKey, type Filters, type Material } from "@/lib/construction";
+import { NO_FILTERS, summarize, projects, toggleMaterial, type Project, type WeightKey, type Filters, type Material } from "@/lib/construction";
 import { fmtKg, fmtTon, fmtNum } from "@/lib/format";
 import { liveInterval } from "@/lib/live-updates";
 import { OP_TYPES_SELECTABLE, useLabels } from "@/lib/meta";
@@ -146,8 +146,8 @@ function Ranking({ items, open }: { items: Project[]; open: OpenProject }) {
   </section>;
 }
 
-function Materials({ items, total, badge, select }: {
-  items: Material[]; total: ConstructionFigures; badge: string; select: (name: string) => void;
+function Materials({ items, total, badge, selected, select }: {
+  items: Material[]; total: ConstructionFigures; badge: string; selected: string[]; select: (name: string) => void;
 }) {
   const [key, set] = useState<WeightKey>("scaleKg");
   const [position, setPosition] = useState(0);
@@ -160,7 +160,7 @@ function Materials({ items, total, badge, select }: {
       <WeightSwitch value={key} onChange={k => { set(k); setPosition(0); }} />
     </Heading>
     <div className="sc-goods" style={{ "--count": shown.length } as React.CSSProperties}>
-      {shown.map(m => <button key={m.name} onClick={() => select(m.name)}>
+      {shown.map(m => <button key={m.name} type="button" aria-pressed={selected.includes(m.name)} onClick={() => select(m.name)}>
         <span><b>{m.name || t("construction.missing")}</b>
           <em>{total[key] ? fmtKg(Math.round(1000 * m[key] / total[key]) / 10) + "%" : "—"}</em></span>
         <strong>{fmtTon(m[key])} <small>{t("common.ton")}</small></strong>
@@ -196,10 +196,35 @@ export function ConstructionDashboard({ picker, period }: {
   const caption = periodCaption(picker.range);
   const open = (id: number) => setView({ id, catalog: false });
   const catalog = () => setView({ catalog: true });
-  const apply = (next: Filters) => { setFilters(next); setAll(false); };
+  const analysis = useRef<HTMLDivElement>(null);
+  const [minHeight, setMinHeight] = useState<number>();
+  // Keep the cards under the pointer when the projects above them shrink.
+  // Allow a new layout when the period or available width changes.
+  useEffect(() => setMinHeight(undefined), [period.dateFrom, period.dateTo]);
+  useEffect(() => {
+    const node = analysis.current;
+    if (!node || minHeight === undefined || typeof ResizeObserver === "undefined") return;
+    const width = node.clientWidth;
+    const observer = new ResizeObserver(() => {
+      if (node.clientWidth !== width) setMinHeight(undefined);
+    });
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, [minHeight]);
+  const apply = (next: Filters, height?: number) => {
+    setMinHeight(height);
+    setFilters(next);
+    setAll(false);
+  };
+  const selectMaterial = (name: string) => {
+    const materials = toggleMaterial(filters.materials, name);
+    apply({ ...filters, materials }, materials.length ? analysis.current?.getBoundingClientRect().height : undefined);
+  };
   const reset = () => { apply(NO_FILTERS); picker.setKey("today"); };
   const scoped = picker.key !== "today" || filters.projects.length || filters.materials.length || filters.operations.length;
   const filterKey = JSON.stringify([period, filters]);
+  const materialKey = JSON.stringify([period, filters.projects, filters.operations]);
+  const showMaterials = summary.breakdown.items.length > 0;
   return <Page title={t("construction.title")} sub={
     <button className="inline-flex items-center gap-1.5 text-[#526982]" disabled={!q.data} onClick={catalog} data-testid="construction-catalog">
       SeaBreeze Construction · <b className="font-semibold text-[#1763c5]">{t("construction.count", { n: projects.length })}</b><ChevronDown size={13} />
@@ -208,12 +233,12 @@ export function ConstructionDashboard({ picker, period }: {
     <div className="sb-construction">
       {q.data ? <Overview total={summary.total} badge={badge} /> : !q.isError && <SkeletonBlock className="h-[140px]" />}
       <section className="sb-card p-3.5" data-testid="dashboard-period-filter">
-        <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="sc-period flex flex-wrap items-center justify-between gap-2">
           <PeriodPicker period={{ ...picker, caption }} testId="dashboard-period" onPrepare={key => {
             const { from, to } = periodRange(key);
             return qc.prefetchQuery({ ...constructionQuery({ dateFrom: from, dateTo: to }), retry: false });
           }} />
-          {!!scoped && <button className="sc-link" onClick={reset} data-testid="construction-reset">{t("construction.reset")}</button>}
+          <button className={scoped ? "sc-link" : "sc-link invisible"} disabled={!scoped} onClick={reset} data-testid="construction-reset">{t("construction.reset")}</button>
         </div>
         <div className="mt-3 grid gap-3 md:grid-cols-3">
           <ConstructionFilter name="projects" label={t("hl.col.project")} value={filters.projects} choices={projectChoices}
@@ -225,17 +250,17 @@ export function ConstructionDashboard({ picker, period }: {
         </div>
       </section>
       {q.isError && <ErrorState onRetry={() => void q.refetch()} />}
-      {q.data ? <div className={summary.active.length ? "sc-analysis" : ""}>
-        <ProjectsTable key={filterKey} data={summary} badge={badge} all={all} setAll={setAll}
-          open={open} catalog={catalog} reset={reset} />
-        {!!summary.active.length && <>
-          <Ranking items={summary.active} open={open} />
-          <Materials key={"materials" + filterKey} items={summary.materials} total={summary.total} badge={badge}
-            select={name => apply({ ...filters, materials: [name] })} />
-        </>}
-      </div> : !q.isError && <SkeletonBlock className="h-72" />}
+      {q.data ? <>
+        <div ref={analysis} className={showMaterials ? "sc-analysis" : ""} style={{ minHeight: showMaterials ? minHeight : undefined }}>
+          <ProjectsTable key={filterKey} data={summary} badge={badge} all={all} setAll={setAll}
+            open={open} catalog={catalog} reset={reset} />
+          {showMaterials && <Ranking items={summary.active} open={open} />}
+        </div>
+        {showMaterials && <Materials key={materialKey} {...summary.breakdown} badge={badge}
+          selected={filters.materials} select={selectMaterial} />}
+      </> : !q.isError && <SkeletonBlock className="h-72" />}
     </div>
     {view && q.data && <ProjectDialog view={view} rows={rows} period={caption} filters={filters} onChange={setView}
-      onSelect={next => { setFilters(next); setAll(true); setView(undefined); }} />}
+      onSelect={next => { setMinHeight(undefined); setFilters(next); setAll(true); setView(undefined); }} />}
   </Page>;
 }

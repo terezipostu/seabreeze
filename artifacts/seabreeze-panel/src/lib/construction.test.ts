@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { projects, summarize, NO_FILTERS, matches, searchChoices } from "./construction";
+import { projects, summarize, NO_FILTERS, matches, searchChoices, toggleMaterial } from "./construction";
 
 const rows = [
   { project: 63, operation: "invoice", entries: 5, exits: 3, onSite: 0, scaleKg: 0, documentKg: 8000,
@@ -38,4 +38,34 @@ test("the same filters control totals, rankings and material counts without dupl
   assert.equal(only.items[1]?.documentKg, 3000);
   assert.equal(only.materials.length, 1);
   assert.equal(summarize(rows, { ...scope, projects: ["33"] }).total.entries, 0);
+});
+
+test("material cards retain their order, shares and counts while the project figures are filtered", () => {
+  const scope = { ...NO_FILTERS, projects: ["63"], operations: ["invoice"] };
+  const all = summarize(rows, scope);
+  const sand = summarize(rows, { ...scope, materials: ["Qum"] });
+  assert.equal(sand.total.documentKg, 3000);
+  assert.deepEqual(sand.breakdown, all.breakdown);
+  assert.equal(sand.breakdown.total.documentKg, 8000);
+  assert.deepEqual(sand.breakdown.items.map(m => [m.name, m.documentKg, m.exits]), [
+    ["Beton", 5000, 3], ["Qum", 3000, 3],
+  ]);
+  assert.deepEqual(summarize(rows, { ...scope, materials: ["Kərpic"] }).breakdown, all.breakdown);
+  assert.equal(summarize(rows, { ...scope, operations: ["scale"] }).breakdown.items.length, 0);
+});
+
+test("toggling a material again clears just that selection and restores mixed ticket totals", () => {
+  const mixed = [{ ...rows[0]!, documentKg: 9000 }];
+  const sand = toggleMaterial([], "Qum");
+  const both = toggleMaterial(sand, "Beton");
+  assert.deepEqual(sand, ["Qum"]);
+  assert.deepEqual(toggleMaterial(both, "Qum"), ["Beton"]);
+  const restored = toggleMaterial(sand, "Qum");
+  assert.deepEqual(restored, []);
+  assert.deepEqual(toggleMaterial([""], ""), []);
+  for (const materials of [both, restored]) {
+    const result = summarize(mixed, { ...NO_FILTERS, materials });
+    assert.equal(result.total.entries, 5);
+    assert.equal(result.total.documentKg, 9000);
+  }
 });

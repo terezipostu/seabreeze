@@ -8,6 +8,10 @@ export type Project = typeof projects[number] & ConstructionFigures;
 export type Material = ConstructionFigures & { name: string };
 const zero = (): ConstructionFigures => ({ entries: 0, exits: 0, onSite: 0, scaleKg: 0, documentKg: 0 });
 
+export function toggleMaterial(selected: string[], name: string) {
+  return selected.includes(name) ? selected.filter(item => item !== name) : [...selected, name];
+}
+
 function add(target: ConstructionFigures, row: ConstructionFigures) {
   target.entries += row.entries;
   target.exits += row.exits;
@@ -18,6 +22,7 @@ function add(target: ConstructionFigures, row: ConstructionFigures) {
 
 export function summarize(rows: ConstructionGroup[], filters: Filters) {
   const total = zero();
+  const materialTotal = zero();
   const byProject = projects.map(project => ({ ...project, ...zero() }));
   const byMaterial = new Map<string, Material>();
   const selected = new Set(filters.projects);
@@ -27,25 +32,35 @@ export function summarize(rows: ConstructionGroup[], filters: Filters) {
   for (const group of rows) {
     const project = byProject[group.project - 1];
     if (!project || !visible(project) || (operations.size && !operations.has(group.operation))) continue;
-    const matched = materials.size ? group.materials.filter(m => materials.has(m.name)) : group.materials;
-    if (!matched.length) continue;
-    // Count trips once across selected goods. Retain the whole weight only
-    // when every material of a ticket is included in the selection.
+    if (!group.materials.length) continue;
+    // The cards compare all materials for this period, project and operation.
+    // Their percentages always use the original ticket weights.
+    add(materialTotal, group);
+    let matched = 0;
     const figures = { ...group, scaleKg: 0, documentKg: 0 };
-    for (const part of matched) {
+    for (const part of group.materials) {
       const item = byMaterial.get(part.name) ?? { name: part.name, ...zero() };
       add(item, { ...group, ...part });
       byMaterial.set(part.name, item);
+      if (materials.size && !materials.has(part.name)) continue;
+      matched++;
       figures.scaleKg += part.scaleKg;
       figures.documentKg += part.documentKg;
     }
-    const values = matched.length === group.materials.length ? group : figures;
+    // Count trips once. Retain a mixed ticket's full weight only for a full match.
+    if (!matched) continue;
+    const values = matched === group.materials.length ? group : figures;
     add(total, values);
     add(project, values);
   }
   const items = byProject.filter(visible);
   const active = items.filter(p => p.entries || p.exits || p.onSite || p.scaleKg || p.documentKg);
-  return { total, items, active, materials: [...byMaterial.values()] };
+  const cards = [...byMaterial.values()];
+  return {
+    total, items, active,
+    materials: materials.size ? cards.filter(m => materials.has(m.name)) : cards,
+    breakdown: { items: cards, total: materialTotal },
+  };
 }
 
 export function searchChoices<T extends { id?: number }>(items: T[], search: string, label: (item: T) => string) {
