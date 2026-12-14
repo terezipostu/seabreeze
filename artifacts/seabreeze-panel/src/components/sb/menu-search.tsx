@@ -5,7 +5,7 @@ import { getLang } from "@/i18n";
 import { menuMatches, type SearchItem } from "@/lib/menu-search";
 import { SearchField } from "./search-field";
 
-export function MenuSearch({ items, compact = false }: { items: SearchItem[]; compact?: boolean }) {
+export function MenuSearch({ items }: { items: SearchItem[] }) {
   const locale = getLang();
   const label = locale === "ru" ? "Поиск по разделам" : "Bölmələr üzrə axtarış";
   const empty = locale === "ru" ? "Ничего не найдено" : "Nəticə tapılmadı";
@@ -56,7 +56,7 @@ export function MenuSearch({ items, compact = false }: { items: SearchItem[]; co
       ref={wrap}
       role="search"
       aria-label={label}
-      className={"sb-menu-search no-print" + (compact ? " sb-menu-search-compact" : "")}
+      className="sb-menu-search no-print"
       onKeyDown={keys}
       onBlur={e => {
         if (e.relatedTarget instanceof Node && !e.currentTarget.contains(e.relatedTarget)) setQuery("");
