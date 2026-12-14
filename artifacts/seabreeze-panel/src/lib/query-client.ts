@@ -19,6 +19,7 @@ export const queryClient = new QueryClient({
 // wins. Do not extend freshness for session, approval, record or edit reads.
 for (const endpoint of [
   '/api/dashboard/summary',
+  '/api/dashboard/construction',
   '/api/dashboard/shift',
   '/api/hauling/dashboard',
   '/api/cargo/overview',

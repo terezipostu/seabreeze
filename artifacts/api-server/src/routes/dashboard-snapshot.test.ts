@@ -25,6 +25,7 @@ const date = bakuDateString(new Date());
 const range = `dateFrom=${date}&dateTo=${date}`;
 const shift = `/dashboard/shift?${range}`;
 const scale = `/dashboard/summary?${range}`;
+const construction = `/dashboard/construction?${range}`;
 const cargo = `/cargo/overview?${range}&page=1`;
 const identities = {
   root: "super_admin", boss: "manager", director: "top_manager", excel: "op_excel", first: "op_1c", second: "op_1c", store: "site_storekeeper",
@@ -196,7 +197,7 @@ test("each prepared entry dashboard uses one checkout and matches the independen
   const original = process.env.SEABREEZE_QUERY_SNAPSHOT;
   try {
     for (const [account, hint] of [
-      ["root", "picker"], ["boss", "hauling"], ["first", "scale"], ["second", "scale"], ["store", "warehouse"],
+      ["root", "picker"], ["boss", "hauling"], ["director", "scale"], ["first", "scale"], ["second", "scale"], ["store", "warehouse"],
     ] as const) {
       const [user] = await db.select().from(usersTable).where(eq(usersTable.id, ids.get(account)!));
       const tasks = entrySummaries(user!, hint, new Date());
@@ -253,6 +254,8 @@ async function restore(account: Account, hint: string, language = "az", cookie =
 test("opt-in restore matches separate localized GETs for each permission and period", async () => {
   for (const [account, hint, kind, path] of [
     ["root", "scale", "scale", scale],
+    ["boss", "scale", "construction", construction],
+    ["director", "scale", "construction", construction],
     ["first", "scale", "shift", shift],
     ["second", "scale", "shift", shift],
     ["root", "hauling", "hauling", "/hauling/dashboard"],
@@ -346,7 +349,7 @@ test("sidebar counters and on-site records obey the same per-account permissions
 test("an early chooser shares one statement and returns only the live account's default dashboards", async () => {
   for (const [account, paths] of [
     ["root", { scale, hauling: "/hauling/dashboard", warehouse: cargo }],
-    ["boss", { scale, hauling: `/hauling/dashboard?${range}`, warehouse: cargo }],
+    ["boss", { construction, hauling: `/hauling/dashboard?${range}`, warehouse: cargo }],
     ["second", { shift }],
     ["store", { warehouse: cargo }],
   ] as const) {
@@ -438,6 +441,50 @@ test("fleet and catalog lists keep scope, filters, inactive rows, dates and usag
     assert.equal((await get(path, cookies.get("store")!)).status, 403);
     assert.equal((await get(path, "")).status, 401);
   }
+});
+
+test("construction dashboard scopes every figure and counts a mixed ticket only once", async () => {
+  const { projectsTable } = await import("@workspace/db");
+  const [current] = await db.insert(projectsTable).values({ name: "BUSINESS  DISTRICT" }).returning();
+  const entryAt = new Date("2025-03-09T09:00:00+04:00");
+  const base = { operationType: "scale" as const, entryAt, createdById: ids.get("first")!,
+    plateNumber: "SCOPE", weightSource: "scale" as const, netKg: 900 };
+  const [mixed, linked] = await db.insert(recordsTable).values([
+    { ...base, projectName: " Caspian Mayer ", operationType: "invoice", weightSource: "document",
+      documentWeightKg: 1100, exitAt: entryAt },
+    { ...base, projectName: "Old name", projectId: current!.id },
+    { ...base, projectName: "Busines District", exitAt: entryAt, entryAt: new Date("2025-03-08T23:56:00+04:00") },
+    { ...base, projectName: "Villa 204" },
+    { ...base, projectName: "Miami Residence" },
+    { ...base, projectName: "Miami Residence (SeaBreeze Construction)", exitAt: entryAt },
+    { ...base, projectName: "Prime Residence 20" },
+    { ...base, projectName: "CaspiMayr", status: "cancelled" },
+    { ...base, projectName: "CaspiMayr", origin: "historical_excel", exitAt: entryAt },
+  ]).returning();
+  await db.insert(recordLinesTable).values([
+    { recordId: mixed!.id, productName: "Beton", documentWeightKg: 300 },
+    { recordId: mixed!.id, productName: "Qum", documentWeightKg: 700 },
+    { recordId: mixed!.id, productName: "Qum", documentWeightKg: 100 },
+    { recordId: linked!.id, productName: "A" },
+    { recordId: linked!.id, productName: "B" },
+  ]);
+  const path = "/dashboard/construction?dateFrom=2025-03-09&dateTo=2025-03-09";
+  const data = await compare(path, "boss") as { rows: import("@workspace/scale").ConstructionGroup[] };
+  assert.deepEqual(await compare(path, "director"), data);
+  assert.deepEqual(data.rows.map(g => [g.project, g.entries, g.exits, g.onSite, g.scaleKg, g.documentKg]), [
+    [20, 1, 1, 0, 900, 0],
+    [33, 1, 1, 0, 0, 0],
+    [33, 1, 1, 0, 0, 1100],
+    [63, 0, 1, 0, 0, 0],
+    [63, 1, 0, 1, 900, 0],
+  ]);
+  assert.deepEqual(data.rows[2]!.materials.map(m => [m.name, m.documentKg]), [["Beton", 300], ["Qum", 800]]);
+  assert.deepEqual(data.rows[4]!.materials.map(m => m.scaleKg), [0, 0]);
+  assert.equal((await get(path, "")).status, 401);
+  for (const account of ["root", "first", "store"] as const) {
+    assert.equal((await get(path, cookies.get(account)!)).status, 403);
+  }
+  assert.equal((await get("/dashboard/construction?dateFrom=2025-03-09&dateTo=2025-03-08", cookies.get("boss")!)).status, 400);
 });
 
 test("the next read respects role, bot link, device, active flag and expiration changes", async () => {

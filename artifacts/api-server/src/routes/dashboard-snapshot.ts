@@ -1,3 +1,4 @@
+import { constructionQuery, constructionRole } from "../lib/construction-dashboard";
 import { haulingFilterParams } from "../lib/hauling/filter-values";
 import type { Request } from "express";
 import { and, or, sql } from "drizzle-orm";
@@ -38,8 +39,8 @@ function firstDashboard(req: Request): SessionRead[] | undefined {
       process.env.SEABREEZE_SESSION_DASHBOARD === "0") return;
   const day = bakuDateString(new Date());
   const period = { dateFrom: day, dateTo: day };
-  const view = (kind: "scale" | "shift" | "hauling" | "warehouse", plan: SessionRead): SessionRead => {
-    const route = { scale: "/dashboard/summary", shift: "/dashboard/shift", hauling: "/hauling/dashboard", warehouse: "/cargo/overview" }[kind];
+  const view = (kind: "scale" | "construction" | "shift" | "hauling" | "warehouse", plan: SessionRead): SessionRead => {
+    const route = { construction: "/dashboard/construction", scale: "/dashboard/summary", shift: "/dashboard/shift", hauling: "/hauling/dashboard", warehouse: "/cargo/overview" }[kind];
     return {
       ...plan,
       query: combine([plan.query], result => ({
@@ -50,8 +51,12 @@ function firstDashboard(req: Request): SessionRead[] | undefined {
   };
   const scale = () => [
     view("scale", {
-      permissions: ["dashboard.full"], matches: u => hasPermission(u, "records.view"),
+      permissions: ["dashboard.full"], matches: u => !constructionRole(u) && hasPermission(u, "records.view"),
       query: scaleQuery(day, day),
+    }),
+    view("construction", {
+      permissions: ["dashboard.full"], matches: u => constructionRole(u) && hasPermission(u, "records.view"),
+      query: constructionQuery(day, day),
     }),
     view("shift", {
       permissions: ["dashboard.shift"], matches: u => hasPermission(u, "records.view") && !hasPermission(u, "dashboard.full"),
@@ -68,7 +73,7 @@ function firstDashboard(req: Request): SessionRead[] | undefined {
   })];
 
   // A local first visit may include the other default views in the same
-  // statement. The two variants per department are mutually exclusive.
+  // statement. The variants per department are mutually exclusive.
   // Keep ordinary restores and busy servers on the single-view path.
   const choices = version === "2" && process.env.SEABREEZE_SESSION_CHOICES !== "0" &&
     pool.totalCount - pool.idleCount < 6;
@@ -123,6 +128,16 @@ export function dashboardSnapshot(req: Request, sid: string): SessionRead | Sess
     case "/api/hauling/match-reviews/count": return {
       permissions: ["hauling.manage"], query: matchReviewCountQuery(),
     };
+    case "/api/dashboard/construction": {
+      if (preparingTopic(sid, "construction")) return;
+      const q = GetDashboardSummaryQueryParams.safeParse(req.query);
+      if (!q.success || dateProblem(q.data)) return;
+      const { dateFrom, dateTo } = periodOf(q.data, new Date());
+      return {
+        permissions: ["dashboard.full"], matches: u => constructionRole(u) && hasPermission(u, "records.view"),
+        query: constructionQuery(dateFrom, dateTo),
+      };
+    }
     case "/api/dashboard/summary":
     case "/api/dashboard/shift": {
       const shift = req.path.endsWith("/shift");

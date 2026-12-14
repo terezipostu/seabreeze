@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 110 80" aria-hidden="true">
+<defs><linearGradient id="dp" x2=".8" y2="1"><stop stop-color="#eff6fc"/><stop offset=".78" stop-color="#c7d6e6"/><stop offset="1" stop-color="#9fb4c9"/></linearGradient>
+<linearGradient id="db" x2=".4" y2="1"><stop stop-color="#afc5db"/><stop offset="1" stop-color="#577592"/></linearGradient></defs>
+<ellipse cx="56" cy="70" rx="50" ry="7" fill="#dfe7f1"/>
+<g stroke-linejoin="round" stroke="#617c99" stroke-width="1.15">
+<path d="M8 59L52 9l42 10-33 56-53-9z" fill="url(#db)"/><path d="M8 59l53 9 33-49L49 8z" fill="#f2f6fa"/>
+<path fill="none" stroke="#f6faff" d="M9 62l52 9 31-48M9 64l52 9 32-48"/>
+<path fill="url(#dp)" d="M16 55L43 5l51 8-30 52z"/>
+<g transform="matrix(1 .16 -.54 .94 44 5.8)"><path d="M2 2h46v50H2z" fill="white" stroke="#a7b9cd"/>
+<rect x="6" y="8" width="35" height="3" rx=".6" fill="#7090ae"/>
+<path fill="#d4e2ef" d="M6 15h37v5H6z"/>
+<path stroke="#a2b5ca" fill="none" d="M6 20v19h37V20M6 25h37M6 30h37M6 35h37M28 15v24M36 15v24M6 44h13M28 44h14"/>
+<path d="M14-1v5h23v-5l-6-1-1-3H21l-1 3z" fill="url(#db)"/></g>
+<circle cx="82" cy="54" r="16.5" fill="url(#db)"/><circle cx="80" cy="52" r="15" fill="#6183a4" stroke="#c2d2e3" stroke-width="2"/><path d="M73 52l5 5 9-10" stroke="#fff" stroke-width="3.5" stroke-linecap="round" fill="none"/></g>
+</svg>

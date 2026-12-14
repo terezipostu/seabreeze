@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { onlineManager, QueryClient, QueryObserver } from "@tanstack/react-query";
 import { getGetMeQueryKey, type AuthSession, getGetDashboardSummaryQueryKey, getGetHaulingDashboardQueryKey } from "@workspace/api-client-react";
-import { landingKey, receiveSession, prepareChoices, prepareFirstVisits, startDashboardRead, overviewQuery, shiftQuery } from "./department-queries";
+import { landingKey, receiveSession, prepareChoices, prepareFirstVisits, startDashboardRead, constructionQuery, overviewQuery, shiftQuery } from "./department-queries";
 import { bakuYmd } from "./baku-time";
 import { createLiveRefresh } from "./live-updates";
 
@@ -39,6 +39,7 @@ test("a cold click and the mounted page share one read with the correct role and
   });
   const cases = [
     ["scale", "admin", getGetDashboardSummaryQueryKey(dates), "/api/dashboard/summary?" + search],
+    ["scale", "manager", constructionQuery(dates).queryKey, "/api/dashboard/construction?" + search],
     ["scale", "operator", shiftQuery(dates).queryKey, "/api/dashboard/shift?" + search],
     ["hauling", "admin", getGetHaulingDashboardQueryKey({}), "/api/hauling/dashboard"],
     ["hauling", "manager", getGetHaulingDashboardQueryKey({ ...dates, project: undefined }), "/api/hauling/dashboard?" + search],
@@ -258,6 +259,7 @@ test("a session landing seeds only the same role and today's exact dashboard key
   const dates = { dateFrom: day, dateTo: day };
   for (const [department, kind, role, permissions, key] of [
     ["scale", "scale", "admin", ["records.view", "dashboard.full"], getGetDashboardSummaryQueryKey(dates)],
+    ["scale", "construction", "top_manager", ["records.view", "dashboard.full"], constructionQuery(dates).queryKey],
     ["scale", "shift", "op_1c", ["records.view", "dashboard.shift"], shiftQuery(dates).queryKey],
     ["hauling", "hauling", "super_admin", ["hauling.view"], getGetHaulingDashboardQueryKey({})],
     ["hauling", "hauling", "manager", ["hauling.view"], getGetHaulingDashboardQueryKey(dates)],

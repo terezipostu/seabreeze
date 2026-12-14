@@ -5,7 +5,7 @@ import { queryClient } from "./query-client";
 
 test("read-only summaries reuse the same filters and refresh after invalidation", async () => {
   let n = 0;
-  for (const endpoint of ["/api/dashboard/summary", "/api/dashboard/shift", "/api/hauling/dashboard", "/api/cargo/overview", "/api/notices/current"]) {
+  for (const endpoint of ["/api/dashboard/summary", "/api/dashboard/construction", "/api/dashboard/shift", "/api/hauling/dashboard", "/api/cargo/overview", "/api/notices/current"]) {
     const key = [endpoint, { from: "2026-12-13", page: 1 }];
     const load = (queryKey = key) => queryClient.fetchQuery({ queryKey, queryFn: async () => ++n });
     const first = await load();

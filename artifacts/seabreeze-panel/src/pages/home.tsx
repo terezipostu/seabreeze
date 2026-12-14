@@ -1,3 +1,4 @@
+import { ConstructionDashboard } from "@/components/sb/construction-dashboard";
 import { useBreakpoint } from "@/hooks/use-breakpoint";
 import { useDashboardFigures } from "@/lib/panel-performance";
 import { shiftQuery } from "@/lib/department-queries";
@@ -27,7 +28,8 @@ import { RecordsCards, RecordsTable } from "@/components/sb/records";
 import NotFound from "./not-found";
 
 export default function Home() {
-  const { can } = useAuth();
+  const { can, session } = useAuth();
+  if (can("dashboard.full") && isLeadershipRole(session.user.role)) return <LeadershipHome />;
   if (can("dashboard.full")) return <ManagementDashboard />;
   if (can("dashboard.shift")) return <ShiftHome />;
   return <NotFound />;
@@ -42,6 +44,11 @@ function useDashboardPeriod() {
   const raw = picker.key === "custom" ? picker.custom : periodRange(picker.key);
   const range = raw.from <= raw.to ? raw : { from: raw.to, to: raw.from };
   return { picker: { ...picker, range }, period: { dateFrom: range.from, dateTo: range.to } };
+}
+
+function LeadershipHome() {
+  const { picker, period } = useDashboardPeriod();
+  return <ConstructionDashboard picker={picker} period={period} />;
 }
 
 function DashboardPeriodFilter({ picker, period, operator = false }: ReturnType<typeof useDashboardPeriod> & { operator?: boolean }) {

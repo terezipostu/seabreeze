@@ -1,3 +1,4 @@
+import { constructionRole, constructionSummary } from "../lib/construction-dashboard";
 import { pool, type User } from "@workspace/db";
 import { GetHaulingDashboardQueryParams, ListCargoQueryParams } from "@workspace/api-zod";
 import { can } from "../lib/auth";
@@ -19,7 +20,8 @@ export function entrySummaries(user: User, hint: string, now: Date): Summary[] {
     choices.push(haulingSummary(user.role, GetHaulingDashboardQueryParams.parse(leadership ? dates : {})));
   }
   if ((hint === "scale" || hint === "picker") && can(user, "records.view")) {
-    if (can(user, "dashboard.full")) choices.push(scaleSummary(user.role, today, today));
+    if (can(user, "dashboard.full")) choices.push(constructionRole(user)
+      ? constructionSummary(user.role, today, today) : scaleSummary(user.role, today, today));
     else if (can(user, "dashboard.shift")) choices.push(operatorSummary(user, dates, now));
   }
   if ((hint === "warehouse" || hint === "picker") && choices.length < 2 && can(user, "warehouse.view")) {

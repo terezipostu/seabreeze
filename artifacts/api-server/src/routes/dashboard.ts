@@ -1,3 +1,4 @@
+import { constructionRole, constructionSummary } from "../lib/construction-dashboard";
 import { readSummary } from "../lib/shared-read";
 import { Router, type IRouter } from "express";
 import { and, asc, desc, eq, gte, lt, sql, type SQL } from "drizzle-orm";
@@ -114,6 +115,21 @@ router.get("/dashboard/navigation", requirePermission("records.view"), async (re
   const user = req.user!;
   res.setHeader("Cache-Control", "private, no-store");
   res.json(res.locals.summary?.() ?? await navigationQuery(user.id, p => sql`${can(user, p)}`).run());
+});
+
+router.get("/dashboard/construction", requirePermission("dashboard.full"), async (req, res): Promise<void> => {
+  if (!constructionRole(req.user!) || !can(req.user!, "records.view")) {
+    res.status(403).json({ error: "Bu əməliyyat üçün icazəniz yoxdur" });
+    return;
+  }
+  const q = GetDashboardSummaryQueryParams.safeParse(req.query);
+  const problem = q.success ? dateProblem(q.data) : "Tarix düzgün deyil";
+  if (!q.success || problem) {
+    res.status(400).json({ error: problem });
+    return;
+  }
+  const { dateFrom, dateTo } = periodOf(q.data, new Date());
+  res.json(res.locals.summary?.() ?? await readSummary(req.sessionId, constructionSummary(req.user!.role, dateFrom, dateTo)));
 });
 
 router.get("/dashboard/summary", requirePermission("dashboard.full"), async (req, res): Promise<void> => {

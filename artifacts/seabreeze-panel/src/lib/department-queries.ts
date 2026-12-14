@@ -4,12 +4,21 @@ import {
   getGetHaulingDashboardQueryKey, getHaulingDashboard, getGetShiftSummaryQueryKey,
   getGetMeQueryKey, type AuthSession, type ShiftSummary,
 } from "@workspace/api-client-react";
+import type { ConstructionGroup } from "@workspace/scale";
 import type { Department } from "./department";
 import { bakuYmd } from "./baku-time";
 import { isLeadershipRole } from "./leadership";
 import { onLiveReady } from "./live-updates";
 
 type Period = { dateFrom: string; dateTo: string };
+
+export function constructionQuery(period: Period) {
+  return {
+    queryKey: ["/api/dashboard/construction", period],
+    queryFn: ({ signal }: { signal: AbortSignal }) =>
+      customFetch<{ rows: ConstructionGroup[] }>("/api/dashboard/construction?" + new URLSearchParams(period), { signal }),
+  };
+}
 
 export function shiftQuery(period: Period) {
   return {
@@ -34,6 +43,7 @@ function dashboardRequest(department: Department, role: string, can: (perm: stri
   const dates = { dateFrom: today, dateTo: today };
   if (department === "scale" && can("records.view")) {
     if (can("dashboard.full")) {
+      if (isLeadershipRole(role)) return { kind: "construction", ...constructionQuery(dates) };
       return {
         kind: "scale",
         queryKey: getGetDashboardSummaryQueryKey(dates),
