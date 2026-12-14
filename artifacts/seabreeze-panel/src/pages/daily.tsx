@@ -36,7 +36,7 @@ function Figure({ label, value, icon, href, tone, testId }: { label: string; val
 
 /** The weighbridge of the day: the two shifts, the kinds of record, and what is open right now. */
 function ScaleBlock({ scale, links }: { scale: DailyScale; links: boolean }) {
-  const { canAny, tracksTrips } = useAuth();
+  const { canOpenCorrections, tracksTrips } = useAuth();
   const [, go] = useLocation();
   const total = scale.total;
   const listed = scale.onSiteVehicles;
@@ -99,7 +99,7 @@ function ScaleBlock({ scale, links }: { scale: DailyScale; links: boolean }) {
       <Section title={t("daily.open.title")} extra={<span className="text-[11.5px] text-[#73849a]">{t("daily.open.note")}</span>} className="break-inside-avoid" testId="daily-open">
         <div className="grid grid-cols-1 gap-3 px-4 pb-3 sm:grid-cols-2">
           <Figure label={t("daily.open.onSite", { n: scale.vehiclesOnSite })} value={n(scale.vehiclesOnSite)} icon={<Truck size={17} />} href={links && tracksTrips ? "/on-site" : undefined} tone="blue" testId="daily-onsite" />
-          <Figure label={t("daily.open.pending", { n: scale.pendingCorrectionRequests })} value={n(scale.pendingCorrectionRequests)} icon={<ClipboardCheck size={17} />} href={links && canAny("corrections.create", "corrections.review") ? "/corrections" : undefined} tone="amber" testId="daily-pending" />
+          <Figure label={t("daily.open.pending", { n: scale.pendingCorrectionRequests })} value={n(scale.pendingCorrectionRequests)} icon={<ClipboardCheck size={17} />} href={links && canOpenCorrections ? "/corrections" : undefined} tone="amber" testId="daily-pending" />
         </div>
         {listed.length > 0 && (
           <>

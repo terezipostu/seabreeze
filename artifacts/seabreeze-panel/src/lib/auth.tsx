@@ -18,12 +18,14 @@ import { useOnline } from "@/lib/offline/hooks";
 import { languageOfSession, languageSignedOut, sendUnsavedLanguage } from "@/lib/language";
 import { getLang, t } from "@/i18n";
 import { landingKey, receiveSession } from "@/lib/department-queries";
+import { canOpenCorrections } from "@/lib/scale-navigation";
 
 type AuthCtx = {
   session: AuthSession;
   waitingKey?: string;
   can: (perm: string) => boolean;
   canAny: (...perms: string[]) => boolean;
+  canOpenCorrections: boolean;
   /** Operation types this user sees records of; `null` = all (server-decided). */
   visibleTypes: string[] | null;
   /** True when the user works with weighbridge trips (entry → on site → exit). The Excel operator only registers documents. */
@@ -182,6 +184,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     session, waitingKey,
     can: (p) => set.has(p),
     canAny: (...ps) => ps.some((p) => set.has(p)),
+    canOpenCorrections: canOpenCorrections(set),
     visibleTypes,
     tracksTrips: visibleTypes === null || visibleTypes.includes("scale"),
     logout: () => void logout(),

@@ -386,7 +386,7 @@ export const az = {
   "dash.onSite": "Ərazidəki maşınlar",
   "dash.onSiteSub": "Hazırda ərazidə olan maşınlar",
   "dash.onSiteCta": "maşın ərazidədir",
-  "dash.pending": "Yoxlama gözləyən sorğular",
+  "dash.pending": "Yoxlama gözləyən düzəliş sorğuları",
   "dash.last7": "Son 7 gün",
   "dash.entriesLegend": "Giriş",
   "dash.tonLegend": "Tonnaj",

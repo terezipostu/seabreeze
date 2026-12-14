@@ -1,6 +1,12 @@
 import type { QueryClient } from "@tanstack/react-query";
 
 export const navigationKey = ["/api/dashboard/navigation"] as const;
+
+/** The dashboard also reports a total to users without a correction queue. */
+export function canOpenCorrections(permissions: ReadonlySet<string>): boolean {
+  return permissions.has("corrections.create") || permissions.has("corrections.review");
+}
+
 export type ScaleNavigation = {
   corrections: number | null;
   devices: number | null;

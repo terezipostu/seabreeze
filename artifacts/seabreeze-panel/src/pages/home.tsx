@@ -222,6 +222,25 @@ function DashSkeleton() {
   );
 }
 
+function PendingCorrectionsBanner({ count }: { count: number }) {
+  const { canOpenCorrections } = useAuth();
+  const className = "flex items-center justify-between rounded-lg border border-[#f0dfb8] bg-[#fff8e8] px-4 py-3";
+  const summary = (
+    <div className="flex items-center gap-3">
+      <ClipboardCheck size={20} className="shrink-0 text-[#b08126]" />
+      <b className="text-[25px] tracking-[-.6px]">{count}</b>
+      <span className="text-[12.5px]">{t("dash.pending")}</span>
+    </div>
+  );
+  if (!canOpenCorrections) return <div className={className} data-testid="pending-banner">{summary}</div>;
+  return (
+    <Link href="/corrections" className={className} data-testid="link-pending-banner">
+      {summary}
+      <ArrowRight size={16} className="shrink-0 text-[#b08126]" />
+    </Link>
+  );
+}
+
 function ManagementDashboard() {
   const wide = useBreakpoint("md");
   const { picker, period } = useDashboardPeriod();
@@ -260,10 +279,7 @@ function ManagementDashboard() {
               <div className="flex items-center gap-3"><Truck size={20} className="text-[#1e6fd9]" /><b className="text-[25px] tracking-[-.6px]">{d.vehiclesOnSite}</b><span className="text-[12.5px]">{t("dash.onSiteCta")}</span></div>
               <ArrowRight size={16} className="text-[#1e6fd9]" />
             </Link>
-            <Link href="/corrections" className="flex items-center justify-between rounded-lg border border-[#f0dfb8] bg-[#fff8e8] px-4 py-3" data-testid="link-pending-banner">
-              <div className="flex items-center gap-3"><ClipboardCheck size={20} className="text-[#b08126]" /><b className="text-[25px] tracking-[-.6px]">{d.pendingCorrectionRequests}</b><span className="text-[12.5px]">{t("dash.pending")}</span></div>
-              <ArrowRight size={16} className="text-[#b08126]" />
-            </Link>
+            <PendingCorrectionsBanner count={d.pendingCorrectionRequests} />
           </div>
           <div className="grid grid-cols-1 gap-3 lg:grid-cols-[minmax(0,1.7fr)_minmax(0,1fr)]">
             <Trend d={d} />

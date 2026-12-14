@@ -32,7 +32,7 @@ export default function RecordDetailPage() {
   const id = Number(params.id);
   const search = useSearch();
   const created = new URLSearchParams(search).get("created") === "1";
-  const { can, canAny, session } = useAuth();
+  const { can, canAny, canOpenCorrections, session } = useAuth();
   const L = useLabels();
   const [, go] = useLocation();
   const qc = useQueryClient();
@@ -313,7 +313,7 @@ export default function RecordDetailPage() {
                   <p className="mt-1 text-[10.5px] text-[#8a9bb0]">{c.requestedByName} · {fmtDT(c.createdAt)}</p>
                 </div>
               ))}
-              {r.correctionRequests.length > 0 && <Link href="/corrections" className="block text-[11.5px] font-semibold text-[#1e6fd9]">{t("nav.corrections")} →</Link>}
+              {canOpenCorrections && r.correctionRequests.length > 0 && <Link href="/corrections" className="block text-[11.5px] font-semibold text-[#1e6fd9]">{t("nav.corrections")} →</Link>}
             </div>
           </Section>
 

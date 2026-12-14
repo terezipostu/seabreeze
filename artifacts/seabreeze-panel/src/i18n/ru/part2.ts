@@ -27,7 +27,7 @@ export const part2 = {
   "dash.onSite": "Машины на территории",
   "dash.onSiteSub": "Машины, которые сейчас на территории",
   "dash.onSiteCta": "на территории",
-  "dash.pending": "Запросы, ожидающие проверки",
+  "dash.pending": "Запросы на исправление, ожидающие проверки",
   "dash.last7": "Последние 7 дней",
   "dash.entriesLegend": "Въезды",
   "dash.tonLegend": "Тоннаж",

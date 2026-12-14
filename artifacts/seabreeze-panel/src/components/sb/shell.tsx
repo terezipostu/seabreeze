@@ -79,7 +79,7 @@ function NavBadge({ badge, href }: { badge: BadgeName | number; href: string }) 
 type NavItem = { href: string; label: TKey; icon: typeof List; show: boolean; badge?: BadgeName | number };
 
 export function Shell({ children }: { children: ReactNode }) {
-  const { can, canAny, tracksTrips, session } = useAuth();
+  const { can, canAny, canOpenCorrections: canCorr, tracksTrips, session } = useAuth();
   const leadership = isLeadershipRole(session.user.role);
   const [location] = useLocation();
   const desktop = useBreakpoint("lg");
@@ -87,7 +87,6 @@ export function Shell({ children }: { children: ReactNode }) {
 
   useEffect(() => setDrawer(false), [location, desktop]);
 
-  const canCorr = canAny("corrections.create", "corrections.review");
   const canDevices = can("devices.review");
   const canBotReq = canAny("bot.requests.view", "bot.requests.decide");
   const canCargo = can("cargo.view");

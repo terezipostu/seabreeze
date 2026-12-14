@@ -132,7 +132,7 @@ function useNewerVersion() {
 }
 
 function Router() {
-  const { session } = useAuth();
+  const { session, canOpenCorrections } = useAuth();
   const role = session.user.role;
   const online = useOnline();
   const worksOffline = useWorksOffline();
@@ -171,7 +171,7 @@ function Router() {
             <Redirect to="/waiting" />
           </Route>
           <Route path="/corrections">
-            <Guard perms={['corrections.create', 'corrections.review']}><Corrections /></Guard>
+            {canOpenCorrections ? <Corrections /> : <Redirect to="/" replace />}
           </Route>
           <Route path="/vehicles">
             {isLeadershipHiddenSection(role, "scale", "/vehicles") ? <Redirect to="/" replace /> : <Guard perms={['vehicles.view']}><Vehicles /></Guard>}
