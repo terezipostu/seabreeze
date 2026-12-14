@@ -15,6 +15,7 @@ import {
   type DashboardSummary, type GroupStat,
 } from "@workspace/api-client-react";
 import { useAuth, useDashboardEnabled } from "@/lib/auth";
+import { isLeadershipRole } from "@/lib/leadership";
 import { useLabels } from "@/lib/meta";
 import { elapsed, fmtD, fmtKg, fmtNum, fmtTime, fmtTon } from "@/lib/format";
 import { useOpenTv } from "@/lib/tv";
@@ -242,6 +243,8 @@ function PendingCorrectionsBanner({ count }: { count: number }) {
 }
 
 function ManagementDashboard() {
+  const { session } = useAuth();
+  const showPendingCorrections = !isLeadershipRole(session.user.role);
   const wide = useBreakpoint("md");
   const { picker, period } = useDashboardPeriod();
   const queryKey = getGetDashboardSummaryQueryKey(period);
@@ -274,12 +277,12 @@ function ManagementDashboard() {
             <div className="px-4 pb-4"><b className="text-[27px]" data-testid="metric-historical-weight">{fmtKg(d.historicalKgToday)} <span className="text-[13.5px]">{t("common.kg")}</span></b><p className="mt-1 text-[12.5px] text-[#60758e]">{t("hist.historicalNote")} · {t("hist.count.records")}: {fmtNum(d.historicalRecordsToday)}</p></div>
           </Section>
           {d.periodTotals.length > 0 && <Section title={t("hist.periodTotals")}><div className="space-y-2 px-4 pb-4"><p className="text-[12.5px] text-[#60758e]">{t("hist.totalsNote")}</p>{d.periodTotals.map((x) => <p className="text-[13.5px]" key={x.id}>{x.periodLabel} · {x.label} · <b>{fmtKg(x.value)} {x.unitText}</b> · {x.fileName}</p>)}</div></Section>}
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <div className={cn("grid grid-cols-1 gap-3", showPendingCorrections && "sm:grid-cols-2")}>
             <Link href="/on-site" className="flex items-center justify-between rounded-lg border border-[#c6daf3] bg-[#e4effd] px-4 py-3" data-testid="link-onsite-banner">
               <div className="flex items-center gap-3"><Truck size={20} className="text-[#1e6fd9]" /><b className="text-[25px] tracking-[-.6px]">{d.vehiclesOnSite}</b><span className="text-[12.5px]">{t("dash.onSiteCta")}</span></div>
               <ArrowRight size={16} className="text-[#1e6fd9]" />
             </Link>
-            <PendingCorrectionsBanner count={d.pendingCorrectionRequests} />
+            {showPendingCorrections && <PendingCorrectionsBanner count={d.pendingCorrectionRequests} />}
           </div>
           <div className="grid grid-cols-1 gap-3 lg:grid-cols-[minmax(0,1.7fr)_minmax(0,1fr)]">
             <Trend d={d} />

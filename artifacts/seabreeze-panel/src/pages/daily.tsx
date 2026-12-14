@@ -7,6 +7,7 @@ import {
   type DailyHauling, type DailyHaulingGroup, type DailyScale, type GetDailyDigestParams,
 } from "@workspace/api-client-react";
 import { useAuth } from "@/lib/auth";
+import { isLeadershipRole } from "@/lib/leadership";
 import { useDepartment } from "@/lib/department";
 import { fmtDT, fmtKg, fmtNum } from "@/lib/format";
 import { useOpenTv } from "@/lib/tv";
@@ -36,7 +37,8 @@ function Figure({ label, value, icon, href, tone, testId }: { label: string; val
 
 /** The weighbridge of the day: the two shifts, the kinds of record, and what is open right now. */
 function ScaleBlock({ scale, links }: { scale: DailyScale; links: boolean }) {
-  const { canOpenCorrections, tracksTrips } = useAuth();
+  const { session, canOpenCorrections, tracksTrips } = useAuth();
+  const showPendingCorrections = !isLeadershipRole(session.user.role);
   const [, go] = useLocation();
   const total = scale.total;
   const listed = scale.onSiteVehicles;
@@ -97,9 +99,11 @@ function ScaleBlock({ scale, links }: { scale: DailyScale; links: boolean }) {
       </Section>
 
       <Section title={t("daily.open.title")} extra={<span className="text-[11.5px] text-[#73849a]">{t("daily.open.note")}</span>} className="break-inside-avoid" testId="daily-open">
-        <div className="grid grid-cols-1 gap-3 px-4 pb-3 sm:grid-cols-2">
+        <div className={cn("grid grid-cols-1 gap-3 px-4 pb-3", showPendingCorrections && "sm:grid-cols-2")}>
           <Figure label={t("daily.open.onSite", { n: scale.vehiclesOnSite })} value={n(scale.vehiclesOnSite)} icon={<Truck size={17} />} href={links && tracksTrips ? "/on-site" : undefined} tone="blue" testId="daily-onsite" />
-          <Figure label={t("daily.open.pending", { n: scale.pendingCorrectionRequests })} value={n(scale.pendingCorrectionRequests)} icon={<ClipboardCheck size={17} />} href={links && canOpenCorrections ? "/corrections" : undefined} tone="amber" testId="daily-pending" />
+          {showPendingCorrections && (
+            <Figure label={t("daily.open.pending", { n: scale.pendingCorrectionRequests })} value={n(scale.pendingCorrectionRequests)} icon={<ClipboardCheck size={17} />} href={links && canOpenCorrections ? "/corrections" : undefined} tone="amber" testId="daily-pending" />
+          )}
         </div>
         {listed.length > 0 && (
           <>
