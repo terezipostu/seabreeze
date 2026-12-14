@@ -22,6 +22,7 @@ import {
   haulingMatchReviewsTable,
   haulingOperationSourcesTable,
   haulingOperationsTable,
+  haulingProjectsTable,
   haulingReceiptsTable,
   importRowsTable,
   importSheetsTable,
@@ -53,6 +54,7 @@ import {
 export type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
 
 const R = haulingReceiptsTable;
+const P = haulingProjectsTable;
 const H = haulingHistoryRowsTable;
 const C = contractorReportRowsTable;
 const F = contractorReportFilesTable;
@@ -65,6 +67,13 @@ const D = haulingMatchDecisionsTable;
 const LOCK_KEY = 29060001;
 const WRITE_CHUNK = 500;
 const DAYS_PER_TRANSACTION = 10;
+
+// A receipt can retain an old spelling even after ADS renames the project,
+// especially when it is no longer returned by ADS. Only the operation label
+// follows the exact project ID. Preserve unnamed receipts and the original
+// receipt text used for matching, review fingerprints and source details.
+const LIVE_PROJECT_NAME = sql<string | null>`case when ${R.projectName} is not null
+  then coalesce(nullif(${P.name}, ''), ${R.projectName}) end`;
 
 /** Everything of a receipt an operation is written from; when it changes, the day is resolved again. */
 const LIVE_STAMP = sql<string>`md5(row(${R.receiptNo}, ${R.unloadedAt}, ${R.plateNumber}, ${R.driverName}, ${R.isCardless}, ${R.cardNo}, ${R.projectExtId}, ${R.projectName}, ${R.transportTypeExtId}, ${R.transportTypeName}, ${R.quantity}, ${R.unitName}, ${R.pointExtId}, ${R.pointName}, ${R.shiftExtId}, ${R.shiftNo}, ${R.operatorName}, ${R.peredokExtId}, ${R.peredokName}, ${R.printCount}, ${R.note}, ${R.missingSince})::text)`;
@@ -230,8 +239,11 @@ async function loadDay(tx: Tx | typeof db, day: string): Promise<{ src: DaySourc
   const buckets: Buckets = new Map();
   const bucket = (plate: string): BucketInput => bucketOf(buckets, plate);
 
-  for (const { row, stamp } of await tx.select({ row: R, stamp: LIVE_STAMP }).from(R).where(and(gte(R.unloadedAt, from), lt(R.unloadedAt, to)))) {
-    src.live.set(row.id, { row, stamp });
+  const receipts = await tx.select({ row: R, stamp: LIVE_STAMP, projectName: LIVE_PROJECT_NAME })
+    .from(R).leftJoin(P, eq(P.extId, R.projectExtId))
+    .where(and(gte(R.unloadedAt, from), lt(R.unloadedAt, to)));
+  for (const { row, stamp, projectName } of receipts) {
+    src.live.set(row.id, { row: { ...row, projectName }, stamp });
     const source: LiveSource = {
       kind: "live",
       id: row.id,
@@ -475,7 +487,7 @@ export async function refreshDays(days: Iterable<string | null | undefined>): Pr
 
 const LOCAL_DAY = sql<string>`to_char(${R.unloadedAt} + interval '4 hours', 'YYYY-MM-DD')`;
 
-/** Days whose receipts are new, changed or gone since their operations were written. */
+/** Include catalog-only renames even when the receipt sync returned no changes. */
 export async function liveChangedDays(): Promise<string[]> {
   // One DB round trip and one statement snapshot for the two existing scans.
   // PostgreSQL JSON scalar encoding gives ISO timestamp/date strings without
@@ -484,7 +496,9 @@ export async function liveChangedDays(): Promise<string[]> {
     select to_json(${R.unloadedAt}) as at, to_json(${O.day}) as old_day
     from ${R}
     left join ${O} on ${O.primaryKind} = ${"live"} and ${O.primaryId} = ${R.id}
+    left join ${P} on ${P.extId} = ${R.projectExtId}
     where ${O.id} is null or ${O.liveStamp} is distinct from ${LIVE_STAMP}
+      or ${O.projectName} is distinct from ${LIVE_PROJECT_NAME}
     union all
     select null::json, to_json(${O.day})
     from ${O}

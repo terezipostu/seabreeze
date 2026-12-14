@@ -1264,6 +1264,56 @@ describe("Panelin gördüyü", () => {
     await new Promise<void>((resolve) => server.close(() => resolve()));
   });
 
+  test("Haradan: ADS layihəsinin adı dəyişəndə köhnə və mənbədən çıxmış çeklər bir seçimdə qalır", async () => {
+    await fresh();
+    const oldName = "Busines District";
+    const newName = "Business District";
+    const project = src(source.data.projects, 1);
+    project["name"] = oldName;
+    for (const row of source.data.receipts) if (Number(row["projectId"]) === 1) row["projectName"] = oldName;
+    assert.equal((await read())?.status, "ok");
+    const prior = await queries.listReceipts({ ...PERIOD, project: oldName }, 1, 50);
+    assert.equal(prior.trips, 11);
+
+    // One receipt disappears before the correction. The others keep their original text.
+    source.data.receipts = without(source.data.receipts, 10_001);
+    assert.equal((await read())?.status, "ok");
+    project["name"] = newName;
+    assert.equal((await read())?.status, "ok");
+    const names = await call("GET", "/api/hauling/filters", "boss");
+    assert.equal(names.status, 200);
+    assert.deepEqual((names.json as { projects: string[] }).projects, [newName, "Layihə B", "Zibil sahəsi"]);
+    const params = new URLSearchParams({ ...PERIOD, project: newName });
+    const dash = await call("GET", `/api/hauling/dashboard?${params}`, "boss");
+    assert.equal(dash.status, 200);
+    assert.equal((dash.json as { unloads: number }).unloads, prior.trips);
+    const afterRename = await queries.listReceipts({ ...PERIOD, project: [newName] }, 1, 50);
+    assert.deepEqual(afterRename.items.map(r => r.id), prior.items.map(r => r.id));
+    assert.deepEqual(afterRename.totals, prior.totals);
+    assert.equal(afterRename.items.filter(r => r.missingInSource).length, 1);
+    assert.equal((await receipt("10001")).projectName, oldName);
+    assert.equal((await receipt("10002")).projectName, oldName);
+    assert.equal((await queries.overview({ ...PERIOD, project: [newName, "Layihə B"] })).trips, 21);
+
+    // A later rebuild of a single day must keep the same label for both receipt spellings.
+    src(source.data.receipts, 10_002)["projectName"] = newName;
+    assert.equal((await read())?.status, "ok");
+    assert.equal((await queries.overview({ ...PERIOD, project: newName })).trips, prior.trips);
+    assert.equal((await queries.overview({ ...PERIOD, project: oldName })).trips, 0);
+    assert.equal((await queries.overview(PERIOD)).trips, 24);
+    const { liveChangedDays } = await import("./operations/resolve");
+    assert.deepEqual(await liveChangedDays(), [], "adi təkrar sinxronizasiya eyni günləri yenidən hesablamır");
+
+    // A missing ID or a nameless catalog entry is not evidence of a rename.
+    src(source.data.receipts, 10_003)["projectId"] = null;
+    src(source.data.receipts, 10_003)["projectName"] = oldName;
+    src(source.data.projects, 2)["name"] = null;
+    assert.equal((await read())?.status, "ok");
+    assert.equal((await queries.overview({ ...PERIOD, project: oldName })).trips, 1);
+    assert.equal((await queries.overview({ ...PERIOD, project: newName })).trips, 11);
+    assert.equal((await queries.overview({ ...PERIOD, project: "Layihə B" })).trips, 9);
+  });
+
   test("vəziyyət bir sözdür: nə vaxt, nə ünvan, nə mənbənin adı", async () => {
     await fresh();
     assert.deepEqual((await call("GET", "/api/hauling/status", "boss")).json, { state: "pending" });
