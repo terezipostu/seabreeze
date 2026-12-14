@@ -208,26 +208,6 @@ function Breakdown({ d, report }: { d: DashboardSummary; report: (kind: "company
   );
 }
 
-function Leaders({ d }: { d: DashboardSummary }) {
-  const items: [string, string, string][] = [
-    [t("dash.topMaterial"), d.topMaterial?.label ?? "—", d.topMaterial ? `${fmtTon(d.topMaterial.netKg)} ${t("common.ton")}` : ""],
-    [t("dash.topProjectMaterial"), d.topProjectMaterial ? `${d.topProjectMaterial.projectName} · ${d.topProjectMaterial.productName}` : "—", d.topProjectMaterial ? `${fmtTon(d.topProjectMaterial.netKg)} ${t("common.ton")}` : ""],
-    [t("dash.activeCompany"), d.mostActiveCompany?.label ?? "—", d.mostActiveCompany ? t("common.trips", { n: d.mostActiveCompany.count }) : ""],
-    [t("dash.activeProject"), d.mostActiveProject?.label ?? "—", d.mostActiveProject ? t("common.trips", { n: d.mostActiveProject.count }) : ""],
-  ];
-  return (
-    <div className="grid grid-cols-1 gap-3 rounded-lg border border-[#dce5ef] bg-[#eaf1fb] py-3 sm:grid-cols-2 xl:grid-cols-4 xl:gap-0 xl:divide-x xl:divide-[#dce6f1]">
-      {items.map(([label, value, total], i) => (
-        <div className="min-w-0 px-4" key={label} data-testid={`leader-${i}`}>
-          <div className="mb-1.5 text-[10.5px] text-[#6b809a]">{label}</div>
-          <div className="truncate text-[12.5px] font-semibold">{value}</div>
-          <div className="mt-1 text-[11.5px] font-bold text-[#1e6fd9]">{total || "—"}</div>
-        </div>
-      ))}
-    </div>
-  );
-}
-
 function DashSkeleton() {
   return (
     <div className="space-y-3" data-testid="state-loading">
@@ -291,7 +271,7 @@ function ManagementDashboard() {
           </div>
           <DashboardTail
             belowFold={scaleDetailsBelowFold(window.innerWidth, window.innerHeight, d.last7Days.length, d.recentRecords.length)}
-            height={wide ? 460 : 1010}
+            height={wide ? 350 : 700}
           >
             <div className="grid grid-cols-1 gap-3 lg:grid-cols-[minmax(0,1.7fr)_minmax(0,1fr)]">
               <Section title={t("dash.recent")} extra={<Link href="/records" className="text-[11.5px] font-semibold text-[#1e6fd9]" data-testid="link-all-records">{t("dash.seeAll")} →</Link>}>
@@ -301,7 +281,6 @@ function ManagementDashboard() {
               </Section>
               <Breakdown d={d} report={(kind) => reportHref(kind, period)} />
             </div>
-            <Leaders d={d} />
             <div className="flex items-center justify-between text-[10.5px] text-[#8a9bb0]">
               <span>{t("dash.footer")}</span>
               <Link className="text-[#1e6fd9]" href="/records/new">{t("nav.newRecord")} →</Link>
