@@ -1,7 +1,7 @@
 /**
  * The daily digest («Gündəlik icmal») and the wall screen («TV ekranı»).
  *
- * The digest is about one operational day: from 08:00 of the chosen day to
+ * The scale digest is about one operational day: from 08:00 of the chosen day to
  * 08:00 of the next, in two shifts — 08:00–20:00 and 20:00–08:00. 07:59 is
  * still the night shift of the day before.
  *
@@ -10,8 +10,7 @@
  *    the historical Excel — belongs to no shift: it is shown apart, on the
  *    calendar day it carries. So every record is in the digest of exactly one
  *    day, and the digest's total is the two shifts plus those rows.
- *  - A hauling operation goes the same way by the time of its unloading; an
- *    operation known by its day only is shown apart.
+ *  - The hauling digest uses the calendar day of the operation, as on the hauling dashboard.
  *  - Everything else is counted as everywhere: cancelled records outside the
  *    figures, the three kinds of weight in three figures, a quantity only
  *    within its unit, a name as it is written.
@@ -24,7 +23,8 @@
  * here writes.
  */
 import { sharedRead } from "../shared-read";
-import { and, asc, eq, gte, isNull, lt, lte, or, sql, type SQL } from "drizzle-orm";
+import type { ReportScopeParameter } from "@workspace/api-zod";
+import { and, asc, eq, gte, lte, sql, type SQL } from "drizzle-orm";
 import { db, recordsTable, correctionRequestsTable, haulingOperationsTable, OPERATION_TYPES, type OperationType, type User } from "@workspace/db";
 import { RECORD_MEASURES, bucketFigures, exitedBetween, lastSevenDays } from "../record-measures";
 import { writtenName } from "../record-filters";
@@ -45,9 +45,6 @@ export const SHIFT_LABELS: Record<ShiftKey, string> = {
   untimed: "Vaxtı göstərilməyən",
 };
 const NOT_GIVEN = "Göstərilməyib";
-
-/** Which departments' figures the caller may see. */
-export type DigestAccess = { scale: boolean; hauling: boolean };
 
 /** The operational day a moment belongs to — the Baku day whose 08:00 opened it. */
 export function operationalDayOf(moment: Date): string {
@@ -151,14 +148,6 @@ async function scaleDigest(w: Window, user: Pick<User, "role">) {
 
 // ---------------------------------------------------------------- hauling
 
-function operationShift(w: Window): SQL<ShiftKey | null> {
-  return sql<ShiftKey | null>`case
-    when ${R.unloadedAt} >= ${w.dayStart} and ${R.unloadedAt} < ${w.nightStart} then 'day'
-    when ${R.unloadedAt} >= ${w.nightStart} and ${R.unloadedAt} < ${w.end} then 'night'
-    when ${R.unloadedAt} is null and ${R.day} = ${w.date} then 'untimed'
-  end`;
-}
-
 type NamedTotals = { label: string; trips: number; totals: UnitTotal[] };
 
 /** Groups by a name: the busiest first, the operations that give no name last. */
@@ -167,23 +156,18 @@ function named(groups: UnitTotalGroup[]): NamedTotals[] {
   return [...groups.filter((g) => g.key !== null), ...groups.filter((g) => g.key === null)].map(row);
 }
 
-async function haulingDigest(w: Window, calendarDay = false) {
-  const ofTheDay = calendarDay ? eq(R.day, w.date) : or(and(gte(R.unloadedAt, w.dayStart), lt(R.unloadedAt, w.end)), and(isNull(R.unloadedAt), eq(R.day, w.date)))!;
+async function haulingDigest(date: string) {
+  const ofTheDay = eq(R.day, date);
   const [whole, groups] = await Promise.all([
     operationTotals(ofTheDay),
     unitBreakdowns(ofTheDay, {
       byPoint: writtenName(R.pointName),
       byProject: writtenName(R.projectName),
       byContractor: writtenName(R.contractorName),
-      shifts: calendarDay ? null : operationShift(w),
     }),
   ]);
-  const perShift = new Map(groups.shifts.map((g) => [g.key, g]));
-  const shifts = (["day", "night", "untimed"] as const)
-    .filter((key) => !calendarDay && (key !== "untimed" || perShift.has(key)))
-    .map((key) => ({ key, label: SHIFT_LABELS[key], trips: perShift.get(key)?.trips ?? 0, totals: perShift.get(key)?.totals ?? [] }));
   return {
-    shifts,
+    shifts: [],
     trips: whole.trips,
     vehicles: whole.vehicles,
     totals: whole.totals,
@@ -196,18 +180,16 @@ async function haulingDigest(w: Window, calendarDay = false) {
 
 // ---------------------------------------------------------------- the digest
 
-/**
- * The digest of the operational day that starts on `date`; without a date —
- * of the one that is running at `now`.
- */
-export async function dailyDigest(date: string | undefined, user: Pick<User, "role">, access: DigestAccess, now: Date, haulingOnly = false) {
-  const currentDate = haulingOnly ? bakuDateString(now) : operationalDayOf(now);
-  const w = operationalWindow(isValidDateString(date) ? date : currentDate);
-  const [scale, hauling] = await Promise.all([
-    access.scale && !haulingOnly ? sharedRead(["daily-scale", user.role, w.date], () => scaleDigest(w, user)) : null,
-    access.hauling ? sharedRead(["daily-hauling", user.role, w.date, haulingOnly], () => haulingDigest(w, haulingOnly)) : null,
-  ]);
-  return { date: w.date, currentDate, scale, hauling };
+/** Only the selected department is queried, even for accounts with access to both. */
+export async function dailyDigest(date: string | undefined, user: Pick<User, "role">, scope: ReportScopeParameter, now: Date) {
+  const currentDate = scope === "hauling" ? bakuDateString(now) : operationalDayOf(now);
+  const day = isValidDateString(date) ? date : currentDate;
+  if (scope === "hauling") {
+    const hauling = await sharedRead(["daily-hauling", user.role, day], () => haulingDigest(day));
+    return { date: day, currentDate, scale: null, hauling };
+  }
+  const scale = await sharedRead(["daily-scale", user.role, day], () => scaleDigest(operationalWindow(day), user));
+  return { date: day, currentDate, scale, hauling: null };
 }
 
 // ---------------------------------------------------------------- the wall screen
@@ -257,13 +239,14 @@ async function haulingBoard(date: string, days: string[]) {
   };
 }
 
-/** Today and the six days before it, for each department the caller may enter. */
-export async function tvBoard(user: Pick<User, "role">, access: DigestAccess, now: Date) {
+/** Today and the six days before it for one wall screen. */
+export async function tvBoard(user: Pick<User, "role">, scope: ReportScopeParameter, now: Date) {
   const date = bakuDateString(now);
   const days = lastSevenDays(date);
-  const [scale, hauling] = await Promise.all([
-    access.scale ? sharedRead(["tv-scale", user.role, date], () => scaleBoard(date, days, user)) : null,
-    access.hauling ? sharedRead(["tv-hauling", user.role, date], () => haulingBoard(date, days)) : null,
-  ]);
-  return { date, scale, hauling };
+  if (scope === "hauling") {
+    const hauling = await sharedRead(["tv-hauling", user.role, date], () => haulingBoard(date, days));
+    return { date, scale: null, hauling };
+  }
+  const scale = await sharedRead(["tv-scale", user.role, date], () => scaleBoard(date, days, user));
+  return { date, scale, hauling: null };
 }

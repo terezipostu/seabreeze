@@ -2,9 +2,9 @@ import { useEffect } from "react";
 import { type Query, type QueryClient, useQueryClient } from "@tanstack/react-query";
 
 const scopes = {
-  scale: /^\/api\/(records|correction-requests|dashboard|reports\/daily)(\/|$)/,
+  scale: /^\/api\/(records|correction-requests|dashboard)(\/|$)/,
   requests: /^\/api\/(bot\/requests|warehouse|my\/requests|cargo|dashboard\/navigation)(\/|$)/,
-  hauling: /^\/api\/(hauling\/(?!contractor-reports)|reports\/daily)/,
+  hauling: /^\/api\/hauling\/(?!contractor-reports)/,
 };
 type Topic = keyof typeof scopes;
 let connectedAt: number | undefined;
@@ -26,7 +26,11 @@ export function onLiveReady(listener: () => void) {
 
 export const liveInterval = (fallbackMs: number) => () => isLive() ? Math.max(60_000, fallbackMs) : fallbackMs;
 
-export function affected(key: unknown, topics: string[]) {
+export function affected(key: unknown, topics: string[], params?: unknown) {
+  if (key === "/api/reports/daily" || key === "/api/reports/tv") {
+    const scope = params && typeof params === "object" && "scope" in params ? params.scope : "scale";
+    return (scope === "scale" || scope === "hauling") && topics.includes(scope);
+  }
   return typeof key === "string" && topics.some(t =>
     Object.hasOwn(scopes, t) && scopes[t as Topic].test(key));
 }
@@ -62,7 +66,7 @@ export function createLiveRefresh(client: QueryClient) {
   return {
     refresh(topics = Object.keys(scopes)) {
       for (const query of cache.getAll()) {
-        if (!affected(query.queryKey[0], topics)) continue;
+        if (!affected(query.queryKey[0], topics, query.queryKey[1])) continue;
         // A speculative first visit has no previous screen to preserve.
         // Drop it (including an unfinished read) instead of flashing known
         // stale figures on entry. Mounted screens keep their trailing refresh.

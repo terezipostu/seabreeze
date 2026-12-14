@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { CheckCircle2 } from "lucide-react";
 import {
-  getListHaulingMatchReviewsQueryKey, useDecideHaulingMatchReviews, useListHaulingMatchReviews,
+  getGetDailyDigestQueryKey, getListHaulingMatchReviewsQueryKey, useDecideHaulingMatchReviews, useListHaulingMatchReviews,
   type HaulingMatchDecision, type HaulingMatchReview,
 } from "@workspace/api-client-react";
 import { Btn, EmptyState, ErrorState, FormError, Modal, ModalFooter, Page, Pager, SkeletonRows } from "@/components/sb/ui";
@@ -67,7 +67,8 @@ export default function Reviews() {
           setPending(null);
           setPicked(new Set());
           // A decision changes what the lists and the reports of the department count.
-          void qc.invalidateQueries({ predicate: (q) => typeof q.queryKey[0] === "string" && ((q.queryKey[0].startsWith("/api/hauling/") || q.queryKey[0] === "/api/reports/daily") || q.queryKey[0].startsWith("/api/import")) });
+          void qc.invalidateQueries({ queryKey: getGetDailyDigestQueryKey({ scope: "hauling" }) });
+          void qc.invalidateQueries({ predicate: (q) => typeof q.queryKey[0] === "string" && (q.queryKey[0].startsWith("/api/hauling/") || q.queryKey[0].startsWith("/api/import")) });
         },
         onError: (e) => {
           setErr(apiErrorMessage(e));

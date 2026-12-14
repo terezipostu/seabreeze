@@ -145,7 +145,7 @@ function Router() {
         <Switch>
           <Route path="/" component={Home} />
           <Route path="/daily">
-            <Guard perms={['dashboard.full', 'hauling.view']}><Daily /></Guard>
+            <Guard perms={['dashboard.full']}><Daily /></Guard>
           </Route>
           <Route path="/reports">
             <Guard perms={['dashboard.full']}><Reports /></Guard>
@@ -285,13 +285,6 @@ function DepartmentGate() {
   );
 }
 
-/**
- * «TV ekranı» belongs to no department and is drawn without a menu, so its
- * address is looked at before the department is: inside a department it would
- * be an unknown address (Daşınma sends such an address back to its own panel).
- * It opens for an account that may see the figures of either department; any
- * other account falls through to the usual screens.
- */
 export default function SignedIn() {
   // The public entry can render without loading the panel's dialog controls.
   const { confirmLogout } = useAuth();
@@ -316,17 +309,22 @@ export default function SignedIn() {
 function AuthenticatedRoutes() {
   useEntryReady();
   const [location] = useLocation();
-  const { canAny, session } = useAuth();
-  const monitor = location !== TV_PATH;
+  const { can, session } = useAuth();
+  const { department } = useDepartment();
+  // The full-screen route has no shell, but still belongs to a single department.
+  const tvScope = location === TV_PATH && (
+    (department === 'scale' && can('dashboard.full')) || (department === 'hauling' && can('hauling.view'))
+  ) ? department : null;
+  const monitor = !tvScope;
   useLiveUpdates(monitor);
   useEffect(() => {
     return monitor ? observePanel(import.meta.env.BASE_URL) : undefined;
   }, [monitor, session.user.id]);
-  if (location === TV_PATH && canAny('dashboard.full', 'hauling.view')) {
+  if (tvScope) {
     return (
       <RoutedErrorBoundary>
         <Suspense fallback={<div className="fixed inset-0 bg-[#0b1f3a]" />}>
-          <Tv />
+          <Tv key={tvScope} scope={tvScope} />
         </Suspense>
       </RoutedErrorBoundary>
     );

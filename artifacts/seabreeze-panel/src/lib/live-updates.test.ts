@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { QueryClient, QueryObserver } from "@tanstack/react-query";
+import { getGetDailyDigestQueryKey, getGetTvBoardQueryKey } from "@workspace/api-client-react";
 import { readFreshness, affected, createLiveRefresh, liveInterval } from "./live-updates";
 
 test("live hints select only their read models and fail back to polling", () => {
@@ -15,6 +16,34 @@ test("live hints select only their read models and fail back to polling", () => 
   assert.ok(!affected("/api/hauling/contractor-reports", ["hauling"]));
   assert.ok(!affected("/api/auth/me", ["requests", "scale", "hauling", "__proto__"]));
   assert.ok(!affected("/api/records", ["hauling"]));
+});
+
+test("daily and TV updates stay with the department that changed", () => {
+  for (const path of ["/api/reports/daily", "/api/reports/tv"]) {
+    assert.ok(affected(path, ["scale"], { scope: "scale", date: "2026-03-10" }));
+    assert.ok(!affected(path, ["hauling"], { scope: "scale" }));
+    assert.ok(affected(path, ["hauling"], { scope: "hauling" }));
+    assert.ok(!affected(path, ["scale"], { scope: "hauling" }));
+    assert.ok(!affected(path, ["requests"], { scope: "hauling" }));
+  }
+});
+
+test("live updates invalidate only the matching daily and TV cache entries", () => {
+  const client = new QueryClient();
+  const updates = createLiveRefresh(client);
+  const keys = (scope: "scale" | "hauling") => [
+    getGetDailyDigestQueryKey({ scope }), getGetDailyDigestQueryKey({ scope, date: "2026-03-10" }),
+    getGetTvBoardQueryKey({ scope }),
+  ];
+  try {
+    for (const queryKey of [...keys("scale"), ...keys("hauling")]) client.setQueryData(queryKey, 1);
+    updates.refresh(["hauling"]);
+    for (const key of keys("scale")) assert.equal(client.getQueryState(key)?.isInvalidated, false);
+    for (const key of keys("hauling")) assert.equal(client.getQueryState(key)?.isInvalidated, true);
+  } finally {
+    updates.dispose();
+    client.clear();
+  }
 });
 
 const tick = () => new Promise<void>(resolve => setTimeout(resolve, 0));

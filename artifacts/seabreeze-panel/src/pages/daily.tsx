@@ -4,7 +4,7 @@ import { Link, useLocation } from "wouter";
 import { ChevronLeft, ChevronRight, ClipboardCheck, MonitorPlay, Printer, Truck } from "lucide-react";
 import {
   getGetDailyDigestQueryKey, useGetDailyDigest,
-  type DailyHauling, type DailyHaulingGroup, type DailyScale, type GetDailyDigestParams,
+  type DailyHauling, type DailyHaulingGroup, type DailyScale, type GetDailyDigestParams, type ReportScopeParameter,
 } from "@workspace/api-client-react";
 import { useAuth } from "@/lib/auth";
 import { isLeadershipRole } from "@/lib/leadership";
@@ -36,7 +36,7 @@ function Figure({ label, value, icon, href, tone, testId }: { label: string; val
 }
 
 /** The weighbridge of the day: the two shifts, the kinds of record, and what is open right now. */
-function ScaleBlock({ scale, links }: { scale: DailyScale; links: boolean }) {
+function ScaleBlock({ scale }: { scale: DailyScale }) {
   const { session, canOpenCorrections, tracksTrips } = useAuth();
   const showPendingCorrections = !isLeadershipRole(session.user.role);
   const [, go] = useLocation();
@@ -100,9 +100,9 @@ function ScaleBlock({ scale, links }: { scale: DailyScale; links: boolean }) {
 
       <Section title={t("daily.open.title")} extra={<span className="text-[11.5px] text-[#73849a]">{t("daily.open.note")}</span>} className="break-inside-avoid" testId="daily-open">
         <div className={cn("grid grid-cols-1 gap-3 px-4 pb-3", showPendingCorrections && "sm:grid-cols-2")}>
-          <Figure label={t("daily.open.onSite", { n: scale.vehiclesOnSite })} value={n(scale.vehiclesOnSite)} icon={<Truck size={17} />} href={links && tracksTrips ? "/on-site" : undefined} tone="blue" testId="daily-onsite" />
+          <Figure label={t("daily.open.onSite", { n: scale.vehiclesOnSite })} value={n(scale.vehiclesOnSite)} icon={<Truck size={17} />} href={tracksTrips ? "/on-site" : undefined} tone="blue" testId="daily-onsite" />
           {showPendingCorrections && (
-            <Figure label={t("daily.open.pending", { n: scale.pendingCorrectionRequests })} value={n(scale.pendingCorrectionRequests)} icon={<ClipboardCheck size={17} />} href={links && canOpenCorrections ? "/corrections" : undefined} tone="amber" testId="daily-pending" />
+            <Figure label={t("daily.open.pending", { n: scale.pendingCorrectionRequests })} value={n(scale.pendingCorrectionRequests)} icon={<ClipboardCheck size={17} />} href={canOpenCorrections ? "/corrections" : undefined} tone="amber" testId="daily-pending" />
           )}
         </div>
         {listed.length > 0 && (
@@ -112,10 +112,10 @@ function ScaleBlock({ scale, links }: { scale: DailyScale; links: boolean }) {
               {listed.map((v) => (
                 <tr
                   key={v.recordId}
-                  tabIndex={links ? 0 : undefined}
-                  className={cn(links && "sb-click")}
-                  onClick={links ? () => go(`/records/${v.recordId}`) : undefined}
-                  onKeyDown={links ? (e) => { if (e.key === "Enter") go(`/records/${v.recordId}`); } : undefined}
+                  tabIndex={0}
+                  className="sb-click"
+                  onClick={() => go(`/records/${v.recordId}`)}
+                  onKeyDown={(e) => { if (e.key === "Enter") go(`/records/${v.recordId}`); }}
                   data-testid={`row-onsite-${v.recordId}`}
                 >
                   <Td className="font-bold tracking-[.3px]">{v.plateNumber}</Td>
@@ -155,35 +155,17 @@ function GroupTable({ title, heading, groups, testId }: { title: string; heading
   );
 }
 
-/** Daşınma of the day: trips and quantity — every unit on its own — by shift, point, project and contractor. */
-function HaulingBlock({ hauling, calendarDay = false }: { hauling: DailyHauling; calendarDay?: boolean }) {
+/** Daşınma of the day: trips and quantity — every unit on its own — by point, project and contractor. */
+function HaulingBlock({ hauling }: { hauling: DailyHauling }) {
   return (
     <div className="space-y-3" data-testid="daily-hauling">
       <h2 className="text-[17px] font-bold tracking-[-.3px]">{t("dept.hauling")}</h2>
 
-      {calendarDay ? (
-        <Section title={t("hl.rp.total")} className="break-inside-avoid" testId="daily-hauling-total">
-          <Table head={[t("hl.col.trips"), t("hl.col.quantity"), t("hl.dash.vehicles")]} right={[0, 1, 2]}>
-            <tr><Td right>{n(hauling.trips)}</Td><Td right>{totalsText(hauling.totals)}</Td><Td right>{n(hauling.vehicles)}</Td></tr>
-          </Table>
-        </Section>
-      ) : <Section title={t("daily.shifts")} className="break-inside-avoid">
-        <Table head={[t("daily.col.shift"), t("hl.col.trips"), t("hl.col.quantity")]} right={[1, 2]} testId="table-daily-hauling-shifts">
-          {hauling.shifts.map((s) => (
-            <tr key={s.key} data-testid={`row-hauling-shift-${s.key}`}>
-              <Td className="font-semibold">{s.label}</Td>
-              <Td right>{n(s.trips)}</Td>
-              <Td right>{totalsText(s.totals)}</Td>
-            </tr>
-          ))}
-          <tr className="!border-t-2 !border-[#cfdbe9] bg-[#f4f7fb] font-bold" data-testid="row-hauling-shift-total">
-            <Td>{t("hl.rp.total")}</Td>
-            <Td right>{n(hauling.trips)}</Td>
-            <Td right>{totalsText(hauling.totals)}</Td>
-          </tr>
+      <Section title={t("hl.rp.total")} className="break-inside-avoid" testId="daily-hauling-total">
+        <Table head={[t("hl.col.trips"), t("hl.col.quantity"), t("hl.dash.vehicles")]} right={[0, 1, 2]}>
+          <tr><Td right>{n(hauling.trips)}</Td><Td right>{totalsText(hauling.totals)}</Td><Td right>{n(hauling.vehicles)}</Td></tr>
         </Table>
-        <p className="border-t border-[#e7edf4] px-4 py-2 text-[11.5px] leading-[1.5] text-[#73849a]" data-testid="text-daily-vehicles">{t("daily.h.vehicles", { n: fmtNum(hauling.vehicles) })}</p>
-      </Section>}
+      </Section>
 
       <div className="grid grid-cols-1 gap-3 xl:grid-cols-3">
         <GroupTable title={t("hl.ov.byPoint")} heading={t("hl.col.point")} groups={hauling.byPoint} testId="table-daily-points" />
@@ -194,29 +176,31 @@ function HaulingBlock({ hauling, calendarDay = false }: { hauling: DailyHauling;
   );
 }
 
-/**
- * «Gündəlik icmal» — one operational day on one screen, for both departments.
- * A department's block is there only for a person who may enter it (the server
- * leaves the other one out). The same screen opens from the menu of Tərəzi and
- * of Daşınma; record links work only inside Tərəzi, where those screens are.
- */
+/** A department change discards the old query observer and its date placeholder. */
 export default function Daily() {
   const { department } = useDepartment();
-  const haulingOnly = department === "hauling";
+  if (department !== "scale" && department !== "hauling") return null;
+  return <DepartmentDaily key={department} scope={department} />;
+}
+
+function DepartmentDaily({ scope }: { scope: ReportScopeParameter }) {
+  const haulingOnly = scope === "hauling";
   const url = useUrlState();
   const openTv = useOpenTv();
 
   const chosen = isYmd(url.get("date")) ? url.get("date") : "";
-  const params: GetDailyDigestParams = { ...(chosen ? { date: chosen } : {}), ...(haulingOnly ? { scope: "hauling" as const } : {}) };
-  const q = useGetDailyDigest(params, { query: { queryKey: getGetDailyDigestQueryKey(params), refetchInterval: haulingOnly ? HAULING_REFRESH_MS : 60_000, refetchOnMount: haulingOnly ? "always" : true, placeholderData: haulingOnly ? undefined : (prev) => prev } });
+  const params: GetDailyDigestParams = { scope, ...(chosen ? { date: chosen } : {}) };
+  const q = useGetDailyDigest(params, { query: {
+    queryKey: getGetDailyDigestQueryKey(params),
+    refetchInterval: haulingOnly ? HAULING_REFRESH_MS : 60_000,
+    refetchOnMount: haulingOnly ? "always" : true,
+    placeholderData: haulingOnly ? undefined : (prev) => prev,
+  } });
   const d = q.data;
-
-  const blocks = [
-    !haulingOnly && d?.scale && <ScaleBlock key="scale" scale={d.scale} links={department === "scale"} />,
-    d?.hauling && <HaulingBlock key="hauling" hauling={d.hauling} calendarDay={haulingOnly} />,
-  ];
-  // The department the screen was opened from comes first — on paper too.
-  if (department === "hauling") blocks.reverse();
+  // Also guard against a mixed response from an older server or a cached tab.
+  const block = haulingOnly
+    ? d?.hauling && <HaulingBlock hauling={d.hauling} />
+    : d?.scale && <ScaleBlock scale={d.scale} />;
 
   const shown = haulingOnly ? (chosen || d?.date || bakuYmd()) : d?.date ?? chosen;
   const current = d?.currentDate ?? (haulingOnly ? bakuYmd() : undefined);
@@ -227,7 +211,7 @@ export default function Daily() {
     <>
     {/* Only on paper: whose document it is and when it was printed. */}
     <div className="mb-3 hidden border-b border-[#0b1f3a] pb-2 print:block">
-      <div className="text-[14.5px] font-bold">{t("app.company")} · {t("app.name")}</div>
+      <div className="text-[14.5px] font-bold">{t("app.company")} · {t(haulingOnly ? "dept.hauling" : "dept.scale")}</div>
       <div className="text-[10px] text-[#4a607a]">{t("hl.printAt", { time: fmtDT(new Date().toISOString()) })}</div>
     </div>
     <Page
@@ -235,7 +219,7 @@ export default function Daily() {
       sub={shown ? <span data-testid="text-daily-day">{haulingOnly ? fmtD(shown) : t("daily.day", { date: fmtD(shown), next: fmtD(addDays(shown, 1)) })}</span> : undefined}
       actions={
         <div className="no-print flex flex-wrap items-center gap-2">
-          <Btn onClick={() => window.print()} disabled={!d} testId="button-daily-print" title={t("hl.exp.printHint")}><Printer size={13} />{t("hl.exp.print")}</Btn>
+          <Btn onClick={() => window.print()} disabled={!block || q.isPlaceholderData || q.isError} testId="button-daily-print" title={t("hl.exp.printHint")}><Printer size={13} />{t("hl.exp.print")}</Btn>
           <Btn onClick={openTv} testId="button-open-tv"><MonitorPlay size={13} />{t("tv.open")}</Btn>
         </div>
       }
@@ -263,10 +247,10 @@ export default function Daily() {
           <SkeletonBlock className="h-[150px] w-full rounded-lg" />
           <SkeletonBlock className="h-[150px] w-full rounded-lg" />
         </div>
-      ) : q.isError || !d ? (
+      ) : q.isError || !block ? (
         <div className="sb-card"><ErrorState onRetry={() => q.refetch()} /></div>
       ) : (
-        <div className={cn("space-y-6 transition-opacity", q.isPlaceholderData && "opacity-60")}>{blocks}</div>
+        <div className={cn("space-y-6 transition-opacity", q.isPlaceholderData && "opacity-60")}>{block}</div>
       )}
     </Page>
     </>

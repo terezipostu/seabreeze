@@ -1622,13 +1622,13 @@ export interface DailyHauling {
 }
 
 export interface DailyDigest {
-  /** The day the operational day starts on (08:00), YYYY-MM-DD */
+  /** Selected operational day for scale or calendar day for hauling, YYYY-MM-DD */
   date: string;
-  /** The operational day that is running now */
+  /** Current day in the selected department */
   currentDate: string;
-  /** null when the caller has no right to the weighbridge dashboard */
+  /** Only populated for scale reports */
   scale: DailyScale | null;
-  /** null when the caller may not enter the Daşınma department */
+  /** Only populated for hauling reports */
   hauling: DailyHauling | null;
 }
 
@@ -3687,6 +3687,14 @@ export interface CurrentNotice {
   notice: PublicNotice | null;
 }
 
+export type ReportScopeParameter = typeof ReportScopeParameter[keyof typeof ReportScopeParameter];
+
+
+export const ReportScopeParameter = {
+  scale: 'scale',
+  hauling: 'hauling',
+} as const;
+
 /**
  * Inclusive, YYYY-MM-DD (Baku day)
  */
@@ -4053,9 +4061,15 @@ export type ExportScaleReportParams = {
 };
 
 export type GetDailyDigestParams = {
-  /** The day the operational day starts on, YYYY-MM-DD (default — the operational day that is running now) */
+  /** Baku date in YYYY-MM-DD, defaulting to the current day in the selected department */
   date?: string;
-  scope?: 'hauling';
+  /** One authorized department. Older requests without a scope open the scale report. */
+  scope?: ReportScopeParameter;
+};
+
+export type GetTvBoardParams = {
+  /** One authorized department. Older requests without a scope open the scale report. */
+  scope?: ReportScopeParameter;
 };
 
 export type ListImportsParams = {

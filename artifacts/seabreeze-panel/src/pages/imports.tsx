@@ -3,7 +3,7 @@ import { Link, useSearch } from "wouter";
 import { useQueryClient } from "@tanstack/react-query";
 import { Download, FileSpreadsheet, Plus, Trash2, X } from "lucide-react";
 import {
-  getGetImportQueryKey, getListImportsQueryKey,
+  getGetDailyDigestQueryKey, getGetImportQueryKey, getListImportsQueryKey,
   getListImportTypeLabelsQueryKey,
   useAttachImportFile, useDecideImportRows, useDeleteImport, useFixImportRows, useGetImport,
   useListImports, useListImportRows, useListImportTypeLabels, useListImportPeriodTotals,
@@ -82,7 +82,8 @@ function Wizard({ id, setId, onClose }: { id: number | null; setId: (id: number)
   const withdraw = useDeleteImport();
   const [dirtySheets, setDirtySheets] = useState<Set<number>>(new Set());
   const sess = useGetImport(id ?? 0, { query: { enabled: id !== null, queryKey: getGetImportQueryKey(id ?? 0), refetchInterval: (q) => (q.state.data as ImportSession | undefined)?.status === "running" ? 1000 : false } });
-  const s = sess.data;
+  // A saved link may reference an import belonging to a different department.
+  const s = sess.data?.department === department ? sess.data : undefined;
   const upload = useUploadImport();
   const attach = useAttachImportFile();
   const validate = useValidateImport();
@@ -90,17 +91,21 @@ function Wizard({ id, setId, onClose }: { id: number | null; setId: (id: number)
   const busy = upload.isPending || attach.isPending || validate.isPending || run.isPending || withdraw.isPending || s?.status === "running";
   const refresh = () => {
     if (id) void qc.invalidateQueries({ queryKey: getGetImportQueryKey(id) });
-    void qc.invalidateQueries({ queryKey: getListImportsQueryKey() });
-    void qc.invalidateQueries({ queryKey: ["/api/import-rows"] });
-    void qc.invalidateQueries({ queryKey: ["/api/dashboard/summary"] });
-    void qc.invalidateQueries({ queryKey: ["/api/records"] });
-    // What a workbook of Daşınma brings shows in the department's lists and reports.
-    if (hauling) void qc.invalidateQueries({ predicate: (q) => typeof q.queryKey[0] === "string" && (q.queryKey[0].startsWith("/api/hauling/") || q.queryKey[0] === "/api/reports/daily") });
+    void qc.invalidateQueries({ queryKey: getListImportsQueryKey({ department }) });
+    if (id) void qc.invalidateQueries({ queryKey: ["/api/import-rows", { sessionId: id }] });
+    void qc.invalidateQueries({ queryKey: getGetDailyDigestQueryKey({ scope: department }) });
+    if (hauling) {
+      void qc.invalidateQueries({ predicate: q => typeof q.queryKey[0] === "string" && q.queryKey[0].startsWith("/api/hauling/") });
+    } else {
+      void qc.invalidateQueries({ queryKey: ["/api/dashboard/summary"] });
+      void qc.invalidateQueries({ queryKey: ["/api/dashboard/construction"] });
+      void qc.invalidateQueries({ queryKey: ["/api/records"] });
+    }
   };
   useEffect(() => {
     if (s?.status === "done" || s?.status === "failed") refresh();
   }, [s?.status]); // eslint-disable-line react-hooks/exhaustive-deps
-  const received = (r: ImportSession) => { qc.setQueryData(getGetImportQueryKey(r.id), r); void qc.invalidateQueries({ queryKey: getListImportsQueryKey() }); setErr(null); };
+  const received = (r: ImportSession) => { qc.setQueryData(getGetImportQueryKey(r.id), r); void qc.invalidateQueries({ queryKey: getListImportsQueryKey({ department }) }); setErr(null); };
   const fail = (e: unknown) => setErr(apiErrorMessage(e));
   const doUpload = () => {
     if (!file) return;

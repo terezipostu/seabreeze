@@ -5,7 +5,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { Maximize2, WifiOff } from "lucide-react";
 import {
   getGetMeQueryKey, getGetTvBoardQueryKey, useGetTvBoard,
-  type TvBoard, type TvHauling, type TvScale,
+  type TvBoard, type TvHauling, type TvScale, type ReportScopeParameter,
 } from "@workspace/api-client-react";
 import { useOffline } from "@/lib/offline/hooks";
 import { apiStatus, fmtNum, fmtTon } from "@/lib/format";
@@ -132,16 +132,16 @@ function HaulingWeek({ hauling, today }: { hauling: TvHauling; today: string }) 
 
 type TvPage = { id: string; title: string; body: ReactNode };
 
-/** The pages a board gives: a department the signed-in account may not enter has none. */
-function pagesOf(board: TvBoard): TvPage[] {
+/** Rotate today and the week for the active department, even on a legacy response. */
+function pagesOf(board: TvBoard, scope: ReportScopeParameter): TvPage[] {
   const today = t("tv.today", { date: fmtD(board.date) });
   const week = t("tv.week");
   const pages: TvPage[] = [];
-  if (board.scale) {
+  if (scope === "scale" && board.scale) {
     pages.push({ id: "scale-today", title: `${t("dept.scale")} · ${today}`, body: <ScaleToday scale={board.scale} /> });
     pages.push({ id: "scale-week", title: `${t("dept.scale")} · ${week}`, body: <ScaleWeek scale={board.scale} today={board.date} /> });
   }
-  if (board.hauling) {
+  if (scope === "hauling" && board.hauling) {
     pages.push({ id: "hauling-today", title: `${t("dept.hauling")} · ${today}`, body: <HaulingToday hauling={board.hauling} /> });
     pages.push({ id: "hauling-week", title: `${t("dept.hauling")} · ${week}`, body: <HaulingWeek hauling={board.hauling} today={board.date} /> });
   }
@@ -209,12 +209,12 @@ function useStillPointer(ms: number): boolean {
  *
  * Esc, a click or a touch leads back to the panel; so does leaving full screen.
  */
-export default function Tv() {
+export default function Tv({ scope }: { scope: ReportScopeParameter }) {
   const [, go] = useLocation();
   const qc = useQueryClient();
   const { online } = useOffline();
-  const q = useGetTvBoard({
-    query: { queryKey: getGetTvBoardQueryKey(), refetchInterval: REFRESH_MS, refetchIntervalInBackground: true, retry: false },
+  const q = useGetTvBoard({ scope }, {
+    query: { queryKey: getGetTvBoardQueryKey({ scope }), refetchInterval: REFRESH_MS, refetchIntervalInBackground: true, retry: false },
   });
 
   // A session that ended, or a right that was taken away: the account is asked about again, and the sign-in or the panel takes over.
@@ -235,8 +235,8 @@ export default function Tv() {
     const origin = window.history.state as Partial<TvOrigin> | null;
     // Opened from a screen of the panel — back to that screen; opened by its own address — to the panel.
     if (typeof origin?.from === "string") window.history.back();
-    else go("/", { replace: true });
-  }, [go]);
+    else go(scope === "hauling" ? "/dasinma" : "/", { replace: true });
+  }, [go, scope]);
 
   const [full, setFull] = useState(() => !!document.fullscreenElement);
   useEffect(() => {
@@ -253,7 +253,7 @@ export default function Tv() {
   }, [exit]);
 
   const board = q.data;
-  const pages = board ? pagesOf(board) : [];
+  const pages = board ? pagesOf(board, scope) : [];
   const count = pages.length;
   const [turn, setTurn] = useState(0);
   useEffect(() => {

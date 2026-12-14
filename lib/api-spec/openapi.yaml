@@ -1625,19 +1625,14 @@ paths:
     get:
       operationId: getDailyDigest
       tags: [reports]
-      summary: Digest of one operational day (08:00 to 08:00 of the next day) by shift, for the departments the caller may enter
+      summary: Daily digest of the selected department only (scale operational day or hauling calendar day)
       parameters:
         - name: date
           in: query
-          description: The day the operational day starts on, YYYY-MM-DD (default — the operational day that is running now)
+          description: Baku date in YYYY-MM-DD, defaulting to the current day in the selected department
           schema:
             type: string
-        - name: scope
-          in: query
-          description: Hauling-only calendar-day digest
-          schema:
-            type: string
-            enum: [hauling]
+        - $ref: "#/components/parameters/ReportScope"
       responses:
         "200":
           description: Digest
@@ -1649,7 +1644,9 @@ paths:
     get:
       operationId: getTvBoard
       tags: [reports]
-      summary: The few figures of today and of the last seven days that the wall screen shows, for the departments the caller may enter
+      summary: Today and the last seven days on the selected department's wall screen
+      parameters:
+        - $ref: "#/components/parameters/ReportScope"
       responses:
         "200":
           description: Figures
@@ -3364,6 +3361,14 @@ paths:
         "503": { description: Not configured or retryable processing failure }
 components:
   parameters:
+    ReportScope:
+      name: scope
+      in: query
+      required: false
+      description: One authorized department. Older requests without a scope open the scale report.
+      schema:
+        type: string
+        enum: [scale, hauling]
     HaulingDateFrom:
       name: dateFrom
       in: query
@@ -5454,17 +5459,17 @@ components:
       properties:
         date:
           type: string
-          description: The day the operational day starts on (08:00), YYYY-MM-DD
+          description: Selected operational day for scale or calendar day for hauling, YYYY-MM-DD
         currentDate:
           type: string
-          description: The operational day that is running now
+          description: Current day in the selected department
         scale:
-          description: null when the caller has no right to the weighbridge dashboard
+          description: Only populated for scale reports
           oneOf:
             - $ref: "#/components/schemas/DailyScale"
             - type: "null"
         hauling:
-          description: null when the caller may not enter the Daşınma department
+          description: Only populated for hauling reports
           oneOf:
             - $ref: "#/components/schemas/DailyHauling"
             - type: "null"

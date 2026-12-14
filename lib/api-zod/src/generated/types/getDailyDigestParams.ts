@@ -5,9 +5,11 @@
  * SeaBreeze Construction — Dolğu, Daşınma və Tərəzi Nəzarəti Departamenti (weighbridge checkpoint) API. Interface language: the panel sends `X-Language: az | ru` with every request. Error messages and the names the server itself words (roles, record types, statuses, fields, reports, reasons) are answered in that language; without the header the signed-in account's language is used, then Azerbaijani. Entered data, journal texts, Excel exports and bot messages are never translated.
  * OpenAPI spec version: 0.1.0
  */
+import type { ReportScopeParameter } from './reportScopeParameter';
 
 export type GetDailyDigestParams = {
-  /** The day the operational day starts on, YYYY-MM-DD (default — the operational day that is running now) */
+  /** Baku date in YYYY-MM-DD, defaulting to the current day in the selected department */
   date?: string;
-  scope?: 'hauling';
+  /** One authorized department. Older requests without a scope open the scale report. */
+  scope?: ReportScopeParameter;
 };

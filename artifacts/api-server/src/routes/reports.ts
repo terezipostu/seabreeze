@@ -5,7 +5,9 @@ import {
   ExportScaleReportQueryParams,
   GetDailyDigestQueryParams,
   GetDailyDigestResponse,
+  GetTvBoardQueryParams,
   GetTvBoardResponse,
+  type ReportScopeParameter,
 } from "@workspace/api-zod";
 import type { User } from "@workspace/db";
 import { can, requirePermission } from "../lib/auth";
@@ -13,7 +15,7 @@ import { logFromRequest } from "../lib/activity";
 import { getSettings } from "../lib/settings";
 import { periodText, scaleReport, scaleReportExport, type ScaleReportKind } from "../lib/reports/scale";
 import { streamScaleReportXlsx } from "../lib/reports/excel";
-import { dailyDigest, tvBoard, type DigestAccess } from "../lib/reports/daily";
+import { dailyDigest, tvBoard } from "../lib/reports/daily";
 import { dateProblem } from "../lib/time";
 
 const router: IRouter = Router();
@@ -37,8 +39,11 @@ const FILE_SLUG: Record<ScaleReportKind, string> = {
   discrepancies: "uygunsuzluq",
 };
 
-/** A department's block is built only for a person who may enter that department. */
-const accessOf = (user: User): DigestAccess => ({ scale: can(user, "dashboard.full"), hauling: can(user, "hauling.view") });
+// Permissions authorize a single requested scope. Never union the figures of
+// every department a manager can open. Legacy unscoped requests are Tərəzi.
+function mayRead(user: User, scope: ReportScopeParameter) {
+  return can(user, scope === "scale" ? "dashboard.full" : "hauling.view");
+}
 
 router.get("/reports/scale", reader, async (req, res): Promise<void> => {
   const q = GetScaleReportQueryParams.safeParse(req.query);
@@ -88,24 +93,35 @@ router.get("/reports/scale/export", reader, exporter, async (req: Request, res: 
 
 router.get("/reports/daily", eitherDepartment, async (req, res): Promise<void> => {
   const q = GetDailyDigestQueryParams.safeParse(req.query);
-  const dateError = q.success ? dateProblem(q.data) : null;
+  if (!q.success) {
+    res.status(400).json({ error: BAD_REQUEST });
+    return;
+  }
+  const dateError = dateProblem(q.data);
   if (dateError) {
     res.status(400).json({ error: dateError });
     return;
   }
-  const user = req.user!;
-  const haulingOnly = q.success && q.data.scope === "hauling";
-  const access = accessOf(user);
-  if (haulingOnly && !access.hauling) {
+  const scope = q.data.scope ?? "scale";
+  if (!mayRead(req.user!, scope)) {
     res.status(403).json({ error: BAD_REQUEST });
     return;
   }
-  res.json(GetDailyDigestResponse.parse(await dailyDigest(q.success ? q.data.date : undefined, user, haulingOnly ? { scale: false, hauling: true } : access, new Date(), haulingOnly)));
+  res.json(GetDailyDigestResponse.parse(await dailyDigest(q.data.date, req.user!, scope, new Date())));
 });
 
 router.get("/reports/tv", eitherDepartment, async (req, res): Promise<void> => {
-  const user = req.user!;
-  res.json(GetTvBoardResponse.parse(await tvBoard(user, accessOf(user), new Date())));
+  const q = GetTvBoardQueryParams.safeParse(req.query);
+  if (!q.success) {
+    res.status(400).json({ error: BAD_REQUEST });
+    return;
+  }
+  const scope = q.data.scope ?? "scale";
+  if (!mayRead(req.user!, scope)) {
+    res.status(403).json({ error: BAD_REQUEST });
+    return;
+  }
+  res.json(GetTvBoardResponse.parse(await tvBoard(req.user!, scope, new Date())));
 });
 
 export default router;

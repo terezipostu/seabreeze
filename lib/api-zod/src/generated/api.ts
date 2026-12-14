@@ -2769,16 +2769,16 @@ export const ExportScaleReportResponse = zod.unknown()
 
 
 /**
- * @summary Digest of one operational day (08:00 to 08:00 of the next day) by shift, for the departments the caller may enter
+ * @summary Daily digest of the selected department only (scale operational day or hauling calendar day)
  */
 export const GetDailyDigestQueryParams = zod.object({
-  "date": zod.coerce.string().optional().describe('The day the operational day starts on, YYYY-MM-DD (default — the operational day that is running now)'),
-  "scope": zod.literal("hauling").optional()
+  "date": zod.coerce.string().optional().describe('Baku date in YYYY-MM-DD, defaulting to the current day in the selected department'),
+  "scope": zod.enum(['scale', 'hauling']).optional().describe('One authorized department. Older requests without a scope open the scale report.')
 })
 
 export const GetDailyDigestResponse = zod.object({
-  "date": zod.string().describe('The day the operational day starts on (08:00), YYYY-MM-DD'),
-  "currentDate": zod.string().describe('The operational day that is running now'),
+  "date": zod.string().describe('Selected operational day for scale or calendar day for hauling, YYYY-MM-DD'),
+  "currentDate": zod.string().describe('Current day in the selected department'),
   "scale": zod.union([zod.object({
   "shifts": zod.array(zod.object({
   "key": zod.enum(['day', 'night', 'untimed']).describe('day=08:00–20:00, night=20:00–08:00, untimed=rows that carry a day and no time'),
@@ -2816,7 +2816,7 @@ export const GetDailyDigestResponse = zod.object({
   "senderCompanyName": zod.string().nullable()
 })).describe('The ones that entered first, at most 12'),
   "pendingCorrectionRequests": zod.int().describe('Correction requests waiting now')
-}),zod.null()]).describe('null when the caller has no right to the weighbridge dashboard'),
+}),zod.null()]).describe('Only populated for scale reports'),
   "hauling": zod.union([zod.object({
   "shifts": zod.array(zod.object({
   "key": zod.enum(['day', 'night', 'untimed']).describe('day=08:00–20:00, night=20:00–08:00, untimed=rows that carry a day and no time'),
@@ -2862,13 +2862,17 @@ export const GetDailyDigestResponse = zod.object({
   "trips": zod.int().describe('Receipts of this unit')
 }).describe('One line of a total. Quantities are added up only within one unit.'))
 }))
-}),zod.null()]).describe('null when the caller may not enter the Daşınma department')
+}),zod.null()]).describe('Only populated for hauling reports')
 })
 
 
 /**
- * @summary The few figures of today and of the last seven days that the wall screen shows, for the departments the caller may enter
+ * @summary Today and the last seven days on the selected department's wall screen
  */
+export const GetTvBoardQueryParams = zod.object({
+  "scope": zod.enum(['scale', 'hauling']).optional().describe('One authorized department. Older requests without a scope open the scale report.')
+})
+
 export const GetTvBoardResponse = zod.object({
   "date": zod.string().describe('Today, YYYY-MM-DD (Baku)'),
   "scale": zod.union([zod.object({

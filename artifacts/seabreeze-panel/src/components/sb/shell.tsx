@@ -98,7 +98,7 @@ export function Shell({ children }: { children: ReactNode }) {
 
   const main: NavItem[] = [
     { href: "/", label: "nav.home", icon: LayoutGrid, show: canAny("dashboard.full", "dashboard.shift") },
-    { href: "/daily", label: "nav.daily", icon: CalendarDays, show: canAny("dashboard.full", "hauling.view") },
+    { href: "/daily", label: "nav.daily", icon: CalendarDays, show: can("dashboard.full") },
     { href: "/reports", label: "nav.reports", icon: BarChart3, show: can("dashboard.full") },
     { href: "/records", label: "nav.records", icon: List, show: true },
     { href: "/on-site", label: "nav.onSite", icon: Truck, show: tracksTrips, badge: "onSite" },

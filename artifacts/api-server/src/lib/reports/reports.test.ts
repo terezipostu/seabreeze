@@ -67,11 +67,12 @@ const { streamScaleReportXlsx, REPORT_HEADER_ROWS } = await import("./excel");
 
 // ---------------------------------------------------------------- people and the server
 
-type Key = "op" | "opx" | "admin" | "boss";
+type Key = "op" | "opx" | "admin" | "boss" | "director";
 const PEOPLE: { key: Key; username: string; role: Role; fullName: string }[] = [
   { key: "op", username: "t_op", role: "op_1c", fullName: "Elçin Operator" },
   { key: "opx", username: "t_opx", role: "op_excel", fullName: "Aygün Operator" },
   { key: "admin", username: "t_admin", role: "admin", fullName: "Admin İstifadəçi" },
+  { key: "director", username: "t_director", role: "top_manager", fullName: "Üst Rəhbər" },
   { key: "boss", username: "t_boss", role: "manager", fullName: "Rəhbər Şəxs" },
 ];
 
@@ -1036,24 +1037,26 @@ describe("the daily digest", () => {
     const res = await call(`/api/reports/daily?date=${date}`, "admin");
     assert.equal(res.status, 200, date);
     assert.equal(res.json.date, date);
+    assert.equal(res.json.hauling, null);
     return res.json;
   };
 
-  test("only permitted departments issue reads, with at most three per block", async () => {
+  test("only the requested department issues reads, even with admin permissions", async () => {
     const now = baku("11.03.2026 12:00");
-    for (const access of [{ scale: true, hauling: true }, { scale: false, hauling: true }, { scale: true, hauling: false }, { scale: false, hauling: false }]) {
+    for (const scope of ["scale", "hauling"] as const) {
       for (const read of [
-        () => dailyDigest("2026-03-10", users.admin, access, now),
-        () => tvBoard(users.admin, access, now),
+        () => dailyDigest("2026-03-10", users.admin, scope, now),
+        () => tvBoard(users.admin, scope, now),
       ]) {
         let reads = 0;
         const onAcquire = () => { reads++; };
         pool.on("acquire", onAcquire);
         try {
           const report = await read();
-          assert.equal(report.scale !== null, access.scale);
-          assert.equal(report.hauling !== null, access.hauling);
-          assert.ok(reads <= 3 * (Number(access.scale) + Number(access.hauling)), `${reads} reads`);
+          assert.equal(report.scale !== null, scope === "scale");
+          assert.equal(report.hauling !== null, scope === "hauling");
+          // Hauling reads trip counts, totals per unit and a grouped breakdown.
+          assert.ok(reads <= 3, `${scope}: ${reads} reads`);
         } finally {
           pool.off("acquire", onAcquire);
         }
@@ -1063,27 +1066,20 @@ describe("the daily digest", () => {
 
   test("daily and TV reads overlap without sharing access to another department", async () => {
     const date = "2026-03-10";
-    const both = { scale: true, hauling: true };
-    const single = { scale: false, hauling: true };
-    const [full, limited, calendar, board, haulingBoard] = await Promise.all([
-      dailyDigest(date, users.admin, both, NOW),
-      dailyDigest(date, users.admin, single, NOW),
-      dailyDigest(date, users.admin, single, NOW, true),
-      tvBoard(users.admin, both, NOW),
-      tvBoard(users.admin, single, NOW),
+    const [scale, haul, scaleTv, haulTv] = await Promise.all([
+      dailyDigest(date, users.admin, "scale", NOW),
+      dailyDigest(date, users.admin, "hauling", NOW),
+      tvBoard(users.admin, "scale", NOW),
+      tvBoard(users.admin, "hauling", NOW),
     ]);
-    assert.ok(full.scale && board.scale);
-    assert.equal(limited.scale, null);
-    assert.equal(haulingBoard.scale, null);
-    assert.deepEqual(full.hauling, limited.hauling);
-    assert.deepEqual(board.hauling, haulingBoard.hauling);
-    assert.deepEqual(calendar, await dailyDigest(date, users.admin, single, NOW, true));
-    assert.notDeepEqual(limited.hauling, calendar.hauling);
+    assert.ok(scale.scale && scaleTv.scale && haul.hauling && haulTv.hauling);
+    assert.deepEqual([scale.hauling, scaleTv.hauling, haul.scale, haulTv.scale], [null, null, null, null]);
+    assert.deepEqual(haul, await dailyDigest(date, users.admin, "hauling", NOW));
   });
 
   test("a calendar-day hauling report skips shifts and retains all named and unnamed groups", async () => {
     const now = baku("11.03.2026 12:00");
-    const report = await dailyDigest("2026-03-10", users.admin, { scale: true, hauling: true }, now, true);
+    const report = await dailyDigest("2026-03-10", users.admin, "hauling", now);
     assert.equal(report.scale, null);
     assert.deepEqual(report.hauling!.shifts, []);
     const { trips, byPoint, byContractor, byProject } = report.hauling!;
@@ -1091,9 +1087,9 @@ describe("the daily digest", () => {
     for (const groups of [byPoint, byContractor, byProject]) {
       assert.equal(groups.reduce((sum, g) => sum + g.trips, 0), trips);
     }
-    const empty = await dailyDigest("2026-02-01", users.admin, { scale: true, hauling: true }, now);
+    const empty = await dailyDigest("2026-02-01", users.admin, "scale", now);
     assert.deepEqual(empty.scale!.total, { records: 0, entries: 0, exits: 0, scaleKg: 0, documentKg: 0, historicalKg: 0, cancelled: 0 });
-    assert.deepEqual(empty.hauling!.byPoint, []);
+    assert.deepEqual((await dailyDigest("2026-02-01", users.admin, "hauling", now)).hauling!.byPoint, []);
   });
 
   test("the operational day 10.03: 08:00 to 08:00, two shifts and the rows without a time", async () => {
@@ -1140,30 +1136,28 @@ describe("the daily digest", () => {
     ]);
 
     // every record of 09–11.03 is in exactly one of the three digests: 2 + 10 + 2 = the 14 of the week row
-    const access = { scale: true, hauling: false };
+    const access = "scale";
+    assert.equal((await dailyDigest(undefined, users.admin, "hauling", baku("11.03.2026 07:59"))).date, "2026-03-11");
     assert.equal((await dailyDigest(undefined, users.admin, access, baku("11.03.2026 07:59"))).date, "2026-03-10");
     assert.equal((await dailyDigest(undefined, users.admin, access, baku("11.03.2026 08:00"))).date, "2026-03-11");
     const asked = await dailyDigest("2026-03-09", users.admin, access, baku("11.03.2026 08:00"));
     assert.deepEqual([asked.date, asked.currentDate, asked.hauling], ["2026-03-09", "2026-03-11", null]);
   });
 
-  test("hauling of the same operational day: trips and volume by shift, point, project and contractor", async () => {
-    const { hauling } = await digest("2026-03-10");
-    assert.deepEqual(
-      hauling.shifts.map((s: { key: string; label: string; trips: number; totals: Totals }) => [s.key, s.label, s.trips, unitRows(s.totals)]),
-      [
-        ["day", "Gündüz növbəsi 08:00–20:00", 6, [["m³", 109, 6]]],
-        ["night", "Gecə növbəsi 20:00–08:00", 4, [["m³", 93, 4]]],
-      ],
-    );
-    assert.deepEqual([hauling.trips, hauling.vehicles, unitRows(hauling.totals)], [10, 5, [["m³", 202, 10]]]);
-    assert.deepEqual(namedRows(hauling.byPoint), [["Ada", 10, [["m³", 202, 10]]]]);
+  test("hauling only includes the calendar day, even when a night shift crosses midnight", async () => {
+    const { status, json } = await call("/api/reports/daily?date=2026-03-10&scope=hauling", "boss");
+    assert.equal(status, 200);
+    assert.equal(json.scale, null);
+    const { hauling } = json;
+    assert.deepEqual(hauling.shifts, []);
+    assert.deepEqual([hauling.trips, hauling.vehicles, unitRows(hauling.totals)], [8, 5, [["m³", 159, 8]]]);
+    assert.deepEqual(namedRows(hauling.byPoint), [["Ada", 8, [["m³", 159, 8]]]]);
     assert.deepEqual(namedRows(hauling.byProject), [
-      ["Layihə A", 4, [["m³", 66, 4]]],
-      ["Layihə B", 4, [["m³", 100, 4]]],
+      ["Layihə A", 3, [["m³", 48, 3]]],
+      ["Layihə B", 3, [["m³", 75, 3]]],
       ["Zibil sahəsi", 2, [["m³", 36, 2]]],
     ]);
-    assert.deepEqual(namedRows(hauling.byContractor), [["Göstərilməyib", 10, [["m³", 202, 10]]]]);
+    assert.deepEqual(namedRows(hauling.byContractor), [["Göstərilməyib", 8, [["m³", 159, 8]]]]);
   });
 });
 
@@ -1171,7 +1165,7 @@ describe("the daily digest", () => {
 
 describe("the wall screen", () => {
   test("today and the six days before it, by calendar day, for both departments", async () => {
-    const board = await tvBoard(users.admin, { scale: true, hauling: true }, baku("11.03.2026 12:00"));
+    const board = await tvBoard(users.admin, "scale", baku("11.03.2026 12:00"));
     assert.equal(board.date, "2026-03-11");
     const scale = board.scale!;
     assert.deepEqual(
@@ -1190,7 +1184,7 @@ describe("the wall screen", () => {
         ["2026-03-11", 3, 3, 2, 15500, 18000, 0],
       ],
     );
-    const hauling = board.hauling!;
+    const hauling = (await tvBoard(users.admin, "hauling", baku("11.03.2026 12:00"))).hauling!;
     assert.deepEqual([hauling.trips, hauling.vehicles, unitRows(hauling.totals)], [7, 6, [["m³", 149, 7]]]);
     assert.deepEqual(
       hauling.last7Days.map((d) => [d.date, d.trips, unitRows(d.totals)]),
@@ -1208,9 +1202,9 @@ describe("the wall screen", () => {
 
   test("a person sees only the department they may enter", async () => {
     const at = baku("11.03.2026 12:00");
-    const scaleOnly = await tvBoard(users.admin, { scale: true, hauling: false }, at);
+    const scaleOnly = await tvBoard(users.admin, "scale", at);
     assert.deepEqual([scaleOnly.scale!.records, scaleOnly.hauling], [3, null]);
-    const haulingOnly = await tvBoard(users.admin, { scale: false, hauling: true }, at);
+    const haulingOnly = await tvBoard(users.admin, "hauling", at);
     assert.deepEqual([haulingOnly.scale, haulingOnly.hauling!.trips], [null, 7]);
   });
 });
@@ -1239,17 +1233,26 @@ describe("who may open the reports", () => {
   test("a manager reads and takes no file; an admin does all of it", async () => {
     assert.deepEqual(await statuses("boss"), [200, 403, 200, 200]);
     assert.deepEqual(await statuses("admin"), [200, 200, 200, 200]);
+  });
 
-    const blocks = async (path: string, as: Key) => {
-      const { json } = await call(path, as);
-      return [json.scale !== null, json.hauling !== null];
-    };
-    for (const path of [ROUTES[2]!, ROUTES[3]!]) {
-      assert.deepEqual(await blocks(path, "boss"), [true, true], path);
-      assert.deepEqual(await blocks(path, "admin"), [true, true], path);
+  test("each report returns only its own data and rejects ambiguous or unsupported scopes", async () => {
+    for (const path of ["/api/reports/daily", "/api/reports/tv"]) {
+      for (const as of ["boss", "director", "admin"] as const) {
+        for (const scope of ["", "?scope=scale", "?scope=hauling"]) {
+          const { status, json } = await call(path + scope, as);
+          assert.equal(status, 200);
+          const hauling = scope === "?scope=hauling";
+          assert.equal(json.hauling !== null, hauling);
+          assert.equal(json.scale !== null, !hauling);
+          if (path.endsWith("/tv")) assert.equal((json.scale ?? json.hauling).last7Days.length, 7);
+        }
+      }
+      for (const value of ["", "both", "warehouse", "transport", "scale&scope=hauling"]) {
+        assert.equal((await call(path + "?scope=" + value, "admin")).status, 400);
+      }
+      for (const scope of ["scale", "hauling"]) {
+        assert.equal((await call(path + "?scope=" + scope, "op")).status, 403);
+      }
     }
-    const tv = (await call("/api/reports/tv", "admin")).json;
-    assert.equal(tv.scale.last7Days.length, 7);
-    assert.equal(tv.hauling.last7Days.length, 7);
   });
 });

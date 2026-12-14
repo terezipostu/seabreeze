@@ -87,6 +87,7 @@ import type {
   GetHaulingOverviewParams,
   GetHaulingReportParams,
   GetScaleReportParams,
+  GetTvBoardParams,
   HaulingDashboard,
   HaulingFilters,
   HaulingMatchDecisionInput,
@@ -6927,7 +6928,7 @@ export const getGetDailyDigestUrl = (params?: GetDailyDigestParams,) => {
 }
 
 /**
- * @summary Digest of one operational day (08:00 to 08:00 of the next day) by shift, for the departments the caller may enter
+ * @summary Daily digest of the selected department only (scale operational day or hauling calendar day)
  */
 export const getDailyDigest = async (params?: GetDailyDigestParams, options?: Parameters<typeof customFetch>[1]): Promise<DailyDigest> => {
 
@@ -6998,7 +6999,7 @@ export function useGetDailyDigest<TData = Awaited<ReturnType<typeof getDailyDige
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
 /**
- * @summary Digest of one operational day (08:00 to 08:00 of the next day) by shift, for the departments the caller may enter
+ * @summary Daily digest of the selected department only (scale operational day or hauling calendar day)
  */
 
 export function useGetDailyDigest<TData = Awaited<ReturnType<typeof getDailyDigest>>, TError = ErrorType<unknown>>(
@@ -7019,20 +7020,27 @@ export function useGetDailyDigest<TData = Awaited<ReturnType<typeof getDailyDige
 
 
 
-export const getGetTvBoardUrl = () => {
+export const getGetTvBoardUrl = (params?: GetTvBoardParams,) => {
+  const normalizedParams = new URLSearchParams();
 
+  Object.entries(params || {}).forEach(([key, value]) => {
 
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
 
+  const stringifiedParams = normalizedParams.toString();
 
-  return `/api/reports/tv`
+  return stringifiedParams.length > 0 ? `/api/reports/tv?${stringifiedParams}` : `/api/reports/tv`
 }
 
 /**
- * @summary The few figures of today and of the last seven days that the wall screen shows, for the departments the caller may enter
+ * @summary Today and the last seven days on the selected department's wall screen
  */
-export const getTvBoard = async ( options?: Parameters<typeof customFetch>[1]): Promise<TvBoard> => {
+export const getTvBoard = async (params?: GetTvBoardParams, options?: Parameters<typeof customFetch>[1]): Promise<TvBoard> => {
 
-  return customFetch<TvBoard>(getGetTvBoardUrl(),
+  return customFetch<TvBoard>(getGetTvBoardUrl(params),
   {
     ...options,
     method: 'GET'
@@ -7045,23 +7053,23 @@ export const getTvBoard = async ( options?: Parameters<typeof customFetch>[1]): 
 
 
 
-export const getGetTvBoardQueryKey = () => {
+export const getGetTvBoardQueryKey = (params?: GetTvBoardParams,) => {
     return [
-    `/api/reports/tv`
+    `/api/reports/tv`, ...(params ? [params] : [])
     ] as const;
     }
 
 
-export const getGetTvBoardQueryOptions = <TData = Awaited<ReturnType<typeof getTvBoard>>, TError = ErrorType<unknown>>( options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getTvBoard>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+export const getGetTvBoardQueryOptions = <TData = Awaited<ReturnType<typeof getTvBoard>>, TError = ErrorType<unknown>>(params?: GetTvBoardParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getTvBoard>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
 ) => {
 
 const {query: queryOptions, request: requestOptions} = options ?? {};
 
-  const queryKey =  queryOptions?.queryKey ?? getGetTvBoardQueryKey();
+  const queryKey =  queryOptions?.queryKey ?? getGetTvBoardQueryKey(params);
 
 
 
-    const queryFn: QueryFunction<Awaited<ReturnType<typeof getTvBoard>>> = ({ signal }) => getTvBoard({ signal, ...requestOptions });
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getTvBoard>>> = ({ signal }) => getTvBoard(params, { signal, ...requestOptions });
 
 
 
@@ -7075,7 +7083,7 @@ export type GetTvBoardQueryError = ErrorType<unknown>
 
 
 export function useGetTvBoard<TData = Awaited<ReturnType<typeof getTvBoard>>, TError = ErrorType<unknown>>(
-  options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getTvBoard>>, TError, TData>> & Pick<
+ params: undefined |  GetTvBoardParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getTvBoard>>, TError, TData>> & Pick<
         DefinedInitialDataOptions<
           Awaited<ReturnType<typeof getTvBoard>>,
           TError,
@@ -7085,7 +7093,7 @@ export function useGetTvBoard<TData = Awaited<ReturnType<typeof getTvBoard>>, TE
  , queryClient?: QueryClient
   ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
 export function useGetTvBoard<TData = Awaited<ReturnType<typeof getTvBoard>>, TError = ErrorType<unknown>>(
-  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getTvBoard>>, TError, TData>> & Pick<
+ params?: GetTvBoardParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getTvBoard>>, TError, TData>> & Pick<
         UndefinedInitialDataOptions<
           Awaited<ReturnType<typeof getTvBoard>>,
           TError,
@@ -7095,19 +7103,19 @@ export function useGetTvBoard<TData = Awaited<ReturnType<typeof getTvBoard>>, TE
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
 export function useGetTvBoard<TData = Awaited<ReturnType<typeof getTvBoard>>, TError = ErrorType<unknown>>(
-  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getTvBoard>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ params?: GetTvBoardParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getTvBoard>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
 /**
- * @summary The few figures of today and of the last seven days that the wall screen shows, for the departments the caller may enter
+ * @summary Today and the last seven days on the selected department's wall screen
  */
 
 export function useGetTvBoard<TData = Awaited<ReturnType<typeof getTvBoard>>, TError = ErrorType<unknown>>(
-  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getTvBoard>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ params?: GetTvBoardParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getTvBoard>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
  , queryClient?: QueryClient
  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
 
-  const queryOptions = getGetTvBoardQueryOptions(options)
+  const queryOptions = getGetTvBoardQueryOptions(params,options)
 
   const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 

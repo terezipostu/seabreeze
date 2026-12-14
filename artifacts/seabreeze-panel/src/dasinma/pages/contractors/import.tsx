@@ -3,7 +3,7 @@ import { Link } from "wouter";
 import { useQueryClient } from "@tanstack/react-query";
 import { AlertTriangle, ArrowRight, CheckCircle2, FileSpreadsheet, FileUp, Trash2, X } from "lucide-react";
 import {
-  getGetContractorReportFiltersQueryKey, getGetContractorReportSummaryQueryKey, getListContractorReportFilesQueryKey, getListContractorReportRowsQueryKey,
+  getGetDailyDigestQueryKey, getGetContractorReportFiltersQueryKey, getGetContractorReportSummaryQueryKey, getListContractorReportFilesQueryKey, getListContractorReportRowsQueryKey,
   useDeleteContractorReportFile, useImportContractorReport, useListContractorReportFiles, usePreviewContractorReport,
   type ContractorReportFile, type ContractorReportPreview,
 } from "@workspace/api-client-react";
@@ -35,7 +35,8 @@ function Steps({ step }: { step: number }) {
 function useInvalidateReports() {
   const qc = useQueryClient();
   return () => {
-    void qc.invalidateQueries({ predicate: (q) => typeof q.queryKey[0] === "string" && (q.queryKey[0].startsWith("/api/hauling/") || q.queryKey[0] === "/api/reports/daily") });
+    void qc.invalidateQueries({ queryKey: getGetDailyDigestQueryKey({ scope: "hauling" }) });
+    void qc.invalidateQueries({ predicate: (q) => typeof q.queryKey[0] === "string" && q.queryKey[0].startsWith("/api/hauling/") });
     void qc.invalidateQueries({ queryKey: getListContractorReportFilesQueryKey() });
     void qc.invalidateQueries({ queryKey: getGetContractorReportFiltersQueryKey() });
     void qc.invalidateQueries({ queryKey: getGetContractorReportSummaryQueryKey().slice(0, 1) });
