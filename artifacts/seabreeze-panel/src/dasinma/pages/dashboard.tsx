@@ -15,7 +15,7 @@ import type { ReactNode } from "react";
 import { DashboardTail } from "@/components/sb/dashboard-tail";
 import type { HaulingReceipt } from "@workspace/api-client-react";
 import { LEADERSHIP_MATERIALS, NameSelect, SourceMarks, when, useNameFilters } from "../operations";
-import { BASE, HAULING_REFRESH_MS, isHaulingLeadership, Metric, MissingMark, StatusBanner, Table, Td, PeriodPicker, periodCaption, qty, totalsMetric, totalsText, unitWord, useHaulingPeriod } from "../shared";
+import { BASE, HAULING_REFRESH_MS, isHaulingLeadership, Metric, MissingMark, StatusBanner, Table, Td, PeriodPicker, qty, totalsMetric, totalsText, unitWord, useHaulingPeriod } from "../shared";
 
 function PeriodBadge({ children }: { children: ReactNode }) {
   return <span className="inline-flex min-h-7 max-w-full items-center rounded bg-[#1e6fd9] px-1.5 py-1 text-[12px] font-semibold leading-4 text-white whitespace-normal text-balance">{children}</span>;
@@ -32,8 +32,8 @@ export default function Dashboard() {
   const period = useHaulingPeriod("today", leadership);
   const filters = useNameFilters();
   const { range } = period;
-  const periodLabel = period.keys.length === 1 && period.key === "today" ? t("hl.dash.periodToday")
-    : period.keys.length === 1 && period.key === "yesterday" ? t("hl.dash.periodYesterday") : periodCaption(range);
+  const periodLabel = period.key === "today" ? t("hl.dash.periodToday")
+    : period.key === "yesterday" ? t("hl.dash.periodYesterday") : period.caption;
   const selected = periodLabel.charAt(0).toLocaleUpperCase("az-AZ") + periodLabel.slice(1);
   const params = leadership ? { ...dateParams(range), project: filters.params.project, point: filters.params.point, transportType: filters.params.transportType } : {};
   const names = useGetHaulingFilters({ query: { queryKey: getGetHaulingFiltersQueryKey(), enabled: leadership, staleTime: 15_000, refetchInterval: 30_000 } });
@@ -44,7 +44,7 @@ export default function Dashboard() {
   useDashboardFigures("hauling", !!d && !q.isPlaceholderData);
   const openShifts = leadership ? d?.currentOpenShifts ?? 0 : d?.points.filter((p) => p.openShiftNo !== null).length ?? 0;
   const pointCount = leadership ? d?.currentPointCount ?? 0 : d?.points.length ?? 0;
-  const pointFiltersActive = leadership && dashboardPointFiltersActive(period.keys.length > 1 ? "multiple" : period.key, filters.params);
+  const pointFiltersActive = leadership && dashboardPointFiltersActive(period.key, filters.params);
   const matchingPoints = visibleDashboardPoints(d?.points ?? [], pointFiltersActive);
   const visiblePoints = leadership ? orderDashboardPoints(hideTestDashboardPoints(matchingPoints)) : matchingPoints;
   const noData = !!d && (pointFiltersActive ? visiblePoints.length === 0 : d.unloads === 0 && visiblePoints.length === 0);

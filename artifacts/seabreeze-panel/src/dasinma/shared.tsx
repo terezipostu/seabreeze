@@ -1,4 +1,4 @@
-import { DAY, PERIODS, periodRange, selectedPeriod, togglePeriod, type PeriodKey, type SelectedRange } from "./period-selection";
+import { DAY, PERIODS, periodRange, selectedPeriod, type PeriodKey, type SelectedRange } from "./period-selection";
 import { useReadIntent, type PrepareRead } from "@/lib/use-read-intent";
 import { bakuYmd } from "@/lib/baku-time";
 import { WindowedBody } from "@/components/sb/windowed-body";
@@ -37,14 +37,19 @@ export function useListPage(filters: object) {
 
 export { periodRange, PERIODS, type PeriodKey } from "./period-selection";
 
-export function useHaulingPeriod(initial: PeriodKey, leadership = false) {
-  const [keys, setKeys] = useViewState<PeriodKey[]>("periods", [initial]);
+function usePeriodState(initial: PeriodKey) {
+  const [key, setKey] = useViewState<PeriodKey>("key", initial);
   const [custom, setCustom] = useViewState("custom", () => periodRange("month"));
+  return { key, setKey, custom, setCustom };
+}
+
+export function useHaulingPeriod(initial: PeriodKey, leadership = false) {
+  const state = usePeriodState(initial);
+  const { key, custom } = state;
   const today = bakuYmd();
-  const selection = useMemo(() => selectedPeriod(keys, custom, today, leadership), [keys, custom, today, leadership]);
-  const setKey = (key: PeriodKey) => setKeys(current => togglePeriod(current, key));
-  const preview = (key: PeriodKey) => selectedPeriod(togglePeriod(keys, key), custom, today, leadership).range;
-  return { ...selection, keys, key: keys[0]!, setKey, custom, setCustom, preview };
+  const selection = useMemo(() => selectedPeriod([key], custom, today, leadership), [key, custom, today, leadership]);
+  const preview = (next: PeriodKey) => selectedPeriod([next], custom, today, leadership).range;
+  return { ...state, ...selection, caption: periodCaption(selection.range), preview };
 }
 
 export function periodCaption(range: SelectedRange): string {
@@ -55,8 +60,7 @@ export function periodCaption(range: SelectedRange): string {
 }
 
 export function usePeriod(initial: PeriodKey = "month") {
-  const [key, setKey] = useViewState<PeriodKey>("key", initial);
-  const [custom, setCustom] = useViewState("custom", () => periodRange("month"));
+  const { key, setKey, custom, setCustom } = usePeriodState(initial);
   const range = useMemo(() => (key === "custom" ? custom : periodRange(key)), [key, custom]);
   const days = Math.max(1, Math.round((Date.parse(range.to) - Date.parse(range.from)) / DAY) + 1);
   return { key, setKey, range, custom, setCustom, days };
@@ -64,7 +68,7 @@ export function usePeriod(initial: PeriodKey = "month") {
 
 /** What the period buttons need — `usePeriod` gives it from memory, a screen that keeps its period in the address builds its own. */
 export type PeriodControl = {
-  keys?: PeriodKey[];
+  caption?: string;
   key: PeriodKey;
   setKey: (key: PeriodKey) => void;
   range: SelectedRange;
@@ -76,32 +80,31 @@ export function PeriodPicker({ period, testId = "period", onPrepare }: {
   period: PeriodControl; testId?: string; onPrepare?: PrepareRead<PeriodKey>;
 }) {
   const intent = useReadIntent(onPrepare);
-  const selected = (key: PeriodKey) => period.keys?.includes(key) ?? period.key === key;
   return (
     <div className="flex flex-wrap items-center gap-2">
-      <div className="flex flex-wrap gap-1 rounded-md border border-[#d7e1ed] bg-[#fcfdff] p-1" role={period.keys ? "group" : "tablist"}>
+      <div className="flex flex-wrap gap-1 rounded-md border border-[#d7e1ed] bg-[#fcfdff] p-1" role="group">
         {PERIODS.map((k) => (
           <button
             key={k}
             type="button"
-            aria-pressed={selected(k)}
-            {...intent(k, k === "custom" || (selected(k) && (period.keys?.length ?? 1) === 1))}
+            aria-pressed={period.key === k}
+            {...intent(k, k === "custom" || period.key === k)}
             onClick={() => period.setKey(k)}
             data-testid={`button-${testId}-${k}`}
-            className={cn("h-7 rounded px-2.5 text-[12px] font-semibold transition-colors", selected(k) ? "bg-[#1e6fd9] text-white" : "text-[#4a607a] hover:bg-[#eaf2fc]")}
+            className={cn("h-7 rounded px-2.5 text-[12px] font-semibold transition-colors", period.key === k ? "bg-[#1e6fd9] text-white" : "text-[#4a607a] hover:bg-[#eaf2fc]")}
           >
-            {period.keys && selected(k) && <span aria-hidden="true">✓ </span>}{t(`hl.p.${k}` as TKey)}
+            {t(`hl.p.${k}` as TKey)}
           </button>
         ))}
       </div>
-      {selected("custom") && (
+      {period.key === "custom" && (
         <div className="sb-filter-row flex min-w-0 flex-wrap items-center gap-1.5">
           <DateTimeField clearable={false} type="date" className="sb-input !h-[31px] !w-[140px]" value={period.custom.from} max={period.custom.to} onChange={(e) => period.setCustom({ ...period.custom, from: e.target.value || period.custom.from })} aria-label={t("hl.p.from")} data-testid="input-period-from" />
           <span className="text-[12.5px] text-[#7a8da4]">—</span>
           <DateTimeField clearable={false} type="date" className="sb-input !h-[31px] !w-[140px]" value={period.custom.to} min={period.custom.from} onChange={(e) => period.setCustom({ ...period.custom, to: e.target.value || period.custom.to })} aria-label={t("hl.p.to")} data-testid="input-period-to" />
         </div>
       )}
-      <span className="text-[12px] text-[#7a8da4]" data-testid="text-period-range">{period.keys ? periodCaption(period.range) : `${fmtD(period.range.from)} — ${fmtD(period.range.to)}`}</span>
+      <span className="text-[12px] text-[#7a8da4]" data-testid="text-period-range">{period.caption ?? `${fmtD(period.range.from)} — ${fmtD(period.range.to)}`}</span>
     </div>
   );
 }
