@@ -6,6 +6,7 @@
  * OpenAPI spec version: 0.1.0
  */
 import type { HaulingDateFromParameter } from './haulingDateFromParameter';
+import type { HaulingDateRangesParameter } from './haulingDateRangesParameter';
 import type { HaulingDateToParameter } from './haulingDateToParameter';
 import type { HaulingPointIdParameter } from './haulingPointIdParameter';
 import type { HaulingPointNameParameter } from './haulingPointNameParameter';
@@ -16,10 +17,12 @@ export type ListHaulingShiftsParams = {
   dateFrom?: HaulingDateFromParameter;
   /** Inclusive, YYYY-MM-DD (Baku day) */
   dateTo?: HaulingDateToParameter;
+  /** Disjoint Baku periods as YYYY-MM-DD:YYYY-MM-DD pairs separated by commas, bounded by dateFrom and dateTo */
+  dateRanges?: HaulingDateRangesParameter;
   pointId?: HaulingPointIdParameter;
   /** Point name exactly as written */
   point?: HaulingPointNameParameter;
-  status?: HaulingShiftStatus;
+  status?: HaulingShiftStatus[];
   /** @minimum 1 */
   page?: number;
   /**

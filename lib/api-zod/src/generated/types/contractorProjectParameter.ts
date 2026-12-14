@@ -9,4 +9,4 @@
 /**
  * Exact project text as written in the file
  */
-export type ContractorProjectParameter = string;
+export type ContractorProjectParameter = string[];

@@ -9,4 +9,4 @@
 /**
  * Point name exactly as written
  */
-export type HaulingPointNameParameter = string;
+export type HaulingPointNameParameter = string[];

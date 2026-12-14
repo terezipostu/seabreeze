@@ -2128,6 +2128,7 @@ paths:
             type: string
         - $ref: "#/components/parameters/HaulingDateFrom"
         - $ref: "#/components/parameters/HaulingDateTo"
+        - $ref: "#/components/parameters/HaulingDateRanges"
         - $ref: "#/components/parameters/HaulingProjectName"
         - $ref: "#/components/parameters/HaulingPointName"
         - $ref: "#/components/parameters/HaulingTransportTypeName"
@@ -2147,6 +2148,7 @@ paths:
         - $ref: "#/components/parameters/SearchQuery"
         - $ref: "#/components/parameters/HaulingDateFrom"
         - $ref: "#/components/parameters/HaulingDateTo"
+        - $ref: "#/components/parameters/HaulingDateRanges"
         - $ref: "#/components/parameters/HaulingPointId"
         - $ref: "#/components/parameters/HaulingProjectId"
         - $ref: "#/components/parameters/HaulingTransportTypeId"
@@ -2185,6 +2187,7 @@ paths:
         - $ref: "#/components/parameters/SearchQuery"
         - $ref: "#/components/parameters/HaulingDateFrom"
         - $ref: "#/components/parameters/HaulingDateTo"
+        - $ref: "#/components/parameters/HaulingDateRanges"
         - $ref: "#/components/parameters/HaulingPointId"
         - $ref: "#/components/parameters/HaulingProjectId"
         - $ref: "#/components/parameters/HaulingTransportTypeId"
@@ -2298,12 +2301,17 @@ paths:
       parameters:
         - $ref: "#/components/parameters/HaulingDateFrom"
         - $ref: "#/components/parameters/HaulingDateTo"
+        - $ref: "#/components/parameters/HaulingDateRanges"
         - $ref: "#/components/parameters/HaulingPointId"
         - $ref: "#/components/parameters/HaulingPointName"
         - name: status
           in: query
+          style: form
+          explode: true
           schema:
-            $ref: "#/components/schemas/HaulingShiftStatus"
+            type: array
+            items:
+              $ref: "#/components/schemas/HaulingShiftStatus"
         - name: page
           in: query
           schema:
@@ -2408,6 +2416,7 @@ paths:
       parameters:
         - $ref: "#/components/parameters/HaulingDateFrom"
         - $ref: "#/components/parameters/HaulingDateTo"
+        - $ref: "#/components/parameters/HaulingDateRanges"
         - $ref: "#/components/parameters/HaulingPointId"
         - $ref: "#/components/parameters/HaulingProjectId"
         - $ref: "#/components/parameters/HaulingTransportTypeId"
@@ -2433,6 +2442,7 @@ paths:
         - $ref: "#/components/parameters/HaulingReportKind"
         - $ref: "#/components/parameters/HaulingDateFrom"
         - $ref: "#/components/parameters/HaulingDateTo"
+        - $ref: "#/components/parameters/HaulingDateRanges"
         - $ref: "#/components/parameters/HaulingPointId"
         - $ref: "#/components/parameters/HaulingProjectId"
         - $ref: "#/components/parameters/HaulingTransportTypeId"
@@ -2458,6 +2468,7 @@ paths:
         - $ref: "#/components/parameters/HaulingReportKind"
         - $ref: "#/components/parameters/HaulingDateFrom"
         - $ref: "#/components/parameters/HaulingDateTo"
+        - $ref: "#/components/parameters/HaulingDateRanges"
         - $ref: "#/components/parameters/HaulingPointId"
         - $ref: "#/components/parameters/HaulingProjectId"
         - $ref: "#/components/parameters/HaulingTransportTypeId"
@@ -2574,6 +2585,7 @@ paths:
       parameters:
         - $ref: "#/components/parameters/HaulingDateFrom"
         - $ref: "#/components/parameters/HaulingDateTo"
+        - $ref: "#/components/parameters/HaulingDateRanges"
         - $ref: "#/components/parameters/ContractorName"
         - $ref: "#/components/parameters/ContractorProject"
         - $ref: "#/components/parameters/ContractorPlate"
@@ -2608,6 +2620,7 @@ paths:
       parameters:
         - $ref: "#/components/parameters/HaulingDateFrom"
         - $ref: "#/components/parameters/HaulingDateTo"
+        - $ref: "#/components/parameters/HaulingDateRanges"
         - $ref: "#/components/parameters/ContractorName"
         - $ref: "#/components/parameters/ContractorProject"
         - $ref: "#/components/parameters/ContractorPlate"
@@ -2630,6 +2643,7 @@ paths:
       parameters:
         - $ref: "#/components/parameters/HaulingDateFrom"
         - $ref: "#/components/parameters/HaulingDateTo"
+        - $ref: "#/components/parameters/HaulingDateRanges"
         - $ref: "#/components/parameters/ContractorName"
         - $ref: "#/components/parameters/ContractorProject"
         - $ref: "#/components/parameters/ContractorCategory"
@@ -2672,6 +2686,7 @@ paths:
       parameters:
         - $ref: "#/components/parameters/HaulingDateFrom"
         - $ref: "#/components/parameters/HaulingDateTo"
+        - $ref: "#/components/parameters/HaulingDateRanges"
         - $ref: "#/components/parameters/ContractorName"
         - $ref: "#/components/parameters/ContractorProject"
         - $ref: "#/components/parameters/ContractorCategory"
@@ -3363,6 +3378,13 @@ components:
       description: Inclusive, YYYY-MM-DD (Baku day)
       schema:
         type: string
+    HaulingDateRanges:
+      name: dateRanges
+      in: query
+      required: false
+      description: Disjoint Baku periods as YYYY-MM-DD:YYYY-MM-DD pairs separated by commas, bounded by dateFrom and dateTo
+      schema:
+        type: string
     HaulingPointId:
       name: pointId
       in: query
@@ -3393,36 +3415,56 @@ components:
       in: query
       required: false
       description: Project name exactly as written
+      style: form
+      explode: true
       schema:
-        type: string
+        type: array
+        items:
+          type: string
     HaulingPointName:
       name: point
       in: query
       required: false
       description: Point name exactly as written
+      style: form
+      explode: true
       schema:
-        type: string
+        type: array
+        items:
+          type: string
     HaulingTransportTypeName:
       name: transportType
       in: query
       required: false
       description: Transport type exactly as written
+      style: form
+      explode: true
       schema:
-        type: string
+        type: array
+        items:
+          type: string
     HaulingContractorName:
       name: contractor
       in: query
       required: false
       description: Contractor name exactly as written
+      style: form
+      explode: true
       schema:
-        type: string
+        type: array
+        items:
+          type: string
     HaulingSourceQuery:
       name: source
       in: query
       required: false
       description: Only operations known from this source
+      style: form
+      explode: true
       schema:
-        $ref: "#/components/schemas/HaulingSource"
+        type: array
+        items:
+          $ref: "#/components/schemas/HaulingSource"
     HaulingReportKind:
       name: kind
       in: query
@@ -3453,15 +3495,23 @@ components:
       in: query
       required: false
       description: Exact contractor name as confirmed at import
+      style: form
+      explode: true
       schema:
-        type: string
+        type: array
+        items:
+          type: string
     ContractorProject:
       name: project
       in: query
       required: false
       description: Exact project text as written in the file
+      style: form
+      explode: true
       schema:
-        type: string
+        type: array
+        items:
+          type: string
     ContractorPlate:
       name: plate
       in: query
@@ -3474,8 +3524,12 @@ components:
       in: query
       required: false
       description: Table heading such as KATLAVAN / QAİMƏLİ
+      style: form
+      explode: true
       schema:
-        type: string
+        type: array
+        items:
+          type: string
     ContractorFileId:
       name: fileId
       in: query

@@ -9,4 +9,4 @@
 /**
  * Table heading such as KATLAVAN / QAİMƏLİ
  */
-export type ContractorCategoryParameter = string;
+export type ContractorCategoryParameter = string[];

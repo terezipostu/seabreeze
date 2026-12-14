@@ -8,7 +8,7 @@ import { Btn, Pager } from "@/components/sb/ui";
 import { apiBase, fmtDT, fmtNum } from "@/lib/format";
 import { t } from "@/i18n";
 import { SOURCES, SourceMarks, sourceLabel, when } from "./operations";
-import { buildQuery, DataState, fmtD, HAULING_REFRESH_MS, MissingMark, qty, Table, Td, totalsText, unitWord, type UnitLine } from "./shared";
+import { periodCaption, buildQuery, MultiSelect, DataState, HAULING_REFRESH_MS, MissingMark, qty, Table, Td, totalsText, unitWord, type UnitLine } from "./shared";
 
 export type PointShiftDetailSelection = {
   pointKey: string;
@@ -16,6 +16,7 @@ export type PointShiftDetailSelection = {
   part: "open" | "day" | "night" | "total";
   dateFrom: string;
   dateTo: string;
+  dateRanges?: string;
   startedAt?: string;
   sourceTrips?: number | null;
   sourceTotals?: UnitLine[];
@@ -28,9 +29,9 @@ type ColumnKey =
   | "filterDriver" | "filterCard" | "filterFrom" | "filterPoint"
   | "filterProject" | "filterTransportType" | "filterQuantity" | "filterTrips"
   | "filterContractor" | "filterShift" | "filterOperator" | "filterPrintCount"
-  | "filterSource" | "filterNote";
-type ColumnFilters = Partial<Record<ColumnKey, string>>;
-const hasFilters = (filters: ColumnFilters) => Object.values(filters).some(value => !!value?.trim());
+  | "filterNote";
+type ColumnFilters = Partial<Record<ColumnKey, string>> & { filterSource?: string[] };
+const hasFilters = (filters: ColumnFilters) => Object.values(filters).some(value => Array.isArray(value) ? value.length > 0 : !!value?.trim());
 
 function sameTotals(a: readonly UnitLine[], b: readonly UnitLine[]): boolean {
   const sum = (lines: readonly UnitLine[]) => {
@@ -43,8 +44,8 @@ function sameTotals(a: readonly UnitLine[], b: readonly UnitLine[]): boolean {
 }
 
 export function pointReceiptsQuery(selection: PointShiftDetailSelection, page = 1, applied: ColumnFilters = {}) {
-  const { pointKey, part, dateFrom, dateTo, startedAt } = selection;
-  const params = { pointKey, part, dateFrom, dateTo, startedAt, ...applied, page, pageSize: PAGE_SIZE };
+  const { pointKey, part, dateFrom, dateTo, dateRanges, startedAt } = selection;
+  const params = { pointKey, part, dateFrom, dateTo, dateRanges, startedAt, ...applied, page, pageSize: PAGE_SIZE };
   return queryOptions({
     queryKey: ["/api/hauling/point-shift-receipts", params],
     queryFn: async ({ signal }): Promise<DetailResponse> => {
@@ -76,10 +77,10 @@ export function PointShiftDetail({ selection, onClose }: { selection: PointShift
     setApplied(empty);
     setPage(1);
   };
-  const { part, dateFrom, dateTo, startedAt } = selection;
+  const { part, dateFrom, dateTo, dateRanges, startedAt } = selection;
   const query = useQuery(pointReceiptsQuery(selection, page, applied));
   const data = query.isError ? undefined : query.data;
-  const periodText = dateFrom === dateTo ? fmtD(dateFrom) : `${fmtD(dateFrom)} — ${fmtD(dateTo)}`;
+  const periodText = periodCaption({ from: dateFrom, to: dateTo, dateRanges });
   const description = part === "open"
     ? t("hl.sh.detailOpenPeriod", { from: fmtDT(startedAt) })
     : `${periodText} · ${t(part === "day" ? "hl.sh.detailDay" : part === "night" ? "hl.sh.detailNight" : "hl.sh.detailTotal")}`;
@@ -134,10 +135,11 @@ export function PointShiftDetail({ selection, onClose }: { selection: PointShift
     column(t("hl.col.printCount"), "filterPrintCount", "number"),
     <div className="min-w-[132px] space-y-1.5">
       <div>{t("hl.col.source")}</div>
-      <select className="sb-input !h-[30px] w-full min-w-0 px-2 text-left text-[11.5px] font-normal" aria-label={t("hl.col.source")} value={draft.filterSource ?? ""} onChange={e => setFilter("filterSource", e.target.value)} data-testid="point-shift-filterSource">
+      <MultiSelect fullWidth className="!h-[30px] px-2 text-left font-normal" ariaLabel={t("hl.col.source")} value={draft.filterSource ?? []}
+        onChange={filterSource => setDraft(prev => ({ ...prev, filterSource }))} testId="point-shift-filterSource">
         <option value="">{t("common.all")}</option>
         {SOURCES.map(source => <option key={source} value={source}>{sourceLabel(source)}</option>)}
-      </select>
+      </MultiSelect>
     </div>,
     column(t("hl.col.note"), "filterNote"),
   ];

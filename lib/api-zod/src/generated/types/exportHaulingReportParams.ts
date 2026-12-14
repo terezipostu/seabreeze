@@ -7,6 +7,7 @@
  */
 import type { HaulingContractorNameParameter } from './haulingContractorNameParameter';
 import type { HaulingDateFromParameter } from './haulingDateFromParameter';
+import type { HaulingDateRangesParameter } from './haulingDateRangesParameter';
 import type { HaulingDateToParameter } from './haulingDateToParameter';
 import type { HaulingPlateParameter } from './haulingPlateParameter';
 import type { HaulingPointIdParameter } from './haulingPointIdParameter';
@@ -25,6 +26,8 @@ export type ExportHaulingReportParams = {
   dateFrom?: HaulingDateFromParameter;
   /** Inclusive, YYYY-MM-DD (Baku day) */
   dateTo?: HaulingDateToParameter;
+  /** Disjoint Baku periods as YYYY-MM-DD:YYYY-MM-DD pairs separated by commas, bounded by dateFrom and dateTo */
+  dateRanges?: HaulingDateRangesParameter;
   pointId?: HaulingPointIdParameter;
   projectId?: HaulingProjectIdParameter;
   transportTypeId?: HaulingTransportTypeIdParameter;
@@ -38,6 +41,6 @@ export type ExportHaulingReportParams = {
   transportType?: HaulingTransportTypeNameParameter;
   /** Contractor name exactly as written */
   contractor?: HaulingContractorNameParameter;
-  /** live=an unloading receipt, excel=a row of a historical workbook, contractor=a line of a contractor report */
+  /** Only operations known from this source */
   source?: HaulingSourceQueryParameter;
 };

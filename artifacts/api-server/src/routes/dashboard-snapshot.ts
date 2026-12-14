@@ -1,3 +1,4 @@
+import { haulingFilterParams } from "../lib/hauling/filter-values";
 import type { Request } from "express";
 import { and, or, sql } from "drizzle-orm";
 import { pool, sessionsTable } from "@workspace/db";
@@ -138,9 +139,9 @@ export function dashboardSnapshot(req: Request, sid: string): SessionRead | Sess
       };
     }
     case "/api/hauling/point-shift-activity": {
-      const q = GetHaulingDashboardQueryParams.safeParse(req.query);
+      const q = GetHaulingDashboardQueryParams.safeParse(haulingFilterParams(req.query));
       if (!q.success || dateProblem(q.data)) return;
-      return { permissions: ["hauling.view"], query: pointShiftActivityQuery(q.data.dateFrom, q.data.dateTo) };
+      return { permissions: ["hauling.view"], query: pointShiftActivityQuery(q.data.dateFrom, q.data.dateTo, new Date(), q.data.dateRanges) };
     }
     case "/api/hauling/point-shift-receipts": {
       const params = pointReceiptParams(req.query);
@@ -152,7 +153,7 @@ export function dashboardSnapshot(req: Request, sid: string): SessionRead | Sess
     }
     case "/api/hauling/dashboard": {
       if (preparingTopic(sid, "hauling")) return;
-      const q = GetHaulingDashboardQueryParams.safeParse(req.query);
+      const q = GetHaulingDashboardQueryParams.safeParse(haulingFilterParams(req.query));
       if (!q.success || dateProblem(q.data) || q.data.transportType) return;
       const query = haulingQuery(haulingPeriod(q.data));
       return {

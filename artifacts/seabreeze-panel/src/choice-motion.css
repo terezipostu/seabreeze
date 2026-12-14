@@ -57,12 +57,12 @@ input[data-sb-picker][aria-expanded="true"]::-webkit-calendar-picker-indicator {
 .sb-picker-loading { padding: 12px; color: #526982; text-align: center; font-size: 13px; }
 .sb-choice-panel.sb-date-panel { width: min(300px, calc(100vw - 16px)); }
 @keyframes sb-choice-show {
-  from { opacity: 0; transform: translateY(var(--sb-lift, -4px)) scale(.987); }
-  to { opacity: 1; transform: translateY(0) scale(1); }
+  from { opacity: 0; transform: translateY(var(--sb-lift, -4px)); }
+  to { opacity: 1; transform: none; }
 }
 @keyframes sb-choice-hide {
-  from { opacity: 1; transform: translateY(0) scale(1); }
-  to { opacity: 0; transform: translateY(var(--sb-lift)) scale(.99); }
+  from { opacity: 1; transform: none; }
+  to { opacity: 0; transform: translateY(var(--sb-lift)); }
 }
 
 /* Customizable selects keep native form values, typeahead and keyboard
@@ -110,7 +110,7 @@ input[data-sb-picker][aria-expanded="true"]::-webkit-calendar-picker-indicator {
     box-shadow: 0 10px 28px -9px #16365c38, 0 2px 6px #12305908;
     overscroll-behavior: contain;
     opacity: 0;
-    transform: translateY(-4px) scale(.987);
+    transform: translateY(-4px);
     transform-origin: top center;
     transition: opacity 100ms, transform 100ms, display 100ms allow-discrete, overlay 100ms allow-discrete;
   }
@@ -121,7 +121,7 @@ input[data-sb-picker][aria-expanded="true"]::-webkit-calendar-picker-indicator {
     transition-timing-function: cubic-bezier(.16,.78,.26,1);
     @starting-style {
       opacity: 0;
-      transform: translateY(-5px) scale(.987);
+      transform: translateY(-5px);
     }
   }
   :is(select.sb-input, select.sb-choice-native, .sb-date-panel .rdp-dropdown) option {

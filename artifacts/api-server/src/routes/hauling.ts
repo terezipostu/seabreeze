@@ -1,3 +1,4 @@
+import { datePeriods, haulingFilterParams, validDateRanges } from "../lib/hauling/filter-values";
 import { readSummary, sharedRead } from "../lib/shared-read";
 import { Router, type IRouter, type Request, type Response } from "express";
 import {
@@ -75,7 +76,8 @@ function bad(res: Response, message: string): void {
   res.status(400).json({ error: message });
 }
 
-function periodLabel(from: string, to: string): string {
+function periodLabel(from: string, to: string, ranges?: string): string {
+  if (ranges) return datePeriods(from, to, ranges).map(d => periodLabel(d.from, d.to)).join(", ");
   const a = formatBakuDate(new Date(`${from}T00:00:00+04:00`));
   const b = formatBakuDate(new Date(`${to}T00:00:00+04:00`));
   return a === b ? a : `${a} — ${b}`;
@@ -101,7 +103,7 @@ router.post("/hauling/refresh", view, async (_req, res): Promise<void> => {
 // ---------------------------------------------------------------- operations
 
 router.get("/hauling/dashboard", view, async (req, res): Promise<void> => {
-  const q = GetHaulingDashboardQueryParams.safeParse(req.query);
+  const q = GetHaulingDashboardQueryParams.safeParse(haulingFilterParams(req.query));
   if (!q.success) return bad(res, "Yanlış sorğu parametrləri");
   res.json(res.locals.summary?.() ?? await readSummary(req.sessionId, haulingSummary(req.user!.role, q.data)));
 });
@@ -122,20 +124,20 @@ export function haulingPeriod(params: ReturnType<typeof GetHaulingDashboardQuery
 }
 
 router.get("/hauling/receipts", view, async (req, res): Promise<void> => {
-  const q = ListHaulingReceiptsQueryParams.safeParse(req.query);
+  const q = ListHaulingReceiptsQueryParams.safeParse(haulingFilterParams(req.query));
   if (!q.success) return bad(res, "Yanlış sorğu parametrləri");
   const { page = 1, pageSize = 50, ...filters } = q.data;
   res.json(ListHaulingReceiptsResponse.parse(await listReceipts(filters, page, pageSize)));
 });
 
 router.get("/hauling/receipts/export", exporter, async (req, res): Promise<void> => {
-  const q = ExportHaulingReceiptsQueryParams.safeParse(req.query);
+  const q = ExportHaulingReceiptsQueryParams.safeParse(haulingFilterParams(req.query));
   if (!q.success) return bad(res, "Yanlış sorğu parametrləri");
   const settings = await getSettings();
   const today = bakuDateString(new Date());
   const from = q.data.dateFrom ?? today;
   const to = q.data.dateTo ?? today;
-  const label = periodLabel(from, to);
+  const label = periodLabel(from, to, q.data.dateRanges);
   await logFromRequest(req, { action: "hauling.export", entityType: "export", summary: `Daşınma: çeklər Excel ixracı (${label})`, details: q.data as Record<string, unknown> });
   await streamReceiptsXlsx(
     res,
@@ -186,12 +188,12 @@ router.post("/hauling/match-reviews/decision", manage, async (req, res): Promise
 
 // Read-only, derived from the existing operation and point tables.
 router.get("/hauling/point-shift-activity", view, async (req, res): Promise<void> => {
-  const q = GetHaulingDashboardQueryParams.safeParse(req.query);
+  const q = GetHaulingDashboardQueryParams.safeParse(haulingFilterParams(req.query));
   if (!q.success) return bad(res, "Yanlış sorğu parametrləri");
   const problem = dateProblem(q.data);
   if (problem) return bad(res, problem);
   res.setHeader("Cache-Control", "private, no-store");
-  res.json(res.locals.summary?.() ?? await pointShiftActivity(q.data.dateFrom, q.data.dateTo));
+  res.json(res.locals.summary?.() ?? await pointShiftActivity(q.data.dateFrom, q.data.dateTo, new Date(), q.data.dateRanges));
 });
 
 export const mayReadPointReceipts = (user: { role: string }) => user.role === "manager" || user.role === "top_manager";
@@ -200,7 +202,8 @@ export const mayReadPointReceipts = (user: { role: string }) => user.role === "m
 export function pointReceiptParams(query: Request["query"]): string | {
   filter: PointShiftReceiptFilter; page: number; pageSize: number;
 } {
-  const { pointKey, part, dateFrom, dateTo, startedAt } = query;
+  const { pointKey, part, dateFrom, dateTo, startedAt, dateRanges } = query;
+  if (!validDateRanges(dateRanges, dateFrom, dateTo)) return "Yanlış sorğu parametrləri";
   if (typeof pointKey !== "string" || !/^(id:.+|name:.*)$/.test(pointKey) ||
       (part !== "day" && part !== "night" && part !== "total" && part !== "open") ||
       typeof dateFrom !== "string" || !dateFrom || typeof dateTo !== "string" || !dateTo) {
@@ -218,7 +221,7 @@ export function pointReceiptParams(query: Request["query"]): string | {
   if (part === "open" && (!start || !Number.isFinite(start.getTime()))) return "Yanlış açılış vaxtı";
   const columns = parsePointShiftColumnFilters(query);
   if (!columns) return "Yanlış filtr parametrləri";
-  return { filter: { pointKey, part, dateFrom, dateTo, startedAt: start, columns }, page, pageSize };
+  return { filter: { pointKey, part, dateFrom, dateTo, dateRanges, startedAt: start, columns }, page, pageSize };
 }
 
 // The leadership drilldown is read-only and does not unlock the receipts menu.
@@ -236,7 +239,7 @@ router.get("/hauling/point-shift-receipts", view, async (req, res): Promise<void
 });
 
 router.get("/hauling/shifts", view, async (req, res): Promise<void> => {
-  const q = ListHaulingShiftsQueryParams.safeParse(req.query);
+  const q = ListHaulingShiftsQueryParams.safeParse(haulingFilterParams(req.query));
   if (!q.success) return bad(res, "Yanlış sorğu parametrləri");
   const { page = 1, pageSize = 50, ...filters } = q.data;
   res.json(ListHaulingShiftsResponse.parse(await listShifts(filters, page, pageSize)));
@@ -273,14 +276,14 @@ router.get("/hauling/peredoks", view, async (_req, res): Promise<void> => {
 // ---------------------------------------------------------------- reports
 
 router.get("/hauling/reports/overview", view, async (req, res): Promise<void> => {
-  const q = GetHaulingOverviewQueryParams.safeParse(req.query);
+  const q = GetHaulingOverviewQueryParams.safeParse(haulingFilterParams(req.query));
   if (!q.success) return bad(res, "Yanlış sorğu parametrləri");
   const key = ["hauling-overview", req.user!.role, bakuDateString(new Date()), q.data];
   res.json(await sharedRead(key, async () => GetHaulingOverviewResponse.parse(await overview(q.data))));
 });
 
 router.get("/hauling/reports/detail", view, async (req, res): Promise<void> => {
-  const q = GetHaulingReportQueryParams.safeParse(req.query);
+  const q = GetHaulingReportQueryParams.safeParse(haulingFilterParams(req.query));
   if (!q.success) return bad(res, "Yanlış sorğu parametrləri");
   try {
     const { kind, ...filters } = q.data;
@@ -293,14 +296,14 @@ router.get("/hauling/reports/detail", view, async (req, res): Promise<void> => {
 });
 
 router.get("/hauling/reports/detail/export", exporter, async (req, res): Promise<void> => {
-  const q = ExportHaulingReportQueryParams.safeParse(req.query);
+  const q = ExportHaulingReportQueryParams.safeParse(haulingFilterParams(req.query));
   if (!q.success) return bad(res, "Yanlış sorğu parametrləri");
   try {
     const { kind, ...filters } = q.data;
     const leadership = req.user!.role === "manager" || req.user!.role === "top_manager";
     const table = await report(kind, filters, { leadership });
     const settings = await getSettings();
-    const label = periodLabel(table.dateFrom, table.dateTo);
+    const label = periodLabel(table.dateFrom, table.dateTo, q.data.dateRanges);
     await logFromRequest(req, { action: "hauling.export", entityType: "export", summary: `Daşınma: «${REPORT_TITLES[kind]}» hesabatı Excel ixracı (${label})`, details: q.data as Record<string, unknown> });
     await streamReportXlsx(
       res,

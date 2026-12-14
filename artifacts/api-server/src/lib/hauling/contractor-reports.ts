@@ -8,8 +8,9 @@
  * database and a half-finished upload never leaves rows behind — the import
  * itself is one transaction.
  */
+import { inPeriods, values, type Choices } from "./filter-values";
 import { createHash } from "node:crypto";
-import { and, asc, count, desc, eq, gte, ilike, like, lte, or, sql, type SQL } from "drizzle-orm";
+import { and, asc, count, desc, eq, gte, ilike, inArray, like, lte, or, sql, type SQL } from "drizzle-orm";
 import {
   db,
   contractorReportFilesTable,
@@ -253,10 +254,11 @@ export async function deleteFile(id: number): Promise<ContractorReportFileRow> {
 export type ContractorRowFilter = {
   dateFrom?: string;
   dateTo?: string;
-  contractor?: string;
-  project?: string;
+  dateRanges?: string;
+  contractor?: Choices;
+  project?: Choices;
   plate?: string;
-  category?: string;
+  category?: Choices;
   fileId?: number;
   q?: string;
 };
@@ -266,11 +268,13 @@ function rowsWhere(f: ContractorRowFilter): SQL | undefined {
   let from = isValidDateString(f.dateFrom) ? f.dateFrom : undefined;
   let to = isValidDateString(f.dateTo) ? f.dateTo : undefined;
   if (from && to && from > to) [from, to] = [to, from];
-  if (from) conds.push(gte(R.tripDate, from));
-  if (to) conds.push(lte(R.tripDate, to));
-  if (f.contractor) conds.push(eq(R.contractorName, f.contractor));
-  if (f.project) conds.push(eq(R.project, f.project));
-  if (f.category) conds.push(eq(R.category, f.category));
+  if (from && to) conds.push(inPeriods(from, to, f.dateRanges, (a, b) => and(gte(R.tripDate, a), lte(R.tripDate, b))!));
+  else if (from) conds.push(gte(R.tripDate, from));
+  else if (to) conds.push(lte(R.tripDate, to));
+  const contractors = values(f.contractor), projects = values(f.project), categories = values(f.category);
+  if (contractors.length) conds.push(inArray(R.contractorName, contractors));
+  if (projects.length) conds.push(inArray(R.project, projects));
+  if (categories.length) conds.push(inArray(R.category, categories));
   if (f.fileId) conds.push(eq(R.fileId, f.fileId));
   const plate = f.plate ? normalizePlate(f.plate) : "";
   if (plate) conds.push(like(R.plateNormalized, `%${plate}%`));

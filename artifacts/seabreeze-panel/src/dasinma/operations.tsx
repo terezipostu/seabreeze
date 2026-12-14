@@ -12,8 +12,7 @@ import { useAuth } from "@/lib/auth";
 import { fmtDT, fmtNum } from "@/lib/format";
 import { t, type TKey } from "@/i18n";
 import { cn } from "@/lib/utils";
-import { HoverFilterSelect } from "@/components/sb/hover-filter-select";
-import { BASE, MissingMark, Select, fmtD, qty, unitWord } from "./shared";
+import { BASE, MissingMark, MultiSelect, fmtD, qty, unitWord } from "./shared";
 
 /**
  * What the lists and reports of Daşınma share since one operation can be
@@ -26,8 +25,8 @@ export const sourceLabel = (kind: HaulingSource): string => t(`hl.src.${kind}` a
 
 // ------------------------------------------------------------------ filters by name
 
-type FilterState = { plate: string; point: string; transportType: string; project: string; contractor: string; source: "" | HaulingSource };
-const NO_FILTERS: FilterState = { plate: "", point: "", transportType: "", project: "", contractor: "", source: "" };
+type FilterState = { plate: string; point: string[]; transportType: string[]; project: string[]; contractor: string[]; source: HaulingSource[] };
+const NO_FILTERS: FilterState = { plate: "", point: [], transportType: [], project: [], contractor: [], source: [] };
 
 /**
  * Period aside, every list and report is narrowed the same way. A name is
@@ -40,11 +39,11 @@ export function useNameFilters() {
   const params = useMemo(
     () => ({
       plate: plate || undefined,
-      point: state.point || undefined,
-      transportType: state.transportType || undefined,
-      project: state.project || undefined,
-      contractor: state.contractor || undefined,
-      source: state.source || undefined,
+      point: state.point.length ? state.point : undefined,
+      transportType: state.transportType.length ? state.transportType : undefined,
+      project: state.project.length ? state.project : undefined,
+      contractor: state.contractor.length ? state.contractor : undefined,
+      source: state.source.length ? state.source : undefined,
     }),
     [plate, state.point, state.transportType, state.project, state.contractor, state.source],
   );
@@ -71,21 +70,17 @@ export const NameSelect = memo(function NameSelect({ field, label, options, valu
   field: NameFilterKey;
   label: TKey;
   options?: readonly string[];
-  value: string;
+  value: string[];
   set: ReturnType<typeof useNameFilters>["set"];
   testId: string;
   layout: "list" | "report" | "dashboard";
 }) {
-  const values = new Set(options);
-  // Keep an existing selection visible when the latest list omits it.
-  if (value) values.add(value);
-  const Control = layout === "list" ? Select : HoverFilterSelect;
   return (
-    <Control value={value} onChange={v => set(field, v)} testId={`select-${testId}-${field}`} ariaLabel={t(label)}
+    <MultiSelect hoverOpen={layout !== "list"} fullWidth={layout !== "list"} value={value} onChange={v => set(field, v)} testId={`select-${testId}-${field}`} ariaLabel={t(label)}
       className={layout === "list" ? "max-w-[230px]" : "min-w-0 w-full"}>
       <option value="">{layout === "dashboard" ? t("common.all") : `${t(label)}: ${t("common.all")}`}</option>
-      {Array.from(values, n => <option key={n} value={n}>{n}</option>)}
-    </Control>
+      {options?.map(n => <option key={n} value={n}>{n}</option>)}
+    </MultiSelect>
   );
 });
 
@@ -105,10 +100,10 @@ export function NameFilters({ filters, testId, only, children, leadershipReport 
         <SearchField compact className="w-full" placeholder={t("hl.f.plate")} value={filters.state.plate}
           onChange={text => filters.set("plate", text)} onCommit={text => filters.commitPlate(text.trim())} testId={`input-${testId}-plate`} />
         {nameSelect("contractor", "hl.f.contractor", names.data?.contractors)}
-        <HoverFilterSelect className="min-w-0 w-full" value={filters.state.source} onChange={v => filters.set("source", v as "" | HaulingSource)} testId={`select-${testId}-source`} ariaLabel={t("hl.f.source")}>
+        <MultiSelect hoverOpen fullWidth className="min-w-0 w-full" value={filters.state.source} onChange={v => filters.set("source", v)} testId={`select-${testId}-source`} ariaLabel={t("hl.f.source")}>
           <option value="">{t("hl.f.source")}: {t("common.all")}</option>
           {SOURCES.map(s => <option key={s} value={s}>{sourceLabel(s)}</option>)}
-        </HoverFilterSelect>
+        </MultiSelect>
         {children}
       </div>
     );
@@ -121,10 +116,10 @@ export function NameFilters({ filters, testId, only, children, leadershipReport 
       )}
       {shown.map(f => nameSelect(f.key, f.label, names.data?.[f.list]))}
       {!only && (
-        <Select value={filters.state.source} onChange={(v) => filters.set("source", v as "" | HaulingSource)} testId={`select-${testId}-source`} ariaLabel={t("hl.f.source")}>
+        <MultiSelect value={filters.state.source} onChange={(v) => filters.set("source", v)} testId={`select-${testId}-source`} ariaLabel={t("hl.f.source")}>
           <option value="">{t("hl.f.source")}: {t("common.all")}</option>
           {SOURCES.map((s) => <option key={s} value={s}>{sourceLabel(s)}</option>)}
-        </Select>
+        </MultiSelect>
       )}
       {children}
     </div>

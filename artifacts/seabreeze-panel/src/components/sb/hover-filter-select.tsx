@@ -3,9 +3,11 @@ import { ChevronDown, Check } from "lucide-react";
 import { Popover, PopoverAnchor, PopoverContent } from "@/components/ui/popover";
 import { cn } from "@/lib/utils";
 
-type Props = {
-  value: string;
-  onChange: (value: string) => void;
+type Props<T extends string> = {
+  value: T[];
+  hoverOpen?: boolean;
+  multiple?: boolean;
+  onChange: (value: T[]) => void;
   children: ReactNode;
   className?: string;
   style?: CSSProperties;
@@ -23,15 +25,21 @@ function readOptions(children: ReactNode): Option[] {
   });
 }
 
-/** Non-modal, portal-based select for the designated leadership filters.
- * Native select.showPicker requires user activation, so a real hover list
- * is used instead. Mouse hover does not steal focus; the short close delay
- * bridges the gap between the trigger and the portaled list. Keyboard and
- * touch keep their normal click-to-open interaction. */
-export function HoverFilterSelect({ value, onChange, children, className, style, testId, ariaLabel }: Props) {
-  const options = useMemo(() => readOptions(children), [children]);
-  const selected = options.findIndex(option => option.value === value);
+/** Empty selection means all. Keep the list open when toggling a row,
+ * and retain selections while the server refreshes the available names. */
+export function HoverFilterSelect<T extends string>({ value, onChange, children, className, style, testId, ariaLabel, hoverOpen = false, multiple = true }: Props<T>) {
+  const checked = useMemo(() => new Set<string>(value.length ? value : [""]), [value]);
+  const options = useMemo(() => {
+    const items = readOptions(children);
+    const known = new Set(items.map(o => o.value));
+    for (const name of value) {
+      if (!known.has(name)) items.push({ value: name, label: name, text: name, disabled: false });
+    }
+    return items;
+  }, [children, value]);
+  const selected = options.findIndex(option => checked.has(option.value));
   const current = options[selected];
+  const summary = options.filter(o => checked.has(o.value)).map(o => o.text).join(", ");
   const longest = options.reduce((best, option) => option.text.length > best.length ? option.text : best, current?.text ?? "");
   const listId = useId();
   const trigger = useRef<HTMLButtonElement>(null);
@@ -56,7 +64,7 @@ export function HoverFilterSelect({ value, onChange, children, className, style,
   const enter = (event: PointerEvent<HTMLElement>) => {
     if (event.pointerType !== "mouse") return;
     cancelClose();
-    if (!open) show("hover");
+    if (!open && hoverOpen) show("hover");
   };
   const leave = (event: PointerEvent<HTMLElement>) => {
     if (event.pointerType !== "mouse" || mode.current !== "hover") return;
@@ -66,8 +74,19 @@ export function HoverFilterSelect({ value, onChange, children, className, style,
   const pick = (index: number) => {
     const option = options[index];
     if (!option || option.disabled) return;
-    close();
-    onChange(option.value);
+    cancelClose();
+    setActive(index);
+    trigger.current?.focus({ preventScroll: true });
+    const next = option.value as T;
+    if (!multiple) {
+      close();
+      onChange(next ? [next] : []);
+      return;
+    }
+    // Canonical order lets different click sequences reuse the same query.
+    if (!next) onChange([]);
+    else if (checked.has(next)) onChange(value.filter(v => v !== next));
+    else onChange([...value, next].sort());
   };
   const move = (step: number, index: number) => {
     for (let n = 0; n < options.length; n++) {
@@ -80,7 +99,7 @@ export function HoverFilterSelect({ value, onChange, children, className, style,
     if (event.key === "Tab") { if (open) close(); return; }
     if (event.key === "Enter" || event.key === " ") {
       event.preventDefault();
-      if (open) pick(active);
+      if (open) { mode.current = "manual"; pick(active); }
       else show("manual");
       return;
     }
@@ -115,7 +134,7 @@ export function HoverFilterSelect({ value, onChange, children, className, style,
   return (
     <Popover open={open} onOpenChange={next => { if (!next) close(); }}>
       <PopoverAnchor asChild>
-        <button ref={trigger} type="button" role="combobox" aria-label={ariaLabel ?? current?.text}
+        <button ref={trigger} type="button" role="combobox" aria-label={ariaLabel ?? options[0]?.text} aria-description={summary} title={summary}
           aria-haspopup="listbox" aria-expanded={open} aria-controls={open ? listId : undefined}
           aria-activedescendant={open && active >= 0 ? `${listId}-${active}` : undefined}
           className={cn("sb-input sb-choice-trigger inline-flex min-w-0 max-w-full items-center gap-1 text-left", className)}
@@ -125,12 +144,15 @@ export function HoverFilterSelect({ value, onChange, children, className, style,
           onKeyDown={keyDown}>
           <span className="grid min-w-0 flex-1 items-center">
             <span className="invisible col-start-1 row-start-1 truncate" aria-hidden="true">{longest}</span>
-            <span className="col-start-1 row-start-1 truncate">{current?.label ?? value}</span>
+            <span className="col-start-1 row-start-1 flex min-w-0 items-center gap-1">
+              <span className="flex-1 truncate">{current?.label}</span>
+              {value.length > 1 && <span className="shrink-0 rounded bg-[#eaf2fc] px-1 text-[12px] font-semibold text-[#1763c5]">+{value.length - 1}</span>}
+            </span>
           </span>
           <ChevronDown size={13} className="shrink-0 text-[#526982]" aria-hidden="true" />
         </button>
       </PopoverAnchor>
-      <PopoverContent id={listId} role="listbox" aria-label={ariaLabel} align="start" side="bottom" sideOffset={4} collisionPadding={8}
+      <PopoverContent id={listId} role="listbox" aria-multiselectable={multiple || undefined} aria-label={ariaLabel ?? options[0]?.text} align="start" side="bottom" sideOffset={4} collisionPadding={8}
         className="sb-choice-panel sb-hover-filter-list z-50 w-auto overflow-y-auto rounded-md border-[#cedae7] bg-[#fcfdff] p-1 text-[#0b1f3a] shadow-md"
         style={{ minWidth: "var(--radix-popover-trigger-width)", maxWidth: "min(420px, calc(100vw - 16px))", maxHeight: "min(320px, var(--radix-popover-content-available-height))" }}
         data-testid={testId ? `${testId}-options` : undefined}
@@ -139,7 +161,7 @@ export function HoverFilterSelect({ value, onChange, children, className, style,
         onCloseAutoFocus={event => event.preventDefault()}
         onInteractOutside={event => { if (trigger.current?.contains(event.target as Node)) event.preventDefault(); }}
         onEscapeKeyDown={close}>
-        <OptionList options={options} listId={listId} value={value} pick={pick}
+        <OptionList multiple={multiple} options={options} listId={listId} checked={checked} pick={pick}
           active={mode.current === "manual" ? active : -1} />
       </PopoverContent>
     </Popover>
@@ -147,20 +169,24 @@ export function HoverFilterSelect({ value, onChange, children, className, style,
 }
 
 // PopoverContent mounts this subtree only while the list is visible, including its exit animation.
-function OptionList({ options, listId, value, active, pick }: {
+function OptionList({ multiple, options, listId, checked, active, pick }: {
+  multiple: boolean;
   options: Option[];
   listId: string;
-  value: string;
+  checked: ReadonlySet<string>;
   active: number;
   pick: (index: number) => void;
 }) {
   return options.map((option, index) => (
-    <div key={`${option.value}-${index}`} id={`${listId}-${index}`} role="option" aria-selected={option.value === value} aria-disabled={option.disabled || undefined}
-      className={cn("flex min-h-7 cursor-pointer items-center gap-2 rounded px-2 py-1 text-[13px] leading-4 hover:bg-[#eaf2fc]", option.value === value && "font-semibold text-[#1763c5]", index === active && "bg-[#eaf2fc]", option.disabled && "pointer-events-none opacity-50")}
+    <div key={`${option.value}-${index}`} id={`${listId}-${index}`} role="option" aria-selected={checked.has(option.value)} aria-disabled={option.disabled || undefined}
+      className={cn(multiple ? "min-h-8" : "min-h-7", "flex cursor-pointer items-center gap-2 rounded px-2 py-1 text-[13px] leading-4 hover:bg-[#eaf2fc]", checked.has(option.value) && "font-semibold text-[#1763c5]", index === active && "bg-[#eaf2fc]", option.disabled && "pointer-events-none opacity-50")}
       onPointerDown={event => { if (event.pointerType === "mouse") event.preventDefault(); }}
       onClick={() => pick(index)}>
+      {multiple && <span aria-hidden="true" className={cn("grid size-4 shrink-0 place-items-center rounded border", checked.has(option.value) ? "border-[#1763c5] bg-[#1763c5] text-white" : "border-[#9eb2c9] bg-white")}>
+        {checked.has(option.value) && <Check size={12} strokeWidth={3} />}
+      </span>}
       <span className="min-w-0 flex-1 break-words">{option.label}</span>
-      {option.value === value && <Check size={13} className="shrink-0 text-[#1763c5]" aria-hidden="true" />}
+      {!multiple && checked.has(option.value) && <Check size={13} className="shrink-0" aria-hidden="true" />}
     </div>
   ));
 }

@@ -3,6 +3,7 @@
  * Separate from the ADS mirror routes in `./hauling.ts` on purpose: these rows
  * come from uploaded files, never from the ADS synchronisation.
  */
+import { datePeriods, haulingFilterParams } from "../lib/hauling/filter-values";
 import { Router, type IRouter, type Request, type Response } from "express";
 import multer from "multer";
 import {
@@ -72,7 +73,8 @@ function uploadedFile(req: Request, res: Response): { buffer: Buffer; fileName: 
   return { buffer: file.buffer, fileName: Buffer.from(file.originalname, "latin1").toString("utf8") };
 }
 
-function periodLabel(from: string | null | undefined, to: string | null | undefined): string {
+function periodLabel(from: string | null | undefined, to: string | null | undefined, ranges?: string): string {
+  if (ranges && from && to) return datePeriods(from, to, ranges).map(d => periodLabel(d.from, d.to)).join(", ");
   if (!from && !to) return "bütün dövr";
   const d = (s: string) => formatBakuDate(new Date(`${s}T00:00:00+04:00`));
   if (from && to) return from === to ? d(from) : `${d(from)} — ${d(to)}`;
@@ -154,17 +156,17 @@ router.get("/hauling/contractor-reports/filters", view, async (_req, res): Promi
 });
 
 router.get("/hauling/contractor-reports/rows", view, async (req, res): Promise<void> => {
-  const q = ListContractorReportRowsQueryParams.safeParse(req.query);
+  const q = ListContractorReportRowsQueryParams.safeParse(haulingFilterParams(req.query));
   if (!q.success) return bad(res, "Yanlış sorğu parametrləri");
   const { page = 1, pageSize = 50, ...filters } = q.data;
   res.json(ListContractorReportRowsResponse.parse(await listRows(filterOf(filters), page, pageSize)));
 });
 
 router.get("/hauling/contractor-reports/rows/export", exporter, async (req, res): Promise<void> => {
-  const q = ExportContractorReportRowsQueryParams.safeParse(req.query);
+  const q = ExportContractorReportRowsQueryParams.safeParse(haulingFilterParams(req.query));
   if (!q.success) return bad(res, "Yanlış sorğu parametrləri");
   const settings = await getSettings();
-  const label = periodLabel(q.data.dateFrom, q.data.dateTo);
+  const label = periodLabel(q.data.dateFrom, q.data.dateTo, q.data.dateRanges);
   await logFromRequest(req, { action: "hauling.export", entityType: "export", summary: `Daşınma: podratçı hesabat sətirləri Excel ixracı (${label})`, details: q.data as Record<string, unknown> });
   await streamContractorRowsXlsx(
     res,
@@ -177,7 +179,7 @@ router.get("/hauling/contractor-reports/rows/export", exporter, async (req, res)
 // ---------------------------------------------------------------- summary
 
 router.get("/hauling/contractor-reports/summary", view, async (req, res): Promise<void> => {
-  const q = GetContractorReportSummaryQueryParams.safeParse(req.query);
+  const q = GetContractorReportSummaryQueryParams.safeParse(haulingFilterParams(req.query));
   if (!q.success) return bad(res, "Yanlış sorğu parametrləri");
   res.json(GetContractorReportSummaryResponse.parse(await summary(filterOf(q.data))));
 });
@@ -198,11 +200,11 @@ for (const [path, reset] of [["reset", true], ["restore", false]] as const) {
 }
 
 router.get("/hauling/contractor-reports/summary/export", exporter, async (req, res): Promise<void> => {
-  const q = ExportContractorReportSummaryQueryParams.safeParse(req.query);
+  const q = ExportContractorReportSummaryQueryParams.safeParse(haulingFilterParams(req.query));
   if (!q.success) return bad(res, "Yanlış sorğu parametrləri");
   const data = await summary(filterOf(q.data));
   const settings = await getSettings();
-  const label = periodLabel(q.data.dateFrom ?? data.dateFrom, q.data.dateTo ?? data.dateTo);
+  const label = periodLabel(q.data.dateFrom ?? data.dateFrom, q.data.dateTo ?? data.dateTo, q.data.dateRanges);
   await logFromRequest(req, { action: "hauling.export", entityType: "export", summary: `Daşınma: podratçı hesabatları xülasəsi Excel ixracı (${label})`, details: q.data as Record<string, unknown> });
   await streamContractorSummaryXlsx(
     res,

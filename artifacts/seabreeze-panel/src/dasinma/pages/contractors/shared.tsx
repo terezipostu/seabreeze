@@ -5,12 +5,13 @@ import { DateTimeField } from "@/components/sb/date-time-field";
  * so these screens do not show the ADS status banner; instead every page
  * carries a one-line source note.
  */
-import { useMemo, useState } from "react";
+import { useState } from "react";
 import { FileSpreadsheet } from "lucide-react";
 import { getGetContractorReportFiltersQueryKey, useGetContractorReportFilters } from "@workspace/api-client-react";
 import { t, tk, type TKey } from "@/i18n";
 import { cn } from "@/lib/utils";
-import { BASE, bakuYmd, fmtD, periodRange } from "../../shared";
+import { selectedPeriod, togglePeriod, type SelectedRange } from "../../period-selection";
+import { BASE, bakuYmd, fmtD, periodRange, periodCaption } from "../../shared";
 
 export const CR_BASE = `${BASE}/podratci`;
 
@@ -23,35 +24,47 @@ const REPORT_PERIODS: ReportPeriodKey[] = ["all", "month", "lastMonth", "year", 
  * Reports arrive monthly and often months late, so the default is the whole
  * imported history («Bütün dövr») rather than today / this week.
  */
-export function useReportPeriod(initial: ReportPeriodKey | { from: string; to: string } = "all") {
-  const [key, setKey] = useState<ReportPeriodKey>(typeof initial === "string" ? initial : "custom");
-  const [custom, setCustom] = useState(() => typeof initial === "string" ? periodRange("month") : initial);
-  const range = useMemo<{ from?: string; to?: string }>(() => {
-    if (key === "all") return {};
-    if (key === "custom") return custom;
-    return periodRange(key, bakuYmd());
-  }, [key, custom]);
-  return { key, setKey, range, custom, setCustom };
+export function useReportPeriod(initial?: URLSearchParams) {
+  const [keys, setKeys] = useState<ReportPeriodKey[]>(() => {
+    const requested = initial?.getAll("periodKey") ?? [];
+    const selected = REPORT_PERIODS.filter(k => k !== "all" && requested.includes(k));
+    if (selected.length) return selected;
+    return initial?.get("dateFrom") && initial.get("dateTo") ? ["custom"] : ["all"];
+  });
+  const [custom, setCustom] = useState(() => {
+    const from = initial?.get("customFrom") || initial?.get("dateFrom");
+    const to = initial?.get("customTo") || initial?.get("dateTo");
+    return from && to && Number.isFinite(Date.parse(from)) && Number.isFinite(Date.parse(to)) ? { from, to } : periodRange("month");
+  });
+  const setKey = (key: ReportPeriodKey) => setKeys(current => {
+    if (key === "all" || current.includes("all")) return [key];
+    if (current.length === 1 && current[0] === key) return ["all"];
+    return togglePeriod(current, key);
+  });
+  const active = keys.filter(k => k !== "all");
+  const range: Partial<SelectedRange> = active.length ? selectedPeriod(active, custom, bakuYmd()).range : {};
+  const link = { periodKey: active, ...(keys.includes("custom") && { customFrom: custom.from, customTo: custom.to }) };
+  return { keys, setKey, range, custom, setCustom, link };
 }
 
 export function ReportPeriodPicker({ period, testId = "cr-period" }: { period: ReturnType<typeof useReportPeriod>; testId?: string }) {
   return (
     <div className="flex flex-wrap items-center gap-2">
-      <div className="flex flex-wrap gap-1 rounded-md border border-[#d7e1ed] bg-[#fcfdff] p-1" role="tablist">
+      <div className="flex flex-wrap gap-1 rounded-md border border-[#d7e1ed] bg-[#fcfdff] p-1" role="group">
         {REPORT_PERIODS.map((k) => (
           <button
             key={k}
             type="button"
-            aria-pressed={period.key === k}
+            aria-pressed={period.keys.includes(k)}
             onClick={() => period.setKey(k)}
             data-testid={`button-${testId}-${k}`}
-            className={cn("h-7 rounded px-2.5 text-[12px] font-semibold transition-colors", period.key === k ? "bg-[#1e6fd9] text-white" : "text-[#4a607a] hover:bg-[#eaf2fc]")}
+            className={cn("h-7 rounded px-2.5 text-[12px] font-semibold transition-colors", period.keys.includes(k) ? "bg-[#1e6fd9] text-white" : "text-[#4a607a] hover:bg-[#eaf2fc]")}
           >
-            {k === "all" ? t("hl.cr.p.all") : t(`hl.p.${k}` as TKey)}
+            {period.keys.includes(k) && <span aria-hidden="true">✓ </span>}{k === "all" ? t("hl.cr.p.all") : t(`hl.p.${k}` as TKey)}
           </button>
         ))}
       </div>
-      {period.key === "custom" && (
+      {period.keys.includes("custom") && (
         <div className="sb-filter-row flex min-w-0 flex-wrap items-center gap-1.5">
           <DateTimeField clearable={false} type="date" className="sb-input !h-[31px] !w-[140px]" value={period.custom.from} max={period.custom.to} onChange={(e) => period.setCustom({ ...period.custom, from: e.target.value || period.custom.from })} aria-label={t("hl.p.from")} data-testid="input-cr-period-from" />
           <span className="text-[12.5px] text-[#7a8da4]">—</span>
@@ -59,7 +72,7 @@ export function ReportPeriodPicker({ period, testId = "cr-period" }: { period: R
         </div>
       )}
       <span className="text-[12px] text-[#7a8da4]" data-testid="text-cr-period-range">
-        {period.range.from && period.range.to ? `${fmtD(period.range.from)} — ${fmtD(period.range.to)}` : t("hl.cr.p.allRange")}
+        {period.range.from && period.range.to ? periodCaption({ from: period.range.from, to: period.range.to, dateRanges: period.range.dateRanges }) : t("hl.cr.p.allRange")}
       </span>
     </div>
   );

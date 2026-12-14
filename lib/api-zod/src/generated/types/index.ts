@@ -141,6 +141,7 @@ export * from './groupStat';
 export * from './haulingContractorNameParameter';
 export * from './haulingDashboard';
 export * from './haulingDateFromParameter';
+export * from './haulingDateRangesParameter';
 export * from './haulingDateToParameter';
 export * from './haulingDayStat';
 export * from './haulingFilters';

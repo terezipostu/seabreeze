@@ -319,6 +319,14 @@ describe("rows list", () => {
     const el = await reports.listRows({ contractor: "EL-85" }, 1, 50);
     assert.deepEqual([el.total, el.sumTrips, el.sumVolume], [5, 16, 305]);
 
+    const separated = { dateFrom: "2025-12-01", dateTo: "2026-04-30", dateRanges: "2025-12-01:2025-12-31,2026-04-01:2026-04-30" };
+    assert.equal((await reports.listRows(separated, 1, 50)).sumTrips, 16);
+    assert.equal((await reports.summary(separated)).trips, 16);
+    const contractors = { contractor: ["EL-85", "LuxOil", "EL-85"] };
+    const combined = await reports.listRows(contractors, 1, 50);
+    assert.deepEqual([combined.total, combined.sumTrips, combined.sumVolume], [9, 26, 505]);
+    assert.equal((await reports.summary(contractors)).trips, combined.sumTrips);
+
     const qaimeli = await reports.listRows({ category: "QAİMƏLİ" }, 1, 50);
     assert.deepEqual([qaimeli.total, qaimeli.sumTrips, qaimeli.sumVolume], [2, 3, 45]);
     assert.deepEqual(qaimeli.items.map((r) => r.plateNumber), ["77-KL-003", "77-KL-003"]);

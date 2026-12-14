@@ -6,7 +6,7 @@ import { getListContractorReportRowsQueryKey, useListContractorReportRows } from
 import { Page, Pager } from "@/components/sb/ui";
 import { fmtNum } from "@/lib/format";
 import { t } from "@/i18n";
-import { DataState, ExportButtons, PrintHeader, Select, Table, Td, buildQuery, fmtD, qty, useListPage } from "../../shared";
+import { DataState, ExportButtons, PrintHeader, MultiSelect, Table, Td, buildQuery, fmtD, qty, useListPage } from "../../shared";
 import { CR_BASE, ReportPeriodPicker, SourceNote, useContractorFilters, useReportPeriod } from "./shared";
 
 const PAGE_SIZE = 50;
@@ -18,12 +18,11 @@ export default function ContractorRows() {
 }
 
 function FilteredRows({ initial }: { initial: URLSearchParams }) {
-  const from = initial.get("dateFrom");
-  const to = initial.get("dateTo");
-  const period = useReportPeriod(from && to ? { from, to } : "all");
-  const [contractor, setContractor] = useState(initial.get("contractor") ?? "");
-  const [project, setProject] = useState(initial.get("project") ?? "");
-  const [category, setCategory] = useState(initial.get("category") ?? "");
+  const period = useReportPeriod(initial);
+  const selected = (key: string) => [...new Set(initial.getAll(key).filter(Boolean))].sort();
+  const [contractor, setContractor] = useState(() => selected("contractor"));
+  const [project, setProject] = useState(() => selected("project"));
+  const [category, setCategory] = useState(() => selected("category"));
   const [fileId, setFileId] = useState(initial.get("fileId") ?? "");
   const [plate, setPlate] = useState("");
   const [q, setQ] = useState("");
@@ -40,9 +39,10 @@ function FilteredRows({ initial }: { initial: URLSearchParams }) {
   const base = {
     dateFrom: period.range.from,
     dateTo: period.range.to,
-    contractor: contractor || undefined,
-    project: project || undefined,
-    category: category || undefined,
+    dateRanges: period.range.dateRanges,
+    contractor: contractor.length ? contractor : undefined,
+    project: project.length ? project : undefined,
+    category: category.length ? category : undefined,
     fileId: fileId ? Number(fileId) : undefined,
     plate: debounced.plate || undefined,
     q: debounced.q || undefined,
@@ -52,7 +52,7 @@ function FilteredRows({ initial }: { initial: URLSearchParams }) {
   const list = useListContractorReportRows(params, { query: { queryKey: getListContractorReportRowsQueryKey(params), placeholderData: (prev) => prev } });
   const data = list.data;
   const exportPath = `/hauling/contractor-reports/rows/export${buildQuery(base)}`;
-  const hasCategories = !!filters.data?.categories.length || !!category;
+  const hasCategories = !!filters.data?.categories.length || !!category.length;
   const showFromTo = !!data?.items.some((r) => r.fromPlace || r.toPlace);
   const showCompany = !!data?.items.some((r) => r.companyName && r.companyName !== r.contractorName);
 
@@ -92,7 +92,7 @@ function FilteredRows({ initial }: { initial: URLSearchParams }) {
 
   return (
     <Page title={t("hl.cr.rw.title")} sub={t("hl.cr.rw.sub")} actions={<ExportButtons excelPath={exportPath} disabled={!data || data.total === 0} testId="cr-rows" />}>
-      <PrintHeader title={t("hl.cr.rw.title")} from={period.range.from} to={period.range.to} />
+      <PrintHeader title={t("hl.cr.rw.title")} from={period.range.from} to={period.range.to} dateRanges={period.range.dateRanges} />
       <SourceNote />
       <div className="no-print mb-3 flex flex-col gap-2">
         <ReportPeriodPicker period={period} />
@@ -101,20 +101,19 @@ function FilteredRows({ initial }: { initial: URLSearchParams }) {
             placeholder={t("hl.cr.f.search")} testId="input-cr-rows-search" />
           <SearchField compact className="w-full sm:w-[155px]" value={plate} onChange={setPlate}
             placeholder={t("hl.cr.f.plate")} testId="input-cr-rows-plate" />
-          <Select value={contractor} onChange={setContractor} testId="select-cr-rows-contractor" ariaLabel={t("hl.cr.f.contractor")}>
+          <MultiSelect value={contractor} onChange={setContractor} testId="select-cr-rows-contractor" ariaLabel={t("hl.cr.f.contractor")}>
             <option value="">{t("hl.cr.f.contractor")}: {t("common.all")}</option>
             {filters.data?.contractors.map((c) => <option key={c} value={c}>{c}</option>)}
-          </Select>
-          <Select value={project} onChange={setProject} testId="select-cr-rows-project" ariaLabel={t("hl.cr.f.project")}>
+          </MultiSelect>
+          <MultiSelect value={project} onChange={setProject} testId="select-cr-rows-project" ariaLabel={t("hl.cr.f.project")}>
             <option value="">{t("hl.cr.f.project")}: {t("common.all")}</option>
-            {project && !filters.data?.projects.includes(project) && <option value={project}>{project}</option>}
             {filters.data?.projects.map((p) => <option key={p} value={p}>{p}</option>)}
-          </Select>
+          </MultiSelect>
           {hasCategories && (
-            <Select value={category} onChange={setCategory} testId="select-cr-rows-category" ariaLabel={t("hl.cr.f.category")}>
+            <MultiSelect value={category} onChange={setCategory} testId="select-cr-rows-category" ariaLabel={t("hl.cr.f.category")}>
               <option value="">{t("hl.cr.f.category")}: {t("common.all")}</option>
               {filters.data?.categories.map((c) => <option key={c} value={c}>{c}</option>)}
-            </Select>
+            </MultiSelect>
           )}
           {fileId && (
             <button type="button" onClick={() => setFileId("")} className="inline-flex h-[31px] items-center gap-1.5 rounded-md border border-[#c6daf3] bg-[#eaf2fd] px-2.5 text-[12px] font-semibold text-[#1e4f8f]" data-testid="button-cr-rows-clear-file" title={t("hl.cr.rw.clearFile")}>

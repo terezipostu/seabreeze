@@ -1,3 +1,4 @@
+import { dateParams } from "../period-selection";
 import { useEffect, useState } from "react";
 import { useLocation, useSearch } from "wouter";
 import {
@@ -10,8 +11,7 @@ import { fmtDT, fmtNum, fmtTime } from "@/lib/format";
 import { t, type TKey } from "@/i18n";
 import { cn } from "@/lib/utils";
 import { LEADERSHIP_REPORT_WIDTH, NameFilters, useNameFilters } from "../operations";
-import { leadershipReportRange } from "../dashboard-period";
-import { BASE, DataState, ExportButtons, PeriodPicker, PrintHeader, StatusBanner, Table, Td, buildQuery, fmtD, pct, qty, unitName, unitWord, usePeriod, isHaulingLeadership, bakuYmd, periodRange } from "../shared";
+import { BASE, DataState, ExportButtons, PeriodPicker, PrintHeader, StatusBanner, Table, Td, buildQuery, fmtD, periodCaption, pct, qty, unitName, unitWord, useHaulingPeriod, isHaulingLeadership } from "../shared";
 
 const KINDS = Object.values(HaulingReportKind);
 type Kind = (typeof KINDS)[number];
@@ -49,12 +49,10 @@ export default function ReportDetail() {
     go(`${BASE}/hesabatlar/detalli?kind=${k}`, { replace: true });
   };
 
-  const period = usePeriod("month");
+  const period = useHaulingPeriod("month", leadership);
   const filters = useNameFilters();
-  const today = bakuYmd();
-  const range = leadership ? leadershipReportRange(period.key, period.key === "custom" ? period.range : periodRange(period.key, today), today) : period.range;
-
-  const params = { kind, dateFrom: range.from, dateTo: range.to, ...filters.params };
+  const { range } = period;
+  const params = { kind, ...dateParams(range), ...filters.params };
   const q = useGetHaulingReport(params, { query: { queryKey: getGetHaulingReportQueryKey(params), placeholderData: (prev) => prev } });
   const d = q.data;
   // With more than one unit in the period every per-unit column says which unit it is.
@@ -69,7 +67,7 @@ export default function ReportDetail() {
   return (
     <Page title={t("hl.rp.title")} sub={leadership ? undefined : t("hl.rp.sub")} actions={leadership ? undefined : <ExportButtons excelPath={exportPath} disabled={!d || d.rows.length === 0} testId="report" />}>
       <StatusBanner />
-      <PrintHeader title={`${t("hl.rp.title")} · ${title}`} from={range.from} to={range.to} />
+      <PrintHeader title={`${t("hl.rp.title")} · ${title}`} from={range.from} to={range.to} dateRanges={range.dateRanges} />
       <div className="no-print mb-3 flex flex-col gap-2">
         <div className="flex flex-wrap gap-1 rounded-md border border-[#d7e1ed] bg-[#fcfdff] p-1" role="tablist" data-testid="tabs-report-kind">
           {KINDS.map((k) => (
@@ -78,14 +76,14 @@ export default function ReportDetail() {
             </button>
           ))}
         </div>
-        <PeriodPicker period={{ ...period, range }} />
+        <PeriodPicker period={period} />
         <NameFilters filters={filters} testId="report" leadershipReport={leadership} />
       </div>
 
       <section className={cn("sb-card", leadership && kind === "transport_type" && LEADERSHIP_REPORT_WIDTH, "print:max-w-none")} data-testid={`report-${kind}`}>
         <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-3">
           <h2 className="sb-section">{title}</h2>
-          <span className="text-[12px] text-[#7a8da4]">{fmtD(range.from)} — {fmtD(range.to)}{d && d.rows.length > 0 ? ` · ${t("hl.cat.count", { n: fmtNum(d.rows.length) })}` : ""}</span>
+          <span className="text-[12px] text-[#7a8da4]">{periodCaption(range)}{d && d.rows.length > 0 ? ` · ${t("hl.cat.count", { n: fmtNum(d.rows.length) })}` : ""}</span>
         </div>
         <DataState isLoading={q.isLoading} isError={q.isError} refetch={() => void q.refetch()} empty={!!d && d.rows.length === 0}>
           {d && (

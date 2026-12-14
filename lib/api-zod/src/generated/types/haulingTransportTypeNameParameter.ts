@@ -9,4 +9,4 @@
 /**
  * Transport type exactly as written
  */
-export type HaulingTransportTypeNameParameter = string;
+export type HaulingTransportTypeNameParameter = string[];

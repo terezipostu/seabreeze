@@ -9,4 +9,4 @@
 /**
  * Exact contractor name as confirmed at import
  */
-export type ContractorNameParameter = string;
+export type ContractorNameParameter = string[];

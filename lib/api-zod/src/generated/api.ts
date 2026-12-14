@@ -3992,11 +3992,12 @@ export const RequestHaulingRefreshResponse = zod.object({
  */
 export const GetHaulingDashboardQueryParams = zod.object({
   "date": zod.coerce.string().optional().describe('YYYY-MM-DD, default today'),
-  "dateFrom": zod.coerce.string().optional(),
-  "dateTo": zod.coerce.string().optional(),
-  "project": zod.coerce.string().optional(),
-  "point": zod.coerce.string().optional(),
-  "transportType": zod.coerce.string().optional()
+  "dateFrom": zod.coerce.string().optional().describe('Inclusive, YYYY-MM-DD (Baku day)'),
+  "dateTo": zod.coerce.string().optional().describe('Inclusive, YYYY-MM-DD (Baku day)'),
+  "dateRanges": zod.coerce.string().optional().describe('Disjoint Baku periods as YYYY-MM-DD:YYYY-MM-DD pairs separated by commas, bounded by dateFrom and dateTo'),
+  "project": zod.array(zod.coerce.string()).optional().describe('Project name exactly as written'),
+  "point": zod.array(zod.coerce.string()).optional().describe('Point name exactly as written'),
+  "transportType": zod.array(zod.coerce.string()).optional().describe('Transport type exactly as written')
 })
 
 export const GetHaulingDashboardResponse = zod.object({
@@ -4072,15 +4073,16 @@ export const ListHaulingReceiptsQueryParams = zod.object({
   "q": zod.coerce.string().optional(),
   "dateFrom": zod.coerce.string().optional().describe('Inclusive, YYYY-MM-DD (Baku day)'),
   "dateTo": zod.coerce.string().optional().describe('Inclusive, YYYY-MM-DD (Baku day)'),
+  "dateRanges": zod.coerce.string().optional().describe('Disjoint Baku periods as YYYY-MM-DD:YYYY-MM-DD pairs separated by commas, bounded by dateFrom and dateTo'),
   "pointId": zod.coerce.number().int().optional(),
   "projectId": zod.coerce.number().int().optional(),
   "transportTypeId": zod.coerce.number().int().optional(),
   "plate": zod.coerce.string().optional().describe('Vehicle number; spaces, dashes and letter case are ignored'),
-  "project": zod.coerce.string().optional().describe('Project name exactly as written'),
-  "point": zod.coerce.string().optional().describe('Point name exactly as written'),
-  "transportType": zod.coerce.string().optional().describe('Transport type exactly as written'),
-  "contractor": zod.coerce.string().optional().describe('Contractor name exactly as written'),
-  "source": zod.enum(['live', 'excel', 'contractor']).optional().describe('Only operations known from this source'),
+  "project": zod.array(zod.coerce.string()).optional().describe('Project name exactly as written'),
+  "point": zod.array(zod.coerce.string()).optional().describe('Point name exactly as written'),
+  "transportType": zod.array(zod.coerce.string()).optional().describe('Transport type exactly as written'),
+  "contractor": zod.array(zod.coerce.string()).optional().describe('Contractor name exactly as written'),
+  "source": zod.array(zod.enum(['live', 'excel', 'contractor']).describe('live=an unloading receipt, excel=a row of a historical workbook, contractor=a line of a contractor report')).optional().describe('Only operations known from this source'),
   "page": zod.coerce.number().int().min(1).default(listHaulingReceiptsQueryPageDefault),
   "pageSize": zod.coerce.number().int().min(1).max(listHaulingReceiptsQueryPageSizeMax).default(listHaulingReceiptsQueryPageSizeDefault)
 })
@@ -4136,15 +4138,16 @@ export const ExportHaulingReceiptsQueryParams = zod.object({
   "q": zod.coerce.string().optional(),
   "dateFrom": zod.coerce.string().optional().describe('Inclusive, YYYY-MM-DD (Baku day)'),
   "dateTo": zod.coerce.string().optional().describe('Inclusive, YYYY-MM-DD (Baku day)'),
+  "dateRanges": zod.coerce.string().optional().describe('Disjoint Baku periods as YYYY-MM-DD:YYYY-MM-DD pairs separated by commas, bounded by dateFrom and dateTo'),
   "pointId": zod.coerce.number().int().optional(),
   "projectId": zod.coerce.number().int().optional(),
   "transportTypeId": zod.coerce.number().int().optional(),
   "plate": zod.coerce.string().optional().describe('Vehicle number; spaces, dashes and letter case are ignored'),
-  "project": zod.coerce.string().optional().describe('Project name exactly as written'),
-  "point": zod.coerce.string().optional().describe('Point name exactly as written'),
-  "transportType": zod.coerce.string().optional().describe('Transport type exactly as written'),
-  "contractor": zod.coerce.string().optional().describe('Contractor name exactly as written'),
-  "source": zod.enum(['live', 'excel', 'contractor']).optional().describe('Only operations known from this source')
+  "project": zod.array(zod.coerce.string()).optional().describe('Project name exactly as written'),
+  "point": zod.array(zod.coerce.string()).optional().describe('Point name exactly as written'),
+  "transportType": zod.array(zod.coerce.string()).optional().describe('Transport type exactly as written'),
+  "contractor": zod.array(zod.coerce.string()).optional().describe('Contractor name exactly as written'),
+  "source": zod.array(zod.enum(['live', 'excel', 'contractor']).describe('live=an unloading receipt, excel=a row of a historical workbook, contractor=a line of a contractor report')).optional().describe('Only operations known from this source')
 })
 
 export const ExportHaulingReceiptsResponse = zod.unknown()
@@ -4340,9 +4343,10 @@ export const listHaulingShiftsQueryPageSizeMax = 200;
 export const ListHaulingShiftsQueryParams = zod.object({
   "dateFrom": zod.coerce.string().optional().describe('Inclusive, YYYY-MM-DD (Baku day)'),
   "dateTo": zod.coerce.string().optional().describe('Inclusive, YYYY-MM-DD (Baku day)'),
+  "dateRanges": zod.coerce.string().optional().describe('Disjoint Baku periods as YYYY-MM-DD:YYYY-MM-DD pairs separated by commas, bounded by dateFrom and dateTo'),
   "pointId": zod.coerce.number().int().optional(),
-  "point": zod.coerce.string().optional().describe('Point name exactly as written'),
-  "status": zod.enum(['open', 'closed']).optional(),
+  "point": zod.array(zod.coerce.string()).optional().describe('Point name exactly as written'),
+  "status": zod.array(zod.enum(['open', 'closed'])).optional(),
   "page": zod.coerce.number().int().min(1).default(listHaulingShiftsQueryPageDefault),
   "pageSize": zod.coerce.number().int().min(1).max(listHaulingShiftsQueryPageSizeMax).default(listHaulingShiftsQueryPageSizeDefault)
 })
@@ -4469,15 +4473,16 @@ export const ListHaulingPeredoksResponse = zod.array(ListHaulingPeredoksResponse
 export const GetHaulingOverviewQueryParams = zod.object({
   "dateFrom": zod.coerce.string().optional().describe('Inclusive, YYYY-MM-DD (Baku day)'),
   "dateTo": zod.coerce.string().optional().describe('Inclusive, YYYY-MM-DD (Baku day)'),
+  "dateRanges": zod.coerce.string().optional().describe('Disjoint Baku periods as YYYY-MM-DD:YYYY-MM-DD pairs separated by commas, bounded by dateFrom and dateTo'),
   "pointId": zod.coerce.number().int().optional(),
   "projectId": zod.coerce.number().int().optional(),
   "transportTypeId": zod.coerce.number().int().optional(),
   "plate": zod.coerce.string().optional().describe('Vehicle number; spaces, dashes and letter case are ignored'),
-  "project": zod.coerce.string().optional().describe('Project name exactly as written'),
-  "point": zod.coerce.string().optional().describe('Point name exactly as written'),
-  "transportType": zod.coerce.string().optional().describe('Transport type exactly as written'),
-  "contractor": zod.coerce.string().optional().describe('Contractor name exactly as written'),
-  "source": zod.enum(['live', 'excel', 'contractor']).optional().describe('Only operations known from this source')
+  "project": zod.array(zod.coerce.string()).optional().describe('Project name exactly as written'),
+  "point": zod.array(zod.coerce.string()).optional().describe('Point name exactly as written'),
+  "transportType": zod.array(zod.coerce.string()).optional().describe('Transport type exactly as written'),
+  "contractor": zod.array(zod.coerce.string()).optional().describe('Contractor name exactly as written'),
+  "source": zod.array(zod.enum(['live', 'excel', 'contractor']).describe('live=an unloading receipt, excel=a row of a historical workbook, contractor=a line of a contractor report')).optional().describe('Only operations known from this source')
 })
 
 export const GetHaulingOverviewResponse = zod.object({
@@ -4595,15 +4600,16 @@ export const GetHaulingReportQueryParams = zod.object({
   "kind": zod.enum(['transport_type', 'project', 'point', 'shift', 'operator', 'hour', 'weekday', 'vehicle', 'driver', 'peredok', 'history']),
   "dateFrom": zod.coerce.string().optional().describe('Inclusive, YYYY-MM-DD (Baku day)'),
   "dateTo": zod.coerce.string().optional().describe('Inclusive, YYYY-MM-DD (Baku day)'),
+  "dateRanges": zod.coerce.string().optional().describe('Disjoint Baku periods as YYYY-MM-DD:YYYY-MM-DD pairs separated by commas, bounded by dateFrom and dateTo'),
   "pointId": zod.coerce.number().int().optional(),
   "projectId": zod.coerce.number().int().optional(),
   "transportTypeId": zod.coerce.number().int().optional(),
   "plate": zod.coerce.string().optional().describe('Vehicle number; spaces, dashes and letter case are ignored'),
-  "project": zod.coerce.string().optional().describe('Project name exactly as written'),
-  "point": zod.coerce.string().optional().describe('Point name exactly as written'),
-  "transportType": zod.coerce.string().optional().describe('Transport type exactly as written'),
-  "contractor": zod.coerce.string().optional().describe('Contractor name exactly as written'),
-  "source": zod.enum(['live', 'excel', 'contractor']).optional().describe('Only operations known from this source')
+  "project": zod.array(zod.coerce.string()).optional().describe('Project name exactly as written'),
+  "point": zod.array(zod.coerce.string()).optional().describe('Point name exactly as written'),
+  "transportType": zod.array(zod.coerce.string()).optional().describe('Transport type exactly as written'),
+  "contractor": zod.array(zod.coerce.string()).optional().describe('Contractor name exactly as written'),
+  "source": zod.array(zod.enum(['live', 'excel', 'contractor']).describe('live=an unloading receipt, excel=a row of a historical workbook, contractor=a line of a contractor report')).optional().describe('Only operations known from this source')
 })
 
 export const GetHaulingReportResponse = zod.object({
@@ -4630,15 +4636,16 @@ export const ExportHaulingReportQueryParams = zod.object({
   "kind": zod.enum(['transport_type', 'project', 'point', 'shift', 'operator', 'hour', 'weekday', 'vehicle', 'driver', 'peredok', 'history']),
   "dateFrom": zod.coerce.string().optional().describe('Inclusive, YYYY-MM-DD (Baku day)'),
   "dateTo": zod.coerce.string().optional().describe('Inclusive, YYYY-MM-DD (Baku day)'),
+  "dateRanges": zod.coerce.string().optional().describe('Disjoint Baku periods as YYYY-MM-DD:YYYY-MM-DD pairs separated by commas, bounded by dateFrom and dateTo'),
   "pointId": zod.coerce.number().int().optional(),
   "projectId": zod.coerce.number().int().optional(),
   "transportTypeId": zod.coerce.number().int().optional(),
   "plate": zod.coerce.string().optional().describe('Vehicle number; spaces, dashes and letter case are ignored'),
-  "project": zod.coerce.string().optional().describe('Project name exactly as written'),
-  "point": zod.coerce.string().optional().describe('Point name exactly as written'),
-  "transportType": zod.coerce.string().optional().describe('Transport type exactly as written'),
-  "contractor": zod.coerce.string().optional().describe('Contractor name exactly as written'),
-  "source": zod.enum(['live', 'excel', 'contractor']).optional().describe('Only operations known from this source')
+  "project": zod.array(zod.coerce.string()).optional().describe('Project name exactly as written'),
+  "point": zod.array(zod.coerce.string()).optional().describe('Point name exactly as written'),
+  "transportType": zod.array(zod.coerce.string()).optional().describe('Transport type exactly as written'),
+  "contractor": zod.array(zod.coerce.string()).optional().describe('Contractor name exactly as written'),
+  "source": zod.array(zod.enum(['live', 'excel', 'contractor']).describe('live=an unloading receipt, excel=a row of a historical workbook, contractor=a line of a contractor report')).optional().describe('Only operations known from this source')
 })
 
 export const ExportHaulingReportResponse = zod.unknown()
@@ -4789,10 +4796,11 @@ export const listContractorReportRowsQueryPageSizeMax = 200;
 export const ListContractorReportRowsQueryParams = zod.object({
   "dateFrom": zod.coerce.string().optional().describe('Inclusive, YYYY-MM-DD (Baku day)'),
   "dateTo": zod.coerce.string().optional().describe('Inclusive, YYYY-MM-DD (Baku day)'),
-  "contractor": zod.coerce.string().optional().describe('Exact contractor name as confirmed at import'),
-  "project": zod.coerce.string().optional().describe('Exact project text as written in the file'),
+  "dateRanges": zod.coerce.string().optional().describe('Disjoint Baku periods as YYYY-MM-DD:YYYY-MM-DD pairs separated by commas, bounded by dateFrom and dateTo'),
+  "contractor": zod.array(zod.coerce.string()).optional().describe('Exact contractor name as confirmed at import'),
+  "project": zod.array(zod.coerce.string()).optional().describe('Exact project text as written in the file'),
   "plate": zod.coerce.string().optional().describe('Plate number, matched on the normalised form (case, spaces and dashes ignored)'),
-  "category": zod.coerce.string().optional().describe('Table heading such as KATLAVAN / QAİMƏLİ'),
+  "category": zod.array(zod.coerce.string()).optional().describe('Table heading such as KATLAVAN / QAİMƏLİ'),
   "fileId": zod.coerce.number().int().optional().describe('Only rows of one imported file'),
   "q": zod.coerce.string().optional(),
   "page": zod.coerce.number().int().min(1).default(listContractorReportRowsQueryPageDefault),
@@ -4830,10 +4838,11 @@ export const ListContractorReportRowsResponse = zod.object({
 export const ExportContractorReportRowsQueryParams = zod.object({
   "dateFrom": zod.coerce.string().optional().describe('Inclusive, YYYY-MM-DD (Baku day)'),
   "dateTo": zod.coerce.string().optional().describe('Inclusive, YYYY-MM-DD (Baku day)'),
-  "contractor": zod.coerce.string().optional().describe('Exact contractor name as confirmed at import'),
-  "project": zod.coerce.string().optional().describe('Exact project text as written in the file'),
+  "dateRanges": zod.coerce.string().optional().describe('Disjoint Baku periods as YYYY-MM-DD:YYYY-MM-DD pairs separated by commas, bounded by dateFrom and dateTo'),
+  "contractor": zod.array(zod.coerce.string()).optional().describe('Exact contractor name as confirmed at import'),
+  "project": zod.array(zod.coerce.string()).optional().describe('Exact project text as written in the file'),
   "plate": zod.coerce.string().optional().describe('Plate number, matched on the normalised form (case, spaces and dashes ignored)'),
-  "category": zod.coerce.string().optional().describe('Table heading such as KATLAVAN / QAİMƏLİ'),
+  "category": zod.array(zod.coerce.string()).optional().describe('Table heading such as KATLAVAN / QAİMƏLİ'),
   "fileId": zod.coerce.number().int().optional().describe('Only rows of one imported file'),
   "q": zod.coerce.string().optional()
 })
@@ -4847,9 +4856,10 @@ export const ExportContractorReportRowsResponse = zod.unknown()
 export const GetContractorReportSummaryQueryParams = zod.object({
   "dateFrom": zod.coerce.string().optional().describe('Inclusive, YYYY-MM-DD (Baku day)'),
   "dateTo": zod.coerce.string().optional().describe('Inclusive, YYYY-MM-DD (Baku day)'),
-  "contractor": zod.coerce.string().optional().describe('Exact contractor name as confirmed at import'),
-  "project": zod.coerce.string().optional().describe('Exact project text as written in the file'),
-  "category": zod.coerce.string().optional().describe('Table heading such as KATLAVAN / QAİMƏLİ')
+  "dateRanges": zod.coerce.string().optional().describe('Disjoint Baku periods as YYYY-MM-DD:YYYY-MM-DD pairs separated by commas, bounded by dateFrom and dateTo'),
+  "contractor": zod.array(zod.coerce.string()).optional().describe('Exact contractor name as confirmed at import'),
+  "project": zod.array(zod.coerce.string()).optional().describe('Exact project text as written in the file'),
+  "category": zod.array(zod.coerce.string()).optional().describe('Table heading such as KATLAVAN / QAİMƏLİ')
 })
 
 export const GetContractorReportSummaryResponse = zod.object({
@@ -4981,9 +4991,10 @@ export const RestoreContractorReportSummaryResponse = zod.object({
 export const ExportContractorReportSummaryQueryParams = zod.object({
   "dateFrom": zod.coerce.string().optional().describe('Inclusive, YYYY-MM-DD (Baku day)'),
   "dateTo": zod.coerce.string().optional().describe('Inclusive, YYYY-MM-DD (Baku day)'),
-  "contractor": zod.coerce.string().optional().describe('Exact contractor name as confirmed at import'),
-  "project": zod.coerce.string().optional().describe('Exact project text as written in the file'),
-  "category": zod.coerce.string().optional().describe('Table heading such as KATLAVAN / QAİMƏLİ')
+  "dateRanges": zod.coerce.string().optional().describe('Disjoint Baku periods as YYYY-MM-DD:YYYY-MM-DD pairs separated by commas, bounded by dateFrom and dateTo'),
+  "contractor": zod.array(zod.coerce.string()).optional().describe('Exact contractor name as confirmed at import'),
+  "project": zod.array(zod.coerce.string()).optional().describe('Exact project text as written in the file'),
+  "category": zod.array(zod.coerce.string()).optional().describe('Table heading such as KATLAVAN / QAİMƏLİ')
 })
 
 export const ExportContractorReportSummaryResponse = zod.unknown()

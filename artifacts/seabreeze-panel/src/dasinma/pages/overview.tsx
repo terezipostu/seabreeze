@@ -1,3 +1,4 @@
+import { dateParams } from "../period-selection";
 import { useState } from "react";
 import { Link } from "wouter";
 import { AlertTriangle, ArrowRight, Boxes, CheckCircle2, Container, CreditCard, Truck } from "lucide-react";
@@ -11,7 +12,7 @@ import { fmtNum } from "@/lib/format";
 import { t } from "@/i18n";
 import { cn } from "@/lib/utils";
 import { NameFilters, useNameFilters } from "../operations";
-import { BASE, Bars, ExportButtons, Metric, PeriodPicker, PrintHeader, StatusBanner, Table, Td, UnitTabs, buildQuery, fmtD, ofUnit, pct, qty, totalsMetric, unitWord, usePeriod } from "../shared";
+import { BASE, Bars, ExportButtons, Metric, PeriodPicker, PrintHeader, StatusBanner, Table, Td, UnitTabs, buildQuery, fmtD, ofUnit, pct, qty, totalsMetric, unitWord, useHaulingPeriod } from "../shared";
 
 /** Quantity and share of a row in the chosen unit; a row with no receipt in that unit has none. */
 const inUnit = (s: HaulingStat, unit: string | null) => ofUnit(s.totals, unit) ?? { quantity: 0, share: 0 };
@@ -94,11 +95,11 @@ function PeriodTotals({ items }: { items: HaulingPeriodTotal[] }) {
 
 export default function Overview() {
   const { can } = useAuth();
-  const period = usePeriod("month");
+  const period = useHaulingPeriod("month");
   const filters = useNameFilters();
 
 
-  const params = { dateFrom: period.range.from, dateTo: period.range.to, ...filters.params };
+  const params = { ...dateParams(period.range), ...filters.params };
   const q = useGetHaulingOverview(params, { query: { queryKey: getGetHaulingOverviewQueryKey(params), placeholderData: (prev) => prev } });
   const d = q.data;
   // Quantities of different units are never added up: the charts and lists show one unit at a time.
@@ -108,7 +109,7 @@ export default function Overview() {
   const word = unitWord(unit);
   const main = d ? ofUnit(d.totals, unit) : undefined;
   const total = totalsMetric(d?.totals);
-  const exportPath = `/hauling/reports/detail/export${buildQuery({ kind: "history", dateFrom: period.range.from, dateTo: period.range.to, ...filters.params })}`;
+  const exportPath = `/hauling/reports/detail/export${buildQuery({ kind: "history", ...dateParams(period.range), ...filters.params })}`;
   const alerts = d ? [
     d.cardlessTrips > 0 && { key: "cardless", text: t("hl.ov.alertCardless", { n: fmtNum(d.cardlessTrips) }), tone: "amber" },
     d.unprintedReceipts > 0 && { key: "unprinted", text: t("hl.ov.alertUnprinted", { n: fmtNum(d.unprintedReceipts) }), tone: "amber" },
@@ -130,7 +131,7 @@ export default function Overview() {
   return (
     <Page title={t("hl.ov.title")} sub={t("hl.ov.sub")} actions={<ExportButtons excelPath={exportPath} disabled={!d || d.trips === 0} testId="overview" />}>
       <StatusBanner />
-      <PrintHeader title={t("hl.ov.title")} from={period.range.from} to={period.range.to} />
+      <PrintHeader title={t("hl.ov.title")} from={period.range.from} to={period.range.to} dateRanges={period.range.dateRanges} />
       <div className="no-print mb-4 flex flex-col gap-2">
         <PeriodPicker period={period} />
         <NameFilters filters={filters} testId="overview">

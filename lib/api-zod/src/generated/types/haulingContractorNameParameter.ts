@@ -9,4 +9,4 @@
 /**
  * Contractor name exactly as written
  */
-export type HaulingContractorNameParameter = string;
+export type HaulingContractorNameParameter = string[];

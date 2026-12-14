@@ -5,16 +5,27 @@
 
 /* The panel's text is about 13 % larger than the first release; Tailwind's named sizes follow it (the scale indicator and the logo keep their own sizes). */
 @theme {
-  --text-xs: 0.85rem;
+  --text-xs: 0.875rem;
   --text-xs--line-height: 1.2rem;
-  --text-sm: 0.98rem;
+  --text-sm: 1rem;
   --text-sm--line-height: 1.4rem;
-  --text-base: 1.12rem;
+  --text-base: 1.125rem;
   --text-base--line-height: 1.6rem;
-  --text-lg: 1.27rem;
+  --text-lg: 1.25rem;
   --text-lg--line-height: 1.8rem;
-  --text-xl: 1.4rem;
+  --text-xl: 1.375rem;
   --text-xl--line-height: 1.9rem;
+}
+
+/* Keep compact labels and data on whole CSS pixels at the default zoom.
+   These utilities share the same scale as the table and field rules below. */
+@layer utilities {
+  .text-\[9\.5px\] { font-size: 10px; }
+  .text-\[10\.5px\] { font-size: 11px; }
+  .text-\[11\.5px\] { font-size: 12px; }
+  .text-\[12\.5px\] { font-size: 13px; }
+  .text-\[13\.5px\] { font-size: 14px; }
+  .text-\[14\.5px\] { font-size: 15px; }
 }
 
 @theme inline {
@@ -237,7 +248,7 @@
   }
 
   body {
-    @apply font-sans antialiased bg-background text-foreground;
+    @apply font-sans bg-background text-foreground;
   }
 }
 
@@ -354,18 +365,18 @@
 }
 
 html, body { background: #F3F7FC; color: #0B1F3A; }
-body { font-variant-numeric: tabular-nums; font-size: 13.5px; }
+body { font-variant-numeric: tabular-nums; font-size: 14px; }
 .sb-card { background: #fcfdff; border: 1px solid #dce5ef; border-radius: 9px; }
-.sb-label { color: #5a6d83; font-size: 12.5px; font-weight: 500; }
-.sb-input { width: 100%; height: 33px; border: 1px solid #cedae7; border-radius: 5px; background: #fcfdff; padding: 0 9px; color: #0b1f3a; font-size: 13.5px; outline: none; transition: border-color .15s, box-shadow .15s; }
+.sb-label { color: #5a6d83; font-size: 13px; font-weight: 500; }
+.sb-input { width: 100%; height: 33px; border: 1px solid #cedae7; border-radius: 5px; background: #fcfdff; padding: 0 9px; color: #0b1f3a; font-size: 14px; outline: none; transition: border-color .15s, box-shadow .15s; }
 .sb-input:focus { border-color: #1e6fd9; box-shadow: 0 0 0 3px rgba(30,111,217,.12); }
 .sb-input[readonly], .sb-input:disabled { background: #f2f5f9; color: #6f8197; }
 .sb-input::placeholder { color: #8a99aa; }
 textarea.sb-input { height: auto; padding: 7px 9px; }
 .sb-input.sb-err { border-color: #c4554f; }
-.sb-section { font-size: 13.5px; font-weight: 700; }
-.sb-table th { font-size: 11.5px; font-weight: 500; color: #60728a; background: #f4f7fb; white-space: nowrap; text-align: left; }
-.sb-table td { font-size: 12.5px; white-space: nowrap; }
+.sb-section { font-size: 14px; font-weight: 700; }
+.sb-table th { font-size: 12px; font-weight: 500; color: #60728a; background: #f4f7fb; white-space: nowrap; text-align: left; }
+.sb-table td { font-size: 13px; white-space: nowrap; }
 .sb-table tbody tr { border-top: 1px solid #e7edf4; }
 .sb-table tbody tr.sb-click { cursor: pointer; }
 .sb-table tbody tr.sb-click:hover { background: #edf4fe; }
@@ -450,7 +461,7 @@ aside.sb-enter { animation-name: sb-drawer-in; }
 .sb-point-fill-items { display: grid; height: 100%; min-width: 0; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 2px 3px; align-content: start; }
 .sb-point-fill-item { display: flex; align-items: center; gap: 2px; min-width: 0; min-height: 0; overflow: hidden; }
 .sb-point-fill-ring { display: block; flex: 0 0 auto; width: min(54%, 66px); height: auto; max-height: 100%; aspect-ratio: 1; }
-.sb-point-fill-name { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; font-size: 10.5px; font-weight: 600; line-height: 11.5px; }
+.sb-point-fill-name { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; font-size: 11px; font-weight: 600; line-height: 12px; }
 .sb-point-fill-grid[data-dense="true"] .sb-point-fill-name { -webkit-line-clamp: 1; }
 .sb-point-fill-amount { color: #1763c5; font-size: 12px; line-height: 13px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .sb-point-fill-grid[data-dense="true"] .sb-point-fill-amount { font-size: 11px; }
@@ -487,7 +498,7 @@ aside.sb-enter { animation-name: sb-drawer-in; }
 
 @media screen and (min-width: 1280px) and (max-width: 1550px) {
   .sb-hourly-shift { padding-inline: 4px; }
-  .sb-hourly-shift-header { font-size: 11.5px; gap: 3px; }
+  .sb-hourly-shift-header { font-size: 12px; gap: 3px; }
   .sb-hourly-shift-grid { column-gap: 5px; }
   .sb-hourly-shift-hour { gap: 3px; }
 }

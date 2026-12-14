@@ -7,4 +7,7 @@
  */
 import type { HaulingSource } from './haulingSource';
 
-export type HaulingSourceQueryParameter = HaulingSource;
+/**
+ * Only operations known from this source
+ */
+export type HaulingSourceQueryParameter = HaulingSource[];

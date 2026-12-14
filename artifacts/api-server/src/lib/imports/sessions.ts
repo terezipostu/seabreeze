@@ -4,7 +4,7 @@
  * processed at a time.
  */
 import { selectedRows } from "../summary-query";
-import { and, asc, desc, eq, gt, gte, inArray, isNotNull, lte, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gt, gte, inArray, isNotNull, lte, or, sql } from "drizzle-orm";
 import {
   db,
   pool,
@@ -1152,13 +1152,15 @@ export async function listPeriodTotals(sessionId: number) {
  * both included). A total whose period could not be read as dates belongs
  * to no day and is not listed here.
  */
-export function overlappingQuery(dateFrom: string, dateTo: string, limit = 200, department: ImportDepartment = "scale") {
+export function overlappingQuery(dateFrom: string, dateTo: string, limit = 200, department: ImportDepartment = "scale", periods = [{ from: dateFrom, to: dateTo }]) {
   const query = periodTotals()
     .where(
       and(
         eq(importSessionsTable.department, department),
-        lte(importPeriodTotalsTable.periodFrom, dateTo),
-        gte(importPeriodTotalsTable.periodTo, dateFrom),
+        or(...periods.map(({ from, to }) => and(
+          lte(importPeriodTotalsTable.periodFrom, to),
+          gte(importPeriodTotalsTable.periodTo, from),
+        ))),
       ),
     )
     .orderBy(
@@ -1172,8 +1174,8 @@ export function overlappingQuery(dateFrom: string, dateTo: string, limit = 200, 
   return selectedRows(PERIOD_TOTAL, query);
 }
 
-export async function listPeriodTotalsOverlapping(dateFrom: string, dateTo: string, limit = 200, department: ImportDepartment = "scale") {
-  return overlappingQuery(dateFrom, dateTo, limit, department).run();
+export async function listPeriodTotalsOverlapping(dateFrom: string, dateTo: string, limit = 200, department: ImportDepartment = "scale", periods = [{ from: dateFrom, to: dateTo }]) {
+  return overlappingQuery(dateFrom, dateTo, limit, department, periods).run();
 }
 
 /** The value a row gives for a column, after corrections — used by the lists that show one column of many rows. */

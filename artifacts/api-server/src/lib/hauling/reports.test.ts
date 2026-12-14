@@ -312,6 +312,12 @@ describe("Detallı hesabatlar", () => {
       await compare({ ...PERIOD, transportType: "Qum", point: "Ada", project: "Zibil sahəsi" });
       await compare({ ...PERIOD, transportType: "Qum", point: "Aypara" });
       assert.equal((await queries.dashboard({ ...PERIOD, transportType: "Qum" })).unloads, 0);
+      const both = await compare({ ...PERIOD, transportType: ["Qum", "Torpaq"], point: ["Ada", "Aypara"] });
+      assert.equal(both.panel.unloads, 24);
+      assert.equal(both.panel.points.length, 2);
+      const one = await compare({ ...PERIOD, transportType: ["Qum", "Torpaq"], point: ["Aypara", "Unknown"] });
+      assert.equal(one.panel.unloads, 8);
+      assert.equal(one.panel.points.length, 1);
       assert.equal(sand.totals["quantity"], 54);
       assert.equal(sand.rows[0]?.["label"], "Dəniz qumu");
       assert.equal((await queries.report("transport_type", { ...PERIOD, transportType: "Qum" })).totals["trips"], 0);
@@ -654,8 +660,17 @@ describe("Siyahılar və soraqçalar", () => {
   });
 
   test("növbələr — öz rəqəmləri ilə", async () => {
+    const separated = { dateFrom: "2026-03-09", dateTo: "2026-03-11", dateRanges: "2026-03-09:2026-03-09,2026-03-11:2026-03-11" };
+    assert.equal((await queries.listShifts(separated, 1, 50)).total, 3);
+    assert.equal((await queries.listReceipts(separated, 1, 50)).trips, 16);
+    assert.equal((await queries.overview(separated)).trips, 16);
+    assert.equal((await queries.report("history", separated)).totals.trips, 16);
+    assert.equal((await queries.dashboard(separated)).unloads, 16);
     const shifts = await queries.listShifts(PERIOD, 1, 50);
     assert.equal(shifts.total, 5);
+    const combined = await queries.listShifts({ ...PERIOD, status: ["open", "closed"], point: ["Aypara", "Ada"] }, 1, 50);
+    assert.deepEqual(combined, shifts);
+    assert.equal((await queries.listShifts({ ...PERIOD, status: ["open", "closed"], point: ["Aypara", "Unknown"] }, 1, 50)).total, 2);
     const open = await queries.listShifts({ ...PERIOD, status: "open" }, 1, 50);
     assert.deepEqual(open.items.map((s) => pick(s, ["extId", "shiftNo", "shiftDate", "title", "status", "unloadCount", "totals", "missingInSource"])), [
       { extId: "504", shiftNo: 4, shiftDate: "2026-03-10", title: "Növbə 4", status: "open", unloadCount: 4, totals: [{ unit: "m³", quantity: 93 }], missingInSource: false },

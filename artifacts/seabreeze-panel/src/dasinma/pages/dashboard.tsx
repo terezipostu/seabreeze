@@ -1,3 +1,4 @@
+import { dateParams } from "../period-selection";
 import { useQueryClient } from "@tanstack/react-query";
 import { useDashboardFigures } from "@/lib/panel-performance";
 import { Link } from "wouter";
@@ -9,16 +10,15 @@ import { t } from "@/i18n";
 import { cn } from "@/lib/utils";
 import { useAuth, useDashboardEnabled } from "@/lib/auth";
 import { DumpingTruckIcon, VolumeMeasurementIcon, HaulingFleetIcon, CheckpointIcon } from "@/components/sb/hauling-metric-icons";
-import { leadershipReportRange } from "../dashboard-period";
 import { dashboardPointFiltersActive, hideTestDashboardPoints, orderDashboardPoints, receiptsBelowFold, visibleDashboardPoints } from "../dashboard-points";
 import type { ReactNode } from "react";
 import { DashboardTail } from "@/components/sb/dashboard-tail";
 import type { HaulingReceipt } from "@workspace/api-client-react";
 import { LEADERSHIP_MATERIALS, NameSelect, SourceMarks, when, useNameFilters } from "../operations";
-import { BASE, HAULING_REFRESH_MS, isHaulingLeadership, Metric, MissingMark, StatusBanner, Table, Td, PeriodPicker, bakuYmd, fmtD, periodRange, qty, totalsMetric, totalsText, unitWord, usePeriod } from "../shared";
+import { BASE, HAULING_REFRESH_MS, isHaulingLeadership, Metric, MissingMark, StatusBanner, Table, Td, PeriodPicker, periodCaption, qty, totalsMetric, totalsText, unitWord, useHaulingPeriod } from "../shared";
 
 function PeriodBadge({ children }: { children: ReactNode }) {
-  return <span className="inline-flex min-h-7 max-w-full items-center rounded bg-[#1e6fd9] px-2.5 py-1 text-[12px] font-semibold leading-4 text-white whitespace-normal">{children}</span>;
+  return <span className="inline-flex min-h-7 max-w-full items-center rounded bg-[#1e6fd9] px-1.5 py-1 text-[12px] font-semibold leading-4 text-white whitespace-normal text-balance">{children}</span>;
 }
 
 function PointHeading({ label, unit }: { label: string; unit: string }) {
@@ -29,15 +29,13 @@ export default function Dashboard() {
   const qc = useQueryClient();
   const { session } = useAuth();
   const leadership = isHaulingLeadership(session.user.role);
-  const period = usePeriod("today");
+  const period = useHaulingPeriod("today", leadership);
   const filters = useNameFilters();
-  const baseRange = period.key === "custom" ? period.range : periodRange(period.key);
-  const range = leadership ? leadershipReportRange(period.key, baseRange, bakuYmd()) : baseRange;
-  const from = range.from <= range.to ? range.from : range.to;
-  const to = range.from <= range.to ? range.to : range.from;
-  const periodLabel = period.key === "today" ? t("hl.dash.periodToday") : period.key === "yesterday" ? t("hl.dash.periodYesterday") : from === to ? fmtD(from) : `${fmtD(from)} — ${fmtD(to)}`;
+  const { range } = period;
+  const periodLabel = period.keys.length === 1 && period.key === "today" ? t("hl.dash.periodToday")
+    : period.keys.length === 1 && period.key === "yesterday" ? t("hl.dash.periodYesterday") : periodCaption(range);
   const selected = periodLabel.charAt(0).toLocaleUpperCase("az-AZ") + periodLabel.slice(1);
-  const params = leadership ? { dateFrom: from, dateTo: to, project: filters.params.project, point: filters.params.point, transportType: filters.params.transportType } : {};
+  const params = leadership ? { ...dateParams(range), project: filters.params.project, point: filters.params.point, transportType: filters.params.transportType } : {};
   const names = useGetHaulingFilters({ query: { queryKey: getGetHaulingFiltersQueryKey(), enabled: leadership, staleTime: 15_000, refetchInterval: 30_000 } });
   const queryKey = getGetHaulingDashboardQueryKey(params);
   const enabled = useDashboardEnabled(queryKey);
@@ -46,7 +44,7 @@ export default function Dashboard() {
   useDashboardFigures("hauling", !!d && !q.isPlaceholderData);
   const openShifts = leadership ? d?.currentOpenShifts ?? 0 : d?.points.filter((p) => p.openShiftNo !== null).length ?? 0;
   const pointCount = leadership ? d?.currentPointCount ?? 0 : d?.points.length ?? 0;
-  const pointFiltersActive = leadership && dashboardPointFiltersActive(period.key, filters.params);
+  const pointFiltersActive = leadership && dashboardPointFiltersActive(period.keys.length > 1 ? "multiple" : period.key, filters.params);
   const matchingPoints = visibleDashboardPoints(d?.points ?? [], pointFiltersActive);
   const visiblePoints = leadership ? orderDashboardPoints(hideTestDashboardPoints(matchingPoints)) : matchingPoints;
   const noData = !!d && (pointFiltersActive ? visiblePoints.length === 0 : d.unloads === 0 && visiblePoints.length === 0);
@@ -71,10 +69,8 @@ export default function Dashboard() {
       </div>
       {leadership && (
         <section className="sb-card mb-4 space-y-3 p-3" data-testid="dashboard-filters">
-          <PeriodPicker period={{ ...period, range: { from, to } }} testId="dashboard-period" onPrepare={key => {
-            const today = bakuYmd();
-            const next = leadershipReportRange(key, periodRange(key, today), today);
-            const input = { ...params, dateFrom: next.from, dateTo: next.to };
+          <PeriodPicker period={period} testId="dashboard-period" onPrepare={key => {
+            const input = { ...params, ...dateParams(period.preview(key)) };
             return qc.prefetchQuery({ ...getGetHaulingDashboardQueryOptions(input), retry: false });
           }} />
           <div className="grid grid-cols-3 gap-2">

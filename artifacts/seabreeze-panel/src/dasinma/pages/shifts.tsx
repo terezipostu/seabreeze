@@ -1,3 +1,4 @@
+import { dateParams, type SelectedRange } from "../period-selection";
 import { isLive, liveFreshness } from "@/lib/live-updates";
 import { keepPreviousData, queryOptions, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useReadIntent } from "@/lib/use-read-intent";
@@ -13,7 +14,7 @@ import { NameFilters, useNameFilters } from "../operations";
 import { PointShiftDetail, pointReceiptsQuery, type PointShiftDetailSelection } from "../point-shift-detail";
 import { pointShiftPeriod } from "../point-shift-period";
 import { PointShiftAnalytics, type PointAnalyticsRow } from "../point-shift-analytics";
-import { DataState, HAULING_REFRESH_MS, MissingMark, PeriodPicker, Select, StatusBanner, Table, Td, bakuYmd, buildQuery, fmtD, isHaulingLeadership, periodRange, totalsText, useListPage, usePeriod, type UnitLine } from "../shared";
+import { DataState, HAULING_REFRESH_MS, MissingMark, PeriodPicker, MultiSelect, StatusBanner, Table, Td, buildQuery, fmtD, isHaulingLeadership, totalsText, useListPage, useHaulingPeriod, type UnitLine } from "../shared";
 
 const PAGE_SIZE = 50;
 
@@ -23,14 +24,14 @@ export default function Shifts() {
 }
 
 function OriginalShifts() {
-  const period = usePeriod("week");
+  const period = useHaulingPeriod("week");
   const filters = useNameFilters();
-  const point = filters.state.point;
-  const [st, setSt] = useViewState<"" | HaulingShiftStatus>("st", "");
-  const base = { dateFrom: period.range.from, dateTo: period.range.to, point: point || undefined, status: st || undefined };
+  const point = filters.params.point;
+  const [st, setSt] = useViewState<HaulingShiftStatus[]>("st", []);
+  const base = { ...dateParams(period.range), point, status: st.length ? st : undefined };
   const [page, setPage] = useListPage(base);
 
-  const openParams = { status: "open" as const, pageSize: 50 };
+  const openParams = { status: ["open" as const], pageSize: 50 };
   const open = useListHaulingShifts(openParams, { query: { queryKey: getListHaulingShiftsQueryKey(openParams), refetchInterval: 60_000 } });
   const params = { ...base, page, pageSize: PAGE_SIZE };
   const list = useListHaulingShifts(params, { query: { queryKey: getListHaulingShiftsQueryKey(params), placeholderData: (prev) => prev } });
@@ -38,7 +39,7 @@ function OriginalShifts() {
   const qc = useQueryClient();
   function prepare(page: number, range = period.range) {
     if (!isLive() || list.isPlaceholderData) return;
-    const input = { ...params, page, dateFrom: range.from, dateTo: range.to };
+    const input = { ...params, page, ...dateParams(range) };
     return qc.prefetchQuery({ ...getListHaulingShiftsQueryOptions(input), retry: false });
   }
 
@@ -73,13 +74,13 @@ function OriginalShifts() {
         </section>
       )}
       <div className="mb-3 flex flex-col gap-2">
-        <PeriodPicker period={period} onPrepare={key => prepare(1, periodRange(key))} />
+        <PeriodPicker period={period} onPrepare={key => prepare(1, period.preview(key))} />
         <NameFilters filters={filters} testId="shifts" only={["point"]}>
-          <Select value={st} onChange={(v) => setSt(v as "" | HaulingShiftStatus)} testId="select-shifts-status" ariaLabel={t("hl.f.status")}>
+          <MultiSelect value={st} onChange={setSt} testId="select-shifts-status" ariaLabel={t("hl.f.status")}>
             <option value="">{t("hl.f.status")}: {t("common.all")}</option>
             <option value="open">{t("hl.sh.open")}</option>
             <option value="closed">{t("hl.sh.closed")}</option>
-          </Select>
+          </MultiSelect>
         </NameFilters>
       </div>
       <section className="sb-card">
@@ -103,7 +104,7 @@ type PointActivity = PointAnalyticsRow & {
   untimed: ShiftTotals;
   outside: ShiftTotals;
 };
-type ActivityResponse = { dateFrom: string; dateTo: string; points: PointActivity[] };
+type ActivityResponse = { dateRanges?: string; dateFrom: string; dateTo: string; points: PointActivity[] };
 type ShiftPart = "day" | "night" | "total" | "untimed" | "outside";
 
 function sumActivity(points: PointActivity[], part: ShiftPart): ShiftTotals {
@@ -126,8 +127,8 @@ const PARTS: { key: Exclude<ShiftPart, "untimed" | "outside">; title: TKey }[] =
   { key: "total", title: "hl.sh.leadTotal" },
 ];
 
-function activityQuery(range: { from: string; to: string }) {
-  const params = { dateFrom: range.from, dateTo: range.to };
+function activityQuery(range: SelectedRange) {
+  const params = { ...dateParams(range) };
   return queryOptions({
     queryKey: ["/api/hauling/point-shift-activity", params],
     queryFn: async ({ signal }): Promise<ActivityResponse> => {
@@ -143,7 +144,7 @@ function activityQuery(range: { from: string; to: string }) {
 }
 
 function LeadershipShifts() {
-  const period = usePeriod("today");
+  const period = useHaulingPeriod("today");
   // Update elapsed time even when the server returns unchanged cached rows.
   // Never replace the actual opening timestamp with a scheduled shift time.
   const [now, setNow] = useState(() => new Date());
@@ -151,12 +152,11 @@ function LeadershipShifts() {
     const timer = window.setInterval(() => setNow(new Date()), 5_000);
     return () => window.clearInterval(timer);
   }, []);
-  const [pointKey, setPointKey] = useViewState("pointKey", "");
-  const [pointStatus, setPointStatus] = useViewState<"" | "open" | "closed">("pointStatus", "");
+  const [pointKeys, setPointKeys] = useViewState<string[]>("pointKeys", []);
+  const [pointStatus, setPointStatus] = useViewState<HaulingShiftStatus[]>("pointStatus", []);
   const [detail, setDetail] = useState<PointShiftDetailSelection | null>(null);
   // Both shifts belong to the selected Baku calendar day.
-  const workday = bakuYmd(now);
-  const range = period.key === "custom" ? period.range : periodRange(period.key, workday);
+  const { range } = period;
   const qc = useQueryClient();
   const activity = useQuery({ ...activityQuery(range), placeholderData: keepPreviousData });
   const { choices, report } = pointShiftPeriod(activity.data, range);
@@ -171,8 +171,7 @@ function LeadershipShifts() {
       pointKey: point.key,
       name: point.name ?? "—",
       part,
-      dateFrom: range.from,
-      dateTo: range.to,
+      ...dateParams(range),
       startedAt: open?.startedAt,
       sourceTrips: open?.unloadCount,
       sourceTotals: open?.totals,
@@ -185,7 +184,7 @@ function LeadershipShifts() {
   );
   const openPoints = choices.filter(p => p.open !== null);
   const selected = points.filter(p =>
-    (!pointKey || p.key === pointKey) && (!pointStatus || (pointStatus === "open" ? p.open !== null : p.open === null)),
+    (!pointKeys.length || pointKeys.includes(p.key)) && (!pointStatus.length || pointStatus.includes(p.open === null ? "closed" : "open")),
   );
   const untimed = sumActivity(selected, "untimed");
   const outside = sumActivity(selected, "outside");
@@ -229,21 +228,21 @@ function LeadershipShifts() {
       </section>
 
       <div className="sb-point-shifts-filters flex shrink-0 flex-col gap-1.5">
-        <PeriodPicker period={{ ...period, range }} onPrepare={key => {
+        <PeriodPicker period={period} onPrepare={key => {
           if (!isLive()) return;
-          return qc.prefetchQuery({ ...activityQuery(periodRange(key, workday)), retry: false });
+          return qc.prefetchQuery({ ...activityQuery(period.preview(key)), retry: false });
         }} />
         <div className="flex flex-wrap items-center gap-2">
-          <Select hoverOpen value={pointKey} onChange={setPointKey} testId="select-shifts-point" ariaLabel={t("hl.col.point")}>
+          <MultiSelect hoverOpen value={pointKeys} onChange={setPointKeys} testId="select-shifts-point" ariaLabel={t("hl.col.point")}>
             <option value="">{t("hl.col.point")}: {t("common.all")}</option>
-            {pointKey && !choices.some(p => p.key === pointKey) && <option value={pointKey}>—</option>}
+            {pointKeys.filter(key => !choices.some(p => p.key === key)).map(key => <option key={key} value={key}>—</option>)}
             {choices.map(p => <option key={p.key} value={p.key}>{p.name ?? "—"}</option>)}
-          </Select>
-          <Select hoverOpen value={pointStatus} onChange={(value) => setPointStatus(value as "" | "open" | "closed")} testId="select-shifts-status" ariaLabel={t("hl.sh.leadStatus")}>
+          </MultiSelect>
+          <MultiSelect hoverOpen value={pointStatus} onChange={setPointStatus} testId="select-shifts-status" ariaLabel={t("hl.sh.leadStatus")}>
             <option value="">{t("hl.sh.leadStatus")}: {t("common.all")}</option>
             <option value="open">{t("hl.sh.open")}</option>
             <option value="closed">{t("hl.sh.closed")}</option>
-          </Select>
+          </MultiSelect>
         </div>
         <p className="text-[11.5px] leading-tight text-[#60758e]">{t("hl.sh.leadPeriodNote")}</p>
         {outside.trips > 0 && <p className="text-[11px] leading-tight text-[#60758e]" data-testid="shift-outside-note">{t("hl.sh.leadOutside", { trips: fmtNum(outside.trips), quantity: totalsText(outside.totals) })}</p>}

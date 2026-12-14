@@ -5,13 +5,26 @@
  * SeaBreeze Construction — Dolğu, Daşınma və Tərəzi Nəzarəti Departamenti (weighbridge checkpoint) API. Interface language: the panel sends `X-Language: az | ru` with every request. Error messages and the names the server itself words (roles, record types, statuses, fields, reports, reasons) are answered in that language; without the header the signed-in account's language is used, then Azerbaijani. Entered data, journal texts, Excel exports and bot messages are never translated.
  * OpenAPI spec version: 0.1.0
  */
+import type { HaulingDateFromParameter } from './haulingDateFromParameter';
+import type { HaulingDateRangesParameter } from './haulingDateRangesParameter';
+import type { HaulingDateToParameter } from './haulingDateToParameter';
+import type { HaulingPointNameParameter } from './haulingPointNameParameter';
+import type { HaulingProjectNameParameter } from './haulingProjectNameParameter';
+import type { HaulingTransportTypeNameParameter } from './haulingTransportTypeNameParameter';
 
 export type GetHaulingDashboardParams = {
   /** YYYY-MM-DD, default today */
   date?: string;
-  dateFrom?: string;
-  dateTo?: string;
-  project?: string;
-  point?: string;
-  transportType?: string;
+  /** Inclusive, YYYY-MM-DD (Baku day) */
+  dateFrom?: HaulingDateFromParameter;
+  /** Inclusive, YYYY-MM-DD (Baku day) */
+  dateTo?: HaulingDateToParameter;
+  /** Disjoint Baku periods as YYYY-MM-DD:YYYY-MM-DD pairs separated by commas, bounded by dateFrom and dateTo */
+  dateRanges?: HaulingDateRangesParameter;
+  /** Project name exactly as written */
+  project?: HaulingProjectNameParameter;
+  /** Point name exactly as written */
+  point?: HaulingPointNameParameter;
+  /** Transport type exactly as written */
+  transportType?: HaulingTransportTypeNameParameter;
 };

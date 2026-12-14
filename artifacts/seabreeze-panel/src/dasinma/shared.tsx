@@ -1,3 +1,4 @@
+import { DAY, PERIODS, periodRange, selectedPeriod, togglePeriod, type PeriodKey, type SelectedRange } from "./period-selection";
 import { useReadIntent, type PrepareRead } from "@/lib/use-read-intent";
 import { bakuYmd } from "@/lib/baku-time";
 import { WindowedBody } from "@/components/sb/windowed-body";
@@ -34,26 +35,23 @@ export function useListPage(filters: object) {
 
 // ------------------------------------------------------------------ Baku dates & periods
 
-const DAY = 86_400_000;
-function shift(ymd: string, days: number): string {
-  return new Date(Date.parse(`${ymd}T00:00:00Z`) + days * DAY).toISOString().slice(0, 10);
+export { periodRange, PERIODS, type PeriodKey } from "./period-selection";
+
+export function useHaulingPeriod(initial: PeriodKey, leadership = false) {
+  const [keys, setKeys] = useViewState<PeriodKey[]>("periods", [initial]);
+  const [custom, setCustom] = useViewState("custom", () => periodRange("month"));
+  const today = bakuYmd();
+  const selection = useMemo(() => selectedPeriod(keys, custom, today, leadership), [keys, custom, today, leadership]);
+  const setKey = (key: PeriodKey) => setKeys(current => togglePeriod(current, key));
+  const preview = (key: PeriodKey) => selectedPeriod(togglePeriod(keys, key), custom, today, leadership).range;
+  return { ...selection, keys, key: keys[0]!, setKey, custom, setCustom, preview };
 }
 
-export type PeriodKey = "today" | "yesterday" | "week" | "month" | "lastMonth" | "year" | "custom";
-export const PERIODS: PeriodKey[] = ["today", "yesterday", "week", "month", "lastMonth", "year", "custom"];
-
-export function periodRange(key: PeriodKey, today = bakuYmd()): { from: string; to: string } {
-  const [y, m] = [Number(today.slice(0, 4)), Number(today.slice(5, 7))];
-  const pad = (n: number) => String(n).padStart(2, "0");
-  switch (key) {
-    case "today": return { from: today, to: today };
-    case "yesterday": { const d = shift(today, -1); return { from: d, to: d }; }
-    case "week": { const dow = (new Date(`${today}T00:00:00Z`).getUTCDay() + 6) % 7; return { from: shift(today, -dow), to: today }; }
-    case "month": return { from: `${today.slice(0, 8)}01`, to: today };
-    case "lastMonth": { const pm = m === 1 ? 12 : m - 1; const py = m === 1 ? y - 1 : y; const last = new Date(Date.UTC(py, pm, 0)).getUTCDate(); return { from: `${py}-${pad(pm)}-01`, to: `${py}-${pad(pm)}-${pad(last)}` }; }
-    case "year": return { from: `${y}-01-01`, to: today };
-    default: return { from: `${today.slice(0, 8)}01`, to: today };
-  }
+export function periodCaption(range: SelectedRange): string {
+  if (!range.dateRanges) return range.from === range.to ? fmtD(range.from) : `${fmtD(range.from)} – ${fmtD(range.to)}`;
+  return range.dateRanges.split(",").map(pair =>
+    periodCaption({ from: pair.slice(0, 10), to: pair.slice(11) })
+  ).join(", ");
 }
 
 export function usePeriod(initial: PeriodKey = "month") {
@@ -66,9 +64,10 @@ export function usePeriod(initial: PeriodKey = "month") {
 
 /** What the period buttons need — `usePeriod` gives it from memory, a screen that keeps its period in the address builds its own. */
 export type PeriodControl = {
+  keys?: PeriodKey[];
   key: PeriodKey;
   setKey: (key: PeriodKey) => void;
-  range: { from: string; to: string };
+  range: SelectedRange;
   custom: { from: string; to: string };
   setCustom: (range: { from: string; to: string }) => void;
 };
@@ -77,31 +76,32 @@ export function PeriodPicker({ period, testId = "period", onPrepare }: {
   period: PeriodControl; testId?: string; onPrepare?: PrepareRead<PeriodKey>;
 }) {
   const intent = useReadIntent(onPrepare);
+  const selected = (key: PeriodKey) => period.keys?.includes(key) ?? period.key === key;
   return (
     <div className="flex flex-wrap items-center gap-2">
-      <div className="flex flex-wrap gap-1 rounded-md border border-[#d7e1ed] bg-[#fcfdff] p-1" role="tablist">
+      <div className="flex flex-wrap gap-1 rounded-md border border-[#d7e1ed] bg-[#fcfdff] p-1" role={period.keys ? "group" : "tablist"}>
         {PERIODS.map((k) => (
           <button
             key={k}
             type="button"
-            aria-pressed={period.key === k}
-            {...intent(k, k === "custom" || k === period.key)}
+            aria-pressed={selected(k)}
+            {...intent(k, k === "custom" || (selected(k) && (period.keys?.length ?? 1) === 1))}
             onClick={() => period.setKey(k)}
             data-testid={`button-${testId}-${k}`}
-            className={cn("h-7 rounded px-2.5 text-[12px] font-semibold transition-colors", period.key === k ? "bg-[#1e6fd9] text-white" : "text-[#4a607a] hover:bg-[#eaf2fc]")}
+            className={cn("h-7 rounded px-2.5 text-[12px] font-semibold transition-colors", selected(k) ? "bg-[#1e6fd9] text-white" : "text-[#4a607a] hover:bg-[#eaf2fc]")}
           >
-            {t(`hl.p.${k}` as TKey)}
+            {period.keys && selected(k) && <span aria-hidden="true">✓ </span>}{t(`hl.p.${k}` as TKey)}
           </button>
         ))}
       </div>
-      {period.key === "custom" && (
+      {selected("custom") && (
         <div className="sb-filter-row flex min-w-0 flex-wrap items-center gap-1.5">
           <DateTimeField clearable={false} type="date" className="sb-input !h-[31px] !w-[140px]" value={period.custom.from} max={period.custom.to} onChange={(e) => period.setCustom({ ...period.custom, from: e.target.value || period.custom.from })} aria-label={t("hl.p.from")} data-testid="input-period-from" />
           <span className="text-[12.5px] text-[#7a8da4]">—</span>
           <DateTimeField clearable={false} type="date" className="sb-input !h-[31px] !w-[140px]" value={period.custom.to} min={period.custom.from} onChange={(e) => period.setCustom({ ...period.custom, to: e.target.value || period.custom.to })} aria-label={t("hl.p.to")} data-testid="input-period-to" />
         </div>
       )}
-      <span className="text-[12px] text-[#7a8da4]" data-testid="text-period-range">{fmtD(period.range.from)} — {fmtD(period.range.to)}</span>
+      <span className="text-[12px] text-[#7a8da4]" data-testid="text-period-range">{period.keys ? periodCaption(period.range) : `${fmtD(period.range.from)} — ${fmtD(period.range.to)}`}</span>
     </div>
   );
 }
@@ -327,7 +327,7 @@ export function Bars({
 // ------------------------------------------------------------------ filters
 
 export function Select({ value, onChange, children, testId, className, ariaLabel, hoverOpen = false, fullWidth = false }: { value: string; onChange: (v: string) => void; children: ReactNode; testId?: string; className?: string; ariaLabel?: string; hoverOpen?: boolean; fullWidth?: boolean }) {
-  if (hoverOpen) return <HoverFilterSelect value={value} onChange={onChange} testId={testId} ariaLabel={ariaLabel} className={cn("h-[31px]", className)} style={{ width: fullWidth ? "100%" : "auto" }}>{children}</HoverFilterSelect>;
+  if (hoverOpen) return <HoverFilterSelect hoverOpen multiple={false} value={value ? [value] : []} onChange={items => onChange(items[0] ?? "")} testId={testId} ariaLabel={ariaLabel} className={cn("h-[31px]", className)} style={{ width: fullWidth ? "100%" : "auto" }}>{children}</HoverFilterSelect>;
   return (
     <select value={value} onChange={(e) => onChange(e.target.value)} className={cn("sb-input h-[31px] min-w-0 max-w-full", className)} style={{ width: "auto" }} data-testid={testId} aria-label={ariaLabel}>
       {children}
@@ -335,14 +335,16 @@ export function Select({ value, onChange, children, testId, className, ariaLabel
   );
 }
 
+export function MultiSelect<T extends string>({ fullWidth = false, className, ...props }: {
+  value: T[]; onChange: (v: T[]) => void; children: ReactNode; testId?: string;
+  className?: string; ariaLabel?: string; hoverOpen?: boolean; fullWidth?: boolean;
+}) {
+  return <HoverFilterSelect {...props} className={cn("h-[31px]", className)} style={{ width: fullWidth ? "100%" : "auto" }} />;
+}
+
 // ------------------------------------------------------------------ export
 
-export function buildQuery(params: Record<string, string | number | undefined | null>): string {
-  const sp = new URLSearchParams();
-  for (const [k, v] of Object.entries(params)) if (v !== undefined && v !== null && v !== "") sp.set(k, String(v));
-  const s = sp.toString();
-  return s ? `?${s}` : "";
-}
+export { buildQuery } from "./filter-query";
 
 /** Excel link (streamed by the API) + browser print; print → «PDF kimi saxla» covers PDF. */
 export function ExportButtons({ excelPath, disabled, testId = "export" }: { excelPath: string; disabled?: boolean; testId?: string }) {
@@ -370,11 +372,11 @@ export function ExportButtons({ excelPath, disabled, testId = "export" }: { exce
 }
 
 /** Header that only appears on paper. */
-export function PrintHeader({ title, from, to }: { title: string; from?: string; to?: string }) {
+export function PrintHeader({ title, from, to, dateRanges }: { title: string; from?: string; to?: string; dateRanges?: string }) {
   return (
     <div className="hidden print:block mb-3 border-b border-[#0b1f3a] pb-2">
       <div className="text-[14.5px] font-bold">{t("hl.printTitle")}</div>
-      <div className="text-[12.5px]">{title}{from && to ? ` · ${t("hl.printPeriod", { from: fmtD(from), to: fmtD(to) })}` : ""}</div>
+      <div className="text-[12.5px]">{title}{from && to ? ` · ${dateRanges ? periodCaption({ from, to, dateRanges }) : t("hl.printPeriod", { from: fmtD(from), to: fmtD(to) })}` : ""}</div>
       <div className="text-[10px] text-[#4a607a]">{t("hl.printAt", { time: fmtDT(new Date().toISOString()) })}</div>
     </div>
   );

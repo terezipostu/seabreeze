@@ -9,6 +9,7 @@ import type { ContractorCategoryParameter } from './contractorCategoryParameter'
 import type { ContractorNameParameter } from './contractorNameParameter';
 import type { ContractorProjectParameter } from './contractorProjectParameter';
 import type { HaulingDateFromParameter } from './haulingDateFromParameter';
+import type { HaulingDateRangesParameter } from './haulingDateRangesParameter';
 import type { HaulingDateToParameter } from './haulingDateToParameter';
 
 export type ExportContractorReportSummaryParams = {
@@ -16,6 +17,8 @@ export type ExportContractorReportSummaryParams = {
   dateFrom?: HaulingDateFromParameter;
   /** Inclusive, YYYY-MM-DD (Baku day) */
   dateTo?: HaulingDateToParameter;
+  /** Disjoint Baku periods as YYYY-MM-DD:YYYY-MM-DD pairs separated by commas, bounded by dateFrom and dateTo */
+  dateRanges?: HaulingDateRangesParameter;
   /** Exact contractor name as confirmed at import */
   contractor?: ContractorNameParameter;
   /** Exact project text as written in the file */

@@ -1,3 +1,4 @@
+import { dateParams } from "../period-selection";
 import { isLive } from "@/lib/live-updates";
 import { useQueryClient } from "@tanstack/react-query";
 import { useViewState } from "@/lib/view-memory";
@@ -9,12 +10,12 @@ import { Page, Pager } from "@/components/sb/ui";
 import { fmtNum } from "@/lib/format";
 import { t } from "@/i18n";
 import { NameFilters, OperationDialog, SourceMarks, useNameFilters, when } from "../operations";
-import { HAULING_REFRESH_MS, DataState, ExportButtons, MissingMark, PeriodPicker, periodRange, PrintHeader, StatusBanner, Table, Td, buildQuery, qty, totalsText, unitWord, useListPage, usePeriod } from "../shared";
+import { HAULING_REFRESH_MS, DataState, ExportButtons, MissingMark, PeriodPicker, PrintHeader, StatusBanner, Table, Td, buildQuery, qty, totalsText, unitWord, useListPage, useHaulingPeriod } from "../shared";
 
 const PAGE_SIZE = 50;
 
 export default function Receipts() {
-  const period = usePeriod("today");
+  const period = useHaulingPeriod("today");
   const [q, setQ] = useViewState("q", "");
   const [debounced, commitSearch] = useSettledSearch(q.trim());
   const filters = useNameFilters();
@@ -22,8 +23,7 @@ export default function Receipts() {
 
   const base = {
     q: debounced || undefined,
-    dateFrom: period.range.from,
-    dateTo: period.range.to,
+    ...dateParams(period.range),
     ...filters.params,
   };
   const [page, setPage] = useListPage(base);
@@ -33,7 +33,7 @@ export default function Receipts() {
   const qc = useQueryClient();
   function prepare(page: number, range = period.range) {
     if (!isLive() || list.isPlaceholderData) return;
-    const input = { ...params, page, dateFrom: range.from, dateTo: range.to };
+    const input = { ...params, page, ...dateParams(range) };
     return qc.prefetchQuery({ ...getListHaulingReceiptsQueryOptions(input), retry: false });
   }
   const exportPath = `/hauling/receipts/export${buildQuery(base)}`;
@@ -69,9 +69,9 @@ export default function Receipts() {
   return (
     <Page title={t("hl.rc.title")} sub={t("hl.rc.sub")} actions={<ExportButtons excelPath={exportPath} disabled={!data || data.total === 0} testId="receipts" />}>
       <StatusBanner />
-      <PrintHeader title={t("hl.rc.title")} from={period.range.from} to={period.range.to} />
+      <PrintHeader title={t("hl.rc.title")} from={period.range.from} to={period.range.to} dateRanges={period.range.dateRanges} />
       <div className="no-print mb-3 flex flex-col gap-2">
-        <PeriodPicker period={period} onPrepare={key => prepare(1, periodRange(key))} />
+        <PeriodPicker period={period} onPrepare={key => prepare(1, period.preview(key))} />
         <SearchField className="w-full" value={q} onChange={setQ} onCommit={text => commitSearch(text.trim())} placeholder={t("hl.rc.search")} testId="input-receipts-search" />
         <NameFilters filters={filters} testId="receipts" />
       </div>

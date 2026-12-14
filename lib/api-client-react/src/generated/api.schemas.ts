@@ -3680,6 +3680,11 @@ export type HaulingDateFromParameter = string;
  */
 export type HaulingDateToParameter = string;
 
+/**
+ * Disjoint Baku periods as YYYY-MM-DD:YYYY-MM-DD pairs separated by commas, bounded by dateFrom and dateTo
+ */
+export type HaulingDateRangesParameter = string;
+
 export type HaulingPointIdParameter = number;
 
 export type HaulingProjectIdParameter = number;
@@ -3694,24 +3699,27 @@ export type HaulingPlateParameter = string;
 /**
  * Project name exactly as written
  */
-export type HaulingProjectNameParameter = string;
+export type HaulingProjectNameParameter = string[];
 
 /**
  * Point name exactly as written
  */
-export type HaulingPointNameParameter = string;
+export type HaulingPointNameParameter = string[];
 
 /**
  * Transport type exactly as written
  */
-export type HaulingTransportTypeNameParameter = string;
+export type HaulingTransportTypeNameParameter = string[];
 
 /**
  * Contractor name exactly as written
  */
-export type HaulingContractorNameParameter = string;
+export type HaulingContractorNameParameter = string[];
 
-export type HaulingSourceQueryParameter = HaulingSource;
+/**
+ * Only operations known from this source
+ */
+export type HaulingSourceQueryParameter = HaulingSource[];
 
 export type HaulingReportKindParameter = HaulingReportKind;
 
@@ -3720,12 +3728,12 @@ export type ImportDepartmentQueryParameter = ImportDepartment;
 /**
  * Exact contractor name as confirmed at import
  */
-export type ContractorNameParameter = string;
+export type ContractorNameParameter = string[];
 
 /**
  * Exact project text as written in the file
  */
-export type ContractorProjectParameter = string;
+export type ContractorProjectParameter = string[];
 
 /**
  * Plate number, matched on the normalised form (case, spaces and dashes ignored)
@@ -3735,7 +3743,7 @@ export type ContractorPlateParameter = string;
 /**
  * Table heading such as KATLAVAN / QAİMƏLİ
  */
-export type ContractorCategoryParameter = string;
+export type ContractorCategoryParameter = string[];
 
 /**
  * Only rows of one imported file
@@ -4060,11 +4068,18 @@ export type ListImportRowsParams = {
 export type GetHaulingDashboardParams = {
   /** YYYY-MM-DD, default today */
   date?: string;
-  dateFrom?: string;
-  dateTo?: string;
-  project?: string;
-  point?: string;
-  transportType?: string;
+  /** Inclusive, YYYY-MM-DD (Baku day) */
+  dateFrom?: HaulingDateFromParameter;
+  /** Inclusive, YYYY-MM-DD (Baku day) */
+  dateTo?: HaulingDateToParameter;
+  /** Disjoint Baku periods as YYYY-MM-DD:YYYY-MM-DD pairs separated by commas, bounded by dateFrom and dateTo */
+  dateRanges?: HaulingDateRangesParameter;
+  /** Project name exactly as written */
+  project?: HaulingProjectNameParameter;
+  /** Point name exactly as written */
+  point?: HaulingPointNameParameter;
+  /** Transport type exactly as written */
+  transportType?: HaulingTransportTypeNameParameter;
 };
 
 export type ListHaulingReceiptsParams = {
@@ -4073,6 +4088,8 @@ export type ListHaulingReceiptsParams = {
   dateFrom?: HaulingDateFromParameter;
   /** Inclusive, YYYY-MM-DD (Baku day) */
   dateTo?: HaulingDateToParameter;
+  /** Disjoint Baku periods as YYYY-MM-DD:YYYY-MM-DD pairs separated by commas, bounded by dateFrom and dateTo */
+  dateRanges?: HaulingDateRangesParameter;
   pointId?: HaulingPointIdParameter;
   projectId?: HaulingProjectIdParameter;
   transportTypeId?: HaulingTransportTypeIdParameter;
@@ -4086,7 +4103,7 @@ export type ListHaulingReceiptsParams = {
   transportType?: HaulingTransportTypeNameParameter;
   /** Contractor name exactly as written */
   contractor?: HaulingContractorNameParameter;
-  /** live=an unloading receipt, excel=a row of a historical workbook, contractor=a line of a contractor report */
+  /** Only operations known from this source */
   source?: HaulingSourceQueryParameter;
   /** @minimum 1 */
   page?: number;
@@ -4103,6 +4120,8 @@ export type ExportHaulingReceiptsParams = {
   dateFrom?: HaulingDateFromParameter;
   /** Inclusive, YYYY-MM-DD (Baku day) */
   dateTo?: HaulingDateToParameter;
+  /** Disjoint Baku periods as YYYY-MM-DD:YYYY-MM-DD pairs separated by commas, bounded by dateFrom and dateTo */
+  dateRanges?: HaulingDateRangesParameter;
   pointId?: HaulingPointIdParameter;
   projectId?: HaulingProjectIdParameter;
   transportTypeId?: HaulingTransportTypeIdParameter;
@@ -4116,7 +4135,7 @@ export type ExportHaulingReceiptsParams = {
   transportType?: HaulingTransportTypeNameParameter;
   /** Contractor name exactly as written */
   contractor?: HaulingContractorNameParameter;
-  /** live=an unloading receipt, excel=a row of a historical workbook, contractor=a line of a contractor report */
+  /** Only operations known from this source */
   source?: HaulingSourceQueryParameter;
 };
 
@@ -4135,10 +4154,12 @@ export type ListHaulingShiftsParams = {
   dateFrom?: HaulingDateFromParameter;
   /** Inclusive, YYYY-MM-DD (Baku day) */
   dateTo?: HaulingDateToParameter;
+  /** Disjoint Baku periods as YYYY-MM-DD:YYYY-MM-DD pairs separated by commas, bounded by dateFrom and dateTo */
+  dateRanges?: HaulingDateRangesParameter;
   pointId?: HaulingPointIdParameter;
   /** Point name exactly as written */
   point?: HaulingPointNameParameter;
-  status?: HaulingShiftStatus;
+  status?: HaulingShiftStatus[];
   /** @minimum 1 */
   page?: number;
   /**
@@ -4165,6 +4186,8 @@ export type GetHaulingOverviewParams = {
   dateFrom?: HaulingDateFromParameter;
   /** Inclusive, YYYY-MM-DD (Baku day) */
   dateTo?: HaulingDateToParameter;
+  /** Disjoint Baku periods as YYYY-MM-DD:YYYY-MM-DD pairs separated by commas, bounded by dateFrom and dateTo */
+  dateRanges?: HaulingDateRangesParameter;
   pointId?: HaulingPointIdParameter;
   projectId?: HaulingProjectIdParameter;
   transportTypeId?: HaulingTransportTypeIdParameter;
@@ -4178,7 +4201,7 @@ export type GetHaulingOverviewParams = {
   transportType?: HaulingTransportTypeNameParameter;
   /** Contractor name exactly as written */
   contractor?: HaulingContractorNameParameter;
-  /** live=an unloading receipt, excel=a row of a historical workbook, contractor=a line of a contractor report */
+  /** Only operations known from this source */
   source?: HaulingSourceQueryParameter;
 };
 
@@ -4189,6 +4212,8 @@ export type GetHaulingReportParams = {
   dateFrom?: HaulingDateFromParameter;
   /** Inclusive, YYYY-MM-DD (Baku day) */
   dateTo?: HaulingDateToParameter;
+  /** Disjoint Baku periods as YYYY-MM-DD:YYYY-MM-DD pairs separated by commas, bounded by dateFrom and dateTo */
+  dateRanges?: HaulingDateRangesParameter;
   pointId?: HaulingPointIdParameter;
   projectId?: HaulingProjectIdParameter;
   transportTypeId?: HaulingTransportTypeIdParameter;
@@ -4202,7 +4227,7 @@ export type GetHaulingReportParams = {
   transportType?: HaulingTransportTypeNameParameter;
   /** Contractor name exactly as written */
   contractor?: HaulingContractorNameParameter;
-  /** live=an unloading receipt, excel=a row of a historical workbook, contractor=a line of a contractor report */
+  /** Only operations known from this source */
   source?: HaulingSourceQueryParameter;
 };
 
@@ -4213,6 +4238,8 @@ export type ExportHaulingReportParams = {
   dateFrom?: HaulingDateFromParameter;
   /** Inclusive, YYYY-MM-DD (Baku day) */
   dateTo?: HaulingDateToParameter;
+  /** Disjoint Baku periods as YYYY-MM-DD:YYYY-MM-DD pairs separated by commas, bounded by dateFrom and dateTo */
+  dateRanges?: HaulingDateRangesParameter;
   pointId?: HaulingPointIdParameter;
   projectId?: HaulingProjectIdParameter;
   transportTypeId?: HaulingTransportTypeIdParameter;
@@ -4226,7 +4253,7 @@ export type ExportHaulingReportParams = {
   transportType?: HaulingTransportTypeNameParameter;
   /** Contractor name exactly as written */
   contractor?: HaulingContractorNameParameter;
-  /** live=an unloading receipt, excel=a row of a historical workbook, contractor=a line of a contractor report */
+  /** Only operations known from this source */
   source?: HaulingSourceQueryParameter;
 };
 
@@ -4235,6 +4262,8 @@ export type ListContractorReportRowsParams = {
   dateFrom?: HaulingDateFromParameter;
   /** Inclusive, YYYY-MM-DD (Baku day) */
   dateTo?: HaulingDateToParameter;
+  /** Disjoint Baku periods as YYYY-MM-DD:YYYY-MM-DD pairs separated by commas, bounded by dateFrom and dateTo */
+  dateRanges?: HaulingDateRangesParameter;
   /** Exact contractor name as confirmed at import */
   contractor?: ContractorNameParameter;
   /** Exact project text as written in the file */
@@ -4260,6 +4289,8 @@ export type ExportContractorReportRowsParams = {
   dateFrom?: HaulingDateFromParameter;
   /** Inclusive, YYYY-MM-DD (Baku day) */
   dateTo?: HaulingDateToParameter;
+  /** Disjoint Baku periods as YYYY-MM-DD:YYYY-MM-DD pairs separated by commas, bounded by dateFrom and dateTo */
+  dateRanges?: HaulingDateRangesParameter;
   /** Exact contractor name as confirmed at import */
   contractor?: ContractorNameParameter;
   /** Exact project text as written in the file */
@@ -4278,6 +4309,8 @@ export type GetContractorReportSummaryParams = {
   dateFrom?: HaulingDateFromParameter;
   /** Inclusive, YYYY-MM-DD (Baku day) */
   dateTo?: HaulingDateToParameter;
+  /** Disjoint Baku periods as YYYY-MM-DD:YYYY-MM-DD pairs separated by commas, bounded by dateFrom and dateTo */
+  dateRanges?: HaulingDateRangesParameter;
   /** Exact contractor name as confirmed at import */
   contractor?: ContractorNameParameter;
   /** Exact project text as written in the file */
@@ -4291,6 +4324,8 @@ export type ExportContractorReportSummaryParams = {
   dateFrom?: HaulingDateFromParameter;
   /** Inclusive, YYYY-MM-DD (Baku day) */
   dateTo?: HaulingDateToParameter;
+  /** Disjoint Baku periods as YYYY-MM-DD:YYYY-MM-DD pairs separated by commas, bounded by dateFrom and dateTo */
+  dateRanges?: HaulingDateRangesParameter;
   /** Exact contractor name as confirmed at import */
   contractor?: ContractorNameParameter;
   /** Exact project text as written in the file */

@@ -9,7 +9,7 @@ import { useToast } from "@/hooks/use-toast";
 import { useAuth } from "@/lib/auth";
 import { apiErrorMessage, fmtDT, fmtNum } from "@/lib/format";
 import { t } from "@/i18n";
-import { Bars, ExportButtons, Metric, PrintHeader, Select, Table, Td, buildQuery, pct, qty } from "../../shared";
+import { periodCaption, Bars, ExportButtons, Metric, PrintHeader, MultiSelect, Table, Td, buildQuery, pct, qty } from "../../shared";
 import { CR_BASE, ReportPeriodPicker, SourceNote, monthLabel, periodText, useContractorFilters, useReportPeriod } from "./shared";
 
 /** «Xülasəni sıfırla»: the figures start from zero; imported files and rows stay and show on «Sətirlər». */
@@ -47,19 +47,19 @@ function ResetBar({ resetAt }: { resetAt: string | null | undefined }) {
 
 export default function ContractorSummary() {
   const { can } = useAuth();
-  const period = useReportPeriod("all");
-  const [contractor, setContractor] = useState("");
-  const [project, setProject] = useState("");
-  const [category, setCategory] = useState("");
+  const period = useReportPeriod();
+  const [contractor, setContractor] = useState<string[]>([]);
+  const [project, setProject] = useState<string[]>([]);
+  const [category, setCategory] = useState<string[]>([]);
   const filters = useContractorFilters();
 
-  const params = { dateFrom: period.range.from, dateTo: period.range.to, contractor: contractor || undefined, project: project || undefined, category: category || undefined };
+  const params = { dateFrom: period.range.from, dateTo: period.range.to, dateRanges: period.range.dateRanges, contractor: contractor.length ? contractor : undefined, project: project.length ? project : undefined, category: category.length ? category : undefined };
   const q = useGetContractorReportSummary(params, { query: { queryKey: getGetContractorReportSummaryQueryKey(params), placeholderData: (prev) => prev } });
   const d = q.data;
   const nothingImported = !!filters.data && filters.data.contractors.length === 0;
   const empty = !!d && d.rows === 0;
   const exportPath = `/hauling/contractor-reports/summary/export${buildQuery({ ...params })}`;
-  const rowsLink = (extra: Record<string, string | undefined>) => `${CR_BASE}/setirler${buildQuery({ dateFrom: period.range.from, dateTo: period.range.to, contractor: contractor || undefined, project: project || undefined, category: category || undefined, ...extra })}`;
+  const rowsLink = (extra: Record<string, string | undefined>) => `${CR_BASE}/setirler${buildQuery({ ...params, ...period.link, ...extra })}`;
 
   const pivot = useMemo(() => {
     if (!d) return null;
@@ -70,25 +70,25 @@ export default function ContractorSummary() {
 
   return (
     <Page title={t("hl.cr.sm.title")} sub={t("hl.cr.sm.sub")} actions={<ExportButtons excelPath={exportPath} disabled={!d || d.rows === 0} testId="cr-summary" />}>
-      <PrintHeader title={t("hl.cr.sm.title")} from={d?.dateFrom ?? undefined} to={d?.dateTo ?? undefined} />
+      <PrintHeader title={t("hl.cr.sm.title")} from={period.range.from ?? d?.dateFrom ?? undefined} to={period.range.to ?? d?.dateTo ?? undefined} dateRanges={period.range.dateRanges} />
       <SourceNote />
       <ResetBar resetAt={d?.resetAt} />
       <div className="no-print mb-3 flex flex-col gap-2">
         <ReportPeriodPicker period={period} />
         <div className="flex flex-wrap items-center gap-2">
-          <Select value={contractor} onChange={setContractor} testId="select-cr-summary-contractor" ariaLabel={t("hl.cr.f.contractor")}>
+          <MultiSelect value={contractor} onChange={setContractor} testId="select-cr-summary-contractor" ariaLabel={t("hl.cr.f.contractor")}>
             <option value="">{t("hl.cr.f.contractor")}: {t("common.all")}</option>
             {filters.data?.contractors.map((c) => <option key={c} value={c}>{c}</option>)}
-          </Select>
-          <Select value={project} onChange={setProject} testId="select-cr-summary-project" ariaLabel={t("hl.cr.f.project")}>
+          </MultiSelect>
+          <MultiSelect value={project} onChange={setProject} testId="select-cr-summary-project" ariaLabel={t("hl.cr.f.project")}>
             <option value="">{t("hl.cr.f.project")}: {t("common.all")}</option>
             {filters.data?.projects.map((p) => <option key={p} value={p}>{p}</option>)}
-          </Select>
+          </MultiSelect>
           {!!filters.data?.categories.length && (
-            <Select value={category} onChange={setCategory} testId="select-cr-summary-category" ariaLabel={t("hl.cr.f.category")}>
+            <MultiSelect value={category} onChange={setCategory} testId="select-cr-summary-category" ariaLabel={t("hl.cr.f.category")}>
               <option value="">{t("hl.cr.f.category")}: {t("common.all")}</option>
               {filters.data.categories.map((c) => <option key={c} value={c}>{c}</option>)}
-            </Select>
+            </MultiSelect>
           )}
         </div>
       </div>
@@ -114,7 +114,7 @@ export default function ContractorSummary() {
             <div className="bg-[#fcfdff]"><Metric label={t("hl.cr.trips")} value={fmtNum(d.trips)} icon={Container} accent note={t("hl.cr.tripsNote", { n: fmtNum(d.rows) })} testId="metric-cr-trips" /></div>
             <div className="bg-[#fcfdff]"><Metric label={t("hl.cr.volume")} value={qty(d.volume)} unit="m³" icon={Boxes} note={d.trips ? t("hl.cr.volumeNote", { avg: qty(d.volume / d.trips) }) : undefined} testId="metric-cr-volume" /></div>
             <div className="bg-[#fcfdff]"><Metric label={t("hl.cr.vehicles")} value={fmtNum(d.vehicles)} icon={Truck} note={t("hl.cr.vehiclesNote")} testId="metric-cr-vehicles" /></div>
-            <div className="bg-[#fcfdff]"><Metric label={t("hl.cr.files")} value={fmtNum(d.files)} icon={FileSpreadsheet} note={periodText(d.dateFrom, d.dateTo)} testId="metric-cr-files" /></div>
+            <div className="bg-[#fcfdff]"><Metric label={t("hl.cr.files")} value={fmtNum(d.files)} icon={FileSpreadsheet} note={period.range.from && period.range.to ? periodCaption({ from: period.range.from, to: period.range.to, dateRanges: period.range.dateRanges }) : periodText(d.dateFrom, d.dateTo)} testId="metric-cr-files" /></div>
           </div>
 
           <div className="mb-4 grid gap-4 lg:grid-cols-2">

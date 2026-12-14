@@ -9,4 +9,4 @@
 /**
  * Project name exactly as written
  */
-export type HaulingProjectNameParameter = string;
+export type HaulingProjectNameParameter = string[];

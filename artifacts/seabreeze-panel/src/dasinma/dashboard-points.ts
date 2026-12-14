@@ -6,14 +6,14 @@ type PointMetrics = {
 };
 
 type PointFilters = {
-  project?: string;
-  point?: string;
-  transportType?: string;
+  project?: string | readonly string[];
+  point?: string | readonly string[];
+  transportType?: string | readonly string[];
 };
 
 /** Today and three unrestricted selectors are the initial (unfiltered) view. */
 export function dashboardPointFiltersActive(period: string, filters: PointFilters): boolean {
-  return period !== "today" || Boolean(filters.project || filters.point || filters.transportType);
+  return period !== "today" || Boolean(filters.project?.length || filters.point?.length || filters.transportType?.length);
 }
 
 /** Open shifts alone do not count as matching hauling operations. */

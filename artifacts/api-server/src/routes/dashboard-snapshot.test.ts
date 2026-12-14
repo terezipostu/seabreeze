@@ -121,6 +121,34 @@ test("annual point shifts and paged receipts share one authorized read, includin
       ('excel',5,'2025-12-31','2025-12-31 23:59+04',null,null,'C','C','t',2,1,true),
       ('excel',6,'2025-12-31',null,null,'Ada','D','D','t',6,2,true)`);
   try {
+    // One operation has two matching contractors and both source flags.
+    await pool.query(`update hauling_operations set has_live=true, contractor_names=array['A, B','Qala']
+      where primary_kind='excel' and primary_id=4`);
+    const receipts = `/hauling/receipts?${year}&point=Ada&point=Twin&point=Ada&source=excel&source=live`;
+    const filtered = await get(receipts, cookies.get("root")!);
+    assert.equal(filtered.status, 200);
+    const { total, trips } = filtered.body as { total: number; trips: number };
+    assert.deepEqual([total, trips], [3, 8]);
+    const shared = await get(receipts + "&contractor=A%2C%20B&contractor=Qala", cookies.get("root")!);
+    assert.equal((shared.body as { trips: number }).trips, 5);
+    const isolated = await get(receipts + "&contractor=A%2C%20B&contractor=Unknown", cookies.get("root")!);
+    assert.equal((isolated.body as { trips: number }).trips, 5);
+    assert.equal((await get(receipts + "&source=invalid", cookies.get("root")!)).status, 400);
+    assert.equal((await compare(details + "id:a&filterSource=excel&filterSource=live", "boss") as { trips: number }).trips, 3);
+    const gaps = "2024-12-31:2024-12-31,2025-12-31:2025-12-31";
+    const periods = `dateFrom=2024-12-31&dateTo=2025-12-31&dateRanges=${encodeURIComponent(gaps)}`;
+    const days = await compare(`/hauling/point-shift-activity?${periods}`, "boss") as {
+      dateRanges: string; points: { key: string; total: { trips: number } }[];
+    };
+    assert.equal(days.dateRanges, gaps);
+    assert.equal(days.points.find(p => p.key === "id:a")!.total.trips, 1);
+    const drill = await compare(`/hauling/point-shift-receipts?${periods}&part=total&pointKey=id:a`, "boss");
+    assert.equal((drill as { trips: number }).trips, 1);
+    const dash = await compare(`/hauling/dashboard?${periods}&point=Ada&point=Twin`, "boss");
+    assert.equal((dash as { unloads: number }).unloads, 8);
+    for (const invalid of ["bad", "2025-01-01:2025-02-30,2025-12-31:2025-12-31", "2025-01-01:2025-11-01,2025-10-01:2025-12-31"]) {
+      assert.equal((await get(activity + "&dateRanges=" + invalid, cookies.get("boss")!)).status, 400);
+    }
     const data = await compare(activity, "boss") as { points: { key: string; total: { trips: number } }[] };
     assert.equal(data.points.find(p => p.key === "id:a")!.total.trips, 3);
     for (const account of ["boss", "director"] as const) {

@@ -17,8 +17,9 @@
  * Rows the source no longer lists stay counted and carry `missingInSource`.
  * Nothing here writes.
  */
+import { datePeriods, inPeriods, values, type Choices } from "./filter-values";
 import { combine, rawRows, runDashboard, runSnapshot, selectedRows, type SummaryQuery } from "../summary-query";
-import { getTableColumns, and, arrayContains, asc, desc, eq, gte, ilike, inArray, isNotNull, isNull, lt, lte, or, sql, type SQL } from "drizzle-orm";
+import { getTableColumns, and, arrayOverlaps, asc, desc, eq, gte, ilike, inArray, isNotNull, isNull, lt, lte, or, sql, type SQL } from "drizzle-orm";
 import type { AnyPgColumn } from "drizzle-orm/pg-core";
 import {
   db,
@@ -50,23 +51,28 @@ const L = haulingReceiptsTable;
 export type PeriodFilter = {
   dateFrom?: string;
   dateTo?: string;
+  dateRanges?: string;
   pointId?: number;
   projectId?: number;
   transportTypeId?: number;
   /** Vehicle number; compared by its normalised form. */
   plate?: string;
   /** Names, exactly as written. */
-  project?: string;
-  point?: string;
-  transportType?: string;
-  contractor?: string;
-  source?: HaulingSourceKind;
+  project?: Choices;
+  point?: Choices;
+  transportType?: Choices;
+  contractor?: Choices;
+  source?: Choices<HaulingSourceKind>;
   q?: string;
 };
 
 export type ResolvedPeriod = { dateFrom: string; dateTo: string; where: SQL };
 
 const SOURCE_FLAG = { live: R.hasLive, excel: R.hasExcel, contractor: R.hasContractor } as const;
+
+function sourceWhere(source?: Choices<HaulingSourceKind>) {
+  return or(...values(source).map(kind => eq(SOURCE_FLAG[kind], true)));
+}
 
 /** Resolves the Baku-day period (default: today) and the other filters into one WHERE for operations. */
 export async function resolveReceiptFilter(f: PeriodFilter, defaults: { dateFrom?: string; dateTo?: string } = {}, options: { leadershipMaterials?: boolean } = {}): Promise<ResolvedPeriod> {
@@ -78,7 +84,7 @@ function receiptFilter(f: PeriodFilter, defaults: { dateFrom?: string; dateTo?: 
   let dateFrom = isValidDateString(f.dateFrom) ? f.dateFrom : (defaults.dateFrom ?? today);
   let dateTo = isValidDateString(f.dateTo) ? f.dateTo : (defaults.dateTo ?? today);
   if (dateFrom > dateTo) [dateFrom, dateTo] = [dateTo, dateFrom];
-  const conds: SQL[] = [gte(R.day, dateFrom), lte(R.day, dateTo)];
+  const conds: SQL[] = [inPeriods(dateFrom, dateTo, f.dateRanges, (from, to) => and(gte(R.day, from), lte(R.day, to))!)];
   // Resolve catalog IDs inside each consuming SQL statement. A missing
   // catalog entry still matches no rows, without a separate WAN round trip.
   if (f.pointId) {
@@ -97,23 +103,27 @@ function receiptFilter(f: PeriodFilter, defaults: { dateFrom?: string; dateTo?: 
     const key = normalizePlate(f.plate);
     conds.push(key ? eq(R.plateNormalized, key) : eq(R.plateNumber, f.plate.trim()));
   }
-  if (f.project) conds.push(eq(R.projectName, f.project));
-  if (f.point) conds.push(eq(R.pointName, f.point));
-  if (f.transportType) {
-    // Leadership dashboard and report labels are stable material categories. "Qum" includes
-    // source names such as "Dəniz qumu"; keep exact names for other callers.
+  const projects = values(f.project), points = values(f.point), materials = values(f.transportType);
+  if (projects.length) conds.push(inArray(R.projectName, projects));
+  if (points.length) conds.push(inArray(R.pointName, points));
+  if (materials.length) {
+    // Leadership material labels include aliases such as "Dəniz qumu".
     const material = sql`lower(btrim(${R.transportTypeName}))`;
-    if (options.leadershipMaterials && f.transportType === "Qum") {
-      conds.push(sql`${material} ~ '(^|[[:space:]])qum(u)?$'`);
-    } else if (options.leadershipMaterials && (f.transportType === "Torpaq" || f.transportType === "Skala")) {
-      conds.push(sql`${material} = ${f.transportType.toLowerCase()}`);
-    } else {
-      conds.push(eq(R.transportTypeName, f.transportType));
+    const exact = materials.filter(name => !options.leadershipMaterials || !["Qum", "Torpaq", "Skala"].includes(name));
+    const matches = exact.length ? [inArray(R.transportTypeName, exact)] : [];
+    if (options.leadershipMaterials) {
+      if (materials.includes("Qum")) matches.push(sql`${material} ~ '(^|[[:space:]])qum(u)?$'`);
+      for (const type of ["Torpaq", "Skala"]) {
+        if (materials.includes(type)) matches.push(sql`${material} = ${type.toLowerCase()}`);
+      }
     }
+    conds.push(or(...matches)!);
   }
-  // every contractor an operation is counted for — a shared haul is found under either name
-  if (f.contractor) conds.push(arrayContains(R.contractorNames, [f.contractor]));
-  if (f.source) conds.push(eq(SOURCE_FLAG[f.source], true));
+  // Each operation counts once even when multiple contractors or sources match.
+  const contractors = values(f.contractor);
+  if (contractors.length) conds.push(arrayOverlaps(R.contractorNames, contractors));
+  const source = sourceWhere(f.source);
+  if (source) conds.push(source);
   const q = f.q?.trim();
   if (q) {
     const like = `%${q}%`;
@@ -388,7 +398,7 @@ export async function iterateReceipts(f: PeriodFilter, emit: (r: HaulingOperatio
   }
 }
 
-export type ShiftFilter = { dateFrom?: string; dateTo?: string; pointId?: number; point?: string; status?: "open" | "closed" };
+export type ShiftFilter = { dateFrom?: string; dateTo?: string; dateRanges?: string; pointId?: number; point?: Choices; status?: Choices<"open" | "closed"> };
 
 /** A shift a historical workbook names: its day, its label as written and its point. It has no row of its own. */
 type HistoricalShiftKey = { day: string; label: string; point: string | null; firstId: number };
@@ -456,19 +466,23 @@ export async function listShifts(f: ShiftFilter, page: number, pageSize: number)
   let dateFrom = isValidDateString(f.dateFrom) ? f.dateFrom : addDays(today, -30);
   let dateTo = isValidDateString(f.dateTo) ? f.dateTo : today;
   if (dateFrom > dateTo) [dateFrom, dateTo] = [dateTo, dateFrom];
-  const conds: SQL[] = [gte(S.startedAt, bakuDayStart(dateFrom)), lt(S.startedAt, bakuDayEnd(dateTo))];
-  if (f.status) conds.push(eq(S.status, f.status));
+  const conds: SQL[] = [inPeriods(dateFrom, dateTo, f.dateRanges, (from, to) =>
+    and(gte(S.startedAt, bakuDayStart(from)), lt(S.startedAt, bakuDayEnd(to)))!)];
+  const statuses = values(f.status), points = values(f.point);
+  if (statuses.length) conds.push(inArray(S.status, statuses));
   if (f.pointId) {
     conds.push(inArray(S.pointExtId, db.select({ extId: haulingPointsTable.extId })
       .from(haulingPointsTable).where(eq(haulingPointsTable.id, f.pointId))));
   }
-  if (f.point) conds.push(eq(S.pointName, f.point));
+  if (points.length) conds.push(inArray(S.pointName, points));
   const [stored, history] = await Promise.all([
     db.select({ id: S.id, at: S.startedAt }).from(S).where(and(...conds)),
-    f.status === "open" || f.pointId ? [] : db
+    (statuses.length && !statuses.includes("closed")) || f.pointId ? [] : db
       .select({ day: R.day, label: R.shiftLabel, point: R.pointName, firstId: sql<number>`min(${R.id})::int` })
       .from(R)
-      .where(and(HISTORICAL_SHIFT, gte(R.day, dateFrom), lte(R.day, dateTo), f.point ? eq(R.pointName, f.point) : undefined))
+      .where(and(HISTORICAL_SHIFT,
+        inPeriods(dateFrom, dateTo, f.dateRanges, (from, to) => and(gte(R.day, from), lte(R.day, to))!),
+        points.length ? inArray(R.pointName, points) : undefined))
       .groupBy(R.day, R.shiftLabel, R.pointName),
   ]);
   const historical: HistoricalShiftKey[] = history.map(h => ({ ...h, label: h.label! }));
@@ -686,6 +700,7 @@ export function haulingQuery(dateParam?: string | PeriodFilter, options: { leade
       rows.push(row(extId, p.pointName, p));
     }
 
+    const destinations = new Set(values(typeof dateParam === "object" ? dateParam.point : undefined));
     const currentOpenShifts = points.filter((p) => openByPoint.get(p.extId)?.shiftNo != null).length;
     return {
       date,
@@ -695,8 +710,8 @@ export function haulingQuery(dateParam?: string | PeriodFilter, options: { leade
       // Keep every configured point visible, even if the selected period or
       // material has no operations there. Only an explicit destination filter
       // narrows the point list; matched historical points are kept as well.
-      points: filtered && typeof dateParam === "object" && dateParam.point
-        ? rows.filter((p) => p.name === dateParam.point || (p.extId !== null && dayByPoint.has(p.extId)))
+      points: destinations.size
+        ? rows.filter((p) => (p.name !== null && destinations.has(p.name)) || (p.extId !== null && dayByPoint.has(p.extId)))
         : rows,
       currentOpenShifts,
       currentPointCount: points.length,
@@ -769,7 +784,7 @@ export type PointShiftColumnFilters = Partial<Record<(typeof POINT_SHIFT_TEXT_FI
   filterQuantity?: number;
   filterTrips?: number;
   filterPrintCount?: number;
-  filterSource?: HaulingSourceKind;
+  filterSource?: Choices<HaulingSourceKind>;
 };
 
 /** Parse only the documented column filters. Zero is a valid numeric filter. */
@@ -802,8 +817,10 @@ export function parsePointShiftColumnFilters(query: Record<string, unknown>): Po
   }
   const source = query.filterSource;
   if (source !== undefined && source !== "") {
-    if (source !== "live" && source !== "excel" && source !== "contractor") return null;
-    out.filterSource = source;
+    const sources = Array.isArray(source) ? source : [source];
+    if (!sources.every((kind): kind is HaulingSourceKind =>
+      kind === "live" || kind === "excel" || kind === "contractor")) return null;
+    out.filterSource = [...new Set(sources)];
   }
   return out;
 }
@@ -842,12 +859,14 @@ function pointShiftColumnWhere(f: PointShiftColumnFilters, pointLabel: SQL | str
   if (f.filterQuantity !== undefined) conditions.push(eq(R.quantity, f.filterQuantity));
   if (f.filterTrips !== undefined) conditions.push(eq(R.trips, f.filterTrips));
   if (f.filterPrintCount !== undefined) conditions.push(eq(R.printCount, f.filterPrintCount));
-  if (f.filterSource) conditions.push(eq(SOURCE_FLAG[f.filterSource], true));
+  const source = sourceWhere(f.filterSource);
+  if (source) conditions.push(source);
   return conditions;
 }
 
 export type PointShiftReceiptFilter = {
   pointKey: string;
+  dateRanges?: string;
   part: "day" | "night" | "total" | "open";
   dateFrom: string;
   dateTo: string;
@@ -870,11 +889,10 @@ export function pointShiftReceiptsQuery(f: PointShiftReceiptFilter, page: number
       ? and(gte(R.unloadedAt, f.startedAt), lte(R.unloadedAt, now))!
       : sql`false`;
   } else {
-    const from = bakuDayStart(f.dateFrom);
-    const to = bakuDayEnd(f.dateTo);
     const hours = f.part === "day" ? sql`${activityHour} >= 8 and ${activityHour} < 18`
       : f.part === "night" ? sql`${activityHour} >= 18` : sql`${activityHour} >= 8`;
-    time = and(gte(R.unloadedAt, from), lt(R.unloadedAt, to), hours)!;
+    time = and(hours, inPeriods(f.dateFrom, f.dateTo, f.dateRanges, (from, to) =>
+      and(gte(R.unloadedAt, bakuDayStart(from)), lt(R.unloadedAt, bakuDayEnd(to)))!))!;
   }
   const P = haulingPointsTable;
   const pointLabel = f.pointKey.startsWith("id:")
@@ -922,22 +940,20 @@ function addPointLine(target: PointPeriodTotals, line: UnitTotal) {
  * Operations before 08:00 and date-only historical rows are reported
  * separately, outside the two-shift total.
  */
-export async function pointShiftActivity(dateFromParam?: string, dateToParam?: string, now = new Date()) {
-  return runSnapshot(pointShiftActivityQuery(dateFromParam, dateToParam, now));
+export async function pointShiftActivity(dateFromParam?: string, dateToParam?: string, now = new Date(), dateRanges?: string) {
+  return runSnapshot(pointShiftActivityQuery(dateFromParam, dateToParam, now, dateRanges));
 }
 
-export function pointShiftActivityQuery(dateFromParam?: string, dateToParam?: string, now = new Date()) {
+export function pointShiftActivityQuery(dateFromParam?: string, dateToParam?: string, now = new Date(), dateRanges?: string) {
   const today = bakuDateString(now);
   let dateFrom = isValidDateString(dateFromParam) ? dateFromParam : today;
   let dateTo = isValidDateString(dateToParam) ? dateToParam : dateFrom;
   if (dateFrom > dateTo) [dateFrom, dateTo] = [dateTo, dateFrom];
-  const start = bakuDayStart(dateFrom);
-  const end = bakuDayEnd(dateTo);
   const looseName = sql`case when ${R.pointExtId} is null then ${R.pointName} end`;
-  const where = or(
-    and(gte(R.unloadedAt, start), lt(R.unloadedAt, end)),
-    and(isNull(R.unloadedAt), gte(R.day, dateFrom), lte(R.day, dateTo)),
-  );
+  const where = inPeriods(dateFrom, dateTo, dateRanges, (from, to) => or(
+    and(gte(R.unloadedAt, bakuDayStart(from)), lt(R.unloadedAt, bakuDayEnd(to))),
+    and(isNull(R.unloadedAt), gte(R.day, from), lte(R.day, to)),
+  )!);
   const P = haulingPointsTable;
   const S = haulingShiftsTable;
   const point = { extId: P.extId, name: P.name, isActive: P.isActive, missingSince: P.missingSince };
@@ -995,7 +1011,7 @@ export function pointShiftActivityQuery(dateFromParam?: string, dateToParam?: st
       .filter(row => row.active || row.open !== null || row.total.trips > 0 || row.untimed.trips > 0 || row.outside.trips > 0)
       .sort((x,y) => Number(y.active) - Number(x.active) || namedFirst(x.name,y.name) || x.key.localeCompare(y.key));
     points.forEach((row, i) => { row.pointNo = i + 1; });
-    return { dateFrom, dateTo, points };
+    return { dateFrom, dateTo, ...(dateRanges && { dateRanges }), points };
   });
 }
 
@@ -1043,8 +1059,8 @@ function groupStat(where: SQL, units: UnitTotal[], group: SQL | AnyPgColumn, lab
  * the operations of the same period add up to beside each. A total makes no
  * trips of its own, and is compared only with a quantity of its own unit.
  */
-async function periodTotalsWithDetail(dateFrom: string, dateTo: string) {
-  const totals = await listPeriodTotalsOverlapping(dateFrom, dateTo, 200, "hauling");
+async function periodTotalsWithDetail(dateFrom: string, dateTo: string, dateRanges?: string) {
+  const totals = await listPeriodTotalsOverlapping(dateFrom, dateTo, 200, "hauling", datePeriods(dateFrom, dateTo, dateRanges));
   // Historical totals can contain many distinct, overlapping ranges. Ask for
   // their per-unit detail in one bounded set-based query, not up to 200
   // separate pool requests. The ranges come from the existing period totals.
@@ -1100,9 +1116,9 @@ export async function overview(f: PeriodFilter) {
       longOpen: sql<number>`(select count(*)::int from ${S} where ${S.status} = 'open'
         and ${S.missingSince} is null and ${S.startedAt} < ${new Date(Date.now() - 24 * 3600_000).toISOString()}::timestamptz)`,
       pending: sql<number>`count(*)::int`,
-    }).from(V).where(and(gte(V.day, dateFrom), lte(V.day, dateTo))),
+    }).from(V).where(inPeriods(dateFrom, dateTo, f.dateRanges, (from, to) => and(gte(V.day, from), lte(V.day, to))!)),
     // Historical details intentionally do not inherit point/material filters.
-    periodTotalsWithDetail(dateFrom, dateTo),
+    periodTotalsWithDetail(dateFrom, dateTo, f.dateRanges),
   ]);
   // All groupings depend only on the unit order. The three top lists
   // together return at most 30 rows and occupy just one pool slot.
