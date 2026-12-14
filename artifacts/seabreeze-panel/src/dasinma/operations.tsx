@@ -76,7 +76,7 @@ export const NameSelect = memo(function NameSelect({ field, label, options, valu
   layout: "list" | "report" | "dashboard";
 }) {
   return (
-    <MultiSelect hoverOpen={layout !== "list"} fullWidth={layout !== "list"} value={value} onChange={v => set(field, v)} testId={`select-${testId}-${field}`} ariaLabel={t(label)}
+    <MultiSelect fullWidth={layout !== "list"} value={value} onChange={v => set(field, v)} testId={`select-${testId}-${field}`} ariaLabel={t(label)}
       className={layout === "list" ? "max-w-[230px]" : "min-w-0 w-full"}>
       <option value="">{layout === "dashboard" ? t("common.all") : `${t(label)}: ${t("common.all")}`}</option>
       {options?.map(n => <option key={n} value={n}>{n}</option>)}
@@ -100,7 +100,7 @@ export function NameFilters({ filters, testId, only, children, leadershipReport 
         <SearchField compact className="w-full" placeholder={t("hl.f.plate")} value={filters.state.plate}
           onChange={text => filters.set("plate", text)} onCommit={text => filters.commitPlate(text.trim())} testId={`input-${testId}-plate`} />
         {nameSelect("contractor", "hl.f.contractor", names.data?.contractors)}
-        <MultiSelect hoverOpen fullWidth className="min-w-0 w-full" value={filters.state.source} onChange={v => filters.set("source", v)} testId={`select-${testId}-source`} ariaLabel={t("hl.f.source")}>
+        <MultiSelect fullWidth className="min-w-0 w-full" value={filters.state.source} onChange={v => filters.set("source", v)} testId={`select-${testId}-source`} ariaLabel={t("hl.f.source")}>
           <option value="">{t("hl.f.source")}: {t("common.all")}</option>
           {SOURCES.map(s => <option key={s} value={s}>{sourceLabel(s)}</option>)}
         </MultiSelect>

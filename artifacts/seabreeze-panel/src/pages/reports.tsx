@@ -261,12 +261,12 @@ export default function Reports() {
         </div>
         <div className="flex flex-wrap items-center gap-2">
           {typed && (
-            <Select hoverOpen={leadership} value={operationType ?? ""} onChange={(v) => url.set({ operationType: v || null, page: null })} testId="select-report-type" ariaLabel={t("rec.type")} className="!h-8">
+            <Select popover={leadership} value={operationType ?? ""} onChange={(v) => url.set({ operationType: v || null, page: null })} testId="select-report-type" ariaLabel={t("rec.type")} className="!h-8">
               <option value="">{t("rec.type")}</option>
               {types.map((o) => <option key={o} value={o}>{L.op(o)}</option>)}
             </Select>
           )}
-          <Select hoverOpen={leadership} value={direction ?? ""} onChange={(v) => url.set({ direction: v || null, page: null })} testId="select-report-direction" ariaLabel={t("rec.direction")} className="!h-8">
+          <Select popover={leadership} value={direction ?? ""} onChange={(v) => url.set({ direction: v || null, page: null })} testId="select-report-direction" ariaLabel={t("rec.direction")} className="!h-8">
             <option value="">{t("rec.direction")}</option>
             {DIRECTIONS.map((o) => <option key={o} value={o}>{L.dir(o)}</option>)}
           </Select>

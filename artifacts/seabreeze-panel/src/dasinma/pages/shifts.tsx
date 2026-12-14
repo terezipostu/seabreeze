@@ -233,12 +233,12 @@ function LeadershipShifts() {
           return qc.prefetchQuery({ ...activityQuery(period.preview(key)), retry: false });
         }} />
         <div className="flex flex-wrap items-center gap-2">
-          <MultiSelect hoverOpen value={pointKeys} onChange={setPointKeys} testId="select-shifts-point" ariaLabel={t("hl.col.point")}>
+          <MultiSelect value={pointKeys} onChange={setPointKeys} testId="select-shifts-point" ariaLabel={t("hl.col.point")}>
             <option value="">{t("hl.col.point")}: {t("common.all")}</option>
             {pointKeys.filter(key => !choices.some(p => p.key === key)).map(key => <option key={key} value={key}>—</option>)}
             {choices.map(p => <option key={p.key} value={p.key}>{p.name ?? "—"}</option>)}
           </MultiSelect>
-          <MultiSelect hoverOpen value={pointStatus} onChange={setPointStatus} testId="select-shifts-status" ariaLabel={t("hl.sh.leadStatus")}>
+          <MultiSelect value={pointStatus} onChange={setPointStatus} testId="select-shifts-status" ariaLabel={t("hl.sh.leadStatus")}>
             <option value="">{t("hl.sh.leadStatus")}: {t("common.all")}</option>
             <option value="open">{t("hl.sh.open")}</option>
             <option value="closed">{t("hl.sh.closed")}</option>

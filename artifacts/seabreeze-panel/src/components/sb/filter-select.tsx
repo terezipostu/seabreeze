@@ -1,11 +1,10 @@
-import { Children, isValidElement, useEffect, useId, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent, type ReactNode } from "react";
+import { Children, isValidElement, useEffect, useId, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from "react";
 import { ChevronDown, Check } from "lucide-react";
 import { Popover, PopoverAnchor, PopoverContent } from "@/components/ui/popover";
 import { cn } from "@/lib/utils";
 
 type Props<T extends string> = {
   value: T[];
-  hoverOpen?: boolean;
   multiple?: boolean;
   onChange: (value: T[]) => void;
   children: ReactNode;
@@ -27,7 +26,7 @@ function readOptions(children: ReactNode): Option[] {
 
 /** Empty selection means all. Keep the list open when toggling a row,
  * and retain selections while the server refreshes the available names. */
-export function HoverFilterSelect<T extends string>({ value, onChange, children, className, style, testId, ariaLabel, hoverOpen = false, multiple = true }: Props<T>) {
+export function FilterSelect<T extends string>({ value, onChange, children, className, style, testId, ariaLabel, multiple = true }: Props<T>) {
   const checked = useMemo(() => new Set<string>(value.length ? value : [""]), [value]);
   const options = useMemo(() => {
     const items = readOptions(children);
@@ -43,38 +42,18 @@ export function HoverFilterSelect<T extends string>({ value, onChange, children,
   const longest = options.reduce((best, option) => option.text.length > best.length ? option.text : best, current?.text ?? "");
   const listId = useId();
   const trigger = useRef<HTMLButtonElement>(null);
-  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const mode = useRef<"hover" | "manual">("hover");
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(-1);
 
-  const cancelClose = () => {
-    if (timer.current !== null) clearTimeout(timer.current);
-    timer.current = null;
-  };
-  useEffect(() => () => { if (timer.current !== null) clearTimeout(timer.current); }, []);
-  const close = () => { cancelClose(); setOpen(false); setActive(-1); };
-  const show = (nextMode: "hover" | "manual") => {
-    cancelClose();
+  const close = () => { setOpen(false); setActive(-1); };
+  const show = () => {
     if (options.length === 0) return;
-    mode.current = nextMode;
     setActive(selected >= 0 && !options[selected]?.disabled ? selected : options.findIndex(o => !o.disabled));
     setOpen(true);
-  };
-  const enter = (event: PointerEvent<HTMLElement>) => {
-    if (event.pointerType !== "mouse") return;
-    cancelClose();
-    if (!open && hoverOpen) show("hover");
-  };
-  const leave = (event: PointerEvent<HTMLElement>) => {
-    if (event.pointerType !== "mouse" || mode.current !== "hover") return;
-    cancelClose();
-    timer.current = setTimeout(close, 280);
   };
   const pick = (index: number) => {
     const option = options[index];
     if (!option || option.disabled) return;
-    cancelClose();
     setActive(index);
     trigger.current?.focus({ preventScroll: true });
     const next = option.value as T;
@@ -99,15 +78,13 @@ export function HoverFilterSelect<T extends string>({ value, onChange, children,
     if (event.key === "Tab") { if (open) close(); return; }
     if (event.key === "Enter" || event.key === " ") {
       event.preventDefault();
-      if (open) { mode.current = "manual"; pick(active); }
-      else show("manual");
+      if (open) pick(active);
+      else show();
       return;
     }
     if (["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key)) {
       event.preventDefault();
-      if (!open) { show("manual"); return; }
-      mode.current = "manual";
-      cancelClose();
+      if (!open) { show(); return; }
       if (event.key === "Home") move(1, -1);
       else if (event.key === "End") move(-1, 0);
       else move(event.key === "ArrowDown" ? 1 : -1, active);
@@ -118,15 +95,13 @@ export function HoverFilterSelect<T extends string>({ value, onChange, children,
       const found = options.findIndex(o => !o.disabled && o.text.toLocaleLowerCase("az-AZ").startsWith(prefix));
       if (found >= 0) {
         event.preventDefault();
-        if (!open) show("manual");
-        mode.current = "manual";
-        cancelClose();
+        if (!open) show();
         setActive(found);
       }
     }
   };
   useEffect(() => {
-    if (open && active >= 0 && mode.current === "manual") {
+    if (open && active >= 0) {
       document.getElementById(`${listId}-${active}`)?.scrollIntoView({ block: "nearest" });
     }
   }, [open, active, listId]);
@@ -139,8 +114,7 @@ export function HoverFilterSelect<T extends string>({ value, onChange, children,
           aria-activedescendant={open && active >= 0 ? `${listId}-${active}` : undefined}
           className={cn("sb-input sb-choice-trigger inline-flex min-w-0 max-w-full items-center gap-1 text-left", className)}
           style={style} data-testid={testId}
-          onPointerEnter={enter} onPointerLeave={leave}
-          onClick={() => { if (!open) show("manual"); else if (mode.current === "manual") close(); }}
+          onClick={open ? close : show}
           onKeyDown={keyDown}>
           <span className="grid min-w-0 flex-1 items-center">
             <span className="invisible col-start-1 row-start-1 truncate" aria-hidden="true">{longest}</span>
@@ -153,16 +127,15 @@ export function HoverFilterSelect<T extends string>({ value, onChange, children,
         </button>
       </PopoverAnchor>
       <PopoverContent id={listId} role="listbox" aria-multiselectable={multiple || undefined} aria-label={ariaLabel ?? options[0]?.text} align="start" side="bottom" sideOffset={4} collisionPadding={8}
-        className="sb-choice-panel sb-hover-filter-list z-50 w-auto overflow-y-auto rounded-md border-[#cedae7] bg-[#fcfdff] p-1 text-[#0b1f3a] shadow-md"
+        className="sb-choice-panel z-50 w-auto overflow-y-auto rounded-md border-[#cedae7] bg-[#fcfdff] p-1 text-[#0b1f3a] shadow-md"
         style={{ minWidth: "var(--radix-popover-trigger-width)", maxWidth: "min(420px, calc(100vw - 16px))", maxHeight: "min(320px, var(--radix-popover-content-available-height))" }}
         data-testid={testId ? `${testId}-options` : undefined}
-        onPointerEnter={enter} onPointerLeave={leave}
         onOpenAutoFocus={event => event.preventDefault()}
         onCloseAutoFocus={event => event.preventDefault()}
         onInteractOutside={event => { if (trigger.current?.contains(event.target as Node)) event.preventDefault(); }}
         onEscapeKeyDown={close}>
         <OptionList multiple={multiple} options={options} listId={listId} checked={checked} pick={pick}
-          active={mode.current === "manual" ? active : -1} />
+          active={active} />
       </PopoverContent>
     </Popover>
   );

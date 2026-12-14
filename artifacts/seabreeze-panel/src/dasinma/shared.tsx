@@ -15,7 +15,7 @@ import { apiBase, fmtDT, fmtNum } from "@/lib/format";
 import { t, type TKey } from "@/i18n";
 import { cn } from "@/lib/utils";
 import { isLeadershipRole } from "@/lib/leadership";
-import { HoverFilterSelect } from "@/components/sb/hover-filter-select";
+import { FilterSelect } from "@/components/sb/filter-select";
 
 export { bakuYmd };
 export const BASE = "/dasinma";
@@ -329,8 +329,16 @@ export function Bars({
 
 // ------------------------------------------------------------------ filters
 
-export function Select({ value, onChange, children, testId, className, ariaLabel, hoverOpen = false, fullWidth = false }: { value: string; onChange: (v: string) => void; children: ReactNode; testId?: string; className?: string; ariaLabel?: string; hoverOpen?: boolean; fullWidth?: boolean }) {
-  if (hoverOpen) return <HoverFilterSelect hoverOpen multiple={false} value={value ? [value] : []} onChange={items => onChange(items[0] ?? "")} testId={testId} ariaLabel={ariaLabel} className={cn("h-[31px]", className)} style={{ width: fullWidth ? "100%" : "auto" }}>{children}</HoverFilterSelect>;
+export function Select({ value, onChange, children, testId, className, ariaLabel, popover = false }: {
+  value: string; onChange: (v: string) => void; children: ReactNode; testId?: string;
+  className?: string; ariaLabel?: string; popover?: boolean;
+}) {
+  if (popover) return (
+    <FilterSelect multiple={false} value={value ? [value] : []} onChange={items => onChange(items[0] ?? "")}
+      testId={testId} ariaLabel={ariaLabel} className={cn("h-[31px]", className)} style={{ width: "auto" }}>
+      {children}
+    </FilterSelect>
+  );
   return (
     <select value={value} onChange={(e) => onChange(e.target.value)} className={cn("sb-input h-[31px] min-w-0 max-w-full", className)} style={{ width: "auto" }} data-testid={testId} aria-label={ariaLabel}>
       {children}
@@ -340,9 +348,9 @@ export function Select({ value, onChange, children, testId, className, ariaLabel
 
 export function MultiSelect<T extends string>({ fullWidth = false, className, ...props }: {
   value: T[]; onChange: (v: T[]) => void; children: ReactNode; testId?: string;
-  className?: string; ariaLabel?: string; hoverOpen?: boolean; fullWidth?: boolean;
+  className?: string; ariaLabel?: string; fullWidth?: boolean;
 }) {
-  return <HoverFilterSelect {...props} className={cn("h-[31px]", className)} style={{ width: fullWidth ? "100%" : "auto" }} />;
+  return <FilterSelect {...props} className={cn("h-[31px]", className)} style={{ width: fullWidth ? "100%" : "auto" }} />;
 }
 
 // ------------------------------------------------------------------ export
