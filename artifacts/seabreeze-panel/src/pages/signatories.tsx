@@ -1,5 +1,6 @@
+import { templateIndex } from "@/lib/registration-template-search";
 import { writing } from "@/components/sb/writing-assist";
-import { useRef, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { PenLine, Pencil, Plus, Trash2 } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
@@ -56,6 +57,8 @@ export default function Signatories() {
     setErr(null); save.mutate();
   };
   const items = q.data ?? [];
+  const companies = useMemo(() => templateIndex((q.data ?? []).map(s => s.organization),
+    (numbers.data ?? []).map(n => n.company), "senders"), [q.data, numbers.data]);
   const current = edit?.id != null ? items.find((s) => s.id === edit.id) : undefined;
 
   return (
@@ -94,7 +97,7 @@ export default function Signatories() {
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <Field label="Bot nömrələrindən əməkdaş seçin" span="sm:col-span-2"><select className="sb-input" value="" onChange={e=>{const n=numbers.data?.find(n=>n.id===Number(e.target.value));if(n) {const name=`${n.firstName} ${n.lastName}`;const old=items.find(s=>s.name.toLocaleLowerCase("az")===name.toLocaleLowerCase("az"));setEdit({id:old?.id??null,form:{name,organization:n.company,phone:n.phone}});}}}><option value="">Əməkdaş seçin</option>{numbers.data?.map(n=><option key={n.id} value={n.id}>{n.firstName} {n.lastName} — {n.position}</option>)}</select></Field>
               <Field label={t("sig.name")} required span="sm:col-span-2"><Input value={edit.form.name} maxLength={120} onChange={(e) => set("name", e.target.value)} {...writing("person")} data-testid="input-signatory-name" /></Field>
-              <Field label={t("sig.organization")}><Input value={edit.form.organization} maxLength={200} onChange={(e) => set("organization", e.target.value)} {...writing("company")} data-testid="input-signatory-organization" /></Field>
+              <Field label={t("sig.organization")}><Input value={edit.form.organization} maxLength={200} onChange={(e) => set("organization", e.target.value)} {...writing("company", companies)} data-testid="input-signatory-organization" /></Field>
               <Field label={t("sig.phone")}><Input value={edit.form.phone} maxLength={30} inputMode="tel" onChange={(e) => set("phone", e.target.value)} data-testid="input-signatory-phone" /></Field>
               <Field label={t("sig.picture")} span="sm:col-span-2">
                 <input ref={file} type="file" accept="image/png,image/jpeg" className="block w-full text-[13px]" data-testid="input-signatory-file" />

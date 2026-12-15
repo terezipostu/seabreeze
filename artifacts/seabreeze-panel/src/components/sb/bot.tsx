@@ -1,7 +1,8 @@
+import { templateIndex } from "@/lib/registration-template-search";
 import { searchWriting } from "@/components/sb/writing-assist";
 import { useFilterDraft } from "@/lib/debounced-filter";
 import { SearchField } from "@/components/sb/search-field";
-import { useState, type ReactNode } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import { Download, Eye, FileText, Image as ImageIcon, Search, X } from "lucide-react";
 import type { BotMedia, BotRequest, BotSender } from "@workspace/api-client-react";
 import { apiBase, fmtDT } from "@/lib/format";
@@ -89,14 +90,16 @@ export function MediaTile({ media, label }: { media: BotMedia; label?: string })
 
 export type DateFilter = { search: string; dateFrom: string; dateTo: string };
 
-export function FilterBar({ initial, onApply, placeholder }: { initial: DateFilter; onApply: (v: DateFilter) => void; placeholder: string }) {
+export function FilterBar({ initial, onApply, placeholder, items }: { items?: readonly BotRequest[]; initial: DateFilter; onApply: (v: DateFilter) => void; placeholder: string }) {
   const { draft: value, change: onChange, flush } = useFilterDraft(initial, onApply);
+  const searchNames = useMemo(() => templateIndex((items ?? []).flatMap(r =>
+    [r.sender.company ?? "", r.project ?? "", r.material ?? "", r.destination ?? ""]), [], "senders"), [items]);
   const empty = !value.search && !value.dateFrom && !value.dateTo;
   return (
     <div className="sb-card mb-3 grid grid-cols-1 gap-3 p-3 sm:grid-cols-[1fr_150px_150px_auto] sm:items-end">
       <div className="min-w-0">
         <label className="sb-label mb-1 block" htmlFor="bot-filter-search">{t("bot.req.search")}</label>
-        <SearchField {...searchWriting("query")} id="bot-filter-search" className="w-full" value={value.search} onCommit={flush} placeholder={placeholder} onChange={search => onChange({ ...value, search })} testId="input-search" />
+        <SearchField {...searchWriting("query", searchNames)} id="bot-filter-search" className="w-full" value={value.search} onCommit={flush} placeholder={placeholder} onChange={search => onChange({ ...value, search })} testId="input-search" />
       </div>
       <Field label={t("bot.req.dateFrom")}>
         <Input type="date" value={value.dateFrom} onChange={(e) => onChange({ ...value, dateFrom: e.target.value })} data-testid="input-date-from" />

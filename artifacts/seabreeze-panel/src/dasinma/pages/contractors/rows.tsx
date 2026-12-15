@@ -1,3 +1,4 @@
+import { templateIndex } from "@/lib/registration-template-search";
 import { searchWriting } from "@/components/sb/writing-assist";
 import { useEffect, useMemo, useState } from "react";
 import { SearchField } from "@/components/sb/search-field";
@@ -52,6 +53,9 @@ function FilteredRows({ initial }: { initial: URLSearchParams }) {
   const params = { ...base, page, pageSize: PAGE_SIZE };
   const list = useListContractorReportRows(params, { query: { queryKey: getListContractorReportRowsQueryKey(params), placeholderData: (prev) => prev } });
   const data = list.data;
+  const searchNames = useMemo(() => templateIndex([
+    ...(filters.data?.contractors ?? []), ...(filters.data?.projects ?? []), ...(filters.data?.categories ?? []),
+  ], [], "senders"), [filters.data]);
   const exportPath = `/hauling/contractor-reports/rows/export${buildQuery(base)}`;
   const hasCategories = !!filters.data?.categories.length || !!category.length;
   const showFromTo = !!data?.items.some((r) => r.fromPlace || r.toPlace);
@@ -98,7 +102,7 @@ function FilteredRows({ initial }: { initial: URLSearchParams }) {
       <div className="no-print mb-3 flex flex-col gap-2">
         <ReportPeriodPicker period={period} />
         <div className="flex flex-wrap items-center gap-2">
-          <SearchField {...searchWriting("query")} className="w-full sm:flex-1 sm:basis-[240px]" value={q} onChange={setQ}
+          <SearchField {...searchWriting("query", searchNames)} className="w-full sm:flex-1 sm:basis-[240px]" value={q} onChange={setQ}
             placeholder={t("hl.cr.f.search")} testId="input-cr-rows-search" />
           <SearchField compact className="w-full sm:w-[155px]" value={plate} onChange={setPlate}
             placeholder={t("hl.cr.f.plate")} testId="input-cr-rows-plate" />

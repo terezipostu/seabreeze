@@ -58,7 +58,7 @@ export function RegistrationTemplateField({ inputProps, value, index, kind, onPi
             autoComplete="off" role="combobox" aria-autocomplete="list" aria-haspopup="listbox"
             aria-expanded={open} aria-controls={open ? listId : undefined}
             aria-activedescendant={open && active >= 0 ? listId + "-" + active : undefined}
-            onChange={e => { void inputProps.onChange(e); if (!isWritingChange(e.currentTarget)) setOpen(true); }}
+            onChange={e => { void inputProps.onChange(e); setOpen(!isWritingChange(e.currentTarget)); }}
             onBlur={e => { void inputProps.onBlur(e); setOpen(false); }}
             onKeyDown={onKeyDown}
           />

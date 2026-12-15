@@ -1,3 +1,4 @@
+import { useCompanyNames } from "@/lib/writing/scale-companies";
 import { writing } from "@/components/sb/writing-assist";
 import { DateTimeField } from "@/components/sb/date-time-field";
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
@@ -10,7 +11,7 @@ import { ArrowLeft, Check, CheckCircle2, AlertTriangle, CloudOff, LayoutGrid, Pr
 import {
   getCheckDuplicateDocumentQueryKey, getGetDashboardSummaryQueryKey, getGetShiftSummaryQueryKey, getListCompaniesQueryKey,
   getListDriversQueryKey, getListOnSiteVehiclesQueryKey, getListProductsQueryKey, getListProjectsQueryKey, getListRecordsQueryKey,
-  getLookupVehicleQueryKey, getListVehicleMakesQueryKey, useListVehicleMakes, useCheckDuplicateDocument, useCreateRecord, useListCompanies, useListDrivers, useListOnSiteVehicles, useListProducts,
+  getLookupVehicleQueryKey, getListVehicleMakesQueryKey, useListVehicleMakes, useCheckDuplicateDocument, useCreateRecord, useListDrivers, useListOnSiteVehicles, useListProducts,
   useListProjects, useLookupVehicle, type Direction, type OperationType, type RecordInput, type Unit,
 } from "@workspace/api-client-react";
 import { Form } from "@/components/ui/form";
@@ -95,20 +96,25 @@ export default function RecordNew() {
   const [formError, setFormError] = useState<string | null>(null);
   const [printAfter, setPrintAfter] = useState(false);
 
-  const companies = useListCompanies(undefined, { query: { queryKey: getListCompaniesQueryKey(), staleTime: 60_000 } });
+  const companies = useCompanyNames();
+  // Operator fields use their own short list. Avoid creating thousands of
+  // unused options or rebuilding them on every keystroke in native fields.
+  const companyOptions = useMemo(() => operatorTemplates ? null :
+    companies.rows.map(c => <option key={c.id} value={c.name} />), [companies.rows, operatorTemplates]);
   const projects = useListProjects(undefined, { query: { queryKey: getListProjectsQueryKey(), staleTime: 60_000 } });
   const products = useListProducts(undefined, { query: { queryKey: getListProductsQueryKey(), staleTime: 60_000 } });
   const drivers = useListDrivers(undefined, { query: { queryKey: getListDriversQueryKey(), staleTime: 60_000 } });
   const templates = useRegistrationTemplates(operatorTemplates);
   const makes = useListVehicleMakes({ query: { queryKey: getListVehicleMakesQueryKey(), staleTime: 60_000, enabled: operatorTemplates } });
   const indexes = useMemo(() => ({
+    people: templateIndex((drivers.data ?? []).map(d => d.fullName), [], "senders"),
     plates: templateIndex([], templates.data?.plates ?? [], "plates"),
     makes: templateIndex(makes.data ?? [], templates.data?.makes ?? [], "makes"),
-    senders: templateIndex((companies.data ?? []).filter(c => c.isActive).map(c => c.name), templates.data?.senders ?? [], "senders"),
-    receivers: templateIndex((companies.data ?? []).filter(c => c.isActive).map(c => c.name), templates.data?.receivers ?? [], "receivers"),
+    senders: templates.data?.senders.length ? templateIndex(companies.names, templates.data.senders, "senders") : companies.index,
+    receivers: templates.data?.receivers.length ? templateIndex(companies.names, templates.data.receivers, "receivers") : companies.index,
     projects: templateIndex((projects.data ?? []).filter(c => c.isActive).map(c => c.name), templates.data?.projects ?? [], "projects"),
     products: templateIndex((products.data ?? []).filter(c => c.isActive).map(c => c.name), templates.data?.products ?? [], "products"),
-  }), [templates.data, makes.data, companies.data, projects.data, products.data]);
+  }), [templates.data, makes.data, drivers.data, companies, projects.data, products.data]);
 
   // ---------- rules ----------
   const direction = op === "entry_decl" ? "in" : op === "release_act" ? "out" : watch.direction ?? "in";
@@ -290,8 +296,8 @@ export default function RecordNew() {
     if (bad) return;
 
     const dir = (op === "entry_decl" ? "in" : op === "release_act" ? "out" : v.direction) as Direction;
-    const senderId = findId(companies.data, v.senderCompany);
-    const receiverId = findId(companies.data, v.receiverCompany);
+    const senderId = findId(companies.rows, v.senderCompany);
+    const receiverId = findId(companies.rows, v.receiverCompany);
     const projectId = findId(projects.data, v.project);
     const driverId = drivers.data?.find((d) => d.fullName.trim().toLocaleLowerCase("az") === v.driverName.trim().toLocaleLowerCase("az"))?.id;
 
@@ -423,7 +429,6 @@ export default function RecordNew() {
   const err = form.formState.errors;
   const inputCls = (bad?: unknown) => cn("sb-input", !!bad && "sb-err");
 
-  const companyList = (companies.data ?? []).filter((c) => c.isActive);
   const projectList = (projects.data ?? []).filter((c) => c.isActive);
   const productList = (products.data ?? []).filter((c) => c.isActive);
   const unitOpts = meta.data?.units?.length ? meta.data.units : UNITS.map((u) => ({ key: u, label: L.unit(u) }));
@@ -559,7 +564,7 @@ export default function RecordNew() {
                         className={inputCls(err.driverName)}
                         autoCapitalize="words"
                         autoComplete="off"
-                        {...writing("person")} data-testid="input-driverName"
+                        {...writing("person", indexes.people)} data-testid="input-driverName"
                       />
                     </Field>
                   )}
@@ -710,7 +715,7 @@ export default function RecordNew() {
 
               {show("note") && (
                 <Field label={label("note")} required={req("note")} error={err.note?.message}>
-                  <textarea rows={2} {...form.register("note")} className={inputCls(err.note)} {...writing("text")} data-testid="input-note" />
+                  <textarea rows={2} {...form.register("note")} className={inputCls(err.note)} {...writing("text", indexes.senders)} data-testid="input-note" />
                 </Field>
               )}
             </div>
@@ -803,7 +808,7 @@ export default function RecordNew() {
             </div>
           </div>
 
-          <datalist id="dl-companies">{companyList.map((c) => <option key={c.id} value={c.name} />)}</datalist>
+          {companyOptions && <datalist id="dl-companies">{companyOptions}</datalist>}
           <datalist id="dl-projects">{projectList.map((c) => <option key={c.id} value={c.name} />)}</datalist>
           <datalist id="dl-products">{productList.map((c) => <option key={c.id} value={c.name} />)}</datalist>
           <datalist id="dl-drivers">{(drivers.data ?? []).map((d) => <option key={d.id} value={d.fullName}>{d.phone ?? ""}</option>)}</datalist>

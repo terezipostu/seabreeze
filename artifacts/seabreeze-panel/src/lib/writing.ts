@@ -1,6 +1,7 @@
 import { CONSTRUCTION_PROJECTS } from "@workspace/scale";
 import { templateIndex, type SearchEntry } from "./registration-template-search";
 import { distance, features, fold, latin } from "./writing/features";
+import { companyHead, companySuffix, legalForm, resolveCompany } from "./writing/company";
 import { companyNames, materials, places } from "./writing/vocabulary";
 import model from "./writing/model.json" with { type: "json" };
 
@@ -52,6 +53,10 @@ const code = /(?:@|:\/\/|www\.|[\\#]|\b[A-Z]{1,5}[-/]\d+)/iu;
 function named(kind: Exclude<WritingKind, "person" | "text" | "query">, raw: string, catalog: readonly SearchEntry[]): Advice {
   const input = clean(raw);
   if (!input || input.length > 150 || code.test(input)) return result(raw);
+  if (kind === "company") {
+    const company = resolveCompany(input, catalog);
+    if (company) return company;
+  }
   const q = key(input);
   const project = kind === "project" || kind === "place";
   if (project && aliases.has(q)) return result(aliases.get(q)!);
@@ -60,6 +65,7 @@ function named(kind: Exclude<WritingKind, "person" | "text" | "query">, raw: str
   const matches = new Map<string, number>();
   const alternatives = new Set<string>();
   const number = digits(q);
+  const form = kind === "company" || kind === "option" ? legalForm(q) : "";
   const limit = q.length >= 12 ? 2 : 1;
   const translit = latin(q);
   for (const list of lists) {
@@ -73,7 +79,7 @@ function named(kind: Exclude<WritingKind, "person" | "text" | "query">, raw: str
       }
       if (q.length >= 4 && s.startsWith(q + " ") && alternatives.size < 3) alternatives.add(project ? projectSpelling(name) : name);
       if (q.length < 4 || Math.abs(s.length - q.length) > limit + 2 || !s) continue;
-      if (number !== digits(s)) continue;
+      if (number !== digits(s) || (form && legalForm(s) !== form)) continue;
       if (translit !== q && translit === s) {
         const candidate = project ? projectSpelling(name) : name;
         matches.set(candidate, Math.max(1.5, matches.get(candidate) ?? 0));
@@ -89,10 +95,14 @@ function named(kind: Exclude<WritingKind, "person" | "text" | "query">, raw: str
   }
   const ranked = [...matches].sort((a, b) => b[1] - a[1]);
   const best = ranked[0];
-  if (best && (best[1] >= 1 || (kind !== "company" && kind !== "make" && best[1] >= 0.88))
+  const businessName = q.replace(/ (?:mmc|asc|qsc|ltd|llc|inc)$/u, "");
+  const threshold = kind === "company" ? (businessName.includes(" ") ? 0.95 : 1)
+    : kind === "make" ? 0.96 : 0.88;
+  if (best && best[1] >= threshold
       && (!ranked[1] || best[1] - ranked[1][1] >= 0.15)) return result(best[0]);
   const choices = [...new Set([...ranked.map(([name]) => name), ...alternatives])].slice(0, 3);
-  if (!choices.length && kind === "material" && /^[\p{L} ]+$/u.test(input) && input.split(" ").every(w => wordId(w) !== undefined)) {
+  if (!choices.length && kind !== "option" && /^[\p{L} ]+$/u.test(input) &&
+      input.split(" ").every(w => wordId(w) !== undefined) && (kind === "material" || input.includes(" "))) {
     return result(prose(input));
   }
   if (!choices.length && kind === "company") {
@@ -192,16 +202,52 @@ const agreements = new Map([
   ["çıxdılar", "çıxdı"], ["çıxmadılar", "çıxmadı"], ["çıxıblar", "çıxıb"], ["çıxmayıblar", "çıxmayıb"],
 ]);
 const protectedToken = /@|:\/\/|www\.|[\d_#\/\\-]|\p{L}\.\p{L}/iu;
-function prose(line: string) {
+// Recognize complete names within a sentence, consuming the longest match
+// first so that "Royale Casino" can never become "Royale Royale Casino".
+const phrases = new Map<string, string>();
+for (const { search, value } of [...common.project, ...variants, ...common.company]) {
+  if (search.includes(" ") || search === "kazino" || search === "casino") phrases.set(search, value);
+}
+const phraseHeads = new Set([...phrases.keys()].map(name => name.split(" ")[0]!));
+function officialPhrase(tokens: string[], start: number, catalog: readonly SearchEntry[]) {
+  const head = fold(tokens[start]!.replace(/[.,!?;:]+$/u, ""));
+  const known = phraseHeads.has(head);
+  if (!known && !companyHead(head, catalog)) return;
+  if (!/^\p{L}+$/u.test(head) && !known) return;
+  for (let length = Math.min(4, tokens.length - start); length > 0; length--) {
+    const raw = tokens.slice(start, start + length).join(" ");
+    const name = raw.replace(/[.,!?;:]+$/u, "");
+    if (protectedToken.test(name) || /[.,!?;:]/u.test(name)) continue;
+    // Do not consume only the prefix of a different legal entity.
+    const next = tokens[start + length];
+    if (next && raw === name && companySuffix(next)) return;
+    const organization = length >= 2 ? resolveCompany(name, catalog) : undefined;
+    if (organization?.suggestions.length) return;
+    const value = aliases.get(key(name)) ?? organization?.value ?? phrases.get(key(name));
+    if (value) return { length, value: value + raw.slice(name.length) };
+  }
+  return;
+}
+
+const emptyCatalog: readonly SearchEntry[] = [];
+function prose(line: string, catalog = emptyCatalog) {
   const tokens = line.match(/\S+/gu);
   if (!tokens) return line;
   const ids = tokens.map(x => wordId(x.replace(/^\p{P}+|\p{P}+$/gu, "")));
   let start = true;
   const output: string[] = [];
-  for (const [i, token] of tokens.entries()) {
+  for (let i = 0; i < tokens.length; i++) {
+    const token = tokens[i]!;
     if (protectedToken.test(token)) {
       output.push(token);
       start = false;
+      continue;
+    }
+    const phrase = officialPhrase(tokens, i, catalog);
+    if (phrase) {
+      output.push(phrase.value);
+      i += phrase.length - 1;
+      start = /[.!?]$/u.test(phrase.value);
       continue;
     }
     const changed = token.replace(/[a-zəçşğıöüİ]+/giu, (word: string, offset: number) => {
@@ -224,39 +270,59 @@ function prose(line: string) {
     .replace(/(^| )([Hh])e[cç]bir(?= |[.,!?]|$)/gu, "$1$2eç bir");
 }
 
-export function advise(kind: WritingKind, raw: string, catalog: readonly SearchEntry[] = []): Advice {
+export function advise(kind: WritingKind, raw: string, catalog: readonly SearchEntry[] = emptyCatalog): Advice {
   if (raw.length > 4000 || !raw.trim()) return result(raw);
   if (kind === "person") {
+    // Identity fields require a complete match. Never guess a person's name.
+    if (catalog.length && raw.trim().includes(" ")) {
+      const q = key(raw);
+      const matches = catalog.filter(entry => entry.search === q);
+      if (matches.length === 1) return result(matches[0]!.value);
+    }
     return result(clean(raw).split(" ").map(part => {
       if (!/^\p{L}+$/u.test(part)) return part;
       const mixed = /\p{Ll}/u.test(part) && /\p{Lu}/u.test(part.slice(1));
       return firstUpper(mixed ? part.toLocaleLowerCase("az") : part);
     }).join(" "));
   }
-  // Free searches can also contain a receipt number, a plate or a code.
-  // Only expand an unambiguous match with no identifier-like characters.
-  if (kind === "query") {
-    if (!/^[\p{L} ]{4,100}$/u.test(raw) || /^[A-Z]{1,4}$/u.test(raw)) return result(raw);
-    const input = clean(raw);
-    for (const source of ["place", "material", "company", "make"] as const) {
-      const match = named(source, input, []);
-      if (match.suggestions.length) return result(raw);
-      if (match.value !== input) return match;
+  if (kind !== "text" && kind !== "query") return named(kind, raw, catalog);
+  const input = clean(raw);
+  if (kind === "query" && (/^[A-Z]{1,4}$/u.test(input) || /^\S*[@#\\/]\S*$/u.test(input))) return result(raw);
+
+  // Reuse full-name correction in free searches and notes. Ordinary prose
+  // still works alongside IDs, dates, e-mail addresses and measurements.
+  if (!raw.includes("\n") && input.length <= 150 && /^[\p{L} ]{4,}$/u.test(input)) {
+    const official = aliases.get(key(input));
+    if (official) return result(official);
+    const company = resolveCompany(input, catalog);
+    if (company) return company;
+    if (kind === "query" && catalog.length) {
+      const scoped = named("option", input, catalog);
+      if (scoped.suggestions.length || scoped.value !== input || catalog.some(e => e.value === input)) return scoped;
     }
-    if (!input.split(" ").some(token => wordId(token) !== undefined)) return result(raw);
-    return result(prose(input));
+    if (kind === "query" || input.includes(" ")) {
+      for (const source of ["place", "material", "company", "make"] as const) {
+        const match = named(source, input, emptyCatalog);
+        if (match.suggestions.length && kind === "query") return result(raw);
+        if (!match.suggestions.length && match.value !== input) return match;
+      }
+    }
   }
-  if (kind !== "text") return named(kind, raw, catalog);
+  if (kind === "query" && !input.split(" ").some(token => {
+    const head = fold(token.replace(/[.,!?;:]+$/u, ""));
+    return wordId(head) !== undefined || phraseHeads.has(head) || companyHead(head, catalog);
+  })) return result(raw);
   const lines = raw.split("\n").map(line => {
-    if (/[^\s]*@|:\/\/|www\./iu.test(line)) return line;
-    return prose(line.replace(/ +\.([a-zəçşğıöü])/gu, ". $1").replace(/ +([,.!?])/gu, "$1").replace(/([!?])(?=\p{Ll})/gu, "$1 "));
+    const normalized = line.replace(/ +\.([a-zəçşğıöü])/gu, ". $1").replace(/ +([,.!?])/gu, "$1")
+      .replace(/(^|\s)([\p{L}]+[!?])(?=\p{Ll})/gu, "$1$2 ");
+    return prose(normalized, catalog);
   });
   return result(lines.join("\n"));
 }
 
 /** Compute the editable prefix only. Do not consume the separator just typed
  * or move the caret into the remainder of a line during a mid-text edit. */
-export function liveCorrection(kind: WritingKind, raw: string, caret: number, catalog: readonly SearchEntry[] = []) {
+export function liveCorrection(kind: WritingKind, raw: string, caret: number, catalog: readonly SearchEntry[] = emptyCatalog) {
   if (caret <= 0 || caret > raw.length || raw.length > 4000) return;
   if (caret < raw.length && (kind !== "text" || !/\s/u.test(raw[caret - 1]!))) return;
   const prefix = raw.slice(0, caret).trimEnd();

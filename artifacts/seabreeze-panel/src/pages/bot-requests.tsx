@@ -148,7 +148,7 @@ export default function BotRequests() {
     <Page title={t("nav.botRequests")} sub={t("bot.req.sub")}>
       {typeBar}
       <Tabs value={status} onChange={(s) => { setStatus(s); setPage(1); setOpenId(null); }} items={tabs} />
-      <FilterBar initial={filter} onApply={applyFilter} placeholder={t("bot.req.searchPh")} />
+      <FilterBar items={q.data?.items} initial={filter} onApply={applyFilter} placeholder={t("bot.req.searchPh")} />
       <section className="sb-card overflow-hidden">
         {q.isLoading ? <SkeletonRows rows={6} /> : !q.data ? <ErrorState onRetry={() => q.refetch()} /> : !items.length ? (
           <EmptyState title={t("bot.req.empty")} text={t("bot.req.emptyText")} icon={<MessageSquareText size={20} />} />

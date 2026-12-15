@@ -1,3 +1,4 @@
+import { templateIndex } from "@/lib/registration-template-search";
 import { searchWriting } from "@/components/sb/writing-assist";
 import { dateParams } from "../period-selection";
 import { isLive } from "@/lib/live-updates";
@@ -20,6 +21,10 @@ export default function Receipts() {
   const [q, setQ] = useViewState("q", "");
   const [debounced, commitSearch] = useSettledSearch(q.trim());
   const filters = useNameFilters();
+  const searchNames = useMemo(() => templateIndex([
+    ...(filters.names?.projects ?? []), ...(filters.names?.points ?? []),
+    ...(filters.names?.contractors ?? []), ...(filters.names?.transportTypes ?? []),
+  ], [], "projects"), [filters.names]);
   const [opened, setOpened] = useState<number | null>(null);
 
   const base = {
@@ -73,7 +78,7 @@ export default function Receipts() {
       <PrintHeader title={t("hl.rc.title")} from={period.range.from} to={period.range.to} dateRanges={period.range.dateRanges} />
       <div className="no-print mb-3 flex flex-col gap-2">
         <PeriodPicker period={period} onPrepare={key => prepare(1, period.preview(key))} />
-        <SearchField {...searchWriting("query")} className="w-full" value={q} onChange={setQ} onCommit={text => commitSearch(text.trim())} placeholder={t("hl.rc.search")} testId="input-receipts-search" />
+        <SearchField {...searchWriting("query", searchNames)} className="w-full" value={q} onChange={setQ} onCommit={text => commitSearch(text.trim())} placeholder={t("hl.rc.search")} testId="input-receipts-search" />
         <NameFilters filters={filters} testId="receipts" />
       </div>
 

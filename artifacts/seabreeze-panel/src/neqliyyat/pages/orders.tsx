@@ -1,3 +1,4 @@
+import { templateIndex } from "@/lib/registration-template-search";
 import { searchWriting } from "@/components/sb/writing-assist";
 import { useViewState } from "@/lib/view-memory";
 import { SearchField } from "@/components/sb/search-field";
@@ -15,6 +16,8 @@ type Tab = "all" | OrderDirection;
 
 export default function OrdersPage() {
   const { state, project, counterparty } = useTransport();
+  const searchNames = useMemo(() => templateIndex(state.orders.flatMap(o =>
+    [o.machineName, counterparty(o.counterpartyId), project(o.projectId)]), [], "senders"), [state.orders, counterparty, project]);
   const search = useSearch();
   const [tab, setTab] = useViewState<Tab>("tab", "all");
   const [status, setStatus] = useViewState<string>("status", "");
@@ -78,7 +81,7 @@ export default function OrdersPage() {
               <option value="">{t("tr.o.status")}: {t("common.all")}</option>
               {ORDER_STATUSES.map((s) => <option key={s} value={s}>{tk("tr.os", s)}</option>)}
             </Select>
-            <SearchField {...searchWriting("query")} className="w-full sm:w-[240px]" value={q} onChange={setQ} placeholder={t("tr.o.search")} testId="input-order-search" />
+            <SearchField {...searchWriting("query", searchNames)} className="w-full sm:w-[240px]" value={q} onChange={setQ} placeholder={t("tr.o.search")} testId="input-order-search" />
           </div>
         }
       >

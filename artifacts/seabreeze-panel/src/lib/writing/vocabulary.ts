@@ -6,7 +6,7 @@ export const materials = [
   "Skala", "Dolğu materialı", "Çəpər", "Mərmər", "Ağac", "Çınqıllı qum", "Asfalt", "Boya", "Alçıpan",
 ];
 export const places = ["Mərkəzi anbar", "Ağdam", "Füzuli", "Qubadlı", "Hadrut", "Şahdağ", "Tərəzi postu"];
-export const companyNames = ["SeaBreeze Construction", "Nardaran Invest"];
+export const companyNames = ["SeaBreeze Construction", "Nardaran Invest", "Baku Steel Company"];
 export const terms = `
 bir iki üç dörd beş altı yeddi səkkiz doqquz on neçə hər bütün daha artıq az çox bir neçə
 təmiri təmirə təmirdə təmirdən təmirini təmirçi nasaz nasazlıq nasazlığı saz vəziyyətdə işləyir işləmir

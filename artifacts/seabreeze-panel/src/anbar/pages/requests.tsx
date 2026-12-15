@@ -72,7 +72,7 @@ export default function WarehouseRequestsPage() {
         </div>
       </div>
       <Tabs value={status} onChange={(s) => { setStatus(s); setPage(1); setOpenId(null); }} items={tabs} />
-      <FilterBar initial={filter} onApply={applyFilter} placeholder={t("bot.req.searchPh")} />
+      <FilterBar items={q.data?.items} initial={filter} onApply={applyFilter} placeholder={t("bot.req.searchPh")} />
       <section className="sb-card overflow-hidden" data-testid={`list-wh-requests-${status}`}>
         {q.isLoading ? <SkeletonRows rows={6} /> : !q.data ? <ErrorState onRetry={() => q.refetch()} /> : !items.length ? (
           <EmptyState title={t("bot.req.empty")} text={t("bot.req.emptyText")} icon={<MessageSquareText size={20} />} />

@@ -1,3 +1,4 @@
+import { useCompanyNames } from "@/lib/writing/scale-companies";
 import { writing } from "@/components/sb/writing-assist";
 import { mappedWritingKind } from "@/lib/writing";
 import { refreshNavigation } from "@/lib/scale-navigation";
@@ -472,6 +473,8 @@ function CorrectionDialog({ open, onClose, record, onDone }: { open: boolean; on
   const { toast } = useToast();
   const fields = L.meta?.correctableFields ?? [];
   const [field, setField] = useState("");
+  const kind = mappedWritingKind(field);
+  const companies = useCompanyNames(open && (kind === "company" || kind === "text"));
   const [val, setVal] = useState("");
   const [reason, setReason] = useState("");
   const [err, setErr] = useState<string | null>(null);
@@ -505,7 +508,7 @@ function CorrectionDialog({ open, onClose, record, onDone }: { open: boolean; on
               <option value="">—</option>{(L.meta?.units ?? []).map((u) => <option key={u.key} value={u.key}>{u.label}</option>)}
             </select>
           ) : (
-            <Input type={isDate ? "datetime-local" : "text"} value={val} onChange={(e) => setVal(e.target.value)} {...writing(mappedWritingKind(field))} data-testid="input-corr-value" />
+            <Input type={isDate ? "datetime-local" : "text"} value={val} onChange={(e) => setVal(e.target.value)} {...writing(kind, kind === "company" || kind === "text" ? companies.index : undefined)} data-testid="input-corr-value" />
           )}
         </Field>
         <Field label={t("common.reason")} required>
@@ -526,6 +529,7 @@ function EditDialog({ record: r, onClose, onDone, logged }: { record: RecordDeta
   const L = useLabels();
   const { toast } = useToast();
   const m = useUpdateRecord();
+  const companies = useCompanyNames();
   const [conflict, setConflict] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const s = (v: string | number | null | undefined) => (v == null ? "" : String(v));
@@ -591,8 +595,8 @@ function EditDialog({ record: r, onClose, onDone, logged }: { record: RecordDeta
             />
           </Field>
           <Field label={t("rec.driverPhone")} span="col-span-2"><Input value={f.driverPhone} onChange={set("driverPhone")} data-testid="edit-phone" /></Field>
-          <Field label={t("rec.sender")} span="col-span-2"><Input value={f.senderCompanyName} onChange={set("senderCompanyName")} {...writing("company")} data-testid="edit-sender" /></Field>
-          <Field label={t("rec.receiver")} span="col-span-2"><Input value={f.receiverCompanyName} onChange={set("receiverCompanyName")} {...writing("company")} data-testid="edit-receiver" /></Field>
+          <Field label={t("rec.sender")} span="col-span-2"><Input value={f.senderCompanyName} onChange={set("senderCompanyName")} {...writing("company", companies.index)} data-testid="edit-sender" /></Field>
+          <Field label={t("rec.receiver")} span="col-span-2"><Input value={f.receiverCompanyName} onChange={set("receiverCompanyName")} {...writing("company", companies.index)} data-testid="edit-receiver" /></Field>
           <Field label={t("rec.project")} span="col-span-2"><Input value={f.projectName} onChange={set("projectName")} {...writing("project")} data-testid="edit-project" /></Field>
           <Field label={t("rec.documentNo")}><Input value={f.documentNo} onChange={set("documentNo")} data-testid="edit-docno" /></Field>
           {!isScale && (
@@ -618,7 +622,7 @@ function EditDialog({ record: r, onClose, onDone, logged }: { record: RecordDeta
           </div>
           <button type="button" onClick={() => setLines((ls) => [...ls, emptyEditLine()])} className="mt-1.5 text-[11.5px] font-semibold text-[#1e6fd9]">{t("new.addLine")}</button>
         </div>
-        <Field label={t("rec.note")} hint={logged ? t("detail.logged") : undefined}><textarea rows={2} value={f.note} onChange={set("note")} className="sb-input" {...writing("text")} data-testid="edit-note" /></Field>
+        <Field label={t("rec.note")} hint={logged ? t("detail.logged") : undefined}><textarea rows={2} value={f.note} onChange={set("note")} className="sb-input" {...writing("text", companies.index)} data-testid="edit-note" /></Field>
       </div>
       <FormError message={err} />
       <ModalFooter>

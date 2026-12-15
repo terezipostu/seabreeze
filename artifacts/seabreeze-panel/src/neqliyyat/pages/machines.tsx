@@ -1,3 +1,4 @@
+import { templateIndex } from "@/lib/registration-template-search";
 import { searchWriting } from "@/components/sb/writing-assist";
 import { useViewState } from "@/lib/view-memory";
 import { SearchField } from "@/components/sb/search-field";
@@ -15,6 +16,7 @@ type Tab = "all" | "own" | "rented";
 
 export default function MachinesPage() {
   const { state, project, counterparty, operator } = useTransport();
+  const searchNames = useMemo(() => templateIndex(state.machines.flatMap(m => [m.name, typeLabel(m.type)]), [], "makes"), [state.machines]);
   const [tab, setTab] = useViewState<Tab>("tab", "all");
   const [status, setStatus] = useViewState<string>("status", "");
   const [q, setQ] = useViewState("q", "");
@@ -54,7 +56,7 @@ export default function MachinesPage() {
               <option value="">{t("tr.m.status")}: {t("common.all")}</option>
               {MACHINE_STATUSES.map((s) => <option key={s} value={s}>{tk("tr.ms", s)}</option>)}
             </Select>
-            <SearchField {...searchWriting("query")} className="w-full sm:w-[200px]" value={q} onChange={setQ} placeholder={t("common.search")} testId="input-machine-search" />
+            <SearchField {...searchWriting("query", searchNames)} className="w-full sm:w-[200px]" value={q} onChange={setQ} placeholder={t("common.search")} testId="input-machine-search" />
           </div>
         }
       >

@@ -1,7 +1,8 @@
+import { templateIndex } from "@/lib/registration-template-search";
 import { writing, searchWriting } from "@/components/sb/writing-assist";
 import { WindowedRows } from "@/components/sb/windowed-body";
 import { DirectorySearch } from "@/components/sb/search-field";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { BookOpen, Pencil, Plus, Power, Trash2 } from "lucide-react";
 import {
@@ -48,6 +49,7 @@ export default function Catalogs() {
 
   const active = kind === "companies" ? companies : kind === "projects" ? projects : products;
   const items = (active.data ?? []) as Item[];
+  const choices = useMemo(() => templateIndex((active.data ?? []).filter(c => c.isActive).map(c => c.name), [], "senders"), [active.data]);
 
   const invalidate = () => {
     const key = kind === "companies" ? getListCompaniesQueryKey() : kind === "projects" ? getListProjectsQueryKey() : getListProductsQueryKey();
@@ -79,7 +81,7 @@ export default function Catalogs() {
       <Tabs value={kind} onChange={(k) => { setKind(k); setQ(""); setSearchKey(i => i + 1); }} items={[{ key: "companies", label: t("cat.companies") }, { key: "projects", label: t("cat.projects") }, { key: "products", label: t("cat.products") }]} />
       <section className="sb-card overflow-hidden">
         <div className="flex flex-wrap items-center gap-3 border-b border-[#e1e9f3] p-3">
-          <DirectorySearch {...searchWriting(kind === "projects" ? "project" : kind === "products" ? "material" : "company")} key={searchKey} className="w-full sm:w-[280px]" onApply={setQ} placeholder={t("common.search")} testId="input-search-catalog" />
+          <DirectorySearch {...searchWriting(kind === "projects" ? "project" : kind === "products" ? "material" : "company", choices)} key={searchKey} className="w-full sm:w-[280px]" onApply={setQ} placeholder={t("common.search")} testId="input-search-catalog" />
           {can("catalogs.manage") && (
             <label className="flex items-center gap-2 text-[12.5px]">
               <input type="checkbox" checked={inactive} onChange={(e) => setInactive(e.target.checked)} className="accent-[#1e6fd9]" data-testid="checkbox-inactive" />

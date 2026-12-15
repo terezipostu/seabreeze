@@ -1,3 +1,4 @@
+import { useCompanyNames } from "@/lib/writing/scale-companies";
 import { writing, searchWriting } from "@/components/sb/writing-assist";
 import { templateIndex } from "@/lib/registration-template-search";
 import { WindowedRows } from "@/components/sb/windowed-body";
@@ -7,8 +8,8 @@ import { Link, useLocation, useParams } from "wouter";
 import { useQueryClient } from "@tanstack/react-query";
 import { ArrowLeft, Pencil, Plus, Trash2, Truck, UserRound } from "lucide-react";
 import {
-  getGetDriverQueryKey, getGetVehicleQueryKey, getListCompaniesQueryKey, getListDriversQueryKey, getListVehiclesQueryKey,
-  useCreateDriver, useCreateVehicle, useDeleteDriver, useDeleteVehicle, useGetDriver, useGetVehicle, useListCompanies, useListDrivers, useListVehicles, useUpdateDriver, useUpdateVehicle,
+  getGetDriverQueryKey, getGetVehicleQueryKey, getListDriversQueryKey, getListVehiclesQueryKey,
+  useCreateDriver, useCreateVehicle, useDeleteDriver, useDeleteVehicle, useGetDriver, useGetVehicle, useListDrivers, useListVehicles, useUpdateDriver, useUpdateVehicle,
   type Driver, type Vehicle,
 } from "@workspace/api-client-react";
 import { useToast } from "@/hooks/use-toast";
@@ -86,6 +87,9 @@ export default function Vehicles() {
   const vp = q ? { q } : undefined;
   const vehicles = useListVehicles(vp, { query: { enabled: tab === "vehicles", queryKey: getListVehiclesQueryKey(vp) } });
   const drivers = useListDrivers(vp, { query: { enabled: tab === "drivers", queryKey: getListDriversQueryKey(vp) } });
+  const searchNames = useMemo(() => templateIndex(tab === "vehicles"
+    ? (vehicles.data ?? []).flatMap(v => [v.make ?? "", v.ownerCompanyName ?? ""])
+    : (drivers.data ?? []).map(d => d.fullName), [], "senders"), [tab, vehicles.data, drivers.data]);
   // Admin manages cards fully; operators add cards and remove unused ones (feedback round 5, 02.11.2026).
   const manage = can("vehicles.manage");
   const canAdd = canAny("vehicles.manage", "catalogs.add");
@@ -103,7 +107,7 @@ export default function Vehicles() {
       <Tabs value={tab} onChange={(k) => setTab(k as "vehicles" | "drivers")} items={[{ key: "vehicles", label: <><Truck size={14} />{t("veh.tabVehicles")}</> }, { key: "drivers", label: <><UserRound size={14} />{t("veh.tabDrivers")}</> }]} />
       <section className="sb-card overflow-hidden">
         <div className="border-b border-[#e1e9f3] p-3">
-          <DirectorySearch {...searchWriting("query")} className="w-full sm:w-[280px]" onApply={setQ} placeholder={t("common.search")} testId="input-search-vehicles" />
+          <DirectorySearch {...searchWriting("query", searchNames)} className="w-full sm:w-[280px]" onApply={setQ} placeholder={t("common.search")} testId="input-search-vehicles" />
         </div>
         {tab === "vehicles" ? (
           vehicles.isLoading ? <SkeletonRows /> : vehicles.isError ? <ErrorState onRetry={() => vehicles.refetch()} /> : !vehicles.data?.length ? <EmptyState title={t("veh.empty")} icon={<Truck size={20} />} /> : (
@@ -165,8 +169,8 @@ export default function Vehicles() {
 function VehicleDialog({ vehicle, onClose }: { vehicle: Vehicle | null; onClose: () => void }) {
   const qc = useQueryClient();
   const { toast } = useToast();
-  const companies = useListCompanies(undefined, { query: { queryKey: getListCompaniesQueryKey(), staleTime: 60_000 } });
-  const owners = useMemo(() => templateIndex((companies.data ?? []).filter(c => c.isActive).map(c => c.name), [], "senders"), [companies.data]);
+  const companies = useCompanyNames();
+  const ownerOptions = useMemo(() => companies.rows.map(c => <option key={c.id} value={c.name} />), [companies.rows]);
   const [plate, setPlate] = useState(vehicle?.plateNumber ?? "");
   const [make, setMake] = useState(vehicle?.make ?? "");
   const [owner, setOwner] = useState(vehicle?.ownerCompanyName ?? "");
@@ -181,7 +185,7 @@ function VehicleDialog({ vehicle, onClose }: { vehicle: Vehicle | null; onClose:
     onClose();
   };
   const submit = () => {
-    const ownerId = companies.data?.find((c) => c.name === owner.trim())?.id;
+    const ownerId = companies.rows.find((c) => c.name === owner.trim())?.id;
     if (vehicle) {
       update.mutate({ id: vehicle.id, data: { make: make.trim() || null, note: note.trim() || null, ...(ownerId ? { ownerCompanyId: ownerId } : owner.trim() ? { ownerCompanyName: owner.trim() } : { ownerCompanyId: null }) } }, { onSuccess: done, onError: (e) => setErr(apiErrorMessage(e)) });
     } else {
@@ -194,9 +198,9 @@ function VehicleDialog({ vehicle, onClose }: { vehicle: Vehicle | null; onClose:
       <div className="space-y-3">
         <Field label={t("rec.plate")} required><Input value={plate} onChange={(e) => setPlate(e.target.value.toUpperCase())} readOnly={!!vehicle} data-testid="input-vehicle-plate" autoFocus={!vehicle} /></Field>
         <Field label={t("rec.make")}><Input value={make} onChange={(e) => setMake(e.target.value)} {...writing("make")} data-testid="input-vehicle-make" /></Field>
-        <Field label={t("veh.owner")}><Input list="dl-veh-companies" value={owner} onChange={(e) => setOwner(e.target.value)} {...writing("company", owners)} data-testid="input-vehicle-owner" /></Field>
-        <datalist id="dl-veh-companies">{(companies.data ?? []).map((c) => <option key={c.id} value={c.name} />)}</datalist>
-        <Field label={t("rec.note")}><Input value={note} onChange={(e) => setNote(e.target.value)} {...writing("text")} data-testid="input-vehicle-note" /></Field>
+        <Field label={t("veh.owner")}><Input list="dl-veh-companies" value={owner} onChange={(e) => setOwner(e.target.value)} {...writing("company", companies.index)} data-testid="input-vehicle-owner" /></Field>
+        <datalist id="dl-veh-companies">{ownerOptions}</datalist>
+        <Field label={t("rec.note")}><Input value={note} onChange={(e) => setNote(e.target.value)} {...writing("text", companies.index)} data-testid="input-vehicle-note" /></Field>
       </div>
       <FormError message={err} />
       <ModalFooter>

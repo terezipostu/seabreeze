@@ -1,3 +1,4 @@
+import { templateIndex } from "@/lib/registration-template-search";
 import { writing } from "@/components/sb/writing-assist";
 import { useBreakpoint } from "@/hooks/use-breakpoint";
 import { useMemo, useState } from "react";
@@ -67,6 +68,7 @@ export default function BotNumbers() {
 
   const set = (k: keyof BotNumberInput, v: string | boolean | null) => setEdit((e) => (e ? { ...e, form: { ...e.form, [k]: v } } : e));
   const items = q.data ?? [];
+  const companies = useMemo(() => templateIndex((q.data ?? []).filter(n => n.isActive).map(n => n.company), [], "senders"), [q.data]);
   const bossKinds: string[] = edit?.form.kind === "field_chief" ? ["project_lead"] : edit?.form.kind === "storekeeper" ? ["warehouse"] : ["warehouse"];
   const leads = items.filter((n) => bossKinds.includes(n.kind) && n.isActive && n.id !== edit?.id);
   const names = useMemo(() => wide && q.data
@@ -144,7 +146,7 @@ export default function BotNumbers() {
               <Field label={t("bot.field.firstName")} required><Input value={edit.form.firstName} maxLength={120} onChange={(e) => set("firstName", e.target.value)} {...writing("person")} data-testid="input-first-name" /></Field>
               <Field label={t("bot.field.lastName")} required><Input value={edit.form.lastName} maxLength={120} onChange={(e) => set("lastName", e.target.value)} {...writing("person")} data-testid="input-last-name" /></Field>
               <Field label={t("bot.field.position")} required><Input value={edit.form.position} maxLength={200} onChange={(e) => set("position", e.target.value)} {...writing("text")} data-testid="input-position" /></Field>
-              <Field label={t("bot.field.company")} required><Input value={edit.form.company} maxLength={300} onChange={(e) => set("company", e.target.value)} {...writing("company")} data-testid="input-company" /></Field>
+              <Field label={t("bot.field.company")} required><Input value={edit.form.company} maxLength={300} onChange={(e) => set("company", e.target.value)} {...writing("company", companies)} data-testid="input-company" /></Field>
               <Field label={t("bot.field.kind")} required span="sm:col-span-2">
                 <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                   {(["operator", "request", "tech_admin", "department_head", "warehouse", "storekeeper", ...(["operator", "request", "tech_admin", "department_head", "warehouse", "storekeeper"].includes(edit.form.kind) ? [] : [edit.form.kind])] as BotNumberInput["kind"][]).map((k) => (

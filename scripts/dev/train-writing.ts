@@ -70,6 +70,7 @@ for (const line of sentences) for (const word of line) counts.set(word, (counts.
 // Store full forms so selecting the right diacritics never changes tense or polarity.
 const extra = `
 mən sən biz siz bu ki gün dünən bazar ertəsi səhər axşam axşamı günorta gecikmə haqqında
+şirkətindən şirkətinə şirkətində şirkətdən şirkətə şirkətdə şirkətinin göndərişi ilə göndərilib
 növbəyə növbədən növbəni işə işdə işdən işin işçisi işçiləri işçilərin maşınlar maşını maşınları sürücüyə vəsiqə vəsiqəsi
 qırmızı ağ qara yaşıl sarı mavi böyük kiçik xırda təmiz qarışıq yaş quru tikinti təmir dəmir polad
 qumu çınqılı sementi materialın torpağın armaturun kub metr min ədəd ədədi üzərində qalıb qalan

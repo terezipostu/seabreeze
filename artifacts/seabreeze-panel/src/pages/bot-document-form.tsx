@@ -1,5 +1,6 @@
+import { templateIndex } from "@/lib/registration-template-search";
 import { writing, isWritingChange } from "@/components/sb/writing-assist";
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type FormEvent } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent } from "react";
 import { createPortal } from "react-dom";
 import { Plus, Trash2 } from "lucide-react";
 import {
@@ -101,6 +102,7 @@ function SuggestInput({ value, onChange, suggestUrl, field, disabled, className,
   const [open, setOpen] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
   const listRef = useRef<HTMLUListElement>(null);
+  const names = useMemo(() => templateIndex(options.map(o => o.value), [], field === "item" ? "products" : "projects"), [options, field]);
   const shown = open && options.length > 0 && !(options.length === 1 && options[0]!.value === value);
   const placement = useListPlacement(inputRef, listRef, shown, options);
   useEffect(() => {
@@ -118,7 +120,7 @@ function SuggestInput({ value, onChange, suggestUrl, field, disabled, className,
   return (
     <>
       <input ref={inputRef}
-        {...writing(field === "area" ? "place" : field === "item" ? "material" : field === "unit" ? undefined : "person")}
+        {...writing(field === "area" ? "place" : field === "item" ? "material" : field === "unit" ? undefined : "person", names)}
         type="text" value={value} maxLength={maxLength} disabled={disabled} autoComplete="off" autoCapitalize={capitalize ? "words" : "sentences"}
         className={className} data-testid={`input-${testId}`} aria-invalid={ariaInvalid} role="combobox" aria-expanded={shown} aria-autocomplete="list"
         onFocus={() => setOpen(true)} onBlur={() => setTimeout(() => setOpen(false), 150)}

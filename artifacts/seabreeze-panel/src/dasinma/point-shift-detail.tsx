@@ -1,4 +1,5 @@
-import { useEffect, useState } from "react";
+import { templateIndex } from "@/lib/registration-template-search";
+import { useEffect, useMemo, useState } from "react";
 import type { WritingKind } from "@/lib/writing";
 import { searchWriting } from "@/components/sb/writing-assist";
 import { SearchField } from "@/components/sb/search-field";
@@ -86,6 +87,17 @@ export function PointShiftDetail({ selection, onClose }: { selection: PointShift
   const { part, dateFrom, dateTo, dateRanges, startedAt } = selection;
   const query = useQuery(pointReceiptsQuery(selection, page, applied));
   const data = query.isError ? undefined : query.data;
+  const names = useMemo(() => {
+    const rows = data?.items ?? [];
+    const column = (read: (r: DetailResponse["items"][number]) => string | null | undefined) =>
+      templateIndex(rows.map(r => read(r) ?? ""), [], "senders");
+    return {
+      filterDriver: column(r => r.driverName), filterOperator: column(r => r.operatorName),
+      filterContractor: column(r => r.contractorName), filterProject: column(r => r.projectName),
+      filterFrom: column(r => r.fromPlace ?? r.projectName), filterPoint: column(r => r.pointName),
+      filterTransportType: column(r => r.transportTypeName),
+    } as Partial<Record<ColumnKey, ReturnType<typeof templateIndex>>>;
+  }, [data]);
   const periodText = periodCaption({ from: dateFrom, to: dateTo, dateRanges });
   const description = part === "open"
     ? t("hl.sh.detailOpenPeriod", { from: fmtDT(startedAt) })
@@ -93,7 +105,7 @@ export function PointShiftDetail({ selection, onClose }: { selection: PointShift
   const mismatch = part === "open" && !hasFilters(applied) && data && ((selection.sourceTrips != null && selection.sourceTrips !== data.trips) || !sameTotals(selection.sourceTotals ?? [], data.totals));
   const input = (key: ColumnKey, label: string, type: "text" | "number" | "date" | "time" = "text") => type === "text" ? (
     <SearchField compact className="w-full"
-      {...searchWriting(writingByColumn[key])}
+      {...searchWriting(writingByColumn[key], names[key])}
       value={draft[key] ?? ""} onChange={text => setFilter(key, text)}
       aria-label={label} title={label} placeholder={t("common.search")} maxLength={160} testId={`point-shift-${key}`} />
   ) : (

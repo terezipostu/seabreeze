@@ -1,5 +1,6 @@
+import { templateIndex } from "@/lib/registration-template-search";
 import { searchWriting } from "@/components/sb/writing-assist";
-import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
+import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { SearchField } from "@/components/sb/search-field";
 import { useQuery } from "@tanstack/react-query";
 import { X } from "lucide-react";
@@ -74,6 +75,7 @@ export function CatalogPicker({
     enabled: ready && !value,
     staleTime: 60_000,
   });
+  const choices = useMemo(() => templateIndex((found.data ?? []).map(row => row.name), [], "senders"), [found.data]);
   const all = ready ? found.data ?? [] : [];
   const items = all.slice(0, SHOWN);
 
@@ -127,7 +129,7 @@ export function CatalogPicker({
       <PopoverAnchor asChild>
         <div ref={anchor} className={cn("relative", className)}>
           <SearchField
-            {...searchWriting(kind === "product" ? "material" : kind)}
+            {...searchWriting(kind === "product" ? "material" : kind, choices)}
             value={text}
             onChange={query => { setText(query); setOpen(!!query); }}
             onFocus={() => setOpen(true)}

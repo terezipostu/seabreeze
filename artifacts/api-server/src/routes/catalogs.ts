@@ -122,6 +122,14 @@ router.get("/companies", requirePermission("catalogs.lookup", "catalogs.view"), 
   res.json(ListCompaniesResponse.parse(res.locals.summary?.() ?? await query.run()));
 });
 
+// The regular catalogue is capped at 1,000 rows and includes usage counts.
+// Typing assistance needs only active names and IDs, including later rows.
+router.get("/companies/writing-names", requirePermission("catalogs.lookup", "catalogs.view"), async (_req, res): Promise<void> => {
+  const names = await db.select({ id: companiesTable.id, name: companiesTable.name })
+    .from(companiesTable).where(eq(companiesTable.isActive, true)).orderBy(asc(companiesTable.name));
+  res.setHeader("Cache-Control", "private, no-store").json(names);
+});
+
 router.post("/companies", requirePermission("catalogs.add"), async (req, res): Promise<void> => {
   const parsed = CreateCompanyBody.safeParse(req.body);
   const name = parsed.success ? cleanName(parsed.data.name) : null;
