@@ -539,26 +539,26 @@ function LinkedRecords({ records, variant }: { records: CargoRecord[]; variant: 
   );
   return wide ? (
     <div className="overflow-x-auto rounded-md border border-[#e3eaf3]">
-      <table className="sb-table w-full">
+      <table className="sb-table sb-linked-weights w-full">
         <thead><tr>
-          <th className="px-3 py-2">{t("wh.card.recordCol")}</th>
-          <th className="px-3 py-2">{t("rec.plate")}</th>
-          <th className="px-3 py-2">{t("wh.card.numberOrDoc")}</th>
-          <th className="px-3 py-2 text-right">{t("rec.gross")}</th>
-          <th className="px-3 py-2 text-right">{t("rec.tare")}</th>
-          <th className="px-3 py-2 text-right">{t("wh.card.netOrDoc")}</th>
-          <th className="px-3 py-2">{t("wh.card.time")}</th>
+          <th className="p-2">{t("wh.card.recordCol")}</th>
+          <th className="p-2">{t("rec.plate")}</th>
+          <th className="p-2">{t("wh.card.numberOrDoc")}</th>
+          <th className="p-2 text-right">{t("rec.gross")}</th>
+          <th className="p-2 text-right">{t("rec.tare")}</th>
+          <th className="p-2 text-right">{t("wh.card.netOrDoc")}</th>
+          <th className="p-2">{t("wh.card.time")}</th>
         </tr></thead>
         <WindowedRows columns={7} items={records}>
           {(r) => (
             <tr key={r.recordId} data-testid={`row-cargo-record-${r.recordId}`}>
-              <td className="px-3 py-2">{name(r)}{about(r)}</td>
-              <td className="px-3 py-2 font-mono font-semibold">{r.plateNumber}</td>
-              <td className="px-3 py-2 font-semibold" data-testid={`text-cargo-receipt-${r.recordId}`}>{number(r)}</td>
-              <td className="px-3 py-2 text-right tabular-nums" data-testid={`text-cargo-gross-${r.recordId}`}>{fmtKg(r.grossKg)}</td>
-              <td className="px-3 py-2 text-right tabular-nums" data-testid={`text-cargo-tare-${r.recordId}`}>{fmtKg(r.tareKg)}</td>
-              <td className="px-3 py-2 text-right font-bold tabular-nums" data-testid={`text-cargo-net-${r.recordId}`}>{weight(r)}</td>
-              <td className="px-3 py-2">{fmtDT(r.at)}</td>
+              <td className="p-2">{name(r)}{about(r)}</td>
+              <td className="p-2 font-mono font-semibold">{r.plateNumber}</td>
+              <td className="p-2 font-semibold" data-testid={`text-cargo-receipt-${r.recordId}`}>{number(r)}</td>
+              <td className="p-2 text-right tabular-nums" data-testid={`text-cargo-gross-${r.recordId}`}>{fmtKg(r.grossKg)}</td>
+              <td className="p-2 text-right tabular-nums" data-testid={`text-cargo-tare-${r.recordId}`}>{fmtKg(r.tareKg)}</td>
+              <td className="p-2 text-right font-bold tabular-nums" data-testid={`text-cargo-net-${r.recordId}`}>{weight(r)}</td>
+              <td className="p-2">{fmtDT(r.at)}</td>
             </tr>
           )}
         </WindowedRows>

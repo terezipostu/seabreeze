@@ -377,6 +377,10 @@ textarea.sb-input { height: auto; padding: 7px 9px; }
 .sb-section { font-size: 14px; font-weight: 700; }
 .sb-table th { font-size: 12px; font-weight: 500; color: #60728a; background: #f4f7fb; white-space: nowrap; text-align: left; }
 .sb-table td { font-size: 13px; white-space: nowrap; }
+/* Let the cargo headings and date wrap before pushing the time off screen. */
+.sb-table.sb-linked-weights th { white-space: normal; text-wrap: balance; }
+.sb-table.sb-linked-weights td:last-child { white-space: normal; }
+.sb-table.sb-linked-weights td:nth-child(3) { white-space: normal; overflow-wrap: anywhere; min-width: 6rem; }
 .sb-table tbody tr { border-top: 1px solid #e7edf4; }
 .sb-table tbody tr.sb-click { cursor: pointer; }
 .sb-table tbody tr.sb-click:hover { background: #edf4fe; }
