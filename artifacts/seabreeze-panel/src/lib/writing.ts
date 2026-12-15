@@ -2,6 +2,7 @@ import { CONSTRUCTION_PROJECTS } from "@workspace/scale";
 import { templateIndex, type SearchEntry } from "./registration-template-search";
 import { distance, features, fold, latin } from "./writing/features";
 import { indexDoubledLetters, inflection, unitSpelling } from "./writing/azerbaijani";
+import { grammar } from "./writing/grammar";
 import { spoken, spokenMatches } from "./writing/spoken";
 import { companyHead, companySuffix, legalForm, resolveCompany } from "./writing/company";
 import { companyNames, materials, places } from "./writing/vocabulary";
@@ -171,7 +172,7 @@ const neighbors = (a: number | undefined, b: number | undefined) =>
 // Common metathesis in layihə and its inflected forms.
 const proseKey = (s: string) => latin(fold(s)).replace(/^lahiye/u, "layihe");
 const wordId = (s: string) => exact.get(proseKey(s))?.[0];
-const short = new Set(["baş", "işə", "ədəd", "daş", "yük", "mən", "sən", "üç", "dörd", "beş", "altı", "başa", "saat", "gəlir", "gələ", "geri", "yola", "hər",
+const short = new Set(["aldı", "belə", "baş", "işə", "ədəd", "daş", "yük", "mən", "sən", "üç", "dörd", "beş", "altı", "başa", "saat", "gəlir", "gələ", "geri", "yola", "hər",
   "üçün", "yük", "işçi", "üzrə", "görə", "çıxdı", "gün", "yox", "çox", "səhv", "neçə", "iş", "hələ", "gəldi", "çəki"]);
 const ordinary = new Set(["bu", "bir", "iki", "üç", "dörd", "beş", "altı", "yük", "gün", "oldu", "olub", "edib",
   "etdi", "ver", "iş", "işə", "isə", "yol", "qeyd", "saat", "çox", "yox", "yeni", "sən", "mən", "var", "ki", "üçün"]);
@@ -202,6 +203,7 @@ function spell(word: string, left: number | undefined, right: number | undefined
   if (word.length < 2 || word.length > 36) return word;
   const lower = word.toLocaleLowerCase("az");
   const s = proseKey(lower);
+  if (s === "ne" && next && word !== "NE") return "nə";
   if (s === "ve" && word !== "VE" && next) return "və";
   if (s === "bugun") return "bu gün";
   if (s === "helede") return "hələ də";
@@ -283,19 +285,6 @@ function spell(word: string, left: number | undefined, right: number | undefined
   return word === firstUpper(lower) ? firstUpper(replacement) : replacement;
 }
 
-const singular: Record<string, string> = {
-  avtomobillər: "avtomobil", texnikalar: "texnika", layihələr: "layihə", yüklər: "yük", operatorlar: "operator",
-  maşınlar: "maşın", nəfərlər: "nəfər", işçilər: "işçi", sürücülər: "sürücü",
-  reyslər: "reys", sənədlər: "sənəd", ədədlər: "ədəd", tonlar: "ton", materiallar: "material",
-};
-const count = /^(?:\d+|bir|iki|üç|dörd|beş|altı|yeddi|səkkiz|doqquz|on|neçə)$/u;
-const agreements = new Map([
-  ["oldular", "oldu"], ["olmadılar", "olmadı"], ["olublar", "olub"], ["olmayıblar", "olmayıb"],
-  ["gəldilər", "gəldi"], ["gəliblər", "gəlib"], ["gəlmədilər", "gəlmədi"], ["gəlməyiblər", "gəlməyib"],
-  ["getdilər", "getdi"], ["getmədilər", "getmədi"], ["gediblər", "gedib"], ["getməyiblər", "getməyib"],
-  ["gözləyirlər", "gözləyir"], ["gəlirlər", "gəlir"], ["gedirlər", "gedir"],
-  ["çıxdılar", "çıxdı"], ["çıxmadılar", "çıxmadı"], ["çıxıblar", "çıxıb"], ["çıxmayıblar", "çıxmayıb"],
-]);
 const protectedToken = /[²³]|@|:\/\/|www\.|[\d_#\/\\-]|\p{L}\.\p{L}/iu;
 // Recognize complete names within a sentence, consuming the longest match
 // first so that "Royale Casino" can never become "Royale Royale Casino".
@@ -378,23 +367,15 @@ function prose(line: string, catalog = emptyCatalog, start = true) {
     }
     const changed = token.replace(/[a-zəçşğıöüİ]+/giu, (word: string, offset: number) => {
       const value = spell(word, ids[i - 1], ids[i + 1], tokens[i + 1]);
-      const noun = singular[value.toLocaleLowerCase("az")];
-      if (typeof noun === "string" && count.test(output.at(-1)?.toLocaleLowerCase("az") ?? "")) return noun;
       return start && offset === 0 ? firstUpper(value) : value;
     });
     output.push(changed);
     start = /[.!?]$/u.test(token);
   }
-  return output.join(" ")
-    .replace(/(^| )([Ss]alam) (?=necəs(?:ən|iniz)(?:[ !?.]|$))/gu, "$1$2, ")
-    .replace(/(^| )([Zz])əhmət olmasa (?=\p{L})/gu, "$1$2əhmət olmasa, ")
-    .replace(/(^| )([Xx])ahiş edirəm ki (?=\p{L})/gu, "$1$2ahiş edirəm ki, ")
-    .replace(/(^| )((?:\d+|[Bb]ir neçə|[İi]ki|[Üü]ç|[Dd]örd|[Bb]eş) (?:ədəd )?yük )maşınları(?=[ .,!?]|$)/gu, "$1$2maşını")
-    .replace(/(^| )((?:\d+|[Bb]ir neçə|[İi]ki|[Üü]ç|[Dd]örd|[Bb]eş) (?:ədəd )?(?:maşın|yük maşını|avtomobil|texnika) (?:əraziyə |ərazidən )?(?:daxil )?)(\p{L}+)(?=[ .,!?]|$)/gu,
-      (_, space, subject, verb) => space + subject + (agreements.get(verb) ?? verb))
+  return grammar(output.join(" ")
     .replace(/(^| )([Hh])al haz[ıi]rda(?= |[.,!?]|$)/gu, "$1$2azırda")
     .replace(/(^| )([Bb])irne[cç][eə](?= |[.,!?]|$)/gu, "$1$2ir neçə")
-    .replace(/(^| )([Hh])e[cç]bir(?= |[.,!?]|$)/gu, "$1$2eç bir");
+    .replace(/(^| )([Hh])e[cç]bir(?= |[.,!?]|$)/gu, "$1$2eç bir"));
 }
 
 export function advise(kind: WritingKind, raw: string, catalog: readonly SearchEntry[] = emptyCatalog, keep = ""): Advice {

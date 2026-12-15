@@ -1,23 +1,31 @@
+import { verb } from "./verbs";
 import { fold, latin } from "./features";
 
 // Match only complete inflected forms. Never invent a verb ending, change
 // the tense or strip a negative suffix to make a word fit a dictionary.
 const nouns = `
-tapşırıq yer söz kömək yardım tələb həll sual cavab izah izahat xidmət
-sürücü maşın işçi operator mühəndis mütəxəssis əməkdaş əmək haqq rəhbər müdir
-bölmə şöbə iş vəzifə növbə mühasib əməkdaşlıq məlumat xidmət fəaliyyət icazə
-müraciət rəhbərlik məsuliyyət əlaqə telefon nömrə ünvan ad soyad ata vəsiqə şəxs
-sahə məntəqə ərazi anbar küçə şəhər qəsəbə kənd rayon bina qapı yol tərəf
-sənəd sənədləşmə çıxış giriş qeyd qeydiyyat düzəliş dəyişiklik çatışmazlıq təsdiq
-qaimə akt sifariş müqavilə şirkət təşkilat müəssisə podratçı mal təchizatçı müştəri
-satıcı alıcı işarə təhvil təslim vəsait avadanlıq təmir işıq xəta səhv səbəb
-yoxlama təklif nəticə sistem yazı düzəltmə xəbərdarlıq mühafizə nəzarət qayda siyahı
-məhsul yük daşınma tikinti obyekt material texnika çəki avtonəqliyyat vasitə miqdar
-tərəzi qəbz layihə reys göstərici nümunə məsələ dəyər ödəniş sürət hündürlük uzunluq
-qutu dəst kisə metraj ton saat tarix müddət gecikmə daş qum dəmir çınqıl
+ərizə sorğu icmal əməliyyat bilet hesabat səfər imza çıxarış sənədləşmə əmr vəzifə
+izahat qeydiyyatçı vaxt problem cihaz mexanik qrup əməkdaşlıq təlimat müştəri cavabdeh məktub
+saxlanma yoxlayıcı qrafik avtomobil göstəriş karxana maşinist mütəxəssis nəticə sürət akt tonnaj
+daşıma sərnişin ərazi məkan tikili obyekt məzuniyyət sürücü şofer mexanizm yükdaşıma şöbə
+ton alət ünvan xəbərdarlıq ədəd nəfər operator işçi avadanlıq texnika tapşırıq yer
+söz kömək yardım tələb həll sual cavab izah xidmət maşın mühəndis əməkdaş
+əmək haqq rəhbər müdir bölmə iş növbə mühasib məlumat fəaliyyət icazə müraciət
+rəhbərlik məsuliyyət əlaqə telefon nömrə ad soyad ata vəsiqə şəxs sahə məntəqə
+anbar küçə şəhər qəsəbə kənd rayon bina qapı yol tərəf sənəd çıxış
+giriş qeyd qeydiyyat düzəliş dəyişiklik çatışmazlıq təsdiq qaimə sifariş müqavilə şirkət təşkilat
+müəssisə podratçı mal təchizatçı satıcı alıcı işarə təhvil təslim vəsait təmir işıq
+xəta səhv səbəb yoxlama təklif sistem yazı düzəltmə mühafizə nəzarət qayda siyahı
+məhsul yük daşınma tikinti material çəki avtonəqliyyat vasitə miqdar tərəzi qəbz layihə
+reys göstərici nümunə məsələ dəyər ödəniş hündürlük uzunluq qutu dəst kisə metraj
+saat tarix müddət gecikmə daş qum dəmir çınqıl
 `.trim().split(/\s+/u);
 
 const words = `
+səni sənə sizi mənə məni sizinlə səninlə mənimlə onlarla özüm özünüz özümüz əlaqədar barədə belə vaxt
+lakin amma dəqiq əgər təəssüf əlbəttə məncə xüsusilə məsələn beləliklə ümumiyyətlə həmçinin səbəbindən
+mümkündürsə lazımdırsa mümkündür hazırdırsa yoxdursa varsa düzgündürsə tam düzgündür lazımdır həqiqətən
+bəlkə yəni sənin onun məndə səndə bizdə sizdə məndən səndən bizimlə bizim sizin onlar onların özüm
 salam necəsən necəsiniz təşəkkür sağ olun sabahınız xeyir axşamınız hörmətlə
 bunu necə harada kimə niyə sizə sizin sizi sizdən bizim bizə bizdən mənim mənə məndən burada orada bizimlə
 lazım bilmirəm bilirəm bilmədim bilmədik biləcəyəm bilməyəcəyəm
@@ -48,6 +56,8 @@ const soft: Record<string, string> = {
   avadanlıq: "avadanlığ", tapşırıq: "tapşırığ", işıq: "işığ", əmək: "əməy", haqq: "haqq", rəhbərlik: "rəhbərliy",
   dəyişiklik: "dəyişikliy", çatışmazlıq: "çatışmazlığ", hündürlük: "hündürlüy", uzunluq: "uzunluğ",
 };
+const objects = new Set<string>();
+const plurals = new Map<string, string>();
 const forms = new Map<string, string | null>();
 function add(word: string) {
   const key = fold(word);
@@ -64,6 +74,60 @@ function addVariant(typed: string, target: string) {
   variants.set(key, old === undefined || old === target ? target : null);
 }
 
+// Construct possessive forms on demand, for singular and plural nouns.
+type Possessive = { value: string; row: string[] };
+const owners = new Map<string, Possessive | null>();
+const pending = new Map<string, (() => void)[]>();
+function registerOwner(stem: string, ending: boolean, a: string, i: string) {
+  const key = fold(stem);
+  const tasks = pending.get(key) ?? [];
+  tasks.push(() => {
+    const base = stem + (ending ? "" : i);
+    for (const suffix of ["", a, i, i + "n", "d" + a, "d" + a + "n", "l" + a]) {
+      const row = ["m", "n", "m" + i + "z", "n" + i + "z"].map(end => base + end + suffix);
+      for (const value of row) {
+        const k = fold(value);
+        const old = owners.get(k);
+        if (old === undefined) owners.set(k, { value, row });
+        else if (old?.value !== value) owners.set(k, null);
+      }
+    }
+  });
+  pending.set(key, tasks);
+}
+
+function possessiveForm(key: string) {
+  for (let n = Math.max(2, key.length - 7); n < key.length; n++) {
+    const prefix = key.slice(0, n);
+    const tasks = pending.get(prefix);
+    if (!tasks) continue;
+    pending.delete(prefix);
+    for (const build of tasks) build();
+  }
+  return owners.get(key);
+}
+
+const pronouns = ["mənim", "sənin", "bizim", "sizin"];
+export function agreeOwner(pronoun: string, noun: string) {
+  const owner = pronouns.indexOf(pronoun);
+  if (owner < 0) return;
+  prepare();
+  const match = possessiveForm(fold(noun));
+  // -ın/-in can mark the genitive without a second-person possessor.
+  if (!match || match.value === match.row[1]) return;
+  return match.row[owner];
+}
+
+export function isObject(word: string) {
+  prepare();
+  return objects.has(word);
+}
+
+export function singularNoun(plural: string) {
+  prepare();
+  return plurals.get(plural);
+}
+
 function nounForms(base: string) {
   const vowel = base.match(/[aıoueəiöü]/gu)?.at(-1);
   if (!vowel) return;
@@ -71,6 +135,9 @@ function nounForms(base: string) {
   const i = "aı".includes(vowel) ? "ı" : "eəi".includes(vowel) ? "i" : "ou".includes(vowel) ? "u" : "ü";
   const ending = base.endsWith(vowel);
   const stem = soft[base] ?? base;
+  registerOwner(stem, ending, a, i);
+  objects.add(stem + (ending ? "n" : "") + i);
+  objects.add(stem + (ending ? "s" : "") + i + "n" + i);
   if (base.length >= 4) {
     const other = a === "a" ? "ə" : "a";
     const dative = stem + (ending ? "y" : "");
@@ -99,35 +166,17 @@ function prepare() {
   initialized = true;
   for (const base of nouns) {
     const plural = nounForms(base);
-    if (plural) nounForms(base + plural);
+    if (plural) {
+      plurals.set(base + plural, base);
+      nounForms(base + plural);
+    }
   }
   for (const base of locations) nounForms(base);
   for (const word of words) add(word);
-  for (const root of ["qaytar", "yüklə", "boşalt", "boşaldıl", "dəyişdir", "olun", "edil", "et", "get",
-    "götür", "yoxlan", "çatdır", "göstəril", "imzalan", "alın", "apar", "yazıl", "istə", "bil", "gecik", "gözlə", "yoxla", "ol", "başla", "qurtar", "gəl", "ver", "çat", "gətir",
-    "burax", "göndər", "göstər", "qayıt", "al", "aparıl", "bit", "saxla", "imzala", "işlə", "yaz"]) {
-    const last = root.match(/[aıoueəiöü]/gu)!.at(-1)!;
-    const front = "eəiöü".includes(last);
-    const past = "aı".includes(last) ? "dı" : "ieə".includes(last) ? "di" : "ou".includes(last) ? "du" : "dü";
-    const i = past.slice(1);
-    // Process positive and negative forms independently, including
-    // the colloquial -miyib spelling. Never infer or drop the negation.
-    const stem = root === "get" ? "ged" : root === "et" ? "ed" : root === "boşalt" ? "boşald" : root;
-    const positive = stem + (/[aıoueəiöü]$/u.test(root) ? "y" : "") + i + "b";
-    const negative = root + (front ? "məyib" : "mayıb");
-    for (const ending of ["", front ? "lər" : "lar"]) {
-      add(positive + ending);
-      add(negative + ending);
-      addVariant(root + "miyib" + ending, negative + ending);
-    }
-    for (const ending of ["", "d" + i + "r", front ? "əm" : "am", front ? "ik" : "ıq"]) {
-      add(root + "m" + i + "ş" + ending);
-      add(root + (front ? "məmiş" : "mamış") + ending);
-    }
-    for (const ending of ["", "m", "n", front ? "k" : "q", front ? "lər" : "lar"]) {
-      add(root + past + ending);
-      add(root + (front ? "mədi" : "madı") + ending);
-    }
+  addVariant("necəsiz", "necəsiniz");
+  add("mümkünsə");
+  for (const phrase of ["heç vaxt", "heç kim", "heç nə", "hər hansı", "hər şey", "hər kəs", "hər bir", "bir az"]) {
+    addVariant(phrase.replace(" ", ""), phrase);
   }
 }
 
@@ -144,11 +193,29 @@ export function indexDoubledLetters(vocabulary: readonly string[]) {
   }
 }
 
+const auxiliaries = new Map([
+  ["qebul", "qəbul"], ["teqdim", "təqdim"], ["tesdiq", "təsdiq"], ["qeyd", "qeyd"],
+  ["tehvil", "təhvil"], ["icaze", "icazə"], ["daxil", "daxil"], ["imtina", "imtina"],
+]);
+function compound(key: string) {
+  if (key.length < 8) return;
+  const joined = /^(qebul|teqdim|tesdiq|qeyd|tehvil|icaze|daxil|imtina)((?:ed|et|ol|ver|al).+)$/u.exec(key);
+  if (joined) {
+    const form = verb(joined[2]!);
+    if (form) return auxiliaries.get(joined[1]!) + " " + form.value;
+  }
+  if (key.endsWith("ki")) {
+    const form = verb(key.slice(0, -2));
+    if (form?.row && /^(?:bil|bildir|iste|de|gor|dusun|yaz|sorus)/u.test(key)) return form.value + " ki";
+  }
+  return;
+}
+
 export function inflection(key: string) {
   if (key.length < 3 || key.length > 36) return;
   prepare();
   if (forms.has(key)) return forms.get(key) ?? undefined;
-  return doubles.get(key) ?? variants.get(key) ?? undefined;
+  return possessiveForm(key)?.value ?? verb(key)?.value ?? doubles.get(key) ?? variants.get(key) ?? compound(key);
 }
 
 const labels = new Map([["eded", "ədəd"], ["dest", "dəst"], ["kise", "kisə"], ["kiloqram", "kiloqram"],
