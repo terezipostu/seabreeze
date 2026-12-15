@@ -74,3 +74,12 @@ test("correction does not substitute a different legal entity or consume punctua
   assert.equal(advise("text", "kazino. baku still, 12.5 t", catalog).value, "Royale Casino. Baku Steel Company MMC, 12.5 t");
   assert.equal(advise("text", "baku still, https://example.org/a?b=c", catalog).value, "Baku Steel Company MMC, https://example.org/a?b=c");
 });
+
+test("scale project fields resolve incomplete names even when a legacy template is an exact match", () => {
+  const projects = templateIndex(["Casino", "Caspian Mayer", "Venetian", "Rixos", "Villa 204"], [], "projects");
+  for (const [input, name] of [
+    ["Casino", "Royale Casino"], ["Royale Cas", "Royale Casino"], ["Venetian", "Venetian Harbour Mall"],
+    ["Caspian Mayer", "CaspiMayr"], ["Rixos", "Rixos"], ["Villa 204", "Villa 204"],
+  ] as const) assert.equal(advise("project", input, projects).value, name, input);
+  assert.equal(advise("place", "Venetian", projects).value, "Venetian");
+});

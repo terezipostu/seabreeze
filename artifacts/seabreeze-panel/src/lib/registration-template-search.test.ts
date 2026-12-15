@@ -1,6 +1,20 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { templateIndex, matchTemplates } from "./registration-template-search";
+import { templateIndex, matchTemplates, scaleProjectIndex, scaleProjectMatches } from "./registration-template-search";
+
+test("scale choices include new sites and contractors, collapse duplicates and preserve the Miami qualifier", () => {
+  const index = scaleProjectIndex([
+    { name: "Miami Residence", isActive: true }, { name: "Villa 204", isActive: true },
+    { name: "Skyline", isActive: false }, { name: "Casino", isActive: true },
+  ], ["Caspian Mayer", "Kazino"]);
+  assert.deepEqual(scaleProjectMatches(index, "Miami"), ["Miami Residence", "Miami Residence (SeaBreeze Construction)"]);
+  assert.deepEqual(scaleProjectMatches(index, "Casino"), ["Royale Casino"]);
+  assert.deepEqual(scaleProjectMatches(index, "Kazino"), ["Royale Casino"]);
+  assert.deepEqual(scaleProjectMatches(index, "Caspi"), ["CaspiMayr"]);
+  assert.deepEqual(scaleProjectMatches(index, "Villa 204"), ["Villa 204"]);
+  assert.deepEqual(scaleProjectMatches(index, "Rixos"), ["Rixos Villas", "Rixos Hotel"]);
+  assert.deepEqual(scaleProjectMatches(index, "Skyline"), []);
+});
 test("a full large list remains searchable, only thirty suggestions are rendered", () => {
   const data = Array.from({length: 12006}, (_, i) => "Material " + i);
   const index = templateIndex([], data, "products");

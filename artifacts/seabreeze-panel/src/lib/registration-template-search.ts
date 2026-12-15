@@ -1,3 +1,5 @@
+import { SCALE_CONSTRUCTION_NAMES, scaleProjectName } from "@workspace/scale";
+
 export type TemplateKind = "products" | "projects" | "senders" | "receivers" | "makes" | "plates";
 export type TemplateLists = Record<TemplateKind, string[]>;
 export const TEMPLATE_KINDS: readonly TemplateKind[] = ["products", "projects", "senders", "receivers", "makes", "plates"];
@@ -6,6 +8,18 @@ const nameKey = (s: string) => clean(s).toLocaleLowerCase("az");
 const plateKey = (s: string) => s.toUpperCase().replace(/[\s\-_.]/g, "").replace(/İ/g, "I");
 const fold = (s: string) => nameKey(s).replace(/ı/g, "i").replace(/ə/g, "e").normalize("NFD").replace(/[\u0300-\u036f]/g, "");
 export type SearchEntry = { value: string; search: string };
+
+/** Keep the full catalogue and imported spellings searchable. An operator
+ * can select a construction project even before its first ticket exists. */
+export function scaleProjectIndex(catalog: readonly { name: string; isActive: boolean }[], templates: readonly string[]) {
+  const inactive = new Set(catalog.filter(c => !c.isActive).map(c => nameKey(c.name)));
+  const sites = SCALE_CONSTRUCTION_NAMES.filter(name => !inactive.has(nameKey(scaleProjectName(name))));
+  return templateIndex(catalog.filter(c => c.isActive).map(c => c.name), [...templates, ...sites], "projects");
+}
+
+export function scaleProjectMatches(index: readonly SearchEntry[], value: string) {
+  return [...new Set(matchTemplates(index, value, "projects").map(scaleProjectName))];
+}
 
 /** Existing catalog spelling wins on duplicates. Source strings are not
  * transliterated or rewritten; only the search key is accent-insensitive. */

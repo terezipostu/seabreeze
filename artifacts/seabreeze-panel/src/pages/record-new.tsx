@@ -26,7 +26,7 @@ import { LiveIndicator, ScaleReadField, UnconfirmedNotice, lastReading, useScale
 import { MakeField } from "@/components/sb/make-field";
 import { RegistrationTemplateField } from "@/components/sb/registration-template-field";
 import { useRegistrationTemplates } from "@/lib/registration-templates";
-import { templateIndex } from "@/lib/registration-template-search";
+import { scaleProjectIndex, templateIndex } from "@/lib/registration-template-search";
 import { type TakenReading } from "@/lib/scale";
 import { applyNameCapitals } from "@/lib/person-name";
 import { useLocalTrips, useOffline } from "@/lib/offline/hooks";
@@ -112,7 +112,7 @@ export default function RecordNew() {
     makes: templateIndex(makes.data ?? [], templates.data?.makes ?? [], "makes"),
     senders: templates.data?.senders.length ? templateIndex(companies.names, templates.data.senders, "senders") : companies.index,
     receivers: templates.data?.receivers.length ? templateIndex(companies.names, templates.data.receivers, "receivers") : companies.index,
-    projects: templateIndex((projects.data ?? []).filter(c => c.isActive).map(c => c.name), templates.data?.projects ?? [], "projects"),
+    projects: scaleProjectIndex(projects.data ?? [], templates.data?.projects ?? []),
     products: templateIndex((products.data ?? []).filter(c => c.isActive).map(c => c.name), templates.data?.products ?? [], "products"),
   }), [templates.data, makes.data, drivers.data, companies, projects.data, products.data]);
 
@@ -429,7 +429,6 @@ export default function RecordNew() {
   const err = form.formState.errors;
   const inputCls = (bad?: unknown) => cn("sb-input", !!bad && "sb-err");
 
-  const projectList = (projects.data ?? []).filter((c) => c.isActive);
   const productList = (products.data ?? []).filter((c) => c.isActive);
   const unitOpts = meta.data?.units?.length ? meta.data.units : UNITS.map((u) => ({ key: u, label: L.unit(u) }));
 
@@ -613,7 +612,10 @@ export default function RecordNew() {
                     )}
                     {show("project") && (
                       <Field label={label("project")} required={req("project")} error={err.project?.message}>
-                        {operatorTemplates ? <RegistrationTemplateField kind="projects" index={indexes.projects} value={watch.project ?? ""} inputProps={form.register("project")} onPick={value => form.setValue("project", value, { shouldDirty: true, shouldValidate: true })} className={inputCls(err.project)} data-testid="input-project" /> : <input {...writing("project", indexes.projects)} list="dl-projects" {...form.register("project")} className={inputCls(err.project)} autoComplete="off" data-testid="input-project" />}
+                        <RegistrationTemplateField kind="projects" index={indexes.projects} value={watch.project ?? ""}
+                          inputProps={form.register("project")}
+                          onPick={value => form.setValue("project", value, { shouldDirty: true, shouldValidate: true })}
+                          className={inputCls(err.project)} data-testid="input-project" />
                       </Field>
                     )}
                   </div>
@@ -809,7 +811,6 @@ export default function RecordNew() {
           </div>
 
           {companyOptions && <datalist id="dl-companies">{companyOptions}</datalist>}
-          <datalist id="dl-projects">{projectList.map((c) => <option key={c.id} value={c.name} />)}</datalist>
           <datalist id="dl-products">{productList.map((c) => <option key={c.id} value={c.name} />)}</datalist>
           <datalist id="dl-drivers">{(drivers.data ?? []).map((d) => <option key={d.id} value={d.fullName}>{d.phone ?? ""}</option>)}</datalist>
         </form>

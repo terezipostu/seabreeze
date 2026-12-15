@@ -157,3 +157,24 @@ test("an observed dashboard is still refreshed in place after an idle read", asy
     assert.equal(client.getQueryData(key), 2);
   } finally { unsubscribe(); updates.dispose(); client.clear(); }
 });
+
+test("an operator write refreshes both project-scoped home and all-project reports", async () => {
+  const client = new QueryClient();
+  const updates = createLiveRefresh(client);
+  const queries = ["/api/dashboard/construction", "/api/reports/scale"].map(endpoint => slowList(client, endpoint));
+  try {
+    updates.refresh(["hauling"]);
+    for (const q of queries) assert.equal(q.reads.length, 0);
+    updates.refresh(["scale"]);
+    for (const q of queries) {
+      assert.equal(q.reads.length, 1);
+      q.reads[0]!.finish(42);
+    }
+    await tick();
+    for (const q of queries) assert.equal(client.getQueryData(q.key), 42);
+  } finally {
+    for (const q of queries) q.unsubscribe();
+    updates.dispose();
+    client.clear();
+  }
+});

@@ -8,6 +8,7 @@ import bcrypt from "bcryptjs";
 import cookieParser from "cookie-parser";
 import express from "express";
 import { eq, sql } from "drizzle-orm";
+import { CreateRecordResponse, GetDailyDigestResponse, GetScaleReportResponse } from "@workspace/api-zod";
 import { bakuDateString } from "../lib/time";
 import { prepareTestDatabase } from "@workspace/db/testing";
 
@@ -485,6 +486,93 @@ test("construction dashboard scopes every figure and counts a mixed ticket only 
     assert.equal((await get(path, cookies.get(account)!)).status, 403);
   }
   assert.equal((await get("/dashboard/construction?dateFrom=2025-03-09&dateTo=2025-03-08", cookies.get("boss")!)).status, 400);
+});
+
+test("leadership home resolves old spellings once while both scale reports include every project", async () => {
+  const { projectsTable } = await import("@workspace/db");
+  const [legacy] = await db.insert(projectsTable).values({ name: "Casino" }).returning();
+  const day = "2025-03-12";
+  const dates = "dateFrom=" + day + "&dateTo=" + day;
+  const entryAt = new Date(day + "T10:00:00+04:00");
+  const exitAt = new Date(day + "T11:00:00+04:00");
+  const ticket = { operationType: "scale" as const, entryAt, exitAt, createdById: ids.get("first")!,
+    plateNumber: "LEAD", weightSource: "scale" as const, netKg: 800 };
+  await db.insert(recordsTable).values([
+    { ...ticket, projectName: "old", projectId: legacy!.id },
+    { ...ticket, projectName: "  KAZİNO  " },
+    { ...ticket, projectName: "Halfmoon Casino" },
+    { ...ticket, projectName: "Royale Cas" },
+    { ...ticket, projectName: "Royale Casnio" },
+    { ...ticket, projectName: "Caspi Mayr" },
+    { ...ticket, projectName: "Caspian Mayer" },
+    { ...ticket, projectName: "Villa 204" },
+    { ...ticket, projectName: "Rixos" },
+    { ...ticket, projectName: "Park Residence 40" },
+    { ...ticket, projectName: null },
+    { ...ticket, projectName: "Casino", status: "cancelled" },
+    { ...ticket, projectName: "Casino", entryAt: new Date("2025-03-11T23:00:00+04:00") },
+    { ...ticket, projectName: "Villa 204", entryAt: new Date("2025-03-11T23:50:00+04:00") },
+  ]);
+  for (const account of ["boss", "director"] as const) {
+    const home = await compare("/dashboard/construction?" + dates, account) as { rows: import("@workspace/scale").ConstructionGroup[] };
+    const groups = home.rows.filter(g => g.entries || g.exits);
+    assert.deepEqual(groups.map(g => [g.project, g.entries, g.exits, g.scaleKg]), [[2, 5, 6, 4000], [33, 2, 2, 1600]]);
+    const cookie = cookies.get(account)!;
+    const report = await get("/reports/scale?kind=period&" + dates, cookie);
+    assert.equal(report.status, 200);
+    const { totals } = GetScaleReportResponse.parse(report.body);
+    assert.equal(totals.entries, 11);
+    assert.equal(totals.exits, 13);
+    assert.equal(totals.cancelled, 1);
+    const daily = await get("/reports/daily?scope=scale&date=" + day, cookie);
+    assert.equal(daily.status, 200);
+    const digest = GetDailyDigestResponse.parse(daily.body);
+    assert.equal(digest.scale?.total.entries, 11);
+    assert.equal(digest.scale?.total.exits, 13);
+    assert.equal(digest.hauling, null);
+  }
+});
+
+test("operator posts a short project name and both leadership accounts read the canonical project", async t => {
+  const stream = await fetch(base + "/live/changes", {
+    headers: { cookie: cookies.get("boss")!, Accept: "text/event-stream" },
+    signal: AbortSignal.timeout(10_000),
+  });
+  assert.equal(stream.status, 200);
+  const reader = stream.body!.getReader();
+  t.after(() => reader.cancel());
+  const nextEvent = async () => new TextDecoder().decode((await reader.read()).value);
+  assert.match(await nextEvent(), /data: ready/);
+  const { projectsTable } = await import("@workspace/db");
+  const [canonical] = await db.insert(projectsTable).values({ name: "Royale Casino" }).returning();
+  const [alias] = await db.insert(projectsTable).values({ name: "Kazino" }).returning();
+  const input = { operationType: "invoice", direction: "in", entryAt: new Date().toISOString(), plateNumber: "10-AA-013",
+    driverName: "Test", senderCompanyName: "Test MMC", receiverCompanyName: "SeaBreeze Construction",
+    lines: [{ productName: "Kabel", quantity: 300, unit: "m" }] };
+  for (const [i, project] of [{ projectName: "Casino" }, { projectName: "Kazino", projectId: alias!.id },
+    { projectName: "Caspian Mayer" }, { projectName: "Villa 204" }].entries()) {
+    const res = await fetch(base + "/records", { method: "POST",
+      headers: { "Content-Type": "application/json", cookie: cookies.get("excel")! },
+      body: JSON.stringify({ ...input, ...project, documentNo: "SHORT-" + i }) });
+    const json = await res.json();
+    assert.equal(res.status, 201, JSON.stringify(json));
+    const body = CreateRecordResponse.parse(json);
+    assert.equal(body.projectName, ["Royale Casino", "Royale Casino", "CaspiMayr", "Villa 204"][i]);
+    if (i < 2) assert.equal(body.projectId, canonical!.id);
+    if (i === 0) assert.match(await nextEvent(), /data: scale(?:,|\n)/);
+  }
+  const dates = range;
+  for (const account of ["boss", "director"] as const) {
+    const { rows } = (await get("/dashboard/construction?" + dates, cookies.get(account)!)).body as {
+      rows: import("@workspace/scale").ConstructionGroup[];
+    };
+    assert.deepEqual(rows.filter(g => g.entries).map(g => [g.project, g.entries]), [[2, 2], [33, 1]]);
+    const report = await get("/reports/scale?kind=project&operationType=invoice&" + dates, cookies.get(account)!);
+    const byProject = GetScaleReportResponse.parse(report.body);
+    assert.equal(byProject.totals.records, 4);
+    assert.deepEqual(byProject.rows.map(r => r.cells.name).sort(),
+      ["CaspiMayr", "Royale Casino", "Villa 204"]);
+  }
 });
 
 test("the next read respects role, bot link, device, active flag and expiration changes", async () => {

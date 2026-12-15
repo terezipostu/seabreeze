@@ -1442,7 +1442,7 @@ export const az = {
   "dash.fullReport": "Tam hesabata bax",
 
   "rep.title": "Hesabatlar",
-  "rep.sub": "Tərəzi qeydləri üzrə hesabatlar. Sətrə klik etdikdə həmin sətrin saydığı qeydlər açılır.",
+  "rep.sub": "Bütün layihələr, o cümlədən podratçılar üzrə Tərəzi qeydləri. Qeydləri görmək üçün sətrə klikləyin.",
   "rep.kind.period": "Dövr üzrə icmal",
   "rep.kind.company": "Şirkət üzrə",
   "rep.kind.project": "Layihə üzrə",

@@ -295,3 +295,15 @@ describe("the «on site» list", () => {
     assert.deepEqual(ids(mergeOnSite(undefined, 0, buildTrips([recordOp()], catalogs))), [-3]);
   });
 });
+
+test("a pending scale receipt uses the same canonical name and ID as an online ticket", () => {
+  const projects = [{ id: 17, name: "Casino" }, { id: 18, name: "Royale Casino" }];
+  const op = recordOp({ record: { ...input, projectName: "Casino", projectId: 17 } });
+  const trip = localRecord(op, { projects });
+  assert.equal(trip.projectName, "Royale Casino");
+  assert.equal(trip.projectId, 18);
+  const pending = localRecord(op, { projects: projects.slice(0, 1) });
+  assert.equal(pending.projectName, "Royale Casino");
+  assert.equal(pending.projectId, null);
+  assert.equal(op.record!.projectName, "Casino");
+});

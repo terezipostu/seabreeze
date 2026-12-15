@@ -1,3 +1,4 @@
+import { scaleProjectName } from "@workspace/scale";
 import { eq, sql } from "drizzle-orm";
 import {
   db,
@@ -94,19 +95,26 @@ export async function resolveProject(
       .select()
       .from(projectsTable)
       .where(eq(projectsTable.id, id));
-    if (row) return { id: row.id, name: row.name };
+    if (row) {
+      // An old template/offline client can send the ID of "Casino".
+      // Resolve its canonical ID too, or the catalogue join will undo the fix.
+      const official = scaleProjectName(row.name);
+      if (official.toLowerCase() === row.name.toLowerCase()) return { id: row.id, name: official };
+      name = official;
+    }
   }
-  const n = cleanName(name);
-  if (!n) return null;
+  const typed = cleanName(name);
+  if (!typed) return null;
+  const n = scaleProjectName(typed);
   const key = n.toLowerCase();
   const cached = cache?.projects.get(key);
-  if (cached) return cached;
+  if (cached) return { id: cached.id, name: scaleProjectName(cached.name) };
   const [existing] = await db
     .select()
     .from(projectsTable)
     .where(sql`lower(${projectsTable.name}) = lower(${n})`).limit(1);
   if (existing) {
-    const r = { id: existing.id, name: existing.name };
+    const r = { id: existing.id, name: scaleProjectName(existing.name) };
     cache?.projects.set(key, r);
     return r;
   }

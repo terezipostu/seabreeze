@@ -6,9 +6,9 @@
  * A record made here is written out the way the server will store it: the
  * plate normalised, names cleaned of stray spaces, and a company, project,
  * product or driver that is already in the lists spelled as the list spells
- * it. A name that is not in the lists stays exactly as typed — spellings are
- * never merged.
+ * it. Scale project aliases resolve to the official project even offline.
  */
+import { scaleProjectName } from "@workspace/scale";
 import type { RecordLine, TripRecord } from "@workspace/api-client-react";
 import { weightsAfter } from "../exit-rule";
 import type { OfflineOp, OpState } from "./types";
@@ -58,7 +58,14 @@ export function localRecord(op: OfflineOp, catalogs: Catalogs): TripRecord {
   const driver = resolve(input.driverId, input.driverName, drivers);
   const sender = resolve(input.senderCompanyId, input.senderCompanyName, catalogs.companies);
   const receiver = resolve(input.receiverCompanyId, input.receiverCompanyName, catalogs.companies);
-  const project = resolve(input.projectId, input.projectName, catalogs.projects);
+  let project = resolve(input.projectId, input.projectName, catalogs.projects);
+  if (project.name) {
+    const name = scaleProjectName(project.name);
+    if (name !== project.name) {
+      // Never display a corrected spelling with an old alias ID.
+      project = { id: resolve(null, name, catalogs.projects).id, name };
+    }
+  }
   const lines: RecordLine[] = (input.lines ?? []).map((l, i) => {
     const product = resolve(l.productId, l.productName, catalogs.products);
     return {

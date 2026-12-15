@@ -5,6 +5,7 @@ import {
   Direction, OperationType, getGetScaleReportQueryKey, useGetScaleReport,
   type GetScaleReportParams, type ScaleReport, type ScaleReportColumn, type ScaleReportRow,
 } from "@workspace/api-client-react";
+import { isLive } from "@/lib/live-updates";
 import { useAuth } from "@/lib/auth";
 import { isLeadershipRole } from "@/lib/leadership";
 import { useLabels } from "@/lib/meta";
@@ -199,6 +200,9 @@ export default function Reports() {
   const q = useGetScaleReport(params, {
     query: {
       queryKey: getGetScaleReportQueryKey(params),
+      // Live scale events normally refresh this table. Reconcile if
+      // streaming is unavailable without polling a connected report.
+      refetchInterval: () => isLive() ? false : 60_000,
       // The table stays while its next page or period loads; another report never borrows it.
       placeholderData: (prev) => (prev?.kind === kind ? prev : undefined),
     },

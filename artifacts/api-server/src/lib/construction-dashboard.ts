@@ -1,6 +1,6 @@
 import { sql } from "drizzle-orm";
 import { projectsTable as p, recordLinesTable as l, recordsTable as r } from "@workspace/db";
-import { CONSTRUCTION_PROJECTS, type ConstructionGroup } from "@workspace/scale";
+import { constructionNumbers, type ConstructionGroup } from "@workspace/scale";
 import { combine, rawRows, runDashboard } from "./summary-query";
 import { exitedBetween, notCancelled, placedBetween, weighedInPanel, weightByDocument } from "./record-measures";
 import { onSiteCondition } from "./records";
@@ -10,24 +10,11 @@ export function constructionRole({ role }: { role: string }) {
   return role === "manager" || role === "top_manager";
 }
 
-// A project can be linked to the live catalogue or only named on a legacy ticket.
-// Miami Residence is also on the contractor list. Its unqualified name is ambiguous.
-const aliases: Record<string, string[]> = {
-  CaspiMayr: ["Caspi Mayer", "Caspian Mayer"],
-  "Business District": ["Busines District"],
-};
-const names = CONSTRUCTION_PROJECTS.flatMap((name, index) => {
-  const labels = name === "Miami Residence"
-    ? [name + " (SeaBreeze Construction)"]
-    : [name, ...(aliases[name] ?? [])];
-  return labels.map(label => ({ project: index + 1, label }));
-});
-
-// Normalize both sides identically even on a database using the C locale.
-// No prefix/fuzzy matching (e.g. Prime Residence and Prime Residence 2).
-const normalized = (value: ReturnType<typeof sql>) =>
-  sql`lower(translate(regexp_replace(btrim(${value}), '[[:space:]]+', ' ', 'g'),
-    'İIıƏÇĞÖŞÜ–—', 'iiiəçğöşü--') collate "C")`;
+// One hash-join key per spelling keeps old tickets and linked aliases in
+// the same group without rewriting the audit history or duplicating weights.
+const labels = JSON.stringify(Object.fromEntries(constructionNumbers));
+const projectKey = sql`lower(translate(btrim(regexp_replace(coalesce(nullif(btrim(${p.name}), ''), ${r.projectName}),
+  '[[:space:]]+', ' ', 'g')), 'İIıƏəÇçĞğÖöŞşÜü–—', 'iiieeccggoossuu--') collate "C")`;
 
 export function constructionSummary(role: string, dateFrom: string, dateTo: string) {
   return { key: ["construction", role, dateFrom, dateTo], run: () => runDashboard(constructionQuery(dateFrom, dateTo)) };
@@ -44,15 +31,14 @@ export function constructionQuery(dateFrom: string, dateTo: string) {
   // when complete and reconciled, as in the material report.
   const groups = rawRows<ConstructionGroup>(sql`
     with tickets as (
-      select ${r.id} as ticket, scope.project, ${r.operationType} as operation,
+      select ${r.id} as ticket, scope.value::int as project, ${r.operationType} as operation,
         (${placed} and ${r.entryAt} is not null) as entered,
         (${exited}) as exited, (${onSiteCondition}) as onsite,
         case when ${placed} and ${weighedInPanel} then ${r.netKg}::numeric end as scale_kg,
         case when ${placed} and ${weightByDocument} then ${r.documentWeightKg}::numeric end as document_kg
       from ${r}
       left join ${p} on ${p.id} = ${r.projectId}
-      join jsonb_to_recordset(${JSON.stringify(names)}::jsonb) as scope(project int, label text)
-        on ${normalized(sql`coalesce(${p.name}, ${r.projectName})`)} = ${normalized(sql`scope.label`)}
+      join jsonb_each_text(${labels}::jsonb) as scope on ${projectKey} = scope.key
       where ${notCancelled} and (${placed} or ${exited} or ${onSiteCondition})
     ), goods as (
       select ticket, project, operation, entered, exited, onsite, scale_kg, document_kg,

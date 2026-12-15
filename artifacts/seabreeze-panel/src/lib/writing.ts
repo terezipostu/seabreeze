@@ -1,4 +1,4 @@
-import { CONSTRUCTION_PROJECTS } from "@workspace/scale";
+import { CONSTRUCTION_PROJECTS, SCALE_PROJECT_ALIASES, scaleProjectName } from "@workspace/scale";
 import { templateIndex, type SearchEntry } from "./registration-template-search";
 import { distance, features, fold, latin } from "./writing/features";
 import { indexDoubledLetters, inflection, unitSpelling } from "./writing/azerbaijani";
@@ -26,14 +26,10 @@ const clean = (s: string) => s.trim().replace(/[ \t]+/g, " ");
 const firstUpper = (s: string) => s.replace(/^\p{Ll}/u, c => c.toLocaleUpperCase("az"));
 const key = (s: string) => fold(s).replace(/[–—]/g, "-");
 const aliases = new Map<string, string>();
-for (const [official, ...other] of [
-  ["Royale Casino", "Halfmoon Casino", "Halfmoon Kazino", "Kazino", "Casino", "Royal Casino", "Royal Kazino", "Royale Kazino"],
-  ["CaspiMayr", "Caspi Mayer", "Caspian Mayer", "Caspi Mayr"],
-  ["Business District", "Busines District"],
-]) {
+for (const [official, ...other] of SCALE_PROJECT_ALIASES) {
   for (const name of other) aliases.set(key(name), official!);
 }
-export const projectSpelling = (name: string) => aliases.get(key(name)) ?? name;
+export const projectSpelling = scaleProjectName;
 const variants = [...aliases].map(([search, value]) => ({ search, value }));
 const common = {
   project: templateIndex(CONSTRUCTION_PROJECTS.map(projectSpelling), [], "projects"),
@@ -57,12 +53,19 @@ const code = /(?:@|:\/\/|www\.|[\\#]|\b[A-Z]{1,5}[-/]\d+)/iu;
 function named(kind: Exclude<WritingKind, "person" | "text" | "query" | "unit">, raw: string, catalog: readonly SearchEntry[], checkText = true): Advice {
   const input = clean(raw);
   if (!input || input.length > 150 || code.test(input)) return result(raw);
+  if (kind === "project") {
+    const canonical = scaleProjectName(input);
+    if (canonical !== input) return result(canonical);
+  }
   if (kind === "company") {
     const company = resolveCompany(input, catalog, true);
     if (company) return company;
   }
   const q = key(input);
   const project = kind === "project" || kind === "place";
+  // Places can share a word with a project. Complete fragments only in
+  // project fields, and keep the established aliases for named places.
+  const spelling = kind === "project" ? projectSpelling : (name: string) => aliases.get(key(name)) ?? name;
   if (project && aliases.has(q)) return result(aliases.get(q)!);
   const lists = kind === "place" ? [common.place, common.project, catalog, variants]
     : project ? [common.project, catalog, variants] : [common[kind], catalog];
@@ -72,7 +75,7 @@ function named(kind: Exclude<WritingKind, "person" | "text" | "query" | "unit">,
       // An exact spelling in this field takes precedence over a spoken variant.
       const exact = catalog.filter(row => row.search === q);
       const candidates = new Set(exact.length ? exact.map(e => e.value) :
-        lists.flatMap(rows => spokenMatches(heard, rows) ?? []).map(name => project ? projectSpelling(name) : name));
+        lists.flatMap(rows => spokenMatches(heard, rows) ?? []).map(name => project ? spelling(name) : name));
       if (candidates.size === 1) return result([...candidates][0]!);
       if (candidates.size > 1) return result(input, [...candidates].slice(0, 3));
     }
@@ -88,15 +91,15 @@ function named(kind: Exclude<WritingKind, "person" | "text" | "query" | "unit">,
       const name = row.value;
       const s = row.search.includes("–") || row.search.includes("—") ? row.search.replace(/[–—]/g, "-") : row.search;
       if (s === q) {
-        if (name === input || list !== catalog) return result(project ? projectSpelling(name) : name);
-        matches.set(project ? projectSpelling(name) : name, 2);
+        if (name === input || list !== catalog) return result(project ? spelling(name) : name);
+        matches.set(project ? spelling(name) : name, 2);
         continue;
       }
-      if (q.length >= 4 && s.startsWith(q + " ") && alternatives.size < 3) alternatives.add(project ? projectSpelling(name) : name);
+      if (q.length >= 4 && s.startsWith(q + " ") && alternatives.size < 3) alternatives.add(project ? spelling(name) : name);
       if (q.length < 4 || Math.abs(s.length - q.length) > limit + 2 || !s) continue;
       if (number !== digits(s) || (form && legalForm(s) !== form)) continue;
       if (translit !== q && translit === s) {
-        const candidate = project ? projectSpelling(name) : name;
+        const candidate = project ? spelling(name) : name;
         matches.set(candidate, Math.max(1.5, matches.get(candidate) ?? 0));
         continue;
       }
@@ -104,7 +107,7 @@ function named(kind: Exclude<WritingKind, "person" | "text" | "query" | "unit">,
       if (s.slice(0, 2) !== q.slice(0, 2) && s.slice(-2) !== q.slice(-2) && s.slice(2, 5) !== q.slice(2, 5)) continue;
       const d = distance(q, s, limit);
       if (d > limit) continue;
-      const candidate = project ? projectSpelling(name) : name;
+      const candidate = project ? spelling(name) : name;
       matches.set(candidate, Math.max(matches.get(candidate) ?? 0, probability(q, s, d)));
     }
   }

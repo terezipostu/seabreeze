@@ -28,6 +28,7 @@ import {
 import { CatalogCache, resolveCompany, resolveDriver, resolveProduct, resolveProject, resolveVehicle } from "../catalogs";
 import { effectiveAt, historicalWeightSource } from "../records";
 import { HttpError } from "../http-error";
+import { changed } from "../live-updates";
 import { logActivity } from "../activity";
 import { logger } from "../logger";
 import { shutdownWork } from "../shutdown-work";
@@ -667,6 +668,8 @@ async function processSession(session: ImportSessionRow, lock: ImportLock): Prom
     .set({ status: "done", progress: 100, error: null, result, preview: null, finishedAt: new Date(), heartbeatAt: new Date() })
     .where(eq(importSessionsTable.id, session.id));
 
+  // The upload request finishes before the background import commits.
+  if (made) changed("scale");
   // Started by Super Admin or by the clean start: no journal entry.
   if (runner) {
     const counts = await sessionCounts(session.id);
@@ -930,6 +933,7 @@ async function processNow(session: ImportSessionRow, actor: User, ids: number[],
     .from(importRowsTable)
     .where(inArray(importRowsTable.id, ids))
     .orderBy(asc(importRowsTable.rowNo), asc(importRowsTable.id));
+  if (made) changed("scale");
   return { made, rows: await serializeRows(rows), counts: await sessionCounts(session.id) };
 }
 
