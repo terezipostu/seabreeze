@@ -7,6 +7,7 @@ const TOAST_REMOVE_DELAY = 1000;
 
 type ToasterToast = ToastProps & {
   id: string;
+  placement?: "top-start";
   title?: React.ReactNode;
   description?: React.ReactNode;
   action?: ToastActionElement;

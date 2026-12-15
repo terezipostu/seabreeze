@@ -1,3 +1,5 @@
+import { writing } from "@/components/sb/writing-assist";
+import type { WritingKind } from "@/lib/writing";
 import { refreshNavigation } from "@/lib/scale-navigation";
 import { useEffect, useRef, useState } from "react";
 import { Link, useLocation, useParams, useSearch } from "wouter";
@@ -414,7 +416,7 @@ function CancelDialog({ open, onClose, id, onDone, logged }: { open: boolean; on
   return (
     <Modal open={open} onClose={onClose} title={t("detail.cancelTitle")} description={t("detail.cancelText")}>
       <Field label={t("common.reason")} required hint={logged ? t("detail.logged") : undefined}>
-        <textarea rows={3} value={reason} onChange={(e) => setReason(e.target.value)} className="sb-input" data-testid="input-cancel-reason" autoFocus />
+        <textarea rows={3} value={reason} onChange={(e) => setReason(e.target.value)} className="sb-input" {...writing("text")} data-testid="input-cancel-reason" autoFocus />
       </Field>
       <FormError message={err} />
       <ModalFooter>
@@ -448,6 +450,11 @@ function DeleteDialog({ open, onClose, id, onDone }: { open: boolean; onClose: (
     </Modal>
   );
 }
+
+const correctionKinds: Partial<Record<string, WritingKind>> = {
+  project: "project", productName: "material", receiverCompany: "company", senderCompany: "company",
+  vehicleMake: "make", receivedBy: "person", driverName: "person", note: "text",
+};
 
 function currentValue(r: TripRecord, field: string): string {
   const map: Record<string, unknown> = {
@@ -503,11 +510,11 @@ function CorrectionDialog({ open, onClose, record, onDone }: { open: boolean; on
               <option value="">—</option>{(L.meta?.units ?? []).map((u) => <option key={u.key} value={u.key}>{u.label}</option>)}
             </select>
           ) : (
-            <Input type={isDate ? "datetime-local" : "text"} value={val} onChange={(e) => setVal(e.target.value)} data-testid="input-corr-value" />
+            <Input type={isDate ? "datetime-local" : "text"} value={val} onChange={(e) => setVal(e.target.value)} {...writing(correctionKinds[field])} data-testid="input-corr-value" />
           )}
         </Field>
         <Field label={t("common.reason")} required>
-          <textarea rows={2} value={reason} onChange={(e) => setReason(e.target.value)} className="sb-input" data-testid="input-corr-reason" />
+          <textarea rows={2} value={reason} onChange={(e) => setReason(e.target.value)} className="sb-input" {...writing("text")} data-testid="input-corr-reason" />
         </Field>
       </div>
       <FormError message={err} />
@@ -585,25 +592,25 @@ function EditDialog({ record: r, onClose, onDone, logged }: { record: RecordDeta
                 setF((p) => ({ ...p, driverName: fixed }));
               }}
               autoCapitalize="words"
-              data-testid="edit-driver"
+              {...writing("person")} data-testid="edit-driver"
             />
           </Field>
           <Field label={t("rec.driverPhone")} span="col-span-2"><Input value={f.driverPhone} onChange={set("driverPhone")} data-testid="edit-phone" /></Field>
-          <Field label={t("rec.sender")} span="col-span-2"><Input value={f.senderCompanyName} onChange={set("senderCompanyName")} data-testid="edit-sender" /></Field>
-          <Field label={t("rec.receiver")} span="col-span-2"><Input value={f.receiverCompanyName} onChange={set("receiverCompanyName")} data-testid="edit-receiver" /></Field>
-          <Field label={t("rec.project")} span="col-span-2"><Input value={f.projectName} onChange={set("projectName")} data-testid="edit-project" /></Field>
+          <Field label={t("rec.sender")} span="col-span-2"><Input value={f.senderCompanyName} onChange={set("senderCompanyName")} {...writing("company")} data-testid="edit-sender" /></Field>
+          <Field label={t("rec.receiver")} span="col-span-2"><Input value={f.receiverCompanyName} onChange={set("receiverCompanyName")} {...writing("company")} data-testid="edit-receiver" /></Field>
+          <Field label={t("rec.project")} span="col-span-2"><Input value={f.projectName} onChange={set("projectName")} {...writing("project")} data-testid="edit-project" /></Field>
           <Field label={t("rec.documentNo")}><Input value={f.documentNo} onChange={set("documentNo")} data-testid="edit-docno" /></Field>
           {!isScale && (
             <Field label={t("rec.docWeight")}><Input value={f.documentWeightKg} onChange={set("documentWeightKg")} className="text-right" data-testid="edit-docweight" /></Field>
           )}
-          <Field label={t("rec.receivedBy")} span="col-span-2"><Input value={f.receivedBy} onChange={set("receivedBy")} data-testid="edit-receivedby" /></Field>
+          <Field label={t("rec.receivedBy")} span="col-span-2"><Input value={f.receivedBy} onChange={set("receivedBy")} {...writing("person")} data-testid="edit-receivedby" /></Field>
         </div>
         <div>
           <div className="sb-label mb-1">{t("detail.lines")}</div>
           <div className="space-y-2">
             {lines.map((l, i) => (
               <div key={i} className="grid grid-cols-[1fr_70px_90px_90px_24px] gap-2">
-                <Input value={l.productName} onChange={(e) => setLines((ls) => ls.map((x, j) => (j === i ? { ...x, productName: e.target.value } : x)))} placeholder={t("rec.product")} data-testid={`edit-line-product-${i}`} />
+                <Input {...writing("material")} value={l.productName} onChange={(e) => setLines((ls) => ls.map((x, j) => (j === i ? { ...x, productName: e.target.value } : x)))} placeholder={t("rec.product")} data-testid={`edit-line-product-${i}`} />
                 <Input value={l.quantity} onChange={(e) => setLines((ls) => ls.map((x, j) => (j === i ? { ...x, quantity: e.target.value } : x)))} placeholder={t("rec.quantity")} className="text-right" />
                 <select value={l.unit} onChange={(e) => setLines((ls) => ls.map((x, j) => (j === i ? { ...x, unit: e.target.value } : x)))} className="sb-input">
                   {/* A historical line whose unit is not one of the panel's units: the source spelling stands for "none chosen". */}
@@ -616,7 +623,7 @@ function EditDialog({ record: r, onClose, onDone, logged }: { record: RecordDeta
           </div>
           <button type="button" onClick={() => setLines((ls) => [...ls, emptyEditLine()])} className="mt-1.5 text-[11.5px] font-semibold text-[#1e6fd9]">{t("new.addLine")}</button>
         </div>
-        <Field label={t("rec.note")} hint={logged ? t("detail.logged") : undefined}><textarea rows={2} value={f.note} onChange={set("note")} className="sb-input" data-testid="edit-note" /></Field>
+        <Field label={t("rec.note")} hint={logged ? t("detail.logged") : undefined}><textarea rows={2} value={f.note} onChange={set("note")} className="sb-input" {...writing("text")} data-testid="edit-note" /></Field>
       </div>
       <FormError message={err} />
       <ModalFooter>

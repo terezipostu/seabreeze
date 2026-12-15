@@ -2,6 +2,9 @@ import type { AzKey } from "../az";
 
 /** Historical Excel, the shell, the department window, profiles, Транспорт, month names and the common words. */
 export const part1 = {
+  "writing.fixed": "Написание исправлено",
+  "writing.undo": "Отменить",
+  "writing.choose": "Выберите подходящее название",
   "hist.intro": "Исторические строки Excel вносятся в учёт операций с исходной датой и сведениями об источнике.",
   "hist.openExisting": "Открыть прежний импорт",
   "hist.originalFile": "Скачать исходный файл",

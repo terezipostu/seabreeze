@@ -1,3 +1,4 @@
+import { writing, isWritingChange } from "@/components/sb/writing-assist";
 import logo from "@/assets/seabreeze-logo-alpha.png";
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { useParams } from "wouter";
@@ -176,10 +177,11 @@ export default function BotForm() {
           const id = `bot-form-${f.key}`;
           const error = errors[f.key];
           const common = {
+            ...writing(f.key === "plate" ? undefined : f.key === "destination" ? "place" : f.key === "purpose" ? "text" : f.key),
             id, name: f.key, value: values[f.key], disabled: busy, "aria-invalid": !!error, "aria-describedby": error ? `${id}-error` : undefined,
             onChange: (ev: { target: HTMLInputElement | HTMLTextAreaElement }) => {
               const typed = ev.target.value;
-              const shown = styled(f.style, typed);
+              const shown = isWritingChange(ev.target) ? typed : styled(f.style, typed);
               if (shown !== typed) {
                 // Written into the field itself, with the caret kept where it was, so typing in the middle of a text does not jump to its end.
                 const caret = ev.target.selectionStart;

@@ -1,3 +1,5 @@
+import { writing } from "@/components/sb/writing-assist";
+import { templateIndex } from "@/lib/registration-template-search";
 import { useMemo, useState } from "react";
 import { Link } from "wouter";
 import { useQueryClient } from "@tanstack/react-query";
@@ -132,7 +134,7 @@ function Wizard() {
         {step === 1 && preview && totals && (
           <div className="space-y-4">
             <Field label={t("hl.cr.im.contractor")} required hint={preview.contractorAlternatives.length ? t("hl.cr.im.contractorHint", { names: preview.contractorAlternatives.join(", ") }) : t("hl.cr.im.contractorHintPlain")} error={contractor.trim() ? undefined : t("hl.cr.im.contractorRequired")}>
-              <Input value={contractor} onChange={(e) => setContractor(e.target.value)} list="cr-contractor-options" maxLength={120} data-testid="input-cr-contractor" />
+              <Input value={contractor} onChange={(e) => setContractor(e.target.value)} list="cr-contractor-options" maxLength={120} {...writing("company", templateIndex(preview.contractorAlternatives, [], "senders"))} data-testid="input-cr-contractor" />
               <datalist id="cr-contractor-options">
                 {[preview.suggestedContractorName, ...preview.contractorAlternatives].filter((v, i, a) => v && a.indexOf(v) === i).map((v) => <option key={v} value={v} />)}
               </datalist>

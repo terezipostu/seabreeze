@@ -1,3 +1,4 @@
+import { searchWriting } from "@/components/sb/writing-assist";
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
 import { SearchField } from "@/components/sb/search-field";
 import { useQuery } from "@tanstack/react-query";
@@ -93,7 +94,7 @@ export function CatalogPicker({
     if (!open || !items.length) return;
     if (e.key === "ArrowDown") { e.preventDefault(); setActive((i) => (i + 1) % items.length); }
     else if (e.key === "ArrowUp") { e.preventDefault(); setActive((i) => (i - 1 + items.length) % items.length); }
-    else if (e.key === "Enter") { e.preventDefault(); const item = items[active]; if (item) choose(item); }
+    else if (e.key === "Enter") { e.preventDefault(); const item = items[active]; if (item && e.currentTarget.value === text) choose(item); }
   };
 
   if (value) {
@@ -126,6 +127,7 @@ export function CatalogPicker({
       <PopoverAnchor asChild>
         <div ref={anchor} className={cn("relative", className)}>
           <SearchField
+            {...searchWriting(kind === "product" ? "material" : kind)}
             value={text}
             onChange={query => { setText(query); setOpen(!!query); }}
             onFocus={() => setOpen(true)}

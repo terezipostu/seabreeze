@@ -1,4 +1,7 @@
 export const az = {
+  "writing.fixed": "Yazı düzəldildi",
+  "writing.undo": "Geri al",
+  "writing.choose": "Uyğun adı seçin",
   "hist.intro": "Tarixi Excel sətirləri ilkin tarix və mənbə məlumatları ilə əməliyyat uçotuna daxil edilir.",
   "hist.openExisting": "Əvvəlki idxalı aç",
   "hist.originalFile": "Orijinal faylı yüklə",

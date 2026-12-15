@@ -1,3 +1,4 @@
+import { writing } from "@/components/sb/writing-assist";
 import { useBreakpoint } from "@/hooks/use-breakpoint";
 import { useMemo, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
@@ -140,10 +141,10 @@ export default function BotNumbers() {
           <form onSubmit={(e) => { e.preventDefault(); save(); }}>
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <Field label={t("bot.field.phone")} required span="sm:col-span-2"><Input value={edit.form.phone} maxLength={40} inputMode="tel" onChange={(e) => set("phone", e.target.value)} data-testid="input-phone" /></Field>
-              <Field label={t("bot.field.firstName")} required><Input value={edit.form.firstName} maxLength={120} onChange={(e) => set("firstName", e.target.value)} data-testid="input-first-name" /></Field>
-              <Field label={t("bot.field.lastName")} required><Input value={edit.form.lastName} maxLength={120} onChange={(e) => set("lastName", e.target.value)} data-testid="input-last-name" /></Field>
-              <Field label={t("bot.field.position")} required><Input value={edit.form.position} maxLength={200} onChange={(e) => set("position", e.target.value)} data-testid="input-position" /></Field>
-              <Field label={t("bot.field.company")} required><Input value={edit.form.company} maxLength={300} onChange={(e) => set("company", e.target.value)} data-testid="input-company" /></Field>
+              <Field label={t("bot.field.firstName")} required><Input value={edit.form.firstName} maxLength={120} onChange={(e) => set("firstName", e.target.value)} {...writing("person")} data-testid="input-first-name" /></Field>
+              <Field label={t("bot.field.lastName")} required><Input value={edit.form.lastName} maxLength={120} onChange={(e) => set("lastName", e.target.value)} {...writing("person")} data-testid="input-last-name" /></Field>
+              <Field label={t("bot.field.position")} required><Input value={edit.form.position} maxLength={200} onChange={(e) => set("position", e.target.value)} {...writing("text")} data-testid="input-position" /></Field>
+              <Field label={t("bot.field.company")} required><Input value={edit.form.company} maxLength={300} onChange={(e) => set("company", e.target.value)} {...writing("company")} data-testid="input-company" /></Field>
               <Field label={t("bot.field.kind")} required span="sm:col-span-2">
                 <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                   {(["operator", "request", "tech_admin", "department_head", "warehouse", "storekeeper", ...(["operator", "request", "tech_admin", "department_head", "warehouse", "storekeeper"].includes(edit.form.kind) ? [] : [edit.form.kind])] as BotNumberInput["kind"][]).map((k) => (

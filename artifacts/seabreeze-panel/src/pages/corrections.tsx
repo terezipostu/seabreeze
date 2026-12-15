@@ -1,3 +1,4 @@
+import { writing } from "@/components/sb/writing-assist";
 import { refreshNavigation } from "@/lib/scale-navigation";
 import { liveInterval } from "@/lib/live-updates";
 import { useState } from "react";
@@ -103,7 +104,7 @@ function ReviewDialog({ req, mode, onClose }: { req: CorrectionRequest; mode: "a
   return (
     <Modal open onClose={onClose} title={t("corr.reviewTitle")} description={`#${req.recordId} · ${req.fieldLabel}: ${req.beforeValue ?? "—"} → ${req.afterValue ?? "—"}`}>
       <Field label={t("common.comment")}>
-        <textarea rows={3} value={comment} onChange={(e) => setComment(e.target.value)} className="sb-input" data-testid="input-review-comment" autoFocus />
+        <textarea rows={3} value={comment} onChange={(e) => setComment(e.target.value)} className="sb-input" {...writing("text")} data-testid="input-review-comment" autoFocus />
       </Field>
       <FormError message={err} />
       <ModalFooter>

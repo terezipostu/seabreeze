@@ -1,3 +1,4 @@
+import { writing } from "@/components/sb/writing-assist";
 import { DateTimeField } from "@/components/sb/date-time-field";
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { Link, useLocation, useSearch } from "wouter";
@@ -375,6 +376,7 @@ export default function RecordNew() {
   };
 
   const onKeyDown = (e: KeyboardEvent<HTMLFormElement>) => {
+    if (e.nativeEvent.isComposing || e.keyCode === 229) return;
     if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) {
       e.preventDefault();
       setPrintAfter(false);
@@ -557,7 +559,7 @@ export default function RecordNew() {
                         className={inputCls(err.driverName)}
                         autoCapitalize="words"
                         autoComplete="off"
-                        data-testid="input-driverName"
+                        {...writing("person")} data-testid="input-driverName"
                       />
                     </Field>
                   )}
@@ -596,17 +598,17 @@ export default function RecordNew() {
                   <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
                     {show("senderCompany") && (
                       <Field label={label("senderCompany")} required={req("senderCompany")} error={err.senderCompany?.message}>
-                        {operatorTemplates ? <RegistrationTemplateField kind="senders" index={indexes.senders} value={watch.senderCompany ?? ""} inputProps={form.register("senderCompany")} onPick={value => form.setValue("senderCompany", value, { shouldDirty: true, shouldValidate: true })} className={inputCls(err.senderCompany)} data-testid="input-senderCompany" /> : <input list="dl-companies" {...form.register("senderCompany")} className={inputCls(err.senderCompany)} autoComplete="off" data-testid="input-senderCompany" />}
+                        {operatorTemplates ? <RegistrationTemplateField kind="senders" index={indexes.senders} value={watch.senderCompany ?? ""} inputProps={form.register("senderCompany")} onPick={value => form.setValue("senderCompany", value, { shouldDirty: true, shouldValidate: true })} className={inputCls(err.senderCompany)} data-testid="input-senderCompany" /> : <input {...writing("company", indexes.senders)} list="dl-companies" {...form.register("senderCompany")} className={inputCls(err.senderCompany)} autoComplete="off" data-testid="input-senderCompany" />}
                       </Field>
                     )}
                     {show("receiverCompany") && (
                       <Field label={label("receiverCompany")} required={req("receiverCompany")} error={err.receiverCompany?.message}>
-                        {operatorTemplates ? <RegistrationTemplateField kind="receivers" index={indexes.receivers} value={watch.receiverCompany ?? ""} inputProps={form.register("receiverCompany")} onPick={value => form.setValue("receiverCompany", value, { shouldDirty: true, shouldValidate: true })} className={inputCls(err.receiverCompany)} data-testid="input-receiverCompany" /> : <input list="dl-companies" {...form.register("receiverCompany")} className={inputCls(err.receiverCompany)} autoComplete="off" data-testid="input-receiverCompany" />}
+                        {operatorTemplates ? <RegistrationTemplateField kind="receivers" index={indexes.receivers} value={watch.receiverCompany ?? ""} inputProps={form.register("receiverCompany")} onPick={value => form.setValue("receiverCompany", value, { shouldDirty: true, shouldValidate: true })} className={inputCls(err.receiverCompany)} data-testid="input-receiverCompany" /> : <input {...writing("company", indexes.receivers)} list="dl-companies" {...form.register("receiverCompany")} className={inputCls(err.receiverCompany)} autoComplete="off" data-testid="input-receiverCompany" />}
                       </Field>
                     )}
                     {show("project") && (
                       <Field label={label("project")} required={req("project")} error={err.project?.message}>
-                        {operatorTemplates ? <RegistrationTemplateField kind="projects" index={indexes.projects} value={watch.project ?? ""} inputProps={form.register("project")} onPick={value => form.setValue("project", value, { shouldDirty: true, shouldValidate: true })} className={inputCls(err.project)} data-testid="input-project" /> : <input list="dl-projects" {...form.register("project")} className={inputCls(err.project)} autoComplete="off" data-testid="input-project" />}
+                        {operatorTemplates ? <RegistrationTemplateField kind="projects" index={indexes.projects} value={watch.project ?? ""} inputProps={form.register("project")} onPick={value => form.setValue("project", value, { shouldDirty: true, shouldValidate: true })} className={inputCls(err.project)} data-testid="input-project" /> : <input {...writing("project", indexes.projects)} list="dl-projects" {...form.register("project")} className={inputCls(err.project)} autoComplete="off" data-testid="input-project" />}
                       </Field>
                     )}
                   </div>
@@ -638,6 +640,7 @@ export default function RecordNew() {
                               />
                             ) : (
                             <input
+                              {...writing("material", indexes.products)}
                               list="dl-products"
                               {...form.register(`lines.${i}.productName`, {
                                 onBlur: (e) => {
@@ -693,7 +696,7 @@ export default function RecordNew() {
                   )}
                   {show("receivedBy") && (
                     <Field label={label("receivedBy")} required={req("receivedBy")} error={err.receivedBy?.message}>
-                      <input {...form.register("receivedBy")} className={inputCls(err.receivedBy)} data-testid="input-receivedBy" />
+                      <input {...form.register("receivedBy")} className={inputCls(err.receivedBy)} {...writing("person")} data-testid="input-receivedBy" />
                     </Field>
                   )}
                 </div>
@@ -707,7 +710,7 @@ export default function RecordNew() {
 
               {show("note") && (
                 <Field label={label("note")} required={req("note")} error={err.note?.message}>
-                  <textarea rows={2} {...form.register("note")} className={inputCls(err.note)} data-testid="input-note" />
+                  <textarea rows={2} {...form.register("note")} className={inputCls(err.note)} {...writing("text")} data-testid="input-note" />
                 </Field>
               )}
             </div>

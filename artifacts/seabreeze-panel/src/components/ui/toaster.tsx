@@ -13,7 +13,7 @@ export function Toaster() {
 
   return (
     <ToastProvider>
-      {toasts.map(function ({ id, title, description, action, ...props }) {
+      {toasts.map(function ({ id, title, description, action, placement: _placement, ...props }) {
         return (
           <Toast key={id} {...props}>
             <div className="grid gap-1">
@@ -27,7 +27,8 @@ export function Toaster() {
           </Toast>
         );
       })}
-      <ToastViewport />
+      <ToastViewport className={toasts.some(t => t.placement === "top-start")
+        ? "sm:bottom-auto sm:top-0 sm:left-0 sm:right-auto md:max-w-[360px] p-2 pointer-events-none" : undefined} />
     </ToastProvider>
   );
 }

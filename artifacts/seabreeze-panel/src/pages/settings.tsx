@@ -1,3 +1,4 @@
+import { writing } from "@/components/sb/writing-assist";
 import logo from "@/assets/seabreeze-logo-alpha.png";
 import { useEffect, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
@@ -43,9 +44,9 @@ export default function SettingsPage() {
           <div className="space-y-3">
             <Section title={t("set.receipt")} extra={q.data.updatedAt ? <span className="text-[11.5px] text-[#7a8da4]">{fmtDT(q.data.updatedAt)}</span> : null}>
               <form className="space-y-3 px-4 pb-4" onSubmit={(e) => { e.preventDefault(); save({ companyName: company.trim(), checkpointName: checkpoint.trim(), receiptFooter: footer }); }}>
-                <Field label={t("set.companyName")}><Input value={company} maxLength={200} required onChange={(e) => setCompany(e.target.value)} data-testid="input-company-name" /></Field>
-                <Field label={t("set.checkpointName")}><Input value={checkpoint} maxLength={200} required onChange={(e) => setCheckpoint(e.target.value)} data-testid="input-checkpoint-name" /></Field>
-                <Field label={t("set.footer")}><textarea rows={3} maxLength={300} value={footer} onChange={(e) => setFooter(e.target.value)} className="sb-input" data-testid="input-receipt-footer" /></Field>
+                <Field label={t("set.companyName")}><Input value={company} maxLength={200} required onChange={(e) => setCompany(e.target.value)} {...writing("company")} data-testid="input-company-name" /></Field>
+                <Field label={t("set.checkpointName")}><Input value={checkpoint} maxLength={200} required onChange={(e) => setCheckpoint(e.target.value)} {...writing("place")} data-testid="input-checkpoint-name" /></Field>
+                <Field label={t("set.footer")}><textarea rows={3} maxLength={300} value={footer} onChange={(e) => setFooter(e.target.value)} className="sb-input" {...writing("text")} data-testid="input-receipt-footer" /></Field>
                 <FormError message={err} />
                 <div className="flex justify-end"><Btn type="submit" variant="primary" disabled={m.isPending || !company.trim() || !checkpoint.trim()} testId="button-save-settings">{t("common.save")}</Btn></div>
               </form>

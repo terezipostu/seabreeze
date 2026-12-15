@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { searchWriting } from "@/components/sb/writing-assist";
 import { SearchField } from "@/components/sb/search-field";
 import { queryOptions, useQuery } from "@tanstack/react-query";
 import { liveFreshness } from "@/lib/live-updates";
@@ -86,7 +87,10 @@ export function PointShiftDetail({ selection, onClose }: { selection: PointShift
     : `${periodText} · ${t(part === "day" ? "hl.sh.detailDay" : part === "night" ? "hl.sh.detailNight" : "hl.sh.detailTotal")}`;
   const mismatch = part === "open" && !hasFilters(applied) && data && ((selection.sourceTrips != null && selection.sourceTrips !== data.trips) || !sameTotals(selection.sourceTotals ?? [], data.totals));
   const input = (key: ColumnKey, label: string, type: "text" | "number" | "date" | "time" = "text") => type === "text" ? (
-    <SearchField compact className="w-full" value={draft[key] ?? ""} onChange={text => setFilter(key, text)}
+    <SearchField compact className="w-full"
+      {...searchWriting(key === "filterProject" || key === "filterFrom" ? "project" : key === "filterPoint" ? "place" :
+        key === "filterTransportType" ? "material" : key === "filterDriver" ? "person" : undefined)}
+      value={draft[key] ?? ""} onChange={text => setFilter(key, text)}
       aria-label={label} title={label} placeholder={t("common.search")} maxLength={160} testId={`point-shift-${key}`} />
   ) : (
     <input

@@ -1,3 +1,4 @@
+import { writing, isWritingChange } from "@/components/sb/writing-assist";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type FormEvent } from "react";
 import { createPortal } from "react-dom";
 import { Plus, Trash2 } from "lucide-react";
@@ -93,7 +94,7 @@ function useListPlacement(inputRef: React.RefObject<HTMLInputElement | null>, li
  * the list is still accepted as typed. The list opens in a fixed layer, so it is never hidden behind a card or the keyboard.
  */
 function SuggestInput({ value, onChange, suggestUrl, field, disabled, className, testId, capitalize, maxLength, ariaInvalid }: {
-  value: string; onChange: (v: string) => void; suggestUrl: string; field: "area" | "unit" | "item" | "signer" | "handover"; disabled: boolean; className: string; testId: string;
+  value: string; onChange: (v: string, corrected?: boolean) => void; suggestUrl: string; field: "area" | "unit" | "item" | "signer" | "handover"; disabled: boolean; className: string; testId: string;
   capitalize?: boolean; maxLength: number; ariaInvalid?: boolean;
 }) {
   const [options, setOptions] = useState<{ value: string; label: string }[]>([]);
@@ -116,10 +117,12 @@ function SuggestInput({ value, onChange, suggestUrl, field, disabled, className,
   }, [open, value, suggestUrl, field]);
   return (
     <>
-      <input ref={inputRef} type="text" value={value} maxLength={maxLength} disabled={disabled} autoComplete="off" autoCapitalize={capitalize ? "words" : "sentences"}
+      <input ref={inputRef}
+        {...writing(field === "area" ? "place" : field === "item" ? "material" : field === "unit" ? undefined : "person")}
+        type="text" value={value} maxLength={maxLength} disabled={disabled} autoComplete="off" autoCapitalize={capitalize ? "words" : "sentences"}
         className={className} data-testid={`input-${testId}`} aria-invalid={ariaInvalid} role="combobox" aria-expanded={shown} aria-autocomplete="list"
         onFocus={() => setOpen(true)} onBlur={() => setTimeout(() => setOpen(false), 150)}
-        onChange={(e) => { onChange(e.target.value); setOpen(true); }} />
+        onChange={(e) => { const corrected = isWritingChange(e.currentTarget); onChange(e.target.value, corrected); setOpen(!corrected); }} />
       {shown && createPortal(
         <ul ref={listRef} className="sb-choice-inline fixed overflow-y-auto overscroll-contain rounded-md border border-[#cdd9e6] bg-white shadow-lg" role="listbox" data-testid={`list-${testId}`}
           data-placement={placement?.up ? "up" : "down"} style={listStyle(placement)} onMouseDown={(e) => e.preventDefault()}>
@@ -234,7 +237,7 @@ export function BotDocumentForm({ type, central, document, busy, formError, serv
 
   const areaLine = (
     <Line label={DOCUMENT_AREA_LABEL[type]} required error={errors["area"]} testId="error-area">
-      {lockedArea ? <div className="py-1.5 text-[15px] font-semibold" data-testid="text-area-locked">{central!.area}</div> : <SuggestInput value={area} onChange={(v) => { setArea(words(v)); clear("area"); }} suggestUrl={suggestUrl} field="area" disabled={busy} capitalize maxLength={200}
+      {lockedArea ? <div className="py-1.5 text-[15px] font-semibold" data-testid="text-area-locked">{central!.area}</div> : <SuggestInput value={area} onChange={(v, corrected) => { setArea(corrected ? v : words(v)); clear("area"); }} suggestUrl={suggestUrl} field="area" disabled={busy} capitalize maxLength={200}
         className={inputClass(errors["area"])} testId="area" ariaInvalid={!!errors["area"]} />}
     </Line>
   );
@@ -250,11 +253,11 @@ export function BotDocumentForm({ type, central, document, busy, formError, serv
       <Card title={release ? "1. ÜMUMİ MƏLUMATLAR" : "1. BƏYAN EDƏN TƏRƏFİN VƏ GİRİŞİN MƏLUMATLARI"}>
         {!release && areaLine}
         <Line label={release ? RELEASE_ORGANIZATION_LABEL : DECLARATION_ORGANIZATION_LABEL} required error={errors["organization"]} testId="error-organization">
-          <input type="text" value={organization} maxLength={200} disabled={busy} autoComplete="off" className={inputClass(errors["organization"])} data-testid="input-organization" aria-invalid={!!errors["organization"]}
+          <input type="text" value={organization} maxLength={200} disabled={busy} autoComplete="off" className={inputClass(errors["organization"])} {...writing("company")} data-testid="input-organization" aria-invalid={!!errors["organization"]}
             onChange={(e) => { setOrganization(e.target.value); clear("organization"); }} />
         </Line>
         <Line label={DOCUMENT_RESPONSIBLE_LABEL[type]} required error={errors["responsible"]} testId="error-responsible">
-          <input type="text" value={responsible} maxLength={100} disabled={busy} autoComplete="off" autoCapitalize="words" placeholder="Ad və soyad" className={inputClass(errors["responsible"])} data-testid="input-responsible" aria-invalid={!!errors["responsible"]}
+          <input type="text" value={responsible} maxLength={100} disabled={busy} autoComplete="off" autoCapitalize="words" placeholder="Ad və soyad" className={inputClass(errors["responsible"])} {...writing("person")} data-testid="input-responsible" aria-invalid={!!errors["responsible"]}
             onChange={(e) => { setResponsible(words(e.target.value)); clear("responsible"); }} />
         </Line>
         <Line label={release ? RELEASE_PHONE_LABEL : "Əlaqə nömrəsi"} required error={errors["contactPhone"]} testId="error-contactPhone">
@@ -264,7 +267,7 @@ export function BotDocumentForm({ type, central, document, busy, formError, serv
         {!release && (
           <>
             <Line label={DRIVER_NAME_LABEL} required error={errors["driverName"]} testId="error-driverName">
-              <input type="text" value={driverName} maxLength={100} disabled={busy} autoComplete="off" autoCapitalize="words" placeholder="Ad və soyad" className={inputClass(errors["driverName"])} data-testid="input-driverName" aria-invalid={!!errors["driverName"]}
+              <input type="text" value={driverName} maxLength={100} disabled={busy} autoComplete="off" autoCapitalize="words" placeholder="Ad və soyad" className={inputClass(errors["driverName"])} {...writing("person")} data-testid="input-driverName" aria-invalid={!!errors["driverName"]}
                 onChange={(e) => { setDriverName(words(e.target.value)); clear("driverName"); }} />
             </Line>
             <Line label="Əlaqə nömrəsi (sürücü)" required error={errors["driverPhone"]} testId="error-driverPhone">
@@ -274,7 +277,7 @@ export function BotDocumentForm({ type, central, document, busy, formError, serv
           </>
         )}
         {release && areaLine}
-        {release && central?.staff && <Line label="Malın göndərildiyi yer" required error={errors["destination"]} testId="error-destination"><select value={customDestination ? "__other" : destination} disabled={busy} className={`sb-choice-native ${inputClass(errors["destination"])}`} data-testid="select-destination" onChange={e => { const v = e.target.value; setCustomDestination(v === "__other"); setDestination(v === "__other" ? "" : v); clear("destination"); }}><option value="">Göndərilən yeri seçin</option>{destinations.map(p => <option key={p} value={p}>{p}</option>)}<option value="__other">Digər — əl ilə yaz</option></select>{customDestination && <input value={destination} maxLength={200} disabled={busy} onChange={e => { setDestination(e.target.value); clear("destination"); }} className={inputClass(errors["destination"])} data-testid="input-destination" placeholder="Göndərilən yeri yazın"/>}</Line>}
+        {release && central?.staff && <Line label="Malın göndərildiyi yer" required error={errors["destination"]} testId="error-destination"><select value={customDestination ? "__other" : destination} disabled={busy} className={`sb-choice-native ${inputClass(errors["destination"])}`} data-testid="select-destination" onChange={e => { const v = e.target.value; setCustomDestination(v === "__other"); setDestination(v === "__other" ? "" : v); clear("destination"); }}><option value="">Göndərilən yeri seçin</option>{destinations.map(p => <option key={p} value={p}>{p}</option>)}<option value="__other">Digər — əl ilə yaz</option></select>{customDestination && <input value={destination} maxLength={200} disabled={busy} onChange={e => { setDestination(e.target.value); clear("destination"); }} className={inputClass(errors["destination"])} {...writing("place")} data-testid="input-destination" placeholder="Göndərilən yeri yazın"/>}</Line>}
         <Line label={RELEASE_PLATE_LABEL} required error={errors["plate"]} testId="error-plate">
           <input type="text" value={plate} maxLength={30} disabled={busy} autoComplete="off" autoCapitalize="characters" placeholder="10 AA 123" className={inputClass(errors["plate"])} data-testid="input-plate" aria-invalid={!!errors["plate"]}
             onChange={(e) => { setPlate(e.target.value.toUpperCase()); clear("plate"); }} />
@@ -301,7 +304,7 @@ export function BotDocumentForm({ type, central, document, busy, formError, serv
           )}
           {purposes.includes("other") && (
             <div className="mt-2">
-              <textarea rows={3} maxLength={500} value={purposeOther} disabled={busy} placeholder="Ətraflı izah yazın" className={inputClass(errors["purposeOther"])} data-testid="input-purpose-other"
+              <textarea rows={3} maxLength={500} value={purposeOther} disabled={busy} placeholder="Ətraflı izah yazın" className={inputClass(errors["purposeOther"])} {...writing("text")} data-testid="input-purpose-other"
                 onChange={(e) => { setPurposeOther(e.target.value); clear("purposeOther"); }} />
               {errors["purposeOther"] && <p role="alert" className="mt-1 text-[12.5px] text-[#c0392b]" data-testid="error-purposeOther">{errors["purposeOther"]}</p>}
             </div>
@@ -351,7 +354,7 @@ export function BotDocumentForm({ type, central, document, busy, formError, serv
               )}
               <div className="mt-1.5">
                 <label className="mb-0.5 block text-[12px] font-semibold text-[#4b6078]">Qeyd (əgər varsa)</label>
-                <input type="text" value={r.note} maxLength={300} disabled={busy} className={inputClass(errors[`items.${i}.note`])} data-testid={`input-item-note-${i}`}
+                <input {...writing("text")} type="text" value={r.note} maxLength={300} disabled={busy} className={inputClass(errors[`items.${i}.note`])} data-testid={`input-item-note-${i}`}
                   onChange={(e) => patchRow(r.id, { note: e.target.value }, [`items.${i}.note`])} />
               </div>
             </div>

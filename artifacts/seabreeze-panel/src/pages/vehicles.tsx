@@ -1,6 +1,8 @@
+import { writing } from "@/components/sb/writing-assist";
+import { templateIndex } from "@/lib/registration-template-search";
 import { WindowedRows } from "@/components/sb/windowed-body";
 import { DirectorySearch } from "@/components/sb/search-field";
-import { useState, type ReactNode } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import { Link, useLocation, useParams } from "wouter";
 import { useQueryClient } from "@tanstack/react-query";
 import { ArrowLeft, Pencil, Plus, Trash2, Truck, UserRound } from "lucide-react";
@@ -164,6 +166,7 @@ function VehicleDialog({ vehicle, onClose }: { vehicle: Vehicle | null; onClose:
   const qc = useQueryClient();
   const { toast } = useToast();
   const companies = useListCompanies(undefined, { query: { queryKey: getListCompaniesQueryKey(), staleTime: 60_000 } });
+  const owners = useMemo(() => templateIndex((companies.data ?? []).filter(c => c.isActive).map(c => c.name), [], "senders"), [companies.data]);
   const [plate, setPlate] = useState(vehicle?.plateNumber ?? "");
   const [make, setMake] = useState(vehicle?.make ?? "");
   const [owner, setOwner] = useState(vehicle?.ownerCompanyName ?? "");
@@ -190,10 +193,10 @@ function VehicleDialog({ vehicle, onClose }: { vehicle: Vehicle | null; onClose:
     <Modal open onClose={onClose} title={vehicle ? `${t("veh.editTitle")} · ${vehicle.plateNumber}` : t("veh.add")}>
       <div className="space-y-3">
         <Field label={t("rec.plate")} required><Input value={plate} onChange={(e) => setPlate(e.target.value.toUpperCase())} readOnly={!!vehicle} data-testid="input-vehicle-plate" autoFocus={!vehicle} /></Field>
-        <Field label={t("rec.make")}><Input value={make} onChange={(e) => setMake(e.target.value)} data-testid="input-vehicle-make" /></Field>
-        <Field label={t("veh.owner")}><Input list="dl-veh-companies" value={owner} onChange={(e) => setOwner(e.target.value)} data-testid="input-vehicle-owner" /></Field>
+        <Field label={t("rec.make")}><Input value={make} onChange={(e) => setMake(e.target.value)} {...writing("make")} data-testid="input-vehicle-make" /></Field>
+        <Field label={t("veh.owner")}><Input list="dl-veh-companies" value={owner} onChange={(e) => setOwner(e.target.value)} {...writing("company", owners)} data-testid="input-vehicle-owner" /></Field>
         <datalist id="dl-veh-companies">{(companies.data ?? []).map((c) => <option key={c.id} value={c.name} />)}</datalist>
-        <Field label={t("rec.note")}><Input value={note} onChange={(e) => setNote(e.target.value)} data-testid="input-vehicle-note" /></Field>
+        <Field label={t("rec.note")}><Input value={note} onChange={(e) => setNote(e.target.value)} {...writing("text")} data-testid="input-vehicle-note" /></Field>
       </div>
       <FormError message={err} />
       <ModalFooter>
@@ -226,7 +229,7 @@ function DriverDialog({ driver, onClose }: { driver: Driver | null; onClose: () 
   return (
     <Modal open onClose={onClose} title={driver ? t("veh.driverTitle") : t("veh.addDriver")}>
       <div className="space-y-3">
-        <Field label={t("veh.fullName")} required><Input value={name} onChange={(e) => setName(e.target.value)} data-testid="input-driver-name" autoFocus /></Field>
+        <Field label={t("veh.fullName")} required><Input value={name} onChange={(e) => setName(e.target.value)} {...writing("person")} data-testid="input-driver-name" autoFocus /></Field>
         <Field label={t("veh.phone")}><Input type="tel" value={phone} onChange={(e) => setPhone(e.target.value)} data-testid="input-driver-phone" /></Field>
       </div>
       <FormError message={err} />

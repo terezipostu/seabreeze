@@ -1,3 +1,4 @@
+import { writing } from "@/components/sb/writing-assist";
 import { WindowedRows } from "@/components/sb/windowed-body";
 import { refreshNavigation } from "@/lib/scale-navigation";
 import { useRef, useState, type ChangeEvent } from "react";
@@ -316,12 +317,12 @@ function UserDialog({ user, onClose }: { user: User | null; onClose: () => void 
         )}
         <div>
           <div className="grid grid-cols-2 gap-3">
-            <Field label={t("usr.firstName")} required={!legacy}><Input value={firstName} onChange={(e) => setFirstName(e.target.value)} maxLength={60} autoFocus={!!user} aria-invalid={!!fieldErr.name} data-testid="input-user-firstname" /></Field>
-            <Field label={t("usr.lastName")} required={!legacy}><Input value={lastName} onChange={(e) => setLastName(e.target.value)} maxLength={60} aria-invalid={!!fieldErr.name} data-testid="input-user-lastname" /></Field>
+            <Field label={t("usr.firstName")} required={!legacy}><Input value={firstName} onChange={(e) => setFirstName(e.target.value)} maxLength={60} autoFocus={!!user} aria-invalid={!!fieldErr.name} {...writing("person")} data-testid="input-user-firstname" /></Field>
+            <Field label={t("usr.lastName")} required={!legacy}><Input value={lastName} onChange={(e) => setLastName(e.target.value)} maxLength={60} aria-invalid={!!fieldErr.name} {...writing("person")} data-testid="input-user-lastname" /></Field>
           </div>
           {fieldErr.name && <p className="mt-1 text-[11.5px] text-[#b6463f]" data-testid="error-user-name">{fieldErr.name}</p>}
         </div>
-        <Field label={t("usr.position")}><Input value={position} onChange={(e) => setPosition(e.target.value)} maxLength={80} data-testid="input-user-position" /></Field>
+        <Field label={t("usr.position")}><Input value={position} onChange={(e) => setPosition(e.target.value)} maxLength={80} {...writing("text")} data-testid="input-user-position" /></Field>
         <Field label={t("usr.phone")} error={fieldErr.phone} hint={t("usr.phoneHint")}>
           <Input type="tel" inputMode="tel" value={phone} onChange={(e) => setPhone(e.target.value)} maxLength={32} autoComplete="off" aria-invalid={!!fieldErr.phone} data-testid="input-user-phone" />
         </Field>

@@ -1,3 +1,4 @@
+import { writing, searchWriting } from "@/components/sb/writing-assist";
 import { WindowedRows } from "@/components/sb/windowed-body";
 import { DirectorySearch } from "@/components/sb/search-field";
 import { useState } from "react";
@@ -78,7 +79,7 @@ export default function Catalogs() {
       <Tabs value={kind} onChange={(k) => { setKind(k); setQ(""); setSearchKey(i => i + 1); }} items={[{ key: "companies", label: t("cat.companies") }, { key: "projects", label: t("cat.projects") }, { key: "products", label: t("cat.products") }]} />
       <section className="sb-card overflow-hidden">
         <div className="flex flex-wrap items-center gap-3 border-b border-[#e1e9f3] p-3">
-          <DirectorySearch key={searchKey} className="w-full sm:w-[280px]" onApply={setQ} placeholder={t("common.search")} testId="input-search-catalog" />
+          <DirectorySearch {...searchWriting(kind === "projects" ? "project" : kind === "products" ? "material" : "company")} key={searchKey} className="w-full sm:w-[280px]" onApply={setQ} placeholder={t("common.search")} testId="input-search-catalog" />
           {can("catalogs.manage") && (
             <label className="flex items-center gap-2 text-[12.5px]">
               <input type="checkbox" checked={inactive} onChange={(e) => setInactive(e.target.checked)} className="accent-[#1e6fd9]" data-testid="checkbox-inactive" />
@@ -174,7 +175,7 @@ function CatalogDialog({ kind, item, onClose, onDone }: { kind: Kind; item: Item
   return (
     <Modal open onClose={onClose} title={item ? t("cat.editTitle") : t("cat.addTitle")} description={kind === "companies" ? t("cat.companies") : kind === "projects" ? t("cat.projects") : t("cat.products")}>
       <form onSubmit={(e) => { e.preventDefault(); submit(); }} className="space-y-3">
-        <Field label={t("common.name")} required><Input value={name} onChange={(e) => setName(e.target.value)} autoFocus data-testid="input-catalog-name" /></Field>
+        <Field label={t("common.name")} required><Input value={name} onChange={(e) => setName(e.target.value)} autoFocus {...writing(kind === "projects" ? "project" : kind === "products" ? "material" : "company")} data-testid="input-catalog-name" /></Field>
         {kind === "products" && (
           <Field label={t("cat.defaultUnit")}>
             <select value={unit} onChange={(e) => setUnit(e.target.value)} className="sb-input" data-testid="select-catalog-unit">

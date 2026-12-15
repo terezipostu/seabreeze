@@ -1,3 +1,5 @@
+import { writing, isWritingChange } from "@/components/sb/writing-assist";
+import { projectSpelling } from "@/lib/writing";
 import { useEffect, useId, useMemo, useRef, useState, type ComponentProps, type KeyboardEvent } from "react";
 import { ChevronDown } from "lucide-react";
 import type { UseFormRegisterReturn } from "react-hook-form";
@@ -27,8 +29,9 @@ export function RegistrationTemplateField({ inputProps, value, index, kind, onPi
   useEffect(() => {
     if (open && active >= 0) document.getElementById(listId + "-" + active)?.scrollIntoView({ block: "nearest" });
   }, [active, open, listId]);
-  const pick = (name: string) => { onPick(name); setOpen(false); setActive(-1); input.current?.focus(); };
+  const pick = (name: string) => { onPick(kind === "projects" ? projectSpelling(name) : name); setOpen(false); setActive(-1); input.current?.focus(); };
   const onKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
+    if (e.nativeEvent.isComposing || e.keyCode === 229) return;
     if (e.key === "Escape" && open) { e.preventDefault(); e.stopPropagation(); setOpen(false); return; }
     if (e.key === "Tab") { setOpen(false); return; }
     if (e.key === "ArrowDown" || e.key === "ArrowUp") {
@@ -47,14 +50,16 @@ export function RegistrationTemplateField({ inputProps, value, index, kind, onPi
       <PopoverAnchor asChild>
         <div ref={anchor} className="relative min-w-0">
           <input {...props} {...inputProps}
+            {...writing(kind === "plates" ? undefined : kind === "projects" ? "project" :
+              kind === "products" ? "material" : kind === "makes" ? "make" : "company", index)}
             ref={el => { inputProps.ref(el); input.current = el; }}
             value={value}
             className={cn(className, "!pr-8")}
             autoComplete="off" role="combobox" aria-autocomplete="list" aria-haspopup="listbox"
             aria-expanded={open} aria-controls={open ? listId : undefined}
             aria-activedescendant={open && active >= 0 ? listId + "-" + active : undefined}
-            onChange={e => { void inputProps.onChange(e); setOpen(true); }}
-            onBlur={e => { void inputProps.onBlur(e); }}
+            onChange={e => { void inputProps.onChange(e); if (!isWritingChange(e.currentTarget)) setOpen(true); }}
+            onBlur={e => { void inputProps.onBlur(e); setOpen(false); }}
             onKeyDown={onKeyDown}
           />
           <button type="button" tabIndex={-1} aria-label={t("regTemplates.choose")} title={t("regTemplates.choose")}

@@ -1,3 +1,4 @@
+import { writing } from "@/components/sb/writing-assist";
 import { useEffect, useState } from "react";
 import { useLocation } from "wouter";
 import { useQueryClient } from "@tanstack/react-query";
@@ -56,7 +57,7 @@ function PlainExit({ record, onClose }: { record: TripRecord; onClose: () => voi
     <Modal open onClose={onClose} title={t("detail.exitTitle")} description={`${record.plateNumber} · #${record.id}`}>
       <form onSubmit={(e) => { e.preventDefault(); submit(); }} className="space-y-3">
         <Field label={t("detail.exitTime")} required><Input type="datetime-local" value={at} onChange={(e) => setAt(e.target.value)} data-testid="input-exit-at" /></Field>
-        <Field label={t("rec.note")}><Input value={note} onChange={(e) => setNote(e.target.value)} data-testid="input-exit-note" /></Field>
+        <Field label={t("rec.note")}><Input value={note} onChange={(e) => setNote(e.target.value)} {...writing("text")} data-testid="input-exit-note" /></Field>
         <FormError message={online ? exit.err : t("off.exit.docOffline")} />
         <ModalFooter>
           <Btn onClick={onClose}>{t("common.cancel")}</Btn>
@@ -161,7 +162,7 @@ function ScaleExit({ record, onClose }: { record: TripRecord; onClose: () => voi
           </div>
           <p className="text-[11.5px] text-[#6e86a3]">{t("detail.exitWeightHint")}</p>
         </div>
-        <Field label={t("rec.note")}><Input value={note} onChange={(e) => setNote(e.target.value)} data-testid="input-exit-note" /></Field>
+        <Field label={t("rec.note")}><Input value={note} onChange={(e) => setNote(e.target.value)} {...writing("text")} data-testid="input-exit-note" /></Field>
         <FormError message={exit.err} />
         <ModalFooter>
           <Btn onClick={onClose}>{t("common.cancel")}</Btn>

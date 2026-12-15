@@ -1,4 +1,6 @@
-import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
+import { writing } from "@/components/sb/writing-assist";
+import { templateIndex } from "@/lib/registration-template-search";
+import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import type { UseFormRegisterReturn } from "react-hook-form";
 import { ChevronDown } from "lucide-react";
 import { getListVehicleMakesQueryKey, useListVehicleMakes } from "@workspace/api-client-react";
@@ -28,6 +30,8 @@ export function MakeField({ inputProps, onPick, invalid, testId }: Props) {
   const list = useRef<HTMLDivElement>(null);
   const listId = useId();
   const makes = useListVehicleMakes({ query: { queryKey: getListVehicleMakesQueryKey(), staleTime: 60_000 } });
+
+  const names = useMemo(() => templateIndex(makes.data ?? [], [], "makes"), [makes.data]);
 
   useEffect(() => {
     if (!open) return;
@@ -87,6 +91,7 @@ export function MakeField({ inputProps, onPick, invalid, testId }: Props) {
     >
       <input
         {...inputProps}
+        {...writing("make", names)}
         ref={(el) => {
           inputProps.ref(el);
           input.current = el;

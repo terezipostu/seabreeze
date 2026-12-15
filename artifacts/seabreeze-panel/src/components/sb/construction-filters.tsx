@@ -1,3 +1,4 @@
+import { searchWriting } from "@/components/sb/writing-assist";
 import { useState } from "react";
 import { ChevronDown, ChevronLeft, ChevronRight } from "lucide-react";
 import type { ConstructionGroup } from "@workspace/scale";
@@ -36,7 +37,7 @@ export function ConstructionFilter({ label, choices, value, onApply, name }: {
       <PopoverContent align="start" collisionPadding={8} aria-label={label}
         className="sb-choice-panel flex flex-col gap-2 bg-white p-2 text-[#0b1f3a]"
         style={{ width: "min(var(--radix-popover-trigger-width), 100vw - 16px)", maxHeight: "min(380px, var(--radix-popover-content-available-height))" }}>
-        <SearchField testId={id + "-search"} value={search} onChange={setSearch} placeholder={t("common.search")} aria-label={label} />
+        <SearchField {...searchWriting(name === "projects" ? "project" : name === "materials" ? "material" : undefined)} testId={id + "-search"} value={search} onChange={setSearch} placeholder={t("common.search")} aria-label={label} />
         <div key={search} className="min-h-0 overflow-y-auto">
           {shown.map(o => <label key={o.key} className="flex min-h-8 cursor-pointer items-center gap-2 rounded px-2 py-1 text-[13px] hover:bg-[#eaf2fc]">
             <input type="checkbox" className="size-4 shrink-0 accent-[#1e6fd9]" checked={draft.includes(o.key)}
@@ -66,7 +67,7 @@ export function ProjectDialog({ view, rows, filters, period, onChange, onSelect 
   if (!view.id) {
     const list = searchChoices(projects, search, p => p.name);
     return <Modal open wide title={t("construction.catalog")} description="SeaBreeze Construction" onClose={close}>
-      <SearchField testId="catalog-lookup" value={search} onChange={setSearch} placeholder={t("construction.lookup")} />
+      <SearchField {...searchWriting("project")} testId="catalog-lookup" value={search} onChange={setSearch} placeholder={t("construction.lookup")} />
       <div key={search} className="grid max-h-[55dvh] overflow-y-auto sm:grid-cols-2">
         {list.map(p => <button key={p.id} className="flex items-center gap-2 border-b p-2 text-left text-[13px] hover:bg-[#eaf2fc]"
           onClick={() => onChange({ id: p.id, catalog: true })}>

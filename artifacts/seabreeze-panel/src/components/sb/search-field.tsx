@@ -51,7 +51,7 @@ export function SearchField({
           onKeyDown?.(e);
           if (e.key === "Enter" && onCommit && !e.defaultPrevented && !e.isPropagationStopped()) {
             e.preventDefault();
-            onCommit(value);
+            onCommit(e.currentTarget.value);
           }
           if (e.key === "Escape" && value && !e.defaultPrevented && !e.isPropagationStopped()) {
             e.preventDefault();
