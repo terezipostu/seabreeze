@@ -1,4 +1,4 @@
-import { combine, runSnapshot, selectedRows } from "./summary-query";
+import { combine, runSnapshot, selectedRows, type SummaryQuery } from "./summary-query";
 import { getTableColumns, and, asc, desc, eq, inArray, ne, sql, type SQL } from "drizzle-orm";
 import {
   db,
@@ -13,6 +13,8 @@ import {
   type WeightSource,
   type RecordRow,
   type RecordLineRow,
+  type RecordVersionRow,
+  type ScaleReadingRow,
   type InsertRecord,
   scaleReadingsTable,
   activityLogTable,
@@ -37,6 +39,7 @@ import {
 } from "./meta";
 import {
   formCatalogQuery,
+  completeFormCatalog,
   resolveCompany,
   resolveDriver,
   resolveProduct,
@@ -362,23 +365,31 @@ function duplicateInvoiceFilter(no: string, excludeId?: number) {
 
 // Check for an existing invoice before creating catalog entries. The check
 // under the transaction lock below is still authoritative for concurrent saves.
-async function prepareRecordCatalog(input: RecordInput, excludeId?: number, readings?: VerifiedReading[]) {
+function invoiceCheck(no: string, excludeId?: number) {
+  return db.select({ id: recordsTable.id }).from(recordsTable)
+    .where(duplicateInvoiceFilter(no, excludeId)).orderBy(desc(recordsTable.id)).limit(1);
+}
+
+function rejectDuplicate(id: number): never {
+  throw new HttpError(409, `Bu Qaimə nömrəsi artıq mövcuddur (qeyd №${id})`, { existingRecordId: id });
+}
+
+// The session query may carry these reads. No write or validation decision
+// is performed there. Apply the checks only after the form was validated.
+type RegistrationRead = {
+  known: ReturnType<ReturnType<typeof formCatalogQuery>["decode"]>;
+  hit?: { recordId: number };
+  duplicate?: number;
+};
+
+export function registrationQuery(input: RecordInput, excludeId?: number): SummaryQuery<RegistrationRead> {
   const catalog = formCatalogQuery(input);
-  if (readings?.length) {
-    const { known, hit } = await runSnapshot(combine([catalog, storedReadingsQuery(readings)],
-      (known, [hit]) => ({ known, hit })));
-    assertUnusedReading(hit);
-    return known;
-  }
+  if (input.operationType === "scale" && input.readings?.length)
+    return combine([catalog, storedReadingsQuery(input.readings)], (known, [hit]) => ({ known, hit }));
   const no = input.operationType === "invoice" && cleanName(input.documentNo);
-  if (!no) return runSnapshot(catalog);
-  const fields = { id: recordsTable.id };
-  const duplicate = selectedRows(fields, db.select(fields).from(recordsTable)
-    .where(duplicateInvoiceFilter(no, excludeId)).orderBy(desc(recordsTable.id)).limit(1));
-  const { known, dup } = await runSnapshot(combine([catalog, duplicate], (known, [dup]) => ({ known, dup })));
-  if (dup)
-    throw new HttpError(409, `Bu Qaimə nömrəsi artıq mövcuddur (qeyd №${dup.id})`, { existingRecordId: dup.id });
-  return known;
+  if (!no) return combine([catalog], known => ({ known }));
+  const check = selectedRows({ id: recordsTable.id }, invoiceCheck(no, excludeId));
+  return combine([catalog, check], (known, [dup]) => ({ known, duplicate: dup?.id }));
 }
 
 export async function findDuplicateInvoice(
@@ -397,6 +408,10 @@ export async function findDuplicateInvoice(
   return row ?? null;
 }
 
+function invoiceLock(no: string) {
+  return sql`pg_advisory_xact_lock(hashtextextended(${"invoice:" + no.toLowerCase()}, 760033))`;
+}
+
 /**
  * Inside the transaction that stores a Qaimə: waits for any other transaction storing the same number, then looks again.
  * The check made before the transaction cannot see a record another request is just committing; this one can.
@@ -404,10 +419,9 @@ export async function findDuplicateInvoice(
 async function assertInvoiceNoFree(tx: Parameters<Parameters<typeof db.transaction>[0]>[0], documentNo: string, excludeId?: number): Promise<void> {
   const no = cleanName(documentNo);
   if (!no) return;
-  await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${"invoice:" + no.toLowerCase()}, 760033))`);
+  await tx.execute(sql`select ${invoiceLock(no)}`);
   const dup = await findDuplicateInvoice(no, excludeId, tx);
-  if (dup)
-    throw new HttpError(409, `Bu Qaimə nömrəsi artıq mövcuddur (qeyd №${dup.id})`, { existingRecordId: dup.id });
+  if (dup) rejectDuplicate(dup.id);
 }
 
 /**
@@ -447,14 +461,22 @@ export async function buildRecordValues(
   actor: User,
   rules = FIELD_RULES[input.operationType],
   excludeId?: number,
-  readings?: VerifiedReading[],
+  prepared?: RegistrationRead,
 ): Promise<{ record: RecordFormValues; lines: NewLine[]; vehicleId: number }> {
   const type = input.operationType;
   const direction = autoDirection(type, input.direction);
 
   // The operator may type the make when the vehicle card has none (or override it for this record).
   const typedMake = rules.vehicleMake === "absent" ? null : cleanName(input.vehicleMake);
-  const known = await prepareRecordCatalog(input, excludeId, readings);
+  const { known, hit, duplicate } = prepared ?? await runSnapshot(registrationQuery(input, excludeId));
+  if (duplicate != null) rejectDuplicate(duplicate);
+  assertUnusedReading(hit);
+  const units = input.lines.map((line): Unit | null => {
+    if (type === "machinery") return "pcs";
+    const unit = rules.unit === "absent" ? null : line.unit ?? null;
+    return type === "scale" && !unit ? "kg" : unit;
+  });
+  if (excludeId == null) await completeFormCatalog(input, known, actor.id, typedMake, units);
   const phone = cleanName(input.driverPhone);
   const [vehicle, driver, project] = await Promise.all([
     known.vehicle && (!typedMake || known.vehicle.make)
@@ -472,13 +494,9 @@ export async function buildRecordValues(
   let anyLineDocWeight = false;
   for (let i = 0; i < input.lines.length; i++) {
     const l = input.lines[i]!;
-    let unit: Unit | null = rules.unit === "absent" ? null : l.unit ?? null;
+    const unit = units[i]!;
     let quantity = rules.quantity === "absent" ? null : numOrNull(l.quantity);
-    if (type === "scale" && !unit) unit = "kg";
-    if (type === "machinery") {
-      unit = "pcs";
-      quantity = quantity ?? 1;
-    }
+    if (type === "machinery") quantity = quantity ?? 1;
     const product = known.products[i] ?? await resolveProduct(l.productId, l.productName, unit, actor.id);
     const docW = rules.documentWeightKg === "absent" ? null : numOrNull(l.documentWeightKg);
     if (docW !== null) {
@@ -909,6 +927,9 @@ export type CreateRecordOptions = {
   operatorForm?: boolean;
   /** Live settings read by the offline delivery check for this request only. */
   connection?: { scaleConfirmedAt: Date | null };
+  /** Internal, decoded from this form's authorized session query, never req.body. */
+  prepared?: RegistrationRead;
+  detail?: boolean;
   /** Journal the accepted API operation atomically, including its offline label if applicable. */
   journal?: { late: string };
 };
@@ -922,6 +943,14 @@ export async function createRecord(
   return (await createRecordWithCargo(input, actor, origin, options)).created;
 }
 
+export type RegistrationResult = {
+  created: RecordRow;
+  cargo: CargoLinkOutcome | null;
+  lineRows: RecordLineRow[];
+  frames: ScaleReadingRow[];
+  history: RecordVersionRow[];
+};
+
 /**
  * Creates a record and automatically opens/links a central warehouse cargo
  * in the same transaction. Legacy explicit choices remain supported for
@@ -933,7 +962,7 @@ export async function createRecordWithCargo(
   actor: User,
   origin?: PostRecordOrigin,
   options: CreateRecordOptions = {},
-): Promise<{ created: RecordRow; cargo: CargoLinkOutcome | null; lineRows: RecordLineRow[] }> {
+): Promise<RegistrationResult> {
   const isScale = input.operationType === "scale";
   // Asked first: without the confirmation nothing can be weighed, whatever the form says.
   if (isScale && !origin?.skipConnectionCheck) await requireConfirmedConnection(options.connection);
@@ -968,7 +997,7 @@ export async function createRecordWithCargo(
     if (gross && tare && gross.kg < tare.kg) throw new HttpError(400, "Brutto Taradan kiçik ola bilməz");
   }
 
-  const { record, lines } = await buildRecordValues(input, actor, rules, undefined, readings);
+  const { record, lines } = await buildRecordValues(input, actor, rules, undefined, options.prepared);
   // Use the resolved company names, including when the input only carries
   // a catalog ID. All roles allowed to create a record get automatic linking,
   // without granting them permission to relink arbitrary existing cargo.
@@ -976,9 +1005,9 @@ export async function createRecordWithCargo(
     const direction = automaticCargoDirection(record);
     if (direction) cargoChoice = { direction };
   }
-  const invoice = input.operationType === "invoice" && input.documentNo;
+  const invoice = input.operationType === "invoice" ? cleanName(input.documentNo) : null;
   const save = (exec: Pick<typeof db, "with">, receiptNo: string | null, opening?: OpeningCargo) =>
-    insertRegistration(exec, record, lines, actor, readings, receiptNo, origin, options.journal, opening);
+    insertRegistration(exec, record, lines, actor, readings, receiptNo, origin, options, invoice, opening);
   return storingReadings(readings, async () => {
     // One PostgreSQL statement is already atomic. Only start a multi-statement
     // transaction when a separate lock, number allocation or cargo link needs it.
@@ -987,11 +1016,14 @@ export async function createRecordWithCargo(
       return { ...saved, cargo: cargoUnread ? { linked: false as const, reason: cargoUnread } : null };
     }
     return db.transaction(async tx => {
-      if (invoice) await assertInvoiceNoFree(tx, invoice);
+      const openingCargo = cargoChoice && "direction" in cargoChoice ? cargoChoice.direction : null;
+      const priorLock = invoice ? invoiceLock(invoice) : undefined;
+      if (priorLock && !openingCargo) await tx.execute(sql`select ${priorLock}`);
       if (isScale && !input.exitAt && !origin) await assertNotOnSite(tx, record.plateNumber);
       const receiptNo = origin ? origin.receiptNo : isScale ? await nextReceiptNo(tx, new Date()) : null;
-      if (cargoChoice && "direction" in cargoChoice) {
-        const opening = await newCargoWrites(tx, savedId, cargoChoice.direction, actor, origin?.at);
+      if (openingCargo) {
+        const opening = await newCargoWrites(tx, savedId, openingCargo, actor, origin?.at,
+          { priorLock, journal: !!options.journal });
         return save(tx, receiptNo, opening);
       }
       const saved = await save(tx, receiptNo);
@@ -1012,9 +1044,11 @@ const savedId = sql<number>`(select id from saved)`;
 async function insertRegistration(
   exec: Pick<typeof db, "with">, record: RecordFormValues, lines: NewLine[], actor: User,
   readings: VerifiedReading[], receiptNo: string | null, origin: PostRecordOrigin | undefined,
-  journal: CreateRecordOptions["journal"], opening?: OpeningCargo,
+  { journal, detail }: CreateRecordOptions, invoice: string | null, opening?: OpeningCargo,
 ) {
   const writes = [];
+  let frames = sql<ScaleReadingRow[]>`'[]'::json`;
+  let history = sql<RecordVersionRow[]>`'[]'::json`;
   const gross = lastOfKind(readings, "gross");
   const tare = lastOfKind(readings, "tare");
   const grossKg = gross?.kg ?? null;
@@ -1028,9 +1062,14 @@ async function insertRegistration(
     writes.push(db.$with("registration_id").as(db.select({
       id: sql<number>`nextval(pg_get_serial_sequence('records','id'))::int`.as("id"),
     }).from(sql`(values (1)) as one(n)`)));
-    writes.push(db.$with("taken").as(db.insert(scaleReadingsTable).values(readings.map(r => ({
+    const taken = db.$with("taken").as(db.insert(scaleReadingsTable).values(readings.map(r => ({
       ...r, recordId: reserved, operatorId: actor.id, operatorName: actor.fullName,
-    }))).returning({ id: scaleReadingsTable.id, clientKey: scaleReadingsTable.clientKey })));
+    }))).returning());
+    writes.push(taken);
+    if (detail) {
+      const rows = selectedRows(getTableColumns(scaleReadingsTable), db.select().from(taken).orderBy(taken.id));
+      frames = rows.expression.mapWith(rows.decode);
+    }
   }
   const readingId = (r: VerifiedReading | null) =>
     r ? sql<number>`(select id from taken where client_key = ${r.clientKey})` : null;
@@ -1051,9 +1090,13 @@ async function insertRegistration(
       .map(([field, after]) => ({ field, before: null, after }));
     if (gross) changes.push({ field: "grossReading", before: null, after: describeReading(gross) });
     if (tare) changes.push({ field: "tareReading", before: null, after: describeReading(tare) });
-    writes.push(db.$with("first_version").as(db.insert(recordVersionsTable)
-      .values(versionFields(id, 1, "create", actor, changes, null, origin?.at))
-      .returning({ id: recordVersionsTable.id })));
+    const first = db.$with("first_version").as(db.insert(recordVersionsTable)
+      .values(versionFields(id, 1, "create", actor, changes, null, origin?.at)).returning());
+    writes.push(first);
+    if (detail && hasPermission(actor, "records.history")) {
+      const rows = selectedRows(getTableColumns(recordVersionsTable), db.select().from(first));
+      history = rows.expression.mapWith(rows.decode);
+    }
     if (journal) {
       const { operationType, plateNumber, documentNo } = record;
       const label = OPERATION_TYPE_LABELS[operationType];
@@ -1076,10 +1119,18 @@ async function insertRegistration(
   }
   if (opening) writes.push(...opening.writes);
   const fields = selectedRows(getTableColumns(recordsTable), db.select().from(saved));
+  // The previous statement acquired the invoice lock. At READ COMMITTED
+  // this new statement sees anyone we waited for, but a SELECT on records
+  // cannot see the sibling INSERT in the same CTE. On a race abort the
+  // transaction, including lines, cargo, numbering and journal, before COMMIT.
+  const duplicate = invoice ? sql<number | null>`(${invoiceCheck(invoice)})` : sql<null>`null`;
   const [result] = await exec.with(...writes).select({
     rows: fields.expression, lineRows: goods, cargo: opening?.result ?? sql<null>`null`,
+    frames, history, duplicate,
   }).from(saved);
-  return { created: fields.decode(result!.rows)[0]!, lineRows: result!.lineRows, cargo: result!.cargo };
+  if (result!.duplicate != null) rejectDuplicate(result!.duplicate);
+  return { created: fields.decode(result!.rows)[0]!, lineRows: result!.lineRows, cargo: result!.cargo,
+    frames: result!.frames, history: result!.history };
 }
 
 export function serializeCreated(record: RecordRow, lines: RecordLineRow[], actor: User) {

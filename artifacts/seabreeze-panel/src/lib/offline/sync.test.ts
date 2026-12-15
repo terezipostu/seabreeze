@@ -6,7 +6,7 @@
  */
 import { describe, test } from "node:test";
 import assert from "node:assert/strict";
-import type { OfflineOperation, OfflineOperationResult, RecordInput, TripRecord } from "@workspace/api-client-react";
+import type { OfflineOperation, OfflineOperationResult, RecordInput, TripRecord, RecordDetail } from "@workspace/api-client-react";
 import { addExitOp, addPrintOp, addRecordOp, listOps, numbersLeft, recordResult, storeRange } from "./queue";
 import { memoryStorage } from "./storage";
 import { canSendNow, sendNow, syncPass, toWire, type SendOutcome, type Sender } from "./sync";
@@ -106,6 +106,22 @@ describe("sending right away", () => {
     assert.equal(op!.state, "applied");
     assert.equal(op!.serverRecordId, 901);
     assert.equal(op!.settledAt, "2026-11-19T12:00:00.000Z");
+  });
+
+  test("the authorized card goes to the current caller, not into persistent offline storage", async () => {
+    const { s, makeKey } = await seeded();
+    const rec = (await addRecordOp(s, { user: rashad, record, at, makeKey }))!;
+    const detail = { id: 902, version: 1, history: [] } as unknown as RecordDetail;
+    const srv = server(wire => ({ kind: "result", result: {
+      clientKey: wire.clientKey, state: "applied", duplicate: false, recordId: 902,
+      receiptNo: rec.receiptNo!, reason: null, note: null, detail,
+    } }));
+    const saved = await sendNow(s, { deviceKey: DEVICE, send: srv.send, now }, rec);
+    assert.equal(saved.outcome, "applied");
+    assert.equal(saved.detail, detail);
+    const [stored] = await listOps(s);
+    assert.equal(stored?.serverRecordId, 902);
+    assert.equal("detail" in stored!, false);
   });
 
   test("no answer: the record stays kept with its number", async () => {

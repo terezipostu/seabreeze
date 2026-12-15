@@ -1,5 +1,5 @@
 // Local run (VS Code / Windows / macOS / Linux), outside Replit.
-//   node local/run.mjs indexes -> adds only the three panel read indexes
+//   node local/run.mjs indexes -> adds only the panel read indexes
 //   node local/run.mjs setup   -> creates the tables in the database from DATABASE_URL
 //   node local/run.mjs dev     -> starts the API server and the panel
 //   node local/run.mjs built   -> starts the API and the compiled local panel

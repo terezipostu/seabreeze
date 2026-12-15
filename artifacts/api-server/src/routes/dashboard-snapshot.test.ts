@@ -29,7 +29,7 @@ const scale = `/dashboard/summary?${range}`;
 const construction = `/dashboard/construction?${range}`;
 const cargo = `/cargo/overview?${range}&page=1`;
 const identities = {
-  root: "super_admin", boss: "manager", director: "top_manager", excel: "op_excel", first: "op_1c", second: "op_1c", store: "site_storekeeper",
+  root: "super_admin", admin: "admin", boss: "manager", director: "top_manager", excel: "op_excel", first: "op_1c", second: "op_1c", store: "site_storekeeper",
 } as const;
 type Account = keyof typeof identities;
 const cookies = new Map<Account, string>();
@@ -633,6 +633,83 @@ test("fast registration returns the persisted goods in order and preserves the d
   const duplicate = await submit("fast-1");
   assert.equal(duplicate.status, 409);
   assert.equal((await duplicate.json() as { existingRecordId: number }).existingRecordId, created.id);
+});
+
+test("ordinary save returns exactly the authorized card including the first version, cargo and repeated products", async () => {
+  const post = (account: Account, documentNo: string, detail = true) => fetch(base + "/records", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", cookie: cookies.get(account)!,
+      ...(detail && { "X-SB-Record-Detail": "1" }) },
+    body: JSON.stringify({ operationType: "invoice", direction: "in", entryAt: new Date(), plateNumber: "10-AA-884",
+      vehicleMake: "KamAZ", driverName: "New driver", senderCompanyName: "New sender", receiverCompanyName: "Mərkəzi Anbar",
+      projectName: "Casino", documentNo, lines: [
+        { productName: "New material", quantity: 1, unit: "ton" },
+        { productName: "new Material", quantity: 500, unit: "kg" },
+      ] }),
+  });
+  for (const account of ["excel", "admin", "root"] as const) {
+    process.env.SEABREEZE_QUERY_SNAPSHOT = "1";
+    const before = reads;
+    const response = await post(account, "SAVE-" + account);
+    const card = await response.json() as { id: number; history: unknown[]; lines: { productId: number }[] };
+    assert.equal(response.status, 201, JSON.stringify(card));
+    assert.equal(reads - before, account === "excel" ? 3 : 2, "session, optional catalog batch, transaction");
+    assert.ok(card.lines[0]?.productId);
+    assert.equal(card.lines[0].productId, card.lines[1]?.productId);
+    assert.equal(card.history.length, account === "admin" ? 1 : 0);
+    assert.deepEqual(card, await compare("/records/" + card.id, account));
+    const links = await pool.query("select details from activity_log where record_id=$1 and action='cargo.link'", [card.id]);
+    assert.equal(links.rowCount, account === "root" ? 0 : 1);
+    if (account !== "root") assert.equal(links.rows[0].details.opened, true);
+  }
+  assert.equal((await post("first", "SAVE-no-access")).status, 403);
+  assert.equal((await post("boss", "SAVE-no-access")).status, 403);
+  const basic = await post("excel", "SAVE-basic", false);
+  assert.equal(basic.status, 201);
+  assert.equal("history" in (await basic.json() as object), false);
+  const duplicate = await post("excel", "save-basic");
+  assert.equal(duplicate.status, 409);
+  assert.equal("history" in (await duplicate.json() as object), false);
+});
+
+test("fast weighbridge delivery checks owner and readings and never reuses a creation snapshot on replay", async () => {
+  const { stableGrossHex } = await import("@workspace/scale/testing");
+  const { confirmConnection } = await import("../lib/scale-connection");
+  const { issueReceiptRange } = await import("../lib/offline");
+  const [admin] = await db.select().from(usersTable).where(eq(usersTable.id, ids.get("admin")!));
+  await confirmConnection({ rawHex: stableGrossHex(25000), weightKg: 25000 }, admin!);
+  const deviceKey = "fast-registration-test-device";
+  const block = await issueReceiptRange(deviceKey, "fast-registration-test-block", admin!);
+  const send = (account: Account, payload: unknown) => fetch(base + "/offline/operations", {
+    method: "POST", headers: { "Content-Type": "application/json", "X-SB-Record-Detail": "1", cookie: cookies.get(account)! },
+    body: JSON.stringify(payload),
+  });
+  for (const [i, account] of (["first", "admin"] as const).entries()) {
+    process.env.SEABREEZE_QUERY_SNAPSHOT = "1";
+    const entryAt = new Date();
+    const payload = { deviceKey, kind: "record", userId: ids.get(account), onConflict: "reject", occurredAt: entryAt,
+      clientKey: "fast-registration-record-" + i, receiptNo: date.slice(2, 4) + "-" + String(block.from + i).padStart(6, "0"),
+      record: { operationType: "scale", direction: "in", plateNumber: "10-AA-885", entryAt,
+        driverName: "Test weigh driver", senderCompanyName: "Test weigh sender", projectName: "Test weigh site",
+        receiverCompanyName: "SeaBreeze Construction", lines: [{ productName: "Weighed item" }],
+        readings: [{ kind: "gross", clientKey: "fast-registration-gross-" + i, readAt: entryAt,
+          rawHex: stableGrossHex(22000), weightKg: 22000 }] } };
+    const refused = await send("second", payload);
+    assert.equal(refused.status, 409);
+    assert.equal((await refused.json() as {code: string}).code, "wrong_account");
+    const before = reads;
+    const response = await send(account, payload);
+    const body = await response.json() as { recordId: number; detail: { readings: { rawHex: string | null }[] } };
+    assert.equal(response.status, 200, JSON.stringify(body));
+    assert.equal(reads - before, i ? 2 : 3);
+    assert.deepEqual(body.detail, await compare("/records/" + body.recordId, account));
+    assert.equal(body.detail.readings[0]?.rawHex != null, account === "admin");
+    const replay = await send(account, payload);
+    const duplicate = await replay.json() as { duplicate: boolean; recordId: number };
+    assert.equal(duplicate.duplicate, true);
+    assert.equal(duplicate.recordId, body.recordId);
+    assert.equal("detail" in duplicate, false);
+  }
 });
 
 test("the next read respects role, bot link, device, active flag and expiration changes", async () => {

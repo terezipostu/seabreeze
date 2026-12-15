@@ -184,10 +184,11 @@ test("rapid desk entries keep the invoice guard, one audit row and one numbered 
     assert.equal(lineRows[0]?.recordId, created.id);
     const { rows } = await pool.query(`select
       (select count(*)::int from activity_log where record_id = $1 and action = 'record.create') as journal,
+      (select count(*)::int from activity_log where record_id = $1 and action = 'cargo.link' and entity_id = $2) as cargo_journal,
       (select count(*)::int from record_versions where record_id = $1 and version = 1) as versions,
       (select count(*)::int from warehouse_cargo_records where record_id = $1 and cargo_id = $2) as links`,
       [created.id, cargo.cargo.id]);
-    assert.deepEqual(rows, [{ journal: 1, versions: 1, links: 1 }]);
+    assert.deepEqual(rows, [{ journal: 1, cargo_journal: 1, versions: 1, links: 1 }]);
   }
   assert.equal(numbers.size, 3);
 });

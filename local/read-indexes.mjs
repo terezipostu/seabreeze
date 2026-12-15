@@ -4,6 +4,7 @@ import { createRequire } from "node:module";
 // Keep the definitions aligned with lib/db/src/schema. PostgreSQL builds them
 // one at a time, outside a transaction, while the application can keep writing.
 const indexes = [
+  ["records_doc_lower_id_idx", "records", "lower(document_no), id"],
   ["records_effective_at_id_idx", "records", "COALESCE(entry_at, exit_at, operation_date, created_at), id"],
   ["hauling_operations_latest_idx", "hauling_operations", "day DESC, unloaded_at DESC NULLS LAST, id DESC"],
   ["warehouse_cargo_date_number_idx", "warehouse_cargo", "created_at, number"],

@@ -150,6 +150,8 @@ type Reader = Pick<User, "role" | "botNumberId">;
 export type SessionRead = {
   permissions: Permission[];
   matches?: (user: Reader) => boolean;
+  /** A delivery must belong to the account of this exact session. */
+  ownerId?: number;
   query: SummaryQuery<unknown>;
 };
 type Plan = (req: Request, sid: string) => SessionRead | SessionRead[] | undefined;
@@ -178,6 +180,7 @@ function guardedProjection(req: Request, plan: SessionRead) {
   const allowed = and(
     eq(usersTable.isActive, true),
     sessionAccountMatches(user => permittedRead(plan, user)),
+    plan.ownerId == null ? undefined : eq(usersTable.id, plan.ownerId),
     or(
       eq(usersTable.deviceApproval, false),
       inArray(usersTable.role, roles.filter(role => !gateApplies({ role, deviceApproval: true }))),
@@ -196,7 +199,7 @@ function guardedProjection(req: Request, plan: SessionRead) {
  * profile. A session that fails the check is simply not a session — the
  * request is treated as anonymous.
  */
-export function attachUser(planFor: Plan): RequestHandler {
+export function attachUser(planFor: Plan, prepareWrite?: Plan): RequestHandler {
   return async (req, res, next) => {
     // Public probes return no account-specific information. A browser may
     // still send a session cookie on every connectivity check.
@@ -225,7 +228,8 @@ export function attachUser(planFor: Plan): RequestHandler {
         const opening = localConnection.take();
         if (opening) await opening;
       }
-      const planned = req.method === "GET" ? planFor(req, sid) : undefined;
+      const planned = req.method === "GET" ? planFor(req, sid)
+        : req.method === "POST" ? prepareWrite?.(req, sid) : undefined;
       const plans = Array.isArray(planned) ? planned : planned ? [planned] : [];
       const project = () => plans.length === 1 ? guardedProjection(req, plans[0]!)
         : sql`json_build_array(${sql.join(plans.map(p => guardedProjection(req, p)), sql`, `)})`;
@@ -274,10 +278,11 @@ export function attachUser(planFor: Plan): RequestHandler {
           // Only the matched handler decodes the authorized result.
           if (row.snapshot != null) {
             const values = plans.length === 1 ? [row.snapshot] : row.snapshot as unknown[];
-            const reads = plans.flatMap((plan, i) => values[i] != null && permittedRead(plan, row.user)
+            const reads = plans.flatMap((plan, i) => values[i] != null && (plan.ownerId == null || plan.ownerId === row.user.id) && permittedRead(plan, row.user)
               ? [() => plan.query.decode(values[i])] : []);
             if (reads.length) {
-              res.locals.summary = reads[0];
+              if (req.method === "POST") res.locals.registration = reads[0];
+              else res.locals.summary = reads[0];
               if (restoring) res.locals.dashboardReads = reads;
             }
           }

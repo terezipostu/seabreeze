@@ -1,7 +1,7 @@
 import { useCompanyNames } from "@/lib/writing/scale-companies";
 import { isWritingChange, writing } from "@/components/sb/writing-assist";
 import { DateTimeField } from "@/components/sb/date-time-field";
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { Link, useLocation, useSearch } from "wouter";
 import { useForm, useFieldArray, useWatch } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -12,7 +12,7 @@ import {
   getCheckDuplicateDocumentQueryKey, getListCompaniesQueryKey,
   getListDriversQueryKey, getListOnSiteVehiclesQueryKey, getListProductsQueryKey, getListProjectsQueryKey,
   getLookupVehicleQueryKey, getListVehicleMakesQueryKey, useListVehicleMakes, useCheckDuplicateDocument, useCreateRecord, useListDrivers, useListOnSiteVehicles, useListProducts,
-  useListProjects, useLookupVehicle, type Direction, type OperationType, type RecordInput, type Unit,
+  useListProjects, useLookupVehicle, type Direction, type OperationType, type RecordInput, type TripRecord, type Unit,
 } from "@workspace/api-client-react";
 import { Form } from "@/components/ui/form";
 import { useToast } from "@/hooks/use-toast";
@@ -29,7 +29,7 @@ import { useRegistrationTemplates } from "@/lib/registration-templates";
 import { scaleProjectIndex, templateIndex } from "@/lib/registration-template-search";
 import { type TakenReading } from "@/lib/scale";
 import { applyNameCapitals } from "@/lib/person-name";
-import { useLocalTrips, useOffline } from "@/lib/offline/hooks";
+import { useOnline, useTripIndicators } from "@/lib/offline/hooks";
 import { mergeOnSite, normalizePlate } from "@/lib/offline/local-trip";
 import { offline } from "@/lib/offline/runtime";
 import { prepareRecord } from "@/lib/open-record";
@@ -237,16 +237,19 @@ export default function RecordNew() {
   // ---------- without connection ----------
   // A weighbridge record is written to this computer first and sent from there, so it is not lost when the
   // server cannot be reached. The other documents are only ever written with the server.
-  const { online } = useOffline();
+  const online = useOnline();
   const [keeping, setKeeping] = useState(false);
   const docOffline = !online && op !== "scale";
   // The look-up above needs the server. Without it the list this computer has still tells that the truck is on site.
-  const trips = useLocalTrips();
+  // The plate warning needs only trip identity and state. Share the shell's
+  // queue projection instead of resolving every kept trip against all catalogs.
+  const trips = useTripIndicators(op === "scale");
   const onSite = useListOnSiteVehicles({ query: { queryKey: getListOnSiteVehiclesQueryKey(), enabled: false } });
   const typedPlate = normalizePlate(watch.plateNumber ?? "");
-  const knownOnSite = !openRecord && op === "scale" && typedPlate.length >= 2 && (onSite.data || trips.length)
-    ? mergeOnSite(onSite.data, onSite.dataUpdatedAt, trips).some((x) => x.record.plateNumber === typedPlate)
-    : false;
+  const plates = useMemo(() => op === "scale"
+    ? new Set(mergeOnSite(onSite.data, onSite.dataUpdatedAt, trips).map(x => x.record.plateNumber))
+    : null, [op, onSite.data, onSite.dataUpdatedAt, trips]);
+  const knownOnSite = !openRecord && typedPlate.length >= 2 && plates?.has(typedPlate);
 
   // ---------- duplicate doc ----------
   const [dupDoc, setDupDoc] = useState("");
@@ -257,8 +260,15 @@ export default function RecordNew() {
     ? (dupDoc === currentDoc && dup.data?.exists ? dup.data.record?.id ?? null : serverDupId)
     : null;
 
-  const create = useCreateRecord();
+  const create = useCreateRecord({ request: { headers: { "X-SB-Record-Detail": "1" } } });
   // A second click or Ctrl+Enter before the screen has redrawn must not send the same record twice.
+  // An offline delivery can finish after navigation or an account change.
+  // Never populate another session's cache or redirect its current screen.
+  const activeForm = useRef(false);
+  useLayoutEffect(() => {
+    activeForm.current = true;
+    return () => { activeForm.current = false; };
+  }, [session.user.id]);
   const sending = useRef(false);
   const nextEdited = useRef(false);
   const saving = create.isPending || keeping;
@@ -419,15 +429,17 @@ export default function RecordNew() {
       }
     };
     const queued = (key: string, receipt?: string | null) => {
+      if (!activeForm.current) return;
       if (after !== "next") return go(`/waiting/${key}`);
       setLastSaved(null);
       setWaiting({ key, receipt: receipt ?? "" });
       nextReady();
     };
-    const saved = (id: number) => {
+    const saved = (id: number, detail?: TripRecord) => {
+      if (!activeForm.current) return;
       // Never refetch the duplicate check for the number just saved.
       void refreshScale(qc, "none");
-      if (after !== "next") void prepareRecord(qc, id);
+      if (after !== "next") void prepareRecord(qc, id, detail?.createdById === session.user.id ? detail : undefined);
       refreshNavigation(qc);
       for (const k of [getListCompaniesQueryKey(), getListProjectsQueryKey(), getListProductsQueryKey(), getListDriversQueryKey()]) {
         void qc.invalidateQueries({ queryKey: [k[0]], refetchType: "none" });
@@ -464,7 +476,7 @@ export default function RecordNew() {
       setFormError(message);
     };
     const direct = () =>
-      create.mutate({ data }, { onSuccess: (rec) => saved(rec.id), onError: (e) => refused(apiErrorMessage(e), (e as { data?: unknown }).data) });
+      create.mutate({ data }, { onSuccess: (rec) => saved(rec.id, rec), onError: (e) => refused(apiErrorMessage(e), (e as { data?: unknown }).data) });
 
     if (op !== "scale") return direct();
 
@@ -473,7 +485,7 @@ export default function RecordNew() {
       setKeeping(false);
       switch (res.kind) {
         case "saved":
-          if (res.recordId != null) return saved(res.recordId);
+          if (res.recordId != null) return saved(res.recordId, res.detail);
           return queued(res.op.clientKey, res.op.receiptNo);
         case "kept":
           toast({ title: t("off.new.kept", { no: res.op.receiptNo ?? "" }), description: t(res.why === "offline" ? "off.new.keptText" : res.why === "account" ? "off.new.accountText" : "off.new.queuedText") });

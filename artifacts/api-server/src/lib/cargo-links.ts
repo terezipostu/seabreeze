@@ -1,6 +1,7 @@
 import { eq, getTableColumns, sql, type SQL } from "drizzle-orm";
 import {
   db,
+  activityLogTable,
   warehouseCargoTable,
   warehouseCargoRecordsTable,
   warehouseCargoHistoryTable,
@@ -67,10 +68,14 @@ export function readCargoChoice(
  * opened; taken inside the transaction that stores the cargo, one at a time,
  * so a cargo that is not stored uses no number.
  */
-async function lockedNumberQuery(tx: Tx) {
+async function lockedNumberQuery(tx: Tx, priorLock?: SQL) {
   // Acquire the lock in a separate statement. The following read must see
   // any cargo committed while waiting for the lock.
-  await tx.execute(sql`select pg_advisory_xact_lock(760033)`);
+  // When both locks are needed, PostgreSQL must acquire the invoice lock
+  // first. The volatile subquery cannot be flattened into the outer SELECT.
+  await tx.execute(priorLock
+    ? sql`select pg_advisory_xact_lock(760033) from (select ${priorLock}) as invoice_lock`
+    : sql`select pg_advisory_xact_lock(760033)`);
   return sql<number>`(select coalesce(max(${warehouseCargoTable.number}), 0)::int + 1 from ${warehouseCargoTable})`;
 }
 
@@ -127,16 +132,28 @@ function linkWrites(recordId: number | SQL<number>, cargoId: number | SQL<number
 
 /** Hold the same numbering lock as imports and the bot. The caller executes
  * the cargo, link and journal CTEs in the next statement of this transaction. */
-export async function newCargoWrites(tx: Tx, recordId: number | SQL<number>, direction: CargoDirection, actor: User, at?: Date) {
+export async function newCargoWrites(tx: Tx, recordId: number | SQL<number>, direction: CargoDirection, actor: User, at?: Date,
+  registration?: { priorLock?: SQL; journal: boolean }) {
   const opened = db.$with("opened_cargo").as(db.insert(warehouseCargoTable).values({
-    number: await lockedNumberQuery(tx), direction, origin: "panel",
+    number: await lockedNumberQuery(tx, registration?.priorLock), direction, origin: "panel",
     openedByName: actor.role === "super_admin" ? null : actor.fullName,
     ...(at ? { createdAt: at } : {}),
   }).returning());
   const cargoId = sql<number>`(select id from opened_cargo)`;
   const rows = selectedRows(getTableColumns(warehouseCargoTable), db.select().from(opened));
+  const writes = [];
+  writes.push(opened, ...linkWrites(recordId, cargoId, actor, at, direction));
+  if (registration?.journal && actor.role !== "super_admin") {
+    const number = sql`(select number from opened_cargo)`;
+    writes.push(db.$with("cargo_journal").as(db.insert(activityLogTable).values({
+      actorId: actor.id, actorName: actor.fullName, actorRole: actor.role,
+      action: "cargo.link", entityType: "cargo", entityId: cargoId, recordId,
+      summary: sql`'Qeyd №' || ${recordId}::text || ' yükə bağlandı: Yük №' || ${number}::text || ' (yeni açıldı)'`,
+      details: sql`jsonb_build_object('cargoNumber', ${number}, 'opened', true)`,
+    }).returning({ id: activityLogTable.id })));
+  }
   return {
-    writes: [opened, ...linkWrites(recordId, cargoId, actor, at, direction)],
+    writes,
     result: rows.expression.mapWith((value): CargoLinkOutcome =>
       ({ linked: true, cargo: rows.decode(value)[0]!, opened: true })),
     opened,

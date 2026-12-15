@@ -138,6 +138,7 @@ export const recordsTable = pgTable(
     index("records_exit_idx").on(t.exitAt),
     index("records_plate_idx").on(t.plateNumber),
     index("records_doc_idx").on(t.documentNo),
+    index("records_doc_lower_id_idx").on(sql`lower(${t.documentNo})`, t.id),
     index("records_status_idx").on(t.status),
     index("records_type_idx").on(t.operationType),
     index("records_created_by_idx").on(t.createdById),

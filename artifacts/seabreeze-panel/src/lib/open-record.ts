@@ -1,15 +1,27 @@
 import { useEffect } from "react";
 import { useQueryClient, type QueryClient } from "@tanstack/react-query";
-import { getGetRecordQueryOptions, useGetRecord } from "@workspace/api-client-react";
+import { getGetRecordQueryOptions, useGetRecord, type RecordDetail, type TripRecord } from "@workspace/api-client-react";
 
 // Only a click or a successful save starts a read. If it finishes before
 // the route mounts, reuse that exact result once. Invalidation, a new
 // response or clearing the client replaces the state object automatically.
 const arrivals = new WeakSet<object>();
 
-export async function prepareRecord(client: QueryClient, id: number) {
+// A successful create can return the complete authorized card. A queued
+// receipt, a duplicate delivery or an older API still needs the ordinary GET.
+function isDetail(row: TripRecord | undefined, id: number): row is RecordDetail {
+  return row?.id === id && row.version === 1 && "history" in row && Array.isArray(row.history)
+    && "readings" in row && Array.isArray(row.readings) && "receiptPrints" in row && Array.isArray(row.receiptPrints)
+    && "correctionRequests" in row && Array.isArray(row.correctionRequests) && "cargo" in row && "source" in row;
+}
+
+export async function prepareRecord(client: QueryClient, id: number, created?: TripRecord) {
   const options = getGetRecordQueryOptions(id);
-  await client.prefetchQuery({ ...options, retry: false });
+  if (isDetail(created, id) && !client.getQueryState(options.queryKey)) {
+    client.setQueryData(options.queryKey, created);
+  } else {
+    await client.prefetchQuery({ ...options, retry: false });
+  }
   const query = client.getQueryCache().find({ queryKey: options.queryKey });
   if (query && !query.getObserversCount() && query.state.status === "success")
     arrivals.add(query.state);

@@ -97,10 +97,10 @@ export async function requireConfirmedConnection(settings?: { scaleConfirmedAt: 
   if (!(settings ?? await getSettings()).scaleConfirmedAt) throw new HttpError(400, CONNECTION_NOT_CONFIRMED);
 }
 
-export function storedReadingsQuery(readings: VerifiedReading[]) {
+export function storedReadingsQuery(readings: Pick<VerifiedReading, "clientKey">[]) {
   const fields = { recordId: scaleReadingsTable.recordId };
   return selectedRows(fields, db.select(fields).from(scaleReadingsTable)
-    .where(inArray(scaleReadingsTable.clientKey, readings.map(r => r.clientKey))).limit(1));
+    .where(inArray(scaleReadingsTable.clientKey, readings.map(r => r.clientKey.trim()))).limit(1));
 }
 
 export function assertUnusedReading(hit?: { recordId: number }) {

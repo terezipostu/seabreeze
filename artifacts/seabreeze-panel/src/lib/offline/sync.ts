@@ -19,12 +19,12 @@
  * wrong — the tabs of one browser share the session, so while this tab still
  * shows one operator, another tab may have signed the next one in.
  */
-import type { OfflineOperation, OfflineOperationResult } from "@workspace/api-client-react";
+import type { OfflineOperation, OfflineOperationResult, RecordDetail } from "@workspace/api-client-react";
 import { dropRefused, listOps, noteRefusal, recordResult } from "./queue";
 import type { OfflineOp, OfflineStorage } from "./types";
 
 export type SendOutcome =
-  | { kind: "result"; result: OfflineOperationResult }
+  | { kind: "result"; result: OfflineOperationResult & { detail?: RecordDetail } }
   /** No answer: no internet, the server is down, or it took too long. */
   | { kind: "network" }
   /** The session is over: the user has to sign in again. */
@@ -67,7 +67,7 @@ export function canSendNow(ops: readonly OfflineOp[], op: OfflineOp): boolean {
 }
 
 export type NowResult =
-  | { outcome: "applied" | "closed"; op: OfflineOp }
+  | { outcome: "applied" | "closed"; op: OfflineOp; detail?: RecordDetail }
   /** Stays on this computer; `why` says what was in the way. */
   | { outcome: "kept"; why: "offline" | "auth" | "account" | "server" }
   /** The server refused it and nothing was stored anywhere. */
@@ -85,7 +85,7 @@ export async function sendNow(s: OfflineStorage, d: SyncDeps, op: OfflineOp): Pr
     return { outcome: "rejected", status: out.status, message: out.message, data: out.data };
   }
   const next = await recordResult(s, op.clientKey, out.result, d.now());
-  return next?.state === "pending" ? { outcome: "kept", why: "server" } : { outcome: next?.state === "closed" ? "closed" : "applied", op: next ?? op };
+  return next?.state === "pending" ? { outcome: "kept", why: "server" } : { outcome: next?.state === "closed" ? "closed" : "applied", op: next ?? op, ...(out.result.detail && { detail: out.result.detail }) };
 }
 
 export type PassResult = {

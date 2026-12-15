@@ -301,3 +301,84 @@ export function formCatalogQuery(input: RecordInput) {
           ? { id: p.id, name: official } : undefined };
     });
 }
+
+type FormCatalog = ReturnType<ReturnType<typeof formCatalogQuery>["decode"]>;
+
+/**
+ * Complete only free-text misses from a validated form. Existing IDs, old
+ * aliases, edits to a driver/vehicle and concurrent conflicts still go
+ * through the ordinary resolvers. All names belong to this request alone.
+ */
+export async function completeFormCatalog(input: RecordInput, known: FormCatalog, by: number,
+  make: string | null, units: (Unit | null)[]): Promise<void> {
+  const plate = !known.vehicle && normalizePlate(input.plateNumber);
+  const driver = !known.driver && !input.driverId && cleanName(input.driverName);
+  const project = !known.project && !input.projectId && cleanName(input.projectName);
+  const companies = [
+    !known.sender && !input.senderCompanyId && cleanName(input.senderCompanyName),
+    !known.receiver && !input.receiverCompanyId && cleanName(input.receiverCompanyName),
+  ].map(name => name || null);
+  const products = input.lines.flatMap((line, i) => {
+    const name = !line.productId && !known.products[i] && cleanName(line.productName);
+    return name ? [{ i, name, unit: units[i] }] : [];
+  });
+  if (!plate && !driver && !project && !companies.some(Boolean) && !products.length) return;
+
+  // Use PostgreSQL's case folding, including on repeated materials. Preserve
+  // the first spelling and default unit, and return the ID for every slot.
+  const writes = [];
+  const fields = [];
+  if (plate) {
+    writes.push(sql`v as (insert into ${vehiclesTable} (plate_number, make, created_by_id)
+      values (${plate}, ${make}, ${by}) on conflict do nothing returning id, plate_number as "plateNumber", make)`);
+    fields.push(sql`(select row_to_json(v) from v) as vehicle`);
+  }
+  if (driver) {
+    writes.push(sql`d as (insert into ${driversTable} (full_name, phone, created_by_id)
+      select ${driver}::text, ${cleanName(input.driverPhone)}::text, ${by}::int
+      where not exists (select 1 from ${driversTable} where lower(full_name) = lower(${driver}))
+      returning id, full_name as name, phone)`);
+    fields.push(sql`(select row_to_json(d) from d) as driver`);
+  }
+  if (project) {
+    const name = scaleProjectName(project);
+    writes.push(sql`p as (insert into ${projectsTable} (name, created_by_id)
+      select ${name}::text, ${by}::int where not exists (select 1 from ${projectsTable} where lower(name) = lower(${name}))
+      on conflict do nothing returning id, name)`);
+    fields.push(sql`(select row_to_json(p) from p) as project`);
+  }
+  if (companies.some(Boolean)) {
+    writes.push(sql`parties as (select name, pos from jsonb_array_elements_text(${JSON.stringify(companies)}::jsonb)
+        with ordinality as names(name, pos) where name is not null),
+      c as (insert into ${companiesTable} (name, created_by_id)
+        select distinct on (lower(name)) name, ${by}::int from parties
+        where not exists (select 1 from ${companiesTable} x where lower(x.name) = lower(parties.name))
+        order by lower(name), pos on conflict do nothing returning id, name)`);
+    fields.push(sql`(select json_object_agg(parties.pos, row_to_json(c)) from parties join c
+      on lower(c.name) = lower(parties.name)) as companies`);
+  }
+  if (products.length) {
+    writes.push(sql`materials as (select * from jsonb_to_recordset(${JSON.stringify(products)}::jsonb)
+        as names(i int, name text, unit "unit")),
+      g as (insert into ${productsTable} (name, default_unit, created_by_id)
+        select distinct on (lower(name)) name, unit, ${by}::int from materials
+        where not exists (select 1 from ${productsTable} x where lower(x.name) = lower(materials.name))
+        order by lower(name), i on conflict do nothing returning id, name)`);
+    fields.push(sql`(select json_object_agg(materials.i, row_to_json(g)) from materials join g
+      on lower(g.name) = lower(materials.name)) as products`);
+  }
+  const { rows: [added] } = await db.execute<{
+    vehicle?: FormCatalog["vehicle"]; driver?: FormCatalog["driver"]; project?: FormCatalog["project"];
+    companies?: Record<number, NonNullable<Resolved>>; products?: Record<number, NonNullable<Resolved>>;
+  }>(sql`with ${sql.join(writes, sql`, `)} select ${sql.join(fields, sql`, `)}`);
+  if (!added) return;
+  if (added.vehicle) known.vehicle = added.vehicle;
+  if (added.driver) known.driver = added.driver;
+  if (added.project) known.project = added.project;
+  if (added.companies?.[1]) known.sender = added.companies[1];
+  if (added.companies?.[2]) known.receiver = added.companies[2];
+  for (const { i } of products) {
+    const row = added.products?.[i];
+    if (row) known.products[i] = row;
+  }
+}

@@ -57,7 +57,7 @@ import {
   selectFinalWeights,
   logReceiptPrint,
 } from "../lib/records";
-import { recordDetailQuery } from "../lib/record-detail";
+import { createdRecordDetail, recordDetailQuery } from "../lib/record-detail";
 import { logCargoLink } from "../lib/cargo-links";
 import { streamRecordsXlsx } from "../lib/excel";
 import { loadRecordSource } from "../lib/imports";
@@ -137,11 +137,14 @@ router.post("/records", requirePermission("records.create.scale", "records.creat
     return;
   }
   try {
-    const { created, cargo, lineRows } = await createRecordWithCargo(parsed.data, req.user!, undefined, {
-      operatorForm: true, journal: { late: "" },
+    const detail = req.get("X-SB-Record-Detail") === "1";
+    const result = await createRecordWithCargo(parsed.data, req.user!, undefined, {
+      operatorForm: true, detail, prepared: res.locals.registration?.(), journal: { late: "" },
     });
-    if (cargo) await logCargoLink(req.user!, created.id, cargo);
-    res.status(201).json(CreateRecordResponse.parse(serializeCreated(created, lineRows, req.user!)));
+    const { created, lineRows, cargo } = result;
+    if (cargo && !(cargo.linked && cargo.opened)) await logCargoLink(req.user!, created.id, cargo);
+    const card = detail ? createdRecordDetail(result, req.user!) : undefined;
+    res.status(201).json(card ?? CreateRecordResponse.parse(serializeCreated(created, lineRows, req.user!)));
   } catch (err) {
     if (!sendError(res, err)) throw err;
   }

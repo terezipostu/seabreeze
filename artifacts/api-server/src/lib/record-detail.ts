@@ -5,11 +5,29 @@ import {
   warehouseCargoRecordsTable as link, warehouseCargoTable as cargo,
 } from "@workspace/db";
 import { combine, runSnapshot, selectedRows } from "./summary-query";
-import { recordRowsQuery } from "./records";
+import { canSeeRecord, recordRowsQuery, serializeCreated, type RegistrationResult } from "./records";
 import { formatReadings } from "./readings";
 import { formatCorrection } from "./corrections";
 import { serializeRecordCargo } from "./cargo";
-import type { Permission } from "./permissions";
+import { hasPermission, type Permission } from "./permissions";
+import type { User } from "@workspace/db";
+import { GetRecordResponse } from "@workspace/api-zod";
+
+// Only brand-new records can use RETURNING. A replay, an older server or
+// a client opening a record later must use the normal authorized GET.
+export function createdRecordDetail(result: RegistrationResult, actor: User) {
+  const { created, lineRows, frames, history, cargo } = result;
+  if (!hasPermission(actor, "records.view") || !canSeeRecord(actor, created)) return;
+  const response = GetRecordResponse.safeParse({
+    ...serializeCreated(created, lineRows, actor),
+    source: null, receiptPrints: [], correctionRequests: [],
+    readings: formatReadings(created, frames, hasPermission(actor, "scale.configure")),
+    history: hasPermission(actor, "records.history") ? history : [],
+    cargo: cargo?.linked && hasPermission(actor, "cargo.view") ? serializeRecordCargo(cargo.cargo) : null,
+  });
+  // An optional projection must never turn a committed save into a failure.
+  return response.success ? response.data : undefined;
+}
 
 /** One statement and one consistent snapshot. Keep one-to-many relations
  * separate: joining lines to readings, prints and history multiplies rows. */

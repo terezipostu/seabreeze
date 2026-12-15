@@ -14,7 +14,7 @@ import { affected } from "../live-updates";
 import { onlineManager, type QueryClient } from "@tanstack/react-query";
 import {
   getGetMeQueryKey, requestReceiptRange, submitOfflineOperation,
-  type AuthSession, type OfflineOperation, type RecordExit, type RecordInput,
+  type AuthSession, type OfflineOperation, type RecordExit, type RecordInput, type RecordDetail,
 } from "@workspace/api-client-react";
 import { t } from "@/i18n";
 import { scaleLink } from "@/lib/scale";
@@ -46,7 +46,7 @@ export type { SessionUser };
 
 export type ActionResult =
   /** Saved on the server. */
-  | { kind: "saved"; op: OfflineOp; recordId: number | null }
+  | { kind: "saved"; op: OfflineOp; recordId: number | null; detail?: RecordDetail }
   /** Stays on this computer and is sent later. `offline` — the server cannot be reached; `later` — it waits its turn or for the session. */
   /** `account`: it waits until the account that made it is the one signed in. */
   | { kind: "kept"; op: OfflineOp; why: "offline" | "later" | "account" }
@@ -364,7 +364,8 @@ class OfflineRuntime {
 
   private send = async (wire: OfflineOperation): Promise<SendOutcome> => {
     try {
-      const result = await timed(SEND_TIMEOUT_MS, (signal) => submitOfflineOperation(wire, { signal }));
+      const headers = wire.kind === "record" && wire.onConflict === "reject" ? { "X-SB-Record-Detail": "1" } : undefined;
+      const result = await timed(SEND_TIMEOUT_MS, (signal) => submitOfflineOperation(wire, { signal, headers }));
       net.reportSuccess();
       return { kind: "result", result };
     } catch (e) {
@@ -472,7 +473,7 @@ class OfflineRuntime {
     }
     if (!op) return { kind: "noNumbers" };
     const result = await this.deliver(op);
-    void this.ensureNumbers();
+    if (this.state.numbers < LOW_WATER) void this.ensureNumbers();
     return result;
   }
 
@@ -507,16 +508,18 @@ class OfflineRuntime {
 
   private async deliver(op: OfflineOp): Promise<ActionResult> {
     const d = this.deps();
-    await this.refresh();
     this.announce();
-    if (!d || !net.isOnline()) return { kind: "kept", op, why: "offline" };
-    // Written down under the user this screen shows; sent only when the server agrees that it is them.
-    if (!(await this.maySend(d.user))) return { kind: "kept", op, why: "account" };
-
     try {
+      if (!d || !net.isOnline()) return { kind: "kept", op, why: "offline" };
+      if (!(await this.maySend(d.user))) return { kind: "kept", op, why: "account" };
       const result = await this.inTurn(() =>
         withLock(SEND_LOCK, LOCK_WAIT_MS, async (): Promise<ActionResult> => {
-          const ops = await listOps(d.storage);
+          // Read the queue once under the cross-tab lock, for both delivery
+          // and the on-screen indicators. Keep the strict disk write first.
+          const queue = await d.storage.tx(readQueue);
+          this.patch(queue);
+          const { ops } = queue;
+          if (d.halted()) return { kind: "kept", op, why: "account" };
           const current = ops.find((o) => o.clientKey === op.clientKey);
           // Another tab sent it while this one was waiting for its turn.
           if (current && current.state !== "pending") return this.settled(current);
@@ -533,7 +536,7 @@ class OfflineRuntime {
             // A successful entry navigates straight to its record. Let the
             // destination load instead of reloading all outstanding form fields.
             this.serverChanged(now.op.kind === "record" && now.op.state === "applied" && now.op.serverRecordId != null ? "none" : "active");
-            return this.settled(now.op);
+            return this.settled(now.op, now.detail);
           }
 
           // Something made earlier still waits: everything goes in order, and a broken rule is kept for Admin.
@@ -555,8 +558,8 @@ class OfflineRuntime {
     }
   }
 
-  private settled(op: OfflineOp): ActionResult {
-    return op.state === "applied" ? { kind: "saved", op, recordId: op.serverRecordId ?? null } : { kind: "kept", op, why: "later" };
+  private settled(op: OfflineOp, detail?: RecordDetail): ActionResult {
+    return op.state === "applied" ? { kind: "saved", op, recordId: op.serverRecordId ?? null, detail } : { kind: "kept", op, why: "later" };
   }
 }
 

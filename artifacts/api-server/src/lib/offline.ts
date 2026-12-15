@@ -16,7 +16,8 @@ import { SubmitOfflineOperationBody } from "@workspace/api-zod";
 import { HttpError } from "./http-error";
 import { can } from "./auth";
 import { logActivity } from "./activity";
-import { canSeeRecord, createRecordWithCargo, getRecordRow, logReceiptPrint, registerExit } from "./records";
+import { canSeeRecord, createRecordWithCargo, registrationQuery, getRecordRow, logReceiptPrint, registerExit } from "./records";
+import { createdRecordDetail } from "./record-detail";
 import { logCargoLink, type CargoLinkOutcome } from "./cargo-links";
 import { uniqueViolation, type Tx } from "./readings";
 import { OPERATION_TYPE_LABELS } from "./meta";
@@ -83,6 +84,7 @@ function requireOwnAccount(op: Pick<PostOperation, "userId">, actor: User): void
 export type OperationResult = {
   clientKey: string;
   state: "applied" | "conflict" | "closed";
+  detail?: ReturnType<typeof createdRecordDetail>;
   duplicate: boolean;
   recordId: number | null;
   receiptNo: string | null;
@@ -246,12 +248,22 @@ function standingQuery(op: Pick<PostOperation, "clientKey" | "kind">) {
 
 // All checks use one snapshot of the current database, never a cached
 // approval. Receipt and reading uniqueness are also enforced at insert.
-async function deliveryChecks(op: PostOperation) {
+function deliveryQuery(op: PostOperation) {
   const fields = { scaleWipedAt: settingsTable.scaleWipedAt, scaleConfirmedAt: settingsTable.scaleConfirmedAt };
   const settings = selectedRows(fields, db.select(fields).from(settingsTable).where(eq(settingsTable.id, 1)));
-  const result = await runSnapshot(combine([standingQuery(op), settings, receiptCheckQuery(op)],
-    (known, [config], [range]) => ({ known, config, range })));
-  return { ...result, config: result.config ?? await getSettings() };
+  return combine([standingQuery(op), settings, receiptCheckQuery(op)],
+    (known, [config], [range]) => ({ known, config, range }));
+}
+
+export function deliveryRegistrationQuery(op: PostOperation & { record: NonNullable<PostOperation["record"]> }) {
+  return combine([deliveryQuery(op), registrationQuery(op.record)], (checks, prepared) => ({ ...checks, prepared }));
+}
+
+type DeliveryRead = ReturnType<ReturnType<typeof deliveryRegistrationQuery>["decode"]>;
+
+async function deliveryChecks(op: PostOperation, read?: DeliveryRead) {
+  const result = read ?? await runSnapshot(deliveryQuery(op));
+  return { ...result, config: result.config ?? await getSettings(), prepared: read?.prepared };
 }
 
 // ---------------------------------------------------------------- applying one operation
@@ -287,7 +299,8 @@ async function apply(
   waived: Waived,
   now: Date,
   checks: Awaited<ReturnType<typeof deliveryChecks>>,
-): Promise<{ record: RecordRef; isReprint?: boolean; cargo?: CargoLinkOutcome | null }> {
+  detail: boolean,
+): Promise<{ record: RecordRef; isReprint?: boolean; cargo?: CargoLinkOutcome | null; detail?: OperationResult["detail"] }> {
   // The time is the operator's; a clock that runs ahead cannot put it into the future.
   const at = op.occurredAt.getTime() > now.getTime() ? now : op.occurredAt;
   const origin = { clientKey: op.clientKey, at, skipConnectionCheck: waived.connection };
@@ -306,13 +319,13 @@ async function apply(
       // refused on an error. Delivered after the fact, a weighing is never held back by its
       // cargo — it is stored without the link and the journal says why.
       const lenientCargo = op.onConflict === "store" || waived.permission;
-      const { created, cargo } = await createRecordWithCargo(
+      const result = await createRecordWithCargo(
         op.record,
         actor,
         { ...origin, receiptNo: op.receiptNo, receivedAt: now },
-        { lenientCargo, operatorForm: true, connection: checks.config, journal: { late: lateLabel(op, now) } },
+        { lenientCargo, detail, operatorForm: true, connection: checks.config, prepared: checks.prepared, journal: { late: lateLabel(op, now) } },
       );
-      return { record: created, cargo };
+      return { record: result.created, cargo: result.cargo, detail: detail ? createdRecordDetail(result, actor) : undefined };
     } catch (err) {
       // Two different records sent with one number at the same moment: the index lets one through.
       if (uniqueViolation(err) === "records_receipt_no_uq")
@@ -354,7 +367,7 @@ async function logApplied(
   const late = lateLabel(op, now);
   if (op.kind === "record") {
     // Creation was journalled by the atomic record write.
-    if (done.cargo) await logCargoLink(actor, record.id, done.cargo);
+    if (done.cargo && !(done.cargo.linked && done.cargo.opened)) await logCargoLink(actor, record.id, done.cargo);
   } else if (op.kind === "exit") {
     await logActivity(actor, {
       action: "record.exit",
@@ -386,9 +399,9 @@ async function logApplied(
  * operation is delivered after the fact, so a weighing is not held back by its
  * cargo link (it is stored without the link and the journal says why).
  */
-export async function submitOperation(op: PostOperation, actor: User): Promise<OperationResult> {
+export async function submitOperation(op: PostOperation, actor: User, read?: DeliveryRead, detail = false): Promise<OperationResult> {
   requireOwnAccount(op, actor);
-  const checks = await deliveryChecks(op);
+  const checks = await deliveryChecks(op, read);
   const { known } = checks;
   if (known) return { clientKey: op.clientKey, duplicate: true, ...known };
   // Made before the Tərəzi data was wiped and kept on a post computer since: it must not bring the wiped data back.
@@ -397,12 +410,13 @@ export async function submitOperation(op: PostOperation, actor: User): Promise<O
 
   const now = new Date();
   try {
-    const done = await apply(op, actor, NOTHING_WAIVED, now, checks);
+    const done = await apply(op, actor, NOTHING_WAIVED, now, checks, detail);
     await logApplied(op, actor, done, now);
     return {
       clientKey: op.clientKey,
       state: "applied",
       duplicate: false,
+      ...(done.detail && { detail: done.detail }),
       recordId: done.record.id,
       receiptNo: done.record.receiptNo,
       reason: null,

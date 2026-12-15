@@ -21,9 +21,17 @@ const readOps = () => offline.getState().ops;
 
 // Only the operation states and record identities affect shell counters.
 // Detail screens still resolve local names through useLocalTrips below.
-export function useTripIndicators(): LocalTrip[] {
-  const ops = useSyncExternalStore(offline.subscribe, readOps);
-  return useMemo(() => buildTrips(ops, {}), [ops]);
+const indicators = new WeakMap<readonly OfflineOp[], LocalTrip[]>();
+const noOps: readonly OfflineOp[] = [];
+export function useTripIndicators(enabled = true): LocalTrip[] {
+  const ops = useSyncExternalStore(offline.subscribe, enabled ? readOps : () => noOps);
+  return useMemo(() => {
+    const existing = indicators.get(ops);
+    if (existing) return existing;
+    const trips = buildTrips(ops, {});
+    indicators.set(ops, trips);
+    return trips;
+  }, [ops]);
 }
 
 /**

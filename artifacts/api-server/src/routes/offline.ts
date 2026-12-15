@@ -49,7 +49,10 @@ router.post(
         });
         return;
       }
-      res.json(SubmitOfflineOperationResponse.parse(await submitOperation(parsed.data, req.user!)));
+      const includeDetail = req.get("X-SB-Record-Detail") === "1" && parsed.data.onConflict === "reject";
+      const result = await submitOperation(parsed.data, req.user!, res.locals.registration?.(), includeDetail);
+      const reply = SubmitOfflineOperationResponse.parse(result);
+      res.json(result.detail ? { ...reply, detail: result.detail } : reply);
     } catch (err) {
       if (!sendError(res, err)) throw err;
     }
