@@ -120,7 +120,7 @@ function SuggestInput({ value, onChange, suggestUrl, field, disabled, className,
   return (
     <>
       <input ref={inputRef}
-        {...writing(field === "area" ? "place" : field === "item" ? "material" : field === "unit" ? undefined : "person", names)}
+        {...writing(field === "area" ? "place" : field === "item" ? "material" : field === "unit" ? "unit" : "person", names)}
         type="text" value={value} maxLength={maxLength} disabled={disabled} autoComplete="off" autoCapitalize={capitalize ? "words" : "sentences"}
         className={className} data-testid={`input-${testId}`} aria-invalid={ariaInvalid} role="combobox" aria-expanded={shown} aria-autocomplete="list"
         onFocus={() => setOpen(true)} onBlur={() => setTimeout(() => setOpen(false), 150)}
@@ -281,7 +281,7 @@ export function BotDocumentForm({ type, central, document, busy, formError, serv
         {release && areaLine}
         {release && central?.staff && <Line label="Malın göndərildiyi yer" required error={errors["destination"]} testId="error-destination"><select value={customDestination ? "__other" : destination} disabled={busy} className={`sb-choice-native ${inputClass(errors["destination"])}`} data-testid="select-destination" onChange={e => { const v = e.target.value; setCustomDestination(v === "__other"); setDestination(v === "__other" ? "" : v); clear("destination"); }}><option value="">Göndərilən yeri seçin</option>{destinations.map(p => <option key={p} value={p}>{p}</option>)}<option value="__other">Digər — əl ilə yaz</option></select>{customDestination && <input value={destination} maxLength={200} disabled={busy} onChange={e => { setDestination(e.target.value); clear("destination"); }} className={inputClass(errors["destination"])} {...writing("place")} data-testid="input-destination" placeholder="Göndərilən yeri yazın"/>}</Line>}
         <Line label={RELEASE_PLATE_LABEL} required error={errors["plate"]} testId="error-plate">
-          <input type="text" value={plate} maxLength={30} disabled={busy} autoComplete="off" autoCapitalize="characters" placeholder="10 AA 123" className={inputClass(errors["plate"])} data-testid="input-plate" aria-invalid={!!errors["plate"]}
+          <input type="text" value={plate} maxLength={30} disabled={busy} autoComplete="off" autoCapitalize="characters" placeholder="10 AA 123" className={inputClass(errors["plate"])} data-writing-off="" data-testid="input-plate" aria-invalid={!!errors["plate"]}
             onChange={(e) => { setPlate(e.target.value.toUpperCase()); clear("plate"); }} />
         </Line>
       </Card>
@@ -299,7 +299,7 @@ export function BotDocumentForm({ type, central, document, busy, formError, serv
           {purposes.includes("return") && (
             <div className="mt-2">
               <label className="mb-0.5 block text-[12px] font-semibold text-[#4b6078]">{RETURN_DECLARATION_LABEL}</label>
-              <input type="text" value={returnNo} maxLength={60} disabled={busy} autoComplete="off" className={inputClass(errors["returnDeclarationNo"])} data-testid="input-return-declaration"
+              <input type="text" value={returnNo} maxLength={60} disabled={busy} autoComplete="off" className={inputClass(errors["returnDeclarationNo"])} data-writing-off="" data-testid="input-return-declaration"
                 onChange={(e) => { setReturnNo(e.target.value); clear("returnDeclarationNo"); }} />
               {errors["returnDeclarationNo"] && <p role="alert" className="mt-1 text-[12.5px] text-[#c0392b]" data-testid="error-returnDeclarationNo">{errors["returnDeclarationNo"]}</p>}
             </div>
@@ -349,7 +349,7 @@ export function BotDocumentForm({ type, central, document, busy, formError, serv
               {!release && (
                 <div className="mt-1.5">
                   <label className="mb-0.5 block text-[12px] font-semibold text-[#4b6078]">{SERIAL_LABEL}</label>
-                  <input type="text" value={r.serial} maxLength={100} disabled={busy} className={inputClass(errors[`items.${i}.serial`])} data-testid={`input-item-serial-${i}`}
+                  <input type="text" value={r.serial} maxLength={100} disabled={busy} className={inputClass(errors[`items.${i}.serial`])} data-writing-off="" data-testid={`input-item-serial-${i}`}
                     onChange={(e) => patchRow(r.id, { serial: e.target.value }, [`items.${i}.serial`])} />
                   {errors[`items.${i}.serial`] && <p role="alert" className="mt-1 text-[12px] text-[#c0392b]" data-testid={`error-item-serial-${i}`}>{errors[`items.${i}.serial`]}</p>}
                 </div>

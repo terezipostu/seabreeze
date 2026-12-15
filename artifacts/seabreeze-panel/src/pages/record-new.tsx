@@ -1,5 +1,5 @@
 import { useCompanyNames } from "@/lib/writing/scale-companies";
-import { writing } from "@/components/sb/writing-assist";
+import { isWritingChange, writing } from "@/components/sb/writing-assist";
 import { DateTimeField } from "@/components/sb/date-time-field";
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { Link, useLocation, useSearch } from "wouter";
@@ -522,7 +522,7 @@ export default function RecordNew() {
                           if (p !== lookupPlate) { appliedFor.current = ""; setLookupPlate(p); }
                         }}
                         className={cn(inputCls(err.plateNumber), "sb-search-lookup font-semibold tracking-[.4px]")}
-                        placeholder="10-AB-123" data-testid="input-plateNumber"
+                        placeholder="10-AB-123" data-writing-off="" data-testid="input-plateNumber"
                       />
                     ) : (
                     <input
@@ -534,7 +534,7 @@ export default function RecordNew() {
                       })}
                       className={cn(inputCls(err.plateNumber), "sb-search-lookup font-semibold tracking-[.4px]")}
                       placeholder="10-AB-123"
-                      data-testid="input-plateNumber"
+                      data-writing-off="" data-testid="input-plateNumber"
                     />
                     )}
                   </Field>
@@ -556,7 +556,7 @@ export default function RecordNew() {
                         list="dl-drivers"
                         {...form.register("driverName", {
                           onChange: (e) => {
-                            const fixed = applyNameCapitals(e, driverBefore.current);
+                            const fixed = isWritingChange(e.currentTarget) ? e.currentTarget.value : applyNameCapitals(e, driverBefore.current);
                             driverBefore.current = fixed;
                             if (fixed !== form.getValues("driverName")) form.setValue("driverName", fixed);
                           },
@@ -695,7 +695,7 @@ export default function RecordNew() {
                       <input
                         {...form.register("documentNo", { onChange: () => setServerDupId(null), onBlur: (e) => { setServerDupId(null); setDupDoc(String(e.target.value).trim()); } })}
                         className={inputCls(err.documentNo || dupId)}
-                        data-testid="input-documentNo"
+                        data-writing-off="" data-testid="input-documentNo"
                       />
                     </Field>
                   )}

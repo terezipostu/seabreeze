@@ -204,7 +204,7 @@ function SheetEditor({ sheet, sessionId, busy, onSaved, onDirty }: { sheet: Impo
         <Field label={t("hist.sheetKind")}><select className="sb-input" value={f.kind} disabled={locked || sheet.locked} onChange={(e) => setF({ ...f, kind: e.target.value as ImportSheetInput["kind"] })}><option value="detail">{t("hist.detail")}</option><option value="period_totals">{t("hist.periodTotals")}</option></select></Field>
         <Field label={t("hist.headerRow")}><Input type="number" min={1} value={f.headerRowNo} disabled={locked || sheet.locked} onChange={(e) => setF({ ...f, headerRowNo: Number(e.target.value) })} /></Field>
         {hauling
-          ? <Field label={f.kind === "detail" ? t("hlh.sheetUnit") : t("hist.totalUnit")}><Input value={f.totalUnit ?? ""} disabled={locked || sheet.locked} onChange={(e) => setF({ ...f, totalUnit: e.target.value || null })} data-testid={`input-sheet-unit-${sheet.id}`} /></Field>
+          ? <Field label={f.kind === "detail" ? t("hlh.sheetUnit") : t("hist.totalUnit")}><Input {...writing("unit")} value={f.totalUnit ?? ""} disabled={locked || sheet.locked} onChange={(e) => setF({ ...f, totalUnit: e.target.value || null })} data-testid={`input-sheet-unit-${sheet.id}`} /></Field>
           : <Field label={t("hist.weightUnit")}><select className="sb-input" value={f.weightUnit} disabled={locked || sheet.locked} onChange={(e) => setF({ ...f, weightUnit: e.target.value as "kg" | "ton" })}><option value="kg">{t("common.kg")}</option><option value="ton">{t("common.ton")}</option></select></Field>}
       </div>
       {changedHeader && <p className="text-[13.5px] text-[#8a5f12]">{t("hist.headerChanged")}</p>}
@@ -213,7 +213,7 @@ function SheetEditor({ sheet, sessionId, busy, onSaved, onDirty }: { sheet: Impo
       </tr>)}</tbody></table></div>
       {!hauling && <div className="grid gap-3 sm:grid-cols-2">
         <Field label={t("hist.defaultType")}><select className="sb-input" value={f.defaultType ?? ""} disabled={locked} onChange={(e) => setF({ ...f, defaultType: (e.target.value || null) as ImportSheetInput["defaultType"] })}><option value="">{t("hist.undecided")}</option>{L.meta?.operationTypes.filter((x) => x.key !== "unassigned").map((x) => <option key={x.key} value={x.key}>{x.label}</option>)}</select></Field>
-        {f.kind === "period_totals" && <Field label={t("hist.totalUnit")}><Input value={f.totalUnit ?? ""} disabled={locked || sheet.locked} onChange={(e) => setF({ ...f, totalUnit: e.target.value || null })} /></Field>}
+        {f.kind === "period_totals" && <Field label={t("hist.totalUnit")}><Input {...writing("unit")} value={f.totalUnit ?? ""} disabled={locked || sheet.locked} onChange={(e) => setF({ ...f, totalUnit: e.target.value || null })} /></Field>}
       </div>}
       {hauling ? null : types.isError ? <ErrorState onRetry={() => types.refetch()} /> : !!types.data?.length && <div className="space-y-2"><p className="text-[13.5px] font-semibold">{t("hist.typeMapping")}</p>{types.data.map((x) => <label key={x.label} className="grid items-center gap-2 text-[12.5px] sm:grid-cols-2"><span>{x.label || t("hist.emptyCell")} · {fmtNum(x.rows)}</span><select className="sb-input" value={f.typeMapping[x.label] ?? x.suggestion ?? ""} disabled={locked} onChange={(e) => setF({ ...f, typeMapping: { ...f.typeMapping, [x.label]: e.target.value } })}><option value="">{t("hist.undecided")}</option>{L.meta?.operationTypes.filter((o) => o.key !== "unassigned").map((o) => <option key={o.key} value={o.key}>{o.label}</option>)}</select></label>)}</div>}
       <label className="flex items-center gap-2 text-[12.5px]"><input type="checkbox" disabled={locked} checked={f.saveAsDefault ?? false} onChange={(e) => setF({ ...f, saveAsDefault: e.target.checked })} />{t("imp.saveDefault")}</label>
@@ -336,7 +336,7 @@ function InitialReset() {
         <label className="flex items-start gap-2 text-[13.5px]"><input type="checkbox" checked={downloaded} disabled={!d.exportFresh || exporting || reset.isPending} onChange={(e) => setDownloaded(e.target.checked)} data-testid="checkbox-reset-downloaded" />{t("hist.savedExport")}</label>
         <label className="flex items-start gap-2 text-[13.5px]"><input type="checkbox" checked={restore} disabled={reset.isPending} onChange={(e) => setRestore(e.target.checked)} data-testid="checkbox-restore-point" />{t("hist.restorePoint")}</label>
         <p className="text-[12.5px] text-[#60758e]">{t("hist.offlineBeforeReset")}</p>
-        <Field label={t("hist.resetPhrase", { phrase: d.phrase })}><Input value={phrase} onChange={(e) => setPhrase(e.target.value)} disabled={reset.isPending} autoComplete="off" data-testid="input-reset-phrase" /></Field>
+        <Field label={t("hist.resetPhrase", { phrase: d.phrase })}><Input value={phrase} onChange={(e) => setPhrase(e.target.value)} disabled={reset.isPending} autoComplete="off" data-writing-off="" data-testid="input-reset-phrase" /></Field>
         {d.importRunning && <p className="text-[13.5px] text-[#8a5f12]">{t("hist.resetImportRunning")}</p>}
         <Btn variant="danger" disabled={!ready} onClick={() => setConfirm(true)} testId="button-initial-reset">{t("hist.resetTitle")}</Btn>
       </>}
@@ -378,7 +378,7 @@ function ScaleWipe() {
           <div><div className="sb-label mb-1">{t("wipe.keeps")}</div>{rows(d.keeps)}</div>
         </div>
         <label className="flex items-start gap-2 text-[13.5px]"><input type="checkbox" checked={restore} disabled={wipe.isPending} onChange={(e) => setRestore(e.target.checked)} data-testid="checkbox-wipe-restore" />{t("hist.restorePoint")}</label>
-        <Field label={t("hist.resetPhrase", { phrase: d.phrase })}><Input value={phrase} onChange={(e) => setPhrase(e.target.value)} disabled={wipe.isPending} autoComplete="off" data-testid="input-wipe-phrase" /></Field>
+        <Field label={t("hist.resetPhrase", { phrase: d.phrase })}><Input value={phrase} onChange={(e) => setPhrase(e.target.value)} disabled={wipe.isPending} autoComplete="off" data-writing-off="" data-testid="input-wipe-phrase" /></Field>
         {d.importRunning && <p className="text-[13.5px] text-[#8a5f12]">{t("hist.resetImportRunning")}</p>}
         <Btn variant="danger" disabled={!ready} onClick={() => setConfirm(true)} testId="button-scale-wipe">{t("wipe.title")}</Btn>
       </>}

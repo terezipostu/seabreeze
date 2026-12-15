@@ -180,7 +180,7 @@ export default function Records() {
               <option value="">{t("common.status")}</option>
               {STATUSES.map((s) => <option key={s} value={s}>{L.status(s)}</option>)}
             </select>
-            <SearchField compact className="w-full sm:w-[150px]" value={plateText} onChange={text => setPlateText(text.toUpperCase())} onCommit={text => commitPlate(text.toUpperCase())} placeholder={t("list.plateFilter")} testId="input-plate-filter" />
+            <SearchField compact className="w-full sm:w-[150px]" value={plateText} onChange={text => setPlateText(text.toUpperCase())} onCommit={text => commitPlate(text.toUpperCase())} placeholder={t("list.plateFilter")} data-writing-off="" testId="input-plate-filter" />
             <CatalogPicker kind="company" value={company} onChange={pick("companyId")} placeholder={t("pick.company")} testId="pick-company" className="w-full sm:w-[210px]" />
             <CatalogPicker kind="project" value={project} onChange={pick("projectId")} placeholder={t("pick.project")} testId="pick-project" className="w-full sm:w-[210px]" />
             <CatalogPicker kind="product" value={product} onChange={pick("productId")} placeholder={t("pick.product")} testId="pick-product" className="w-full sm:w-[210px]" />

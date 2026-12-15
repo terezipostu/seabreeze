@@ -105,7 +105,7 @@ export function NameFilters({ filters, testId, only, children, leadershipReport 
         {nameSelect("point", "hl.dash.to", names?.points)}
         {nameSelect("transportType", "hl.f.type", names?.transportTypes)}
         <SearchField compact className="w-full" placeholder={t("hl.f.plate")} value={filters.state.plate}
-          onChange={text => filters.set("plate", text)} onCommit={text => filters.commitPlate(text.trim())} testId={`input-${testId}-plate`} />
+          onChange={text => filters.set("plate", text)} onCommit={text => filters.commitPlate(text.trim())} data-writing-off="" testId={`input-${testId}-plate`} />
         {nameSelect("contractor", "hl.f.contractor", names?.contractors)}
         <MultiSelect fullWidth className="min-w-0 w-full" value={filters.state.source} onChange={v => filters.set("source", v)} testId={`select-${testId}-source`} ariaLabel={t("hl.f.source")}>
           <option value="">{t("hl.f.source")}: {t("common.all")}</option>
@@ -119,7 +119,7 @@ export function NameFilters({ filters, testId, only, children, leadershipReport 
     <div className="flex flex-wrap items-center gap-2">
       {!only && (
         <SearchField compact className="w-full sm:w-[155px]" placeholder={t("hl.f.plate")} value={filters.state.plate}
-          onChange={text => filters.set("plate", text)} onCommit={text => filters.commitPlate(text.trim())} testId={`input-${testId}-plate`} />
+          onChange={text => filters.set("plate", text)} onCommit={text => filters.commitPlate(text.trim())} data-writing-off="" testId={`input-${testId}-plate`} />
       )}
       {shown.map(f => nameSelect(f.key, f.label, names?.[f.list]))}
       {!only && (

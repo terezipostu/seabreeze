@@ -1,14 +1,17 @@
 import { CONSTRUCTION_PROJECTS } from "@workspace/scale";
 import { templateIndex, type SearchEntry } from "./registration-template-search";
 import { distance, features, fold, latin } from "./writing/features";
+import { indexDoubledLetters, inflection, unitSpelling } from "./writing/azerbaijani";
+import { spoken, spokenMatches } from "./writing/spoken";
 import { companyHead, companySuffix, legalForm, resolveCompany } from "./writing/company";
 import { companyNames, materials, places } from "./writing/vocabulary";
 import model from "./writing/model.json" with { type: "json" };
 
-export type WritingKind = "project" | "place" | "material" | "company" | "make" | "person" | "text" | "query" | "option";
+export type WritingKind = "project" | "place" | "material" | "company" | "make" | "person" | "text" | "query" | "option" | "unit";
 
 /** Only mapped human text in the correction form and in editable workbook cells. */
 const targets = new Map<string, WritingKind>([
+  ["operationTypeLabel", "text"], ["unit", "unit"], ["totalUnit", "unit"],
   ["project", "project"], ["point", "place"], ["productName", "material"], ["transportType", "material"],
   ["senderCompany", "company"], ["receiverCompany", "company"], ["contractor", "company"],
   ["vehicleMake", "make"], ["driver", "person"], ["driverName", "person"], ["operator", "person"],
@@ -50,7 +53,7 @@ const code = /(?:@|:\/\/|www\.|[\\#]|\b[A-Z]{1,5}[-/]\d+)/iu;
 
 // Score local, authorized catalogue entries at commit time only. Never guess
 // missing building numbers, change an identifier, or resolve a tie by list order.
-function named(kind: Exclude<WritingKind, "person" | "text" | "query">, raw: string, catalog: readonly SearchEntry[]): Advice {
+function named(kind: Exclude<WritingKind, "person" | "text" | "query" | "unit">, raw: string, catalog: readonly SearchEntry[], checkText = true): Advice {
   const input = clean(raw);
   if (!input || input.length > 150 || code.test(input)) return result(raw);
   if (kind === "company") {
@@ -62,6 +65,17 @@ function named(kind: Exclude<WritingKind, "person" | "text" | "query">, raw: str
   if (project && aliases.has(q)) return result(aliases.get(q)!);
   const lists = kind === "place" ? [common.place, common.project, catalog, variants]
     : project ? [common.project, catalog, variants] : [common[kind], catalog];
+  if ((project || kind === "make" || kind === "option") && q.length >= 4) {
+    const heard = spoken(q);
+    if (heard !== q) {
+      // An exact spelling in this field takes precedence over a spoken variant.
+      const exact = catalog.filter(row => row.search === q);
+      const candidates = new Set(exact.length ? exact.map(e => e.value) :
+        lists.flatMap(rows => spokenMatches(heard, rows) ?? []).map(name => project ? projectSpelling(name) : name));
+      if (candidates.size === 1) return result([...candidates][0]!);
+      if (candidates.size > 1) return result(input, [...candidates].slice(0, 3));
+    }
+  }
   const matches = new Map<string, number>();
   const alternatives = new Set<string>();
   const number = digits(q);
@@ -101,8 +115,17 @@ function named(kind: Exclude<WritingKind, "person" | "text" | "query">, raw: str
   if (best && best[1] >= threshold
       && (!ranked[1] || best[1] - ranked[1][1] >= 0.15)) return result(best[0]);
   const choices = [...new Set([...ranked.map(([name]) => name), ...alternatives])].slice(0, 3);
-  if (!choices.length && kind !== "option" && /^[\p{L} ]+$/u.test(input) &&
-      input.split(" ").every(w => wordId(w) !== undefined) && (kind === "material" || input.includes(" "))) {
+  if (checkText && !choices.length && !form && kind !== "option" && q.includes(" ")) {
+    // Multi-word official names may be entered anywhere. Never resolve
+    // an ambiguous short label across unrelated categories.
+    const organization = resolveCompany(input);
+    if (organization) return organization;
+    const complete = phrases.get(q) ?? spokenPhrases.get(spoken(q));
+    if (complete) return result(complete);
+  }
+  // A catalogue narrows entity matches; it must not disable spelling in
+  // the rest of the field. Unknown proper names and short codes stay intact.
+  if (checkText && !choices.length && kind !== "option" && !form && hasLanguage(input)) {
     return result(prose(input));
   }
   if (!choices.length && kind === "company") {
@@ -118,6 +141,7 @@ function named(kind: Exclude<WritingKind, "person" | "text" | "query">, raw: str
 const exact = new Map<string, number[]>();
 const groups = new Map<string, number[]>();
 const words = model.words;
+indexDoubledLetters(words);
 const pairs: Record<string, number> = model.pairs;
 function append(index: Map<string, number[]>, k: string, id: number) {
   const list = index.get(k) ?? [];
@@ -130,15 +154,37 @@ const spellings = words.map((word, id) => {
   append(groups, s[0] + String(s.length), id);
   return s;
 });
+// Index internal omissions by their unchanged prefix and final letter.
+// Ambiguous keys are not repaired by list order.
+const omissions = new Map<string, number | null>();
+for (const [id, key] of spellings.entries()) {
+  if (key.length < 6 || key.length > 22) continue;
+  for (let i = 2; i + 1 < key.length; i++) {
+    const missing = key.slice(0, i) + key.slice(i + 1);
+    if (exact.has(missing)) continue;
+    const other = omissions.get(missing);
+    omissions.set(missing, other === undefined || other === id ? id : null);
+  }
+}
 const neighbors = (a: number | undefined, b: number | undefined) =>
   a === undefined || b === undefined ? 0 : pairs[a + "." + b] ?? 0;
 // Common metathesis in layihə and its inflected forms.
 const proseKey = (s: string) => latin(fold(s)).replace(/^lahiye/u, "layihe");
 const wordId = (s: string) => exact.get(proseKey(s))?.[0];
-const short = new Set(["mən", "sən", "üç", "dörd", "beş", "altı", "başa", "saat", "gəlir", "geri", "yola", "hər",
+const short = new Set(["baş", "işə", "ədəd", "daş", "yük", "mən", "sən", "üç", "dörd", "beş", "altı", "başa", "saat", "gəlir", "geri", "yola", "hər",
   "üçün", "yük", "işçi", "üzrə", "görə", "çıxdı", "gün", "yox", "çox", "səhv", "neçə", "iş", "hələ", "gəldi", "çəki"]);
 const ordinary = new Set(["bu", "bir", "iki", "üç", "dörd", "beş", "altı", "yük", "gün", "oldu", "olub", "edib",
   "etdi", "ver", "iş", "yol", "qeyd", "saat", "çox", "yox", "yeni", "sən", "mən", "var", "ki", "üçün"]);
+function hasLanguage(input: string) {
+  const tokens = input.match(/[a-zəçşğıöüİ]+/giu);
+  if (!tokens || tokens.length === 0) return false;
+  let known = 0;
+  for (const token of tokens) {
+    const k = proseKey(token);
+    if (exact.has(k) || inflection(k) || k === "bugun" || omissions.get(k) != null) known++;
+  }
+  return known === tokens.length || (known >= 2 && known * 2 >= tokens.length);
+}
 const negatives = /m[ae](?:di|yib|yacaq|yecek|mis|yir|z)(?:m|n|q|k|lar|ler)?$/u;
 
 function spell(word: string, left: number | undefined, right: number | undefined) {
@@ -146,13 +192,33 @@ function spell(word: string, left: number | undefined, right: number | undefined
   const lower = word.toLocaleLowerCase("az");
   const s = proseKey(lower);
   if (s === "bugun") return "bu gün";
+  if (s === "helede") return "hələ də";
   const ids = exact.get(s);
+  if (!ids) {
+    const extra = inflection(s);
+    if (extra) return word === firstUpper(lower) ? firstUpper(extra) : extra;
+    if (s.length >= 5 && /([a-z])\1$/u.test(s)) {
+      const single = s.slice(0, -1);
+      const entries = exact.get(single);
+      const candidate = entries?.length === 1 ? words[entries[0]!] : inflection(single);
+      if (candidate) return word === firstUpper(lower) ? firstUpper(candidate) : candidate;
+    }
+  }
   if (ids?.some(i => words[i] === lower)) {
     if (word === lower || word === firstUpper(lower)) return word;
     // Only normalize known words. Keep short uppercase abbreviations.
     return word.length < 5 && !ordinary.has(lower) && word === word.toLocaleUpperCase("az") ? word : lower;
   }
   const context = (i: number) => neighbors(left, i) + neighbors(i, right);
+  const missing = omissions.get(s);
+  if (!ids && missing != null && (s.length >= 6 || context(missing) > 0)) {
+    const target = spellings[missing]!;
+    const nearby = context(missing) > 0;
+    if (negatives.test(s) === negatives.test(target) && probability(s, target, 1) >= (nearby ? 0.88 : 0.92)) {
+      const fixed = words[missing]!;
+      return word === firstUpper(lower) ? firstUpper(fixed) : fixed;
+    }
+  }
   let replacement: string | undefined;
   if (ids?.length === 1) {
     const candidate = words[ids[0]!]!;
@@ -199,19 +265,26 @@ const agreements = new Map([
   ["oldular", "oldu"], ["olmadılar", "olmadı"], ["olublar", "olub"], ["olmayıblar", "olmayıb"],
   ["gəldilər", "gəldi"], ["gəliblər", "gəlib"], ["gəlmədilər", "gəlmədi"], ["gəlməyiblər", "gəlməyib"],
   ["getdilər", "getdi"], ["getmədilər", "getmədi"], ["gediblər", "gedib"], ["getməyiblər", "getməyib"],
+  ["gözləyirlər", "gözləyir"], ["gəlirlər", "gəlir"], ["gedirlər", "gedir"],
   ["çıxdılar", "çıxdı"], ["çıxmadılar", "çıxmadı"], ["çıxıblar", "çıxıb"], ["çıxmayıblar", "çıxmayıb"],
 ]);
-const protectedToken = /@|:\/\/|www\.|[\d_#\/\\-]|\p{L}\.\p{L}/iu;
+const protectedToken = /[²³]|@|:\/\/|www\.|[\d_#\/\\-]|\p{L}\.\p{L}/iu;
 // Recognize complete names within a sentence, consuming the longest match
 // first so that "Royale Casino" can never become "Royale Royale Casino".
 const phrases = new Map<string, string>();
 for (const { search, value } of [...common.project, ...variants, ...common.company]) {
   if (search.includes(" ") || search === "kazino" || search === "casino") phrases.set(search, value);
 }
-const phraseHeads = new Set([...phrases.keys()].map(name => name.split(" ")[0]!));
+const spokenPhrases = new Map<string, string | null>();
+for (const [key, value] of phrases) {
+  const sound = spoken(key);
+  const old = spokenPhrases.get(sound);
+  spokenPhrases.set(sound, old === undefined || old === value ? value : null);
+}
+const phraseHeads = new Set([...phrases.keys(), ...spokenPhrases.keys()].map(name => name.split(" ")[0]!));
 function officialPhrase(tokens: string[], start: number, catalog: readonly SearchEntry[]) {
   const head = fold(tokens[start]!.replace(/[.,!?;:]+$/u, ""));
-  const known = phraseHeads.has(head);
+  const known = phraseHeads.has(head) || phraseHeads.has(spoken(head));
   if (!known && !companyHead(head, catalog)) return;
   if (!/^\p{L}+$/u.test(head) && !known) return;
   for (let length = Math.min(4, tokens.length - start); length > 0; length--) {
@@ -223,7 +296,8 @@ function officialPhrase(tokens: string[], start: number, catalog: readonly Searc
     if (next && raw === name && companySuffix(next)) return;
     const organization = length >= 2 ? resolveCompany(name, catalog) : undefined;
     if (organization?.suggestions.length) return;
-    const value = aliases.get(key(name)) ?? organization?.value ?? phrases.get(key(name));
+    const nameKey = key(name);
+    const value = aliases.get(nameKey) ?? organization?.value ?? phrases.get(nameKey) ?? spokenPhrases.get(spoken(nameKey));
     if (value) return { length, value: value + raw.slice(name.length) };
   }
   return;
@@ -260,10 +334,11 @@ function prose(line: string, catalog = emptyCatalog) {
     start = /[.!?]$/u.test(token);
   }
   return output.join(" ")
+    .replace(/(^| )([Ss]alam) (?=necəs(?:ən|iniz)(?:[ !?.]|$))/gu, "$1$2, ")
     .replace(/(^| )([Zz])əhmət olmasa (?=\p{L})/gu, "$1$2əhmət olmasa, ")
     .replace(/(^| )([Xx])ahiş edirəm ki (?=\p{L})/gu, "$1$2ahiş edirəm ki, ")
-    .replace(/(^| )((?:\d+|[Bb]ir neçə) yük )maşınları(?=[ .,!?]|$)/gu, "$1$2maşını")
-    .replace(/(^| )((?:\d+|[Bb]ir neçə) (?:maşın|yük maşını|avtomobil|texnika) (?:əraziyə |ərazidən )?(?:daxil )?)(\p{L}+)(?=[ .,!?]|$)/gu,
+    .replace(/(^| )((?:\d+|[Bb]ir neçə|[İi]ki|[Üü]ç|[Dd]örd|[Bb]eş) (?:ədəd )?yük )maşınları(?=[ .,!?]|$)/gu, "$1$2maşını")
+    .replace(/(^| )((?:\d+|[Bb]ir neçə|[İi]ki|[Üü]ç|[Dd]örd|[Bb]eş) (?:ədəd )?(?:maşın|yük maşını|avtomobil|texnika) (?:əraziyə |ərazidən )?(?:daxil )?)(\p{L}+)(?=[ .,!?]|$)/gu,
       (_, space, subject, verb) => space + subject + (agreements.get(verb) ?? verb))
     .replace(/(^| )([Hh])al haz[ıi]rda(?= |[.,!?]|$)/gu, "$1$2azırda")
     .replace(/(^| )([Bb])irne[cç][eə](?= |[.,!?]|$)/gu, "$1$2ir neçə")
@@ -272,6 +347,7 @@ function prose(line: string, catalog = emptyCatalog) {
 
 export function advise(kind: WritingKind, raw: string, catalog: readonly SearchEntry[] = emptyCatalog): Advice {
   if (raw.length > 4000 || !raw.trim()) return result(raw);
+  if (kind === "unit") return result(unitSpelling(raw));
   if (kind === "person") {
     // Identity fields require a complete match. Never guess a person's name.
     if (catalog.length && raw.trim().includes(" ")) {
@@ -279,10 +355,17 @@ export function advise(kind: WritingKind, raw: string, catalog: readonly SearchE
       const matches = catalog.filter(entry => entry.search === q);
       if (matches.length === 1) return result(matches[0]!.value);
     }
-    return result(clean(raw).split(" ").map(part => {
-      if (!/^\p{L}+$/u.test(part)) return part;
-      const mixed = /\p{Ll}/u.test(part) && /\p{Lu}/u.test(part.slice(1));
-      return firstUpper(mixed ? part.toLocaleLowerCase("az") : part);
+    const parts = clean(raw).split(" ");
+    return result(parts.map((part, i) => {
+      if (parts.length >= 3 && i === parts.length - 1) {
+        if (proseKey(part) === "oglu") return "oğlu";
+        if (proseKey(part) === "qizi") return "qızı";
+      }
+      if (!/^\p{L}+(?:[-'’]\p{L}+)*$/u.test(part)) return part;
+      return part.replace(/\p{L}+/gu, word => {
+        const mixed = /\p{Ll}/u.test(word) && /\p{Lu}/u.test(word.slice(1));
+        return firstUpper(mixed ? word.toLocaleLowerCase("az") : word);
+      });
     }).join(" "));
   }
   if (kind !== "text" && kind !== "query") return named(kind, raw, catalog);
@@ -291,18 +374,18 @@ export function advise(kind: WritingKind, raw: string, catalog: readonly SearchE
 
   // Reuse full-name correction in free searches and notes. Ordinary prose
   // still works alongside IDs, dates, e-mail addresses and measurements.
-  if (!raw.includes("\n") && input.length <= 150 && /^[\p{L} ]{4,}$/u.test(input)) {
+  if (!raw.includes("\n") && input.length <= 150 && /^[\p{L} ][\p{L} ]{3,}(?: \d+)?$/u.test(input)) {
     const official = aliases.get(key(input));
     if (official) return result(official);
     const company = resolveCompany(input, catalog);
     if (company) return company;
     if (kind === "query" && catalog.length) {
-      const scoped = named("option", input, catalog);
+      const scoped = named("option", input, catalog, false);
       if (scoped.suggestions.length || scoped.value !== input || catalog.some(e => e.value === input)) return scoped;
     }
     if (kind === "query" || input.includes(" ")) {
       for (const source of ["place", "material", "company", "make"] as const) {
-        const match = named(source, input, emptyCatalog);
+        const match = named(source, input, emptyCatalog, false);
         if (match.suggestions.length && kind === "query") return result(raw);
         if (!match.suggestions.length && match.value !== input) return match;
       }
@@ -310,7 +393,7 @@ export function advise(kind: WritingKind, raw: string, catalog: readonly SearchE
   }
   if (kind === "query" && !input.split(" ").some(token => {
     const head = fold(token.replace(/[.,!?;:]+$/u, ""));
-    return wordId(head) !== undefined || phraseHeads.has(head) || companyHead(head, catalog);
+    return wordId(head) !== undefined || omissions.get(proseKey(head)) != null || inflection(proseKey(head)) || phraseHeads.has(head) || phraseHeads.has(spoken(head)) || companyHead(head, catalog);
   })) return result(raw);
   const lines = raw.split("\n").map(line => {
     const normalized = line.replace(/ +\.([a-zəçşğıöü])/gu, ". $1").replace(/ +([,.!?])/gu, "$1")

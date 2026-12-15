@@ -1,4 +1,5 @@
-import type { FormEvent, FocusEvent, KeyboardEvent } from "react";
+import { useEffect, type FormEvent, type FocusEvent, type KeyboardEvent as ReactKeyboardEvent } from "react";
+import { defaultWritingKind } from "@/lib/writing/fields";
 import { ToastAction } from "@/components/ui/toast";
 import { toast } from "@/hooks/use-toast";
 import { t } from "@/i18n";
@@ -21,7 +22,7 @@ function cancel(node: Field) {
 
 function editable(node: Field) {
   return node.isConnected && !node.disabled && !node.readOnly && !composing.has(node) &&
-    (node.type === "text" || node.type === "textarea") && !["decimal", "numeric", "tel"].includes(node.inputMode);
+    (node.type === "text" || node.type === "search" || node.type === "textarea") && !["decimal", "numeric", "tel"].includes(node.inputMode);
 }
 
 // A real input event keeps native forms, controlled React fields and
@@ -69,8 +70,8 @@ function notify(node: Field, kind: WritingKind, change: Correction) {
 
 /** Attach only to human writing fields. A passive visit to prefilled data
  * never changes it. Each field has at most one pending check or notice. */
-export function writing(kind?: WritingKind, catalog?: readonly SearchEntry[], search = false) {
-  if (!kind) return {};
+function controller(kind: WritingKind, catalog: readonly SearchEntry[] | undefined, search: boolean, automatic = false) {
+  const matches = (node: Field) => (automatic ? defaultWritingKind(node) : node.dataset.writing) === kind;
   const apply = (node: Field, value: string, caret: number, live: boolean) => {
     const change: Correction = { original: node.value, replacement: value, caret: node.selectionStart ?? node.value.length };
     if (!replace(node, value, caret)) return;
@@ -92,7 +93,7 @@ export function writing(kind?: WritingKind, catalog?: readonly SearchEntry[], se
     timers.set(node, setTimeout(() => {
       timers.delete(node);
       if (!editable(node) || !dirty.has(node) || node.ownerDocument.activeElement !== node ||
-          node.dataset.writing !== kind || node.value !== raw || node.selectionStart !== caret ||
+          !matches(node) || node.value !== raw || node.selectionStart !== caret ||
           node.selectionEnd !== caret || node.getAttribute("aria-activedescendant")) return;
       const edit = liveCorrection(kind, raw, caret, catalog);
       if (edit) apply(node, edit.value, edit.caret, true);
@@ -101,7 +102,7 @@ export function writing(kind?: WritingKind, catalog?: readonly SearchEntry[], se
 
   const finish = (node: Field) => {
     cancel(node);
-    if (!editable(node) || !dirty.delete(node)) return;
+    if (!editable(node) || !matches(node) || !dirty.delete(node)) return;
     const original = node.value;
     const { value, suggestions } = advise(kind, original, catalog);
     if (suggestions.length && !search) {
@@ -111,7 +112,7 @@ export function writing(kind?: WritingKind, catalog?: readonly SearchEntry[], se
         description: <div className="mt-1 flex flex-wrap gap-2">
           {suggestions.map(s => <button key={s} type="button" className="rounded bg-[#edf4ff] px-2 py-1 text-left text-[#1456ac]"
             onMouseDown={e => e.preventDefault()} onClick={() => {
-              if (node.value === original && !dirty.has(node) && node.dataset.writing === kind) replace(node, s);
+              if (node.value === original && !dirty.has(node) && matches(node)) replace(node, s);
               message.dismiss();
             }}>{s}</button>)}
         </div>,
@@ -124,14 +125,9 @@ export function writing(kind?: WritingKind, catalog?: readonly SearchEntry[], se
     }
   };
   return {
-    "data-writing": kind,
-    autoCorrect: "off",
-    spellCheck: kind === "text",
-    onInput: (e: FormEvent<Field>) => {
-      const node = e.currentTarget;
+    input(node: Field, input: InputEvent) {
       if (replacing.has(node)) return;
       cancel(node);
-      const input = e.nativeEvent as InputEvent;
       const change = last.get(node);
       // Keep the native textarea line break if the preceding correction is undone.
       if (change && input.inputType === "insertLineBreak" && node.value === change.replacement + "\n") {
@@ -151,18 +147,17 @@ export function writing(kind?: WritingKind, catalog?: readonly SearchEntry[], se
         });
       }
     },
-    onCompositionStart: (e: FormEvent<Field>) => { cancel(e.currentTarget); composing.add(e.currentTarget); },
-    onCompositionEnd: (e: FormEvent<Field>) => {
-      composing.delete(e.currentTarget);
-      if (dirty.has(e.currentTarget)) schedule(e.currentTarget);
+    compositionStart(node: Field) { cancel(node); composing.add(node); },
+    compositionEnd(node: Field) {
+      composing.delete(node);
+      if (dirty.has(node)) schedule(node);
     },
-    onBlurCapture: (e: FocusEvent<Field>) => {
-      if (search) cancel(e.currentTarget);
-      else finish(e.currentTarget);
+    blur(node: Field) {
+      if (search && node.getAttribute("aria-activedescendant")) cancel(node);
+      else finish(node);
     },
-    onKeyDownCapture: (e: KeyboardEvent<Field>) => {
-      const node = e.currentTarget;
-      if (e.nativeEvent.isComposing || e.keyCode === 229 || composing.has(node)) {
+    keydown(node: Field, e: ReactKeyboardEvent<Field> | KeyboardEvent) {
+      if (("nativeEvent" in e ? e.nativeEvent : e).isComposing || e.keyCode === 229 || composing.has(node)) {
         if (e.key === "Enter") e.stopPropagation();
         return;
       }
@@ -177,6 +172,52 @@ export function writing(kind?: WritingKind, catalog?: readonly SearchEntry[], se
       finish(node);
     },
   };
+}
+
+export function writing(kind?: WritingKind, catalog?: readonly SearchEntry[], search = false) {
+  // An explicitly unclassified import column, ID or number must not be
+  // interpreted by the fallback as an unmarked text input.
+  if (!kind) return { "data-writing-off": "" };
+  const actions = controller(kind, catalog, search);
+  return {
+    "data-writing": kind,
+    autoCorrect: "off",
+    spellCheck: kind === "text",
+    onInput: (e: FormEvent<Field>) => actions.input(e.currentTarget, e.nativeEvent as InputEvent),
+    onCompositionStart: (e: FormEvent<Field>) => actions.compositionStart(e.currentTarget),
+    onCompositionEnd: (e: FormEvent<Field>) => actions.compositionEnd(e.currentTarget),
+    onBlurCapture: (e: FocusEvent<Field>) => actions.blur(e.currentTarget),
+    onKeyDownCapture: (e: ReactKeyboardEvent<Field>) => actions.keydown(e.currentTarget, e),
+  };
+}
+
+/** Cover unmarked fields, including lazy routes, portal dialogs and new
+ * controls. No field scanning, no listeners on login, no text collection.
+ * Explicit fields keep their current catalogue and run exactly once. */
+export function usePanelWriting() {
+  useEffect(() => {
+    const handlers = {
+      query: controller("query", undefined, true, true),
+      text: controller("text", undefined, false, true),
+    };
+    const handle = (event: Event) => {
+      const node = event.target;
+      if (!(node instanceof HTMLInputElement || node instanceof HTMLTextAreaElement)) return;
+      const kind = defaultWritingKind(node);
+      if (!kind || node.disabled || node.readOnly) return;
+      const actions = handlers[kind];
+      switch (event.type) {
+        case "input": actions.input(node, event as InputEvent); break;
+        case "compositionstart": actions.compositionStart(node); break;
+        case "compositionend": actions.compositionEnd(node); break;
+        case "keydown": actions.keydown(node, event as KeyboardEvent); break;
+        case "focusout": actions.blur(node); break;
+      }
+    };
+    const events = ["input", "compositionstart", "compositionend", "keydown", "focusout"];
+    for (const name of events) document.addEventListener(name, handle, true);
+    return () => { for (const name of events) document.removeEventListener(name, handle, true); };
+  }, []);
 }
 
 export function searchWriting(kind?: WritingKind, catalog?: readonly SearchEntry[]) {

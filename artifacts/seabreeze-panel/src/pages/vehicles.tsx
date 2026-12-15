@@ -196,7 +196,7 @@ function VehicleDialog({ vehicle, onClose }: { vehicle: Vehicle | null; onClose:
   return (
     <Modal open onClose={onClose} title={vehicle ? `${t("veh.editTitle")} · ${vehicle.plateNumber}` : t("veh.add")}>
       <div className="space-y-3">
-        <Field label={t("rec.plate")} required><Input value={plate} onChange={(e) => setPlate(e.target.value.toUpperCase())} readOnly={!!vehicle} data-testid="input-vehicle-plate" autoFocus={!vehicle} /></Field>
+        <Field label={t("rec.plate")} required><Input value={plate} onChange={(e) => setPlate(e.target.value.toUpperCase())} readOnly={!!vehicle} data-writing-off="" data-testid="input-vehicle-plate" autoFocus={!vehicle} /></Field>
         <Field label={t("rec.make")}><Input value={make} onChange={(e) => setMake(e.target.value)} {...writing("make")} data-testid="input-vehicle-make" /></Field>
         <Field label={t("veh.owner")}><Input list="dl-veh-companies" value={owner} onChange={(e) => setOwner(e.target.value)} {...writing("company", companies.index)} data-testid="input-vehicle-owner" /></Field>
         <datalist id="dl-veh-companies">{ownerOptions}</datalist>

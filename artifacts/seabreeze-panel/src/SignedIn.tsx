@@ -1,3 +1,4 @@
+import { usePanelWriting } from "@/components/sb/writing-assist";
 import { useEntryReady } from '@/components/sb/splash';
 import { lazy, Suspense, useEffect, useRef, type ReactNode } from 'react';
 import { ErrorBoundary } from '@/components/error-boundary';
@@ -286,6 +287,7 @@ function DepartmentGate() {
 }
 
 export default function SignedIn() {
+  usePanelWriting();
   // The public entry can render without loading the panel's dialog controls.
   const { confirmLogout } = useAuth();
   return (

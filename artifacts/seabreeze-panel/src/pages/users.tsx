@@ -308,7 +308,7 @@ function UserDialog({ user, onClose }: { user: User | null; onClose: () => void 
           </div>
         </div>
 
-        <Field label={t("usr.username")} required><Input value={username} onChange={(e) => setUsername(e.target.value)} readOnly={!!user} autoFocus={!user} autoComplete="off" data-testid="input-user-username" /></Field>
+        <Field label={t("usr.username")} required><Input value={username} onChange={(e) => setUsername(e.target.value)} readOnly={!!user} autoFocus={!user} autoComplete="off" data-writing-off="" data-testid="input-user-username" /></Field>
 
         {legacy && user && (
           <p className="rounded-md border border-[#d6e3f3] bg-[#f1f6fd] px-3 py-2 text-[12px] leading-4 text-[#3e5674]" data-testid="text-user-legacy-name">

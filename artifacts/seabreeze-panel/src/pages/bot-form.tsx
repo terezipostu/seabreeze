@@ -1,4 +1,4 @@
-import { writing, isWritingChange } from "@/components/sb/writing-assist";
+import { writing, isWritingChange, usePanelWriting } from "@/components/sb/writing-assist";
 import logo from "@/assets/seabreeze-logo-alpha.png";
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { useParams } from "wouter";
@@ -42,6 +42,7 @@ type Phase =
 const api = (token: string) => `${import.meta.env.BASE_URL}api/bot/form/${encodeURIComponent(token)}`;
 
 export default function BotForm() {
+  usePanelWriting();
   const { token = "" } = useParams<{ token: string }>();
   const [phase, setPhase] = useState<Phase>({ name: "loading" });
   const [values, setValues] = useState<Values>(EMPTY);

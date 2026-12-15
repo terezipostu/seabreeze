@@ -105,7 +105,7 @@ function FilteredRows({ initial }: { initial: URLSearchParams }) {
           <SearchField {...searchWriting("query", searchNames)} className="w-full sm:flex-1 sm:basis-[240px]" value={q} onChange={setQ}
             placeholder={t("hl.cr.f.search")} testId="input-cr-rows-search" />
           <SearchField compact className="w-full sm:w-[155px]" value={plate} onChange={setPlate}
-            placeholder={t("hl.cr.f.plate")} testId="input-cr-rows-plate" />
+            placeholder={t("hl.cr.f.plate")} data-writing-off="" testId="input-cr-rows-plate" />
           <MultiSelect value={contractor} onChange={setContractor} testId="select-cr-rows-contractor" ariaLabel={t("hl.cr.f.contractor")}>
             <option value="">{t("hl.cr.f.contractor")}: {t("common.all")}</option>
             {filters.data?.contractors.map((c) => <option key={c} value={c}>{c}</option>)}

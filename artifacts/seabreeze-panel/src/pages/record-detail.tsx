@@ -1,5 +1,5 @@
 import { useCompanyNames } from "@/lib/writing/scale-companies";
-import { writing } from "@/components/sb/writing-assist";
+import { isWritingChange, writing } from "@/components/sb/writing-assist";
 import { mappedWritingKind } from "@/lib/writing";
 import { refreshNavigation } from "@/lib/scale-navigation";
 import { useEffect, useRef, useState } from "react";
@@ -435,7 +435,7 @@ function DeleteDialog({ open, onClose, id, onDone }: { open: boolean; onClose: (
   const m = useDeleteRecord();
   return (
     <Modal open={open} onClose={onClose} title={t("detail.deleteTitle")} description={t("detail.deleteText", { id })}>
-      <Input value={confirm} onChange={(e) => setConfirm(e.target.value)} placeholder={String(id)} data-testid="input-delete-confirm" autoFocus />
+      <Input value={confirm} onChange={(e) => setConfirm(e.target.value)} placeholder={String(id)} data-writing-off="" data-testid="input-delete-confirm" autoFocus />
       <FormError message={err} />
       <ModalFooter>
         <Btn onClick={onClose}>{t("common.cancel")}</Btn>
@@ -581,12 +581,12 @@ function EditDialog({ record: r, onClose, onDone, logged }: { record: RecordDeta
           </Field>
           <Field label={t("rec.entryAt")}><Input type="datetime-local" value={f.entryAt} onChange={set("entryAt")} data-testid="edit-entryAt" /></Field>
           <Field label={t("rec.exitAt")}><Input type="datetime-local" value={f.exitAt} onChange={set("exitAt")} data-testid="edit-exitAt" /></Field>
-          <Field label={t("rec.plate")}><Input value={f.plateNumber} onChange={set("plateNumber")} data-testid="edit-plate" /></Field>
+          <Field label={t("rec.plate")}><Input value={f.plateNumber} onChange={set("plateNumber")} data-writing-off="" data-testid="edit-plate" /></Field>
           <Field label={t("rec.driver")} span="col-span-2">
             <Input
               value={f.driverName}
               onChange={(e) => {
-                const fixed = applyNameCapitals(e, driverBefore.current);
+                const fixed = isWritingChange(e.currentTarget) ? e.currentTarget.value : applyNameCapitals(e, driverBefore.current);
                 driverBefore.current = fixed;
                 setF((p) => ({ ...p, driverName: fixed }));
               }}
@@ -594,13 +594,13 @@ function EditDialog({ record: r, onClose, onDone, logged }: { record: RecordDeta
               {...writing("person")} data-testid="edit-driver"
             />
           </Field>
-          <Field label={t("rec.driverPhone")} span="col-span-2"><Input value={f.driverPhone} onChange={set("driverPhone")} data-testid="edit-phone" /></Field>
+          <Field label={t("rec.driverPhone")} span="col-span-2"><Input value={f.driverPhone} onChange={set("driverPhone")} data-writing-off="" data-testid="edit-phone" /></Field>
           <Field label={t("rec.sender")} span="col-span-2"><Input value={f.senderCompanyName} onChange={set("senderCompanyName")} {...writing("company", companies.index)} data-testid="edit-sender" /></Field>
           <Field label={t("rec.receiver")} span="col-span-2"><Input value={f.receiverCompanyName} onChange={set("receiverCompanyName")} {...writing("company", companies.index)} data-testid="edit-receiver" /></Field>
           <Field label={t("rec.project")} span="col-span-2"><Input value={f.projectName} onChange={set("projectName")} {...writing("project")} data-testid="edit-project" /></Field>
-          <Field label={t("rec.documentNo")}><Input value={f.documentNo} onChange={set("documentNo")} data-testid="edit-docno" /></Field>
+          <Field label={t("rec.documentNo")}><Input value={f.documentNo} onChange={set("documentNo")} data-writing-off="" data-testid="edit-docno" /></Field>
           {!isScale && (
-            <Field label={t("rec.docWeight")}><Input value={f.documentWeightKg} onChange={set("documentWeightKg")} className="text-right" data-testid="edit-docweight" /></Field>
+            <Field label={t("rec.docWeight")}><Input value={f.documentWeightKg} onChange={set("documentWeightKg")} className="text-right" data-writing-off="" data-testid="edit-docweight" /></Field>
           )}
           <Field label={t("rec.receivedBy")} span="col-span-2"><Input value={f.receivedBy} onChange={set("receivedBy")} {...writing("person")} data-testid="edit-receivedby" /></Field>
         </div>
@@ -610,12 +610,12 @@ function EditDialog({ record: r, onClose, onDone, logged }: { record: RecordDeta
             {lines.map((l, i) => (
               <div key={i} className="grid grid-cols-[1fr_70px_90px_90px_24px] gap-2">
                 <Input {...writing("material")} value={l.productName} onChange={(e) => setLines((ls) => ls.map((x, j) => (j === i ? { ...x, productName: e.target.value } : x)))} placeholder={t("rec.product")} data-testid={`edit-line-product-${i}`} />
-                <Input value={l.quantity} onChange={(e) => setLines((ls) => ls.map((x, j) => (j === i ? { ...x, quantity: e.target.value } : x)))} placeholder={t("rec.quantity")} className="text-right" />
+                <Input inputMode="decimal" value={l.quantity} onChange={(e) => setLines((ls) => ls.map((x, j) => (j === i ? { ...x, quantity: e.target.value } : x)))} placeholder={t("rec.quantity")} className="text-right" />
                 <select value={l.unit} onChange={(e) => setLines((ls) => ls.map((x, j) => (j === i ? { ...x, unit: e.target.value } : x)))} className="sb-input">
                   {/* A historical line whose unit is not one of the panel's units: the source spelling stands for "none chosen". */}
                   <option value="">{l.unitText !== null && l.sourceUnit === "" ? l.unitText : "—"}</option>{(L.meta?.units ?? []).map((u) => <option key={u.key} value={u.key}>{u.key === l.sourceUnit && l.unitText !== null ? l.unitText : u.label}</option>)}
                 </select>
-                <Input value={l.documentWeightKg} onChange={(e) => setLines((ls) => ls.map((x, j) => (j === i ? { ...x, documentWeightKg: e.target.value } : x)))} placeholder={t("common.kg")} className="text-right" />
+                <Input inputMode="decimal" value={l.documentWeightKg} onChange={(e) => setLines((ls) => ls.map((x, j) => (j === i ? { ...x, documentWeightKg: e.target.value } : x)))} placeholder={t("common.kg")} className="text-right" />
                 <button type="button" onClick={() => setLines((ls) => ls.filter((_, j) => j !== i))} disabled={lines.length <= 1} className="text-[#b45b58] disabled:opacity-30" aria-label={t("new.removeLine")}><Trash2 size={13} /></button>
               </div>
             ))}

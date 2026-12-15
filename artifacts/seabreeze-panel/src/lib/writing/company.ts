@@ -9,10 +9,11 @@ const sounds = new Map([
   ["qrup", "group"], ["grup", "group"], ["qroup", "group"], ["grupp", "group"],
   ["konstraksn", "construction"], ["konstraksan", "construction"], ["konstruksn", "construction"],
   ["servis", "service"], ["logistika", "logistics"], ["logistiks", "logistics"],
-  ["briz", "breeze"], ["si", "sea"], ["sibriz", "seabreeze"],
+  ["briz", "breeze"], ["si", "sea"], ["sibriz", "seabreeze"], ["seabriz", "seabreeze"],
+  ["konstrakshn", "construction"], ["konstrakshan", "construction"], ["konstraksion", "construction"],
 ]);
 const legal = /^(mmc|asc|qsc|ltd|llc|inc|ojsc|cjsc|jsc)$/u;
-const company = /^(?:company|conpany|compnay|kompani|kampani|kompaniya|co)$/u;
+const company = /^(?:company|conpany|compnay|compani|kompani|kampani|kompaniya|co)$/u;
 type Name = { value: string; key: string; form: string; company: boolean };
 type Bucket = { rows: SearchEntry[]; stems?: Map<string, Name[]> };
 type Index = Map<string, Bucket>;
