@@ -57,7 +57,7 @@ function named(kind: Exclude<WritingKind, "person" | "text" | "query" | "unit">,
   const input = clean(raw);
   if (!input || input.length > 150 || code.test(input)) return result(raw);
   if (kind === "company") {
-    const company = resolveCompany(input, catalog);
+    const company = resolveCompany(input, catalog, true);
     if (company) return company;
   }
   const q = key(input);
@@ -171,10 +171,10 @@ const neighbors = (a: number | undefined, b: number | undefined) =>
 // Common metathesis in layihə and its inflected forms.
 const proseKey = (s: string) => latin(fold(s)).replace(/^lahiye/u, "layihe");
 const wordId = (s: string) => exact.get(proseKey(s))?.[0];
-const short = new Set(["baş", "işə", "ədəd", "daş", "yük", "mən", "sən", "üç", "dörd", "beş", "altı", "başa", "saat", "gəlir", "geri", "yola", "hər",
+const short = new Set(["baş", "işə", "ədəd", "daş", "yük", "mən", "sən", "üç", "dörd", "beş", "altı", "başa", "saat", "gəlir", "gələ", "geri", "yola", "hər",
   "üçün", "yük", "işçi", "üzrə", "görə", "çıxdı", "gün", "yox", "çox", "səhv", "neçə", "iş", "hələ", "gəldi", "çəki"]);
 const ordinary = new Set(["bu", "bir", "iki", "üç", "dörd", "beş", "altı", "yük", "gün", "oldu", "olub", "edib",
-  "etdi", "ver", "iş", "yol", "qeyd", "saat", "çox", "yox", "yeni", "sən", "mən", "var", "ki", "üçün"]);
+  "etdi", "ver", "iş", "işə", "isə", "yol", "qeyd", "saat", "çox", "yox", "yeni", "sən", "mən", "var", "ki", "üçün"]);
 function hasLanguage(input: string) {
   const tokens = input.match(/[a-zəçşğıöüİ]+/giu);
   if (!tokens || tokens.length === 0) return false;
@@ -185,17 +185,38 @@ function hasLanguage(input: string) {
   }
   return known === tokens.length || (known >= 2 && known * 2 >= tokens.length);
 }
+// Missing spaces are only inferred from unambiguous pairs seen in the
+// model. Do not split existing words, arbitrary names or code fragments.
+const joinedWords = new Map<string, string | null>();
+for (const pair of Object.keys(pairs)) {
+  const [a, b] = pair.split(".").map(Number);
+  const left = words[a!]!, right = words[b!]!;
+  if (!/^(?:daxil|təqdim|təhvil|qəbul|qeyd|yük|icazə|geri|düzəliş|təsdiq)$/u.test(left)) continue;
+  const combined = fold(left + right);
+  if (combined.length < 8 || exact.has(combined)) continue;
+  joinedWords.set(combined, joinedWords.has(combined) ? null : left + " " + right);
+}
 const negatives = /m[ae](?:di|yib|yacaq|yecek|mis|yir|z)(?:m|n|q|k|lar|ler)?$/u;
 
-function spell(word: string, left: number | undefined, right: number | undefined) {
+function spell(word: string, left: number | undefined, right: number | undefined, next: string | undefined) {
   if (word.length < 2 || word.length > 36) return word;
   const lower = word.toLocaleLowerCase("az");
   const s = proseKey(lower);
+  if (s === "ve" && word !== "VE" && next) return "və";
   if (s === "bugun") return "bu gün";
   if (s === "helede") return "hələ də";
+  // Both words fold to "ise". Trust explicit Azerbaijani spelling and
+  // avoid locking in a guess when the next word has not been typed yet.
+  if (s === "ise" && lower !== "isə" && lower !== "işə") {
+    const following = next && proseKey(next);
+    const work = /^(?:gel|get|ged|gecik|basla|cix|qayit|qebul|burax|davam|gotur)/u;
+    const value = /[ş]|sh/u.test(lower) || (following && work.test(following)) ? "işə"
+      : following && (right !== undefined || /^\d/u.test(following) || inflection(following)) ? "isə" : word;
+    return word === firstUpper(lower) ? firstUpper(value) : value;
+  }
   const ids = exact.get(s);
   if (!ids) {
-    const extra = inflection(s);
+    const extra = inflection(s) ?? joinedWords.get(s);
     if (extra) return word === firstUpper(lower) ? firstUpper(extra) : extra;
     if (s.length >= 5 && /([a-z])\1$/u.test(s)) {
       const single = s.slice(0, -1);
@@ -212,6 +233,13 @@ function spell(word: string, left: number | undefined, right: number | undefined
   const context = (i: number) => neighbors(left, i) + neighbors(i, right);
   const missing = omissions.get(s);
   if (!ids && missing != null && (s.length >= 6 || context(missing) > 0)) {
+    // A transposition at the end of a noun can look like an omitted
+    // letter in its inflected form (masni → maşın vs maşını).
+    const swapped = exact.get(s.slice(0, -2) + s.at(-1) + s.at(-2));
+    if (swapped?.length === 1 && context(swapped[0]!) >= Math.max(1, context(missing))) {
+      const fixed = words[swapped[0]!]!;
+      return word === firstUpper(lower) ? firstUpper(fixed) : fixed;
+    }
     const target = spellings[missing]!;
     const nearby = context(missing) > 0;
     if (negatives.test(s) === negatives.test(target) && probability(s, target, 1) >= (nearby ? 0.88 : 0.92)) {
@@ -281,10 +309,14 @@ for (const [key, value] of phrases) {
   const old = spokenPhrases.get(sound);
   spokenPhrases.set(sound, old === undefined || old === value ? value : null);
 }
-const phraseHeads = new Set([...phrases.keys(), ...spokenPhrases.keys()].map(name => name.split(" ")[0]!));
-function officialPhrase(tokens: string[], start: number, catalog: readonly SearchEntry[]) {
+const materialPhrases = new Map(common.material
+  .filter(row => row.search.includes(" "))
+  .map(row => [row.search, row.value.replace(/^\p{Lu}(?=\p{Ll})/u, c => c.toLocaleLowerCase("az"))]));
+const phraseHeads = new Set([...phrases.keys(), ...spokenPhrases.keys(), ...materialPhrases.keys()].map(name => name.split(" ")[0]!));
+function officialPhrase(tokens: string[], start: number, catalog: readonly SearchEntry[], sentenceStart: boolean) {
   const head = fold(tokens[start]!.replace(/[.,!?;:]+$/u, ""));
-  const known = phraseHeads.has(head) || phraseHeads.has(spoken(head));
+  const heard = spoken(head);
+  const known = phraseHeads.has(head) || phraseHeads.has(heard) || spokenPhrases.has(heard);
   if (!known && !companyHead(head, catalog)) return;
   if (!/^\p{L}+$/u.test(head) && !known) return;
   for (let length = Math.min(4, tokens.length - start); length > 0; length--) {
@@ -294,30 +326,50 @@ function officialPhrase(tokens: string[], start: number, catalog: readonly Searc
     // Do not consume only the prefix of a different legal entity.
     const next = tokens[start + length];
     if (next && raw === name && companySuffix(next)) return;
-    const organization = length >= 2 ? resolveCompany(name, catalog) : undefined;
+    const organization = length >= 2 || head.length >= 8 ? resolveCompany(name, catalog) : undefined;
     if (organization?.suggestions.length) return;
     const nameKey = key(name);
     const value = aliases.get(nameKey) ?? organization?.value ?? phrases.get(nameKey) ?? spokenPhrases.get(spoken(nameKey));
     if (value) return { length, value: value + raw.slice(name.length) };
+    const material = materialPhrases.get(nameKey);
+    if (material) return { length, value: (sentenceStart ? firstUpper(material) : material) + raw.slice(name.length) };
   }
   return;
 }
 
+const countedWord = /^(?:masin(?:lar)?|reys(?:ler)?|nefer(?:ler)?|eded(?:ler)?|yuk(?:ler)?|sened(?:ler)?|avtomobil(?:ler)?)$/u;
+function separateWords(line: string) {
+  return line.replace(/\S+/gu, token => {
+    if (/[@#\\/_]|www\.|:\/\//iu.test(token)) return token;
+    return token
+      .replace(/^(\d{1,4})(\p{L}+)(?=[.,;:!?]?$)/u, (raw, n, word) => countedWord.test(proseKey(word)) ? n + " " + word : raw)
+      .replace(/(\p{L})([,:;!?])(?=[\p{L}\d])/gu, "$1$2 ")
+      .replace(/(\d)([,;!?])(?=\p{L})/gu, "$1$2 ")
+      // Keep domain names and filenames intact. A period needs a known
+      // word on both sides before we treat it as a missing space.
+      .replace(/^(\p{L}{3,})\.(\p{L}{3,})(?=[.,;:!?]?$)/u, (raw, a, b) =>
+        wordId(a) !== undefined && wordId(b) !== undefined ? a + ". " + b : raw);
+  });
+}
+
 const emptyCatalog: readonly SearchEntry[] = [];
-function prose(line: string, catalog = emptyCatalog) {
-  const tokens = line.match(/\S+/gu);
+function prose(line: string, catalog = emptyCatalog, start = true) {
+  const tokens = separateWords(line).match(/\S+/gu);
   if (!tokens) return line;
   const ids = tokens.map(x => wordId(x.replace(/^\p{P}+|\p{P}+$/gu, "")));
-  let start = true;
   const output: string[] = [];
   for (let i = 0; i < tokens.length; i++) {
     const token = tokens[i]!;
     if (protectedToken.test(token)) {
-      output.push(token);
-      start = false;
+      // Only an exact, full project key can consume a compact building
+      // number. No fuzzy matching or removal of numbers in prose.
+      const numbered = /^(\p{L}{5,}\d+)([.,;:!?]*)$/u.exec(token);
+      const project = numbered && spokenPhrases.get(spoken(key(numbered[1]!)));
+      output.push(project ? project + numbered![2] : token);
+      start = /[.!?]$/u.test(token);
       continue;
     }
-    const phrase = officialPhrase(tokens, i, catalog);
+    const phrase = officialPhrase(tokens, i, catalog, start);
     if (phrase) {
       output.push(phrase.value);
       i += phrase.length - 1;
@@ -325,7 +377,7 @@ function prose(line: string, catalog = emptyCatalog) {
       continue;
     }
     const changed = token.replace(/[a-zəçşğıöüİ]+/giu, (word: string, offset: number) => {
-      const value = spell(word, ids[i - 1], ids[i + 1]);
+      const value = spell(word, ids[i - 1], ids[i + 1], tokens[i + 1]);
       const noun = singular[value.toLocaleLowerCase("az")];
       if (typeof noun === "string" && count.test(output.at(-1)?.toLocaleLowerCase("az") ?? "")) return noun;
       return start && offset === 0 ? firstUpper(value) : value;
@@ -345,8 +397,20 @@ function prose(line: string, catalog = emptyCatalog) {
     .replace(/(^| )([Hh])e[cç]bir(?= |[.,!?]|$)/gu, "$1$2eç bir");
 }
 
-export function advise(kind: WritingKind, raw: string, catalog: readonly SearchEntry[] = emptyCatalog): Advice {
+export function advise(kind: WritingKind, raw: string, catalog: readonly SearchEntry[] = emptyCatalog, keep = ""): Advice {
   if (raw.length > 4000 || !raw.trim()) return result(raw);
+  // Keep an explicitly undone spelling for this edit only. Check the
+  // remaining words independently without sending marker text to the form.
+  if (keep && raw.startsWith(keep)) {
+    const rest = raw.slice(keep.length);
+    if (!rest.trim()) return result(raw);
+    if (kind === "text" && /^[\s.,;:!?]/u.test(rest)) {
+      const separator = rest.match(/^[\s.,;:!?]+/u)![0];
+      const start = /[.!?\n]/u.test(separator) || /[.!?]$/u.test(keep);
+      const tail = rest.slice(separator.length).split("\n").map((line, i) => prose(line, catalog, start || i > 0));
+      return result(keep + separator + tail.join("\n"));
+    }
+  }
   if (kind === "unit") return result(unitSpelling(raw));
   if (kind === "person") {
     // Identity fields require a complete match. Never guess a person's name.
@@ -374,16 +438,16 @@ export function advise(kind: WritingKind, raw: string, catalog: readonly SearchE
 
   // Reuse full-name correction in free searches and notes. Ordinary prose
   // still works alongside IDs, dates, e-mail addresses and measurements.
-  if (!raw.includes("\n") && input.length <= 150 && /^[\p{L} ][\p{L} ]{3,}(?: \d+)?$/u.test(input)) {
+  if (!raw.includes("\n") && input.length <= 150 && /^[\p{L} ][\p{L} ]{3,}(?: ?\d+)?$/u.test(input)) {
     const official = aliases.get(key(input));
     if (official) return result(official);
-    const company = resolveCompany(input, catalog);
+    const company = resolveCompany(input, catalog, true);
     if (company) return company;
     if (kind === "query" && catalog.length) {
       const scoped = named("option", input, catalog, false);
       if (scoped.suggestions.length || scoped.value !== input || catalog.some(e => e.value === input)) return scoped;
     }
-    if (kind === "query" || input.includes(" ")) {
+    if (kind === "query" || input.includes(" ") || spoken(key(input)) !== key(input)) {
       for (const source of ["place", "material", "company", "make"] as const) {
         const match = named(source, input, emptyCatalog, false);
         if (match.suggestions.length && kind === "query") return result(raw);
@@ -391,9 +455,9 @@ export function advise(kind: WritingKind, raw: string, catalog: readonly SearchE
       }
     }
   }
-  if (kind === "query" && !input.split(" ").some(token => {
+  if (kind === "query" && !separateWords(input).split(" ").some(token => {
     const head = fold(token.replace(/[.,!?;:]+$/u, ""));
-    return wordId(head) !== undefined || omissions.get(proseKey(head)) != null || inflection(proseKey(head)) || phraseHeads.has(head) || phraseHeads.has(spoken(head)) || companyHead(head, catalog);
+    return wordId(head) !== undefined || joinedWords.get(proseKey(head)) || omissions.get(proseKey(head)) != null || inflection(proseKey(head)) || phraseHeads.has(head) || phraseHeads.has(spoken(head)) || companyHead(head, catalog);
   })) return result(raw);
   const lines = raw.split("\n").map(line => {
     const normalized = line.replace(/ +\.([a-zəçşğıöü])/gu, ". $1").replace(/ +([,.!?])/gu, "$1")
@@ -405,12 +469,12 @@ export function advise(kind: WritingKind, raw: string, catalog: readonly SearchE
 
 /** Compute the editable prefix only. Do not consume the separator just typed
  * or move the caret into the remainder of a line during a mid-text edit. */
-export function liveCorrection(kind: WritingKind, raw: string, caret: number, catalog: readonly SearchEntry[] = emptyCatalog) {
+export function liveCorrection(kind: WritingKind, raw: string, caret: number, catalog: readonly SearchEntry[] = emptyCatalog, keep = "") {
   if (caret <= 0 || caret > raw.length || raw.length > 4000) return;
   if (caret < raw.length && (kind !== "text" || !/\s/u.test(raw[caret - 1]!))) return;
   const prefix = raw.slice(0, caret).trimEnd();
   if (!prefix) return;
-  const next = advise(kind, prefix, catalog);
+  const next = advise(kind, prefix, catalog, keep);
   if (next.suggestions.length || next.value === prefix) return;
   // A pause in the middle of a catalogue name is not a request to finish it.
   if (prefix.length === caret && next.value.length > prefix.length && key(next.value).startsWith(key(prefix))) return;

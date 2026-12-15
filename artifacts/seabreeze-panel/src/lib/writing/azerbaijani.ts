@@ -38,6 +38,7 @@ tərəfindən göndərən qəbul edən göndərilmiş göndərilməyən göndər
 qarşısında içəridə içində çöldə xaricində önündə əvəzinə əvvəlcə sonra həmin
 hazırdır buraxılsın buraxılmasın yoxlayın edin zəhmət olmasa edin diqqət
 ədəd qədər ayrıca birbaşa qalır düzgünlük düzgün yazılış qırılmış xırdalanmış
+səhvən düzəlişlər həqiqətən
 qırmızı ağ qara sarı yaşıl göy təmiz çirkli kiçik böyük ağır yüngül
 armatur daşın plastik polad dəmir metal profil boru sement qum beton çınqıl daş
 tikilmiş söküntü fəhlə baş nəzarətçi növbətçi maşinist müavin
@@ -54,6 +55,15 @@ function add(word: string) {
   forms.set(key, old === undefined || old === word ? word : null);
 }
 
+// Accept a wrong case vowel only for an otherwise complete known noun.
+// Keep variants separate so a genuine spelling always takes precedence.
+const variants = new Map<string, string | null>();
+function addVariant(typed: string, target: string) {
+  const key = fold(typed);
+  const old = variants.get(key);
+  variants.set(key, old === undefined || old === target ? target : null);
+}
+
 function nounForms(base: string) {
   const vowel = base.match(/[aıoueəiöü]/gu)?.at(-1);
   if (!vowel) return;
@@ -61,6 +71,16 @@ function nounForms(base: string) {
   const i = "aı".includes(vowel) ? "ı" : "eəi".includes(vowel) ? "i" : "ou".includes(vowel) ? "u" : "ü";
   const ending = base.endsWith(vowel);
   const stem = soft[base] ?? base;
+  if (base.length >= 4) {
+    const other = a === "a" ? "ə" : "a";
+    const dative = stem + (ending ? "y" : "");
+    addVariant(dative + other, dative + a);
+    for (const end of ["", "n"]) {
+      const target = base + "d" + a + end;
+      addVariant(base + "d" + other + end, target);
+      if (/[çfhkpsşt]$/u.test(base)) addVariant(base + "t" + a + end, target);
+    }
+  }
   const possessive = stem + (ending ? "s" : "") + i;
   for (const form of [base, stem + (ending ? "y" : "") + a, stem + (ending ? "n" : "") + i,
     stem + (ending ? "n" : "") + i + "n", base + "d" + a, base + "d" + a + "n",
@@ -83,12 +103,23 @@ function prepare() {
   }
   for (const base of locations) nounForms(base);
   for (const word of words) add(word);
-  for (const root of ["yazıl", "istə", "bil", "gecik", "gözlə", "yoxla", "ol", "başla", "qurtar", "gəl", "ver", "çat", "gətir",
+  for (const root of ["qaytar", "yüklə", "boşalt", "boşaldıl", "dəyişdir", "olun", "edil", "et", "get",
+    "götür", "yoxlan", "çatdır", "göstəril", "imzalan", "alın", "apar", "yazıl", "istə", "bil", "gecik", "gözlə", "yoxla", "ol", "başla", "qurtar", "gəl", "ver", "çat", "gətir",
     "burax", "göndər", "göstər", "qayıt", "al", "aparıl", "bit", "saxla", "imzala", "işlə", "yaz"]) {
     const last = root.match(/[aıoueəiöü]/gu)!.at(-1)!;
     const front = "eəiöü".includes(last);
     const past = "aı".includes(last) ? "dı" : "ieə".includes(last) ? "di" : "ou".includes(last) ? "du" : "dü";
     const i = past.slice(1);
+    // Process positive and negative forms independently, including
+    // the colloquial -miyib spelling. Never infer or drop the negation.
+    const stem = root === "get" ? "ged" : root === "et" ? "ed" : root === "boşalt" ? "boşald" : root;
+    const positive = stem + (/[aıoueəiöü]$/u.test(root) ? "y" : "") + i + "b";
+    const negative = root + (front ? "məyib" : "mayıb");
+    for (const ending of ["", front ? "lər" : "lar"]) {
+      add(positive + ending);
+      add(negative + ending);
+      addVariant(root + "miyib" + ending, negative + ending);
+    }
     for (const ending of ["", "d" + i + "r", front ? "əm" : "am", front ? "ik" : "ıq"]) {
       add(root + "m" + i + "ş" + ending);
       add(root + (front ? "məmiş" : "mamış") + ending);
@@ -116,7 +147,8 @@ export function indexDoubledLetters(vocabulary: readonly string[]) {
 export function inflection(key: string) {
   if (key.length < 3 || key.length > 36) return;
   prepare();
-  return forms.get(key) ?? doubles.get(key) ?? undefined;
+  if (forms.has(key)) return forms.get(key) ?? undefined;
+  return doubles.get(key) ?? variants.get(key) ?? undefined;
 }
 
 const labels = new Map([["eded", "ədəd"], ["dest", "dəst"], ["kise", "kisə"], ["kiloqram", "kiloqram"],

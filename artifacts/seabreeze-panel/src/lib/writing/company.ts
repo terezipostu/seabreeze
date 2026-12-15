@@ -1,11 +1,12 @@
 import { templateIndex, type SearchEntry } from "../registration-template-search";
-import { fold } from "./features";
+import { distance, fold } from "./features";
 import { companyNames } from "./vocabulary";
 
 // English trade names are often entered phonetically with an Azerbaijani
 // keyboard. Use a signature only for comparisons, never as a stored name.
 const sounds = new Map([
   ["baki", "baku"], ["still", "steel"], ["stil", "steel"], ["steell", "steel"],
+  ["stel", "steel"], ["steal", "steel"], ["logistik", "logistics"],
   ["qrup", "group"], ["grup", "group"], ["qroup", "group"], ["grupp", "group"],
   ["konstraksn", "construction"], ["konstraksan", "construction"], ["konstruksn", "construction"],
   ["servis", "service"], ["logistika", "logistics"], ["logistiks", "logistics"],
@@ -13,7 +14,7 @@ const sounds = new Map([
   ["konstrakshn", "construction"], ["konstrakshan", "construction"], ["konstraksion", "construction"],
 ]);
 const legal = /^(mmc|asc|qsc|ltd|llc|inc|ojsc|cjsc|jsc)$/u;
-const company = /^(?:company|conpany|compnay|compani|kompani|kampani|kompaniya|co)$/u;
+const company = /^(?:company|conpany|cmpany|compny|comany|copmany|comapny|compnay|compayn|compani|kompani|kampani|kompaniya|co)$/u;
 type Name = { value: string; key: string; form: string; company: boolean };
 type Bucket = { rows: SearchEntry[]; stems?: Map<string, Name[]> };
 type Index = Map<string, Bucket>;
@@ -29,9 +30,12 @@ export function companySuffix(word: string) {
 const indexes = new WeakMap<readonly SearchEntry[], Index>();
 const defaults = templateIndex(companyNames, [], "senders");
 
+// Reconstruct only complete trade-name endings. The first word must
+// still match a real catalogue bucket, and the full spelling wins ties.
+const combined = /^([a-z]{3,}?)(steel|still|stil|stel|logistics|logistika|construction|konstraksn|invest)(company|compny)?$/u;
 function parse(value: string, search = fold(value)) {
   const label = search.replace(/["'“”«».,()]/gu, "").replace(/\s+/gu, " ").trim();
-  const tokens = label.split(" ");
+  const tokens = label.replace(combined, "$1 $2 $3").trim().split(" ");
   const form = legal.test(tokens.at(-1)!) ? tokens.pop()! : "";
   const hasCompany = company.test(tokens.at(-1) ?? "");
   if (hasCompany) tokens.pop();
@@ -45,7 +49,8 @@ function parse(value: string, search = fold(value)) {
 function headKey(search: string) {
   const space = search.indexOf(" ");
   const word = sound((space < 0 ? search : search.slice(0, space)).replace(/["'“”«».,()]/gu, ""));
-  return word === "seabreeze" ? "sea" : word;
+  const first = sound(combined.exec(word)?.[1] ?? word);
+  return first === "seabreeze" ? "sea" : first;
 }
 
 function index(rows: readonly SearchEntry[]) {
@@ -63,7 +68,7 @@ function index(rows: readonly SearchEntry[]) {
   return map;
 }
 
-function lookup(rows: readonly SearchEntry[], stem: string) {
+function lookup(rows: readonly SearchEntry[], stem: string, approximate = false) {
   const bucket = index(rows).get(headKey(stem));
   if (!bucket) return;
   if (!bucket.stems) {
@@ -75,7 +80,36 @@ function lookup(rows: readonly SearchEntry[], stem: string) {
       else bucket.stems.set(entry.stem, [entry]);
     }
   }
-  return bucket.stems.get(stem);
+  const same = bucket.stems.get(stem);
+  if (same || !approximate || stem.length < 10) return same;
+  // Only consider a single typo in the last long word. Avoid expanding
+  // a half-typed prefix or altering the first (identifying) word.
+  const split = stem.lastIndexOf(" ") + 1;
+  if (!split || stem.length - split < 5) return;
+  const prefix = stem.slice(0, split);
+  const end = stem.slice(split);
+  const matches: Name[] = [];
+  for (const [key, list] of bucket.stems) {
+    if (!key.startsWith(prefix) || key.lastIndexOf(" ") !== split - 1) continue;
+    const tail = key.slice(split);
+    if (tail.startsWith(end) || tail[0] !== end[0] || tail.at(-1) !== end.at(-1)) continue;
+    if (distance(end, tail, 1) === 1) matches.push(...list);
+  }
+  return matches.length ? matches : undefined;
+}
+
+// Probe only the neighboring spelling buckets. Even in a large directory
+// the number of probes is bounded by the length of the first word.
+function swappedHead(rows: readonly SearchEntry[], stem: string) {
+  const space = stem.indexOf(" ");
+  if (!rows.length || space < 4 || space > 24 || stem.length - space < 5) return;
+  const matches = new Set<Name>();
+  for (let i = 0; i < space - 1; i++) {
+    if (stem[i] === stem[i + 1]) continue;
+    const swapped = stem.slice(0, i) + stem[i + 1] + stem[i] + stem.slice(i + 2);
+    for (const entry of lookup(rows, swapped) ?? []) matches.add(entry);
+  }
+  return matches.size ? [...matches] : undefined;
 }
 
 export function companyHead(head: string, rows: readonly SearchEntry[]) {
@@ -85,11 +119,12 @@ export function companyHead(head: string, rows: readonly SearchEntry[]) {
 
 /** Prefer the field's authorized directory over built-in terms, including
  * its actual spelling and legal suffix. Never guess between legal entities. */
-export function resolveCompany(input: string, rows: readonly SearchEntry[] = defaults) {
+export function resolveCompany(input: string, rows: readonly SearchEntry[] = defaults, approximate = false) {
   if (/\d/u.test(input)) return;
   const query = parse(input);
   if (query.stem.length < 5 || !/^[a-z0-9 -]+$/u.test(query.stem)) return;
-  const entries = lookup(rows, query.stem) ?? lookup(defaults, query.stem);
+  const entries = lookup(rows, query.stem) ?? lookup(defaults, query.stem)
+    ?? (approximate ? lookup(rows, query.stem, true) ?? swappedHead(rows, query.stem) : undefined);
   if (!entries) return;
   const exact = entries.filter(e => e.key === query.key);
   const possible = exact.length ? exact : entries.filter(e =>

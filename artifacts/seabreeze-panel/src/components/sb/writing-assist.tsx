@@ -7,10 +7,11 @@ import type { SearchEntry } from "@/lib/registration-template-search";
 import { advise, liveCorrection, type WritingKind } from "@/lib/writing";
 
 type Field = HTMLInputElement | HTMLTextAreaElement;
-type Correction = { original: string; replacement: string; caret: number; dismiss?: () => void };
+type Correction = { kind: WritingKind; original: string; replacement: string; caret: number; dismiss?: () => void };
 const dirty = new WeakSet<Field>();
 const composing = new WeakSet<Field>();
 const last = new WeakMap<Field, Correction>();
+const undone = new WeakMap<Field, { kind: WritingKind; prefix: string }>();
 const timers = new WeakMap<Field, ReturnType<typeof setTimeout>>();
 const replacing = new WeakSet<Field>();
 export const isWritingChange = (node: Field) => replacing.has(node);
@@ -46,6 +47,7 @@ function undo(node: Field, change: Correction) {
   if (last.get(node) !== change || node.value !== change.replacement || !replace(node, change.original, change.caret)) return false;
   cancel(node);
   last.delete(node);
+  undone.set(node, { kind: change.kind, prefix: change.original.trimEnd() });
   dirty.delete(node);
   change.dismiss?.();
   return true;
@@ -72,8 +74,17 @@ function notify(node: Field, kind: WritingKind, change: Correction) {
  * never changes it. Each field has at most one pending check or notice. */
 function controller(kind: WritingKind, catalog: readonly SearchEntry[] | undefined, search: boolean, automatic = false) {
   const matches = (node: Field) => (automatic ? defaultWritingKind(node) : node.dataset.writing) === kind;
+  const keep = (node: Field) => {
+    const previous = undone.get(node);
+    if (!previous) return;
+    const { prefix } = previous;
+    if (previous.kind === kind && node.value.startsWith(prefix) &&
+        /^[\s.,;:!?]?$/.test(node.value[prefix.length] ?? "")) return prefix;
+    undone.delete(node);
+    return;
+  };
   const apply = (node: Field, value: string, caret: number, live: boolean) => {
-    const change: Correction = { original: node.value, replacement: value, caret: node.selectionStart ?? node.value.length };
+    const change: Correction = { kind, original: node.value, replacement: value, caret: node.selectionStart ?? node.value.length };
     if (!replace(node, value, caret)) return;
     last.set(node, change);
     // Avoid a toast for every word or search query. Ctrl+Z works immediately.
@@ -95,7 +106,7 @@ function controller(kind: WritingKind, catalog: readonly SearchEntry[] | undefin
       if (!editable(node) || !dirty.has(node) || node.ownerDocument.activeElement !== node ||
           !matches(node) || node.value !== raw || node.selectionStart !== caret ||
           node.selectionEnd !== caret || node.getAttribute("aria-activedescendant")) return;
-      const edit = liveCorrection(kind, raw, caret, catalog);
+      const edit = liveCorrection(kind, raw, caret, catalog, keep(node));
       if (edit) apply(node, edit.value, edit.caret, true);
     }, search ? 140 : boundary ? 35 : 280));
   };
@@ -104,7 +115,7 @@ function controller(kind: WritingKind, catalog: readonly SearchEntry[] | undefin
     cancel(node);
     if (!editable(node) || !matches(node) || !dirty.delete(node)) return;
     const original = node.value;
-    const { value, suggestions } = advise(kind, original, catalog);
+    const { value, suggestions } = advise(kind, original, catalog, keep(node));
     if (suggestions.length && !search) {
       const message = toast({
         ...notice,
@@ -128,6 +139,9 @@ function controller(kind: WritingKind, catalog: readonly SearchEntry[] | undefin
     input(node: Field, input: InputEvent) {
       if (replacing.has(node)) return;
       cancel(node);
+      // Clear an opt-out as soon as the user changes the restored text,
+      // even when the next edit arrives before the debounce timer.
+      if (undone.has(node)) keep(node);
       const change = last.get(node);
       // Keep the native textarea line break if the preceding correction is undone.
       if (change && input.inputType === "insertLineBreak" && node.value === change.replacement + "\n") {

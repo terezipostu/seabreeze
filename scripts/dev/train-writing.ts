@@ -46,6 +46,14 @@ for (let epoch = 0; epoch < 110; epoch++) {
 // Adjacent word counts from the Azerbaijani panel and representative notes.
 // Only retain recurring words or words from the reviewed domain vocabulary.
 const examples = [
+  "işçi işə getdi", "sürücü işə gecikdi", "işçi işə başladı", "sürücü isə sənədi təqdim etmədi",
+  "maşın isə ərazidədir", "gecə isə bir maşın gəldi", "mən isə bu gün işə gələ bilmədim",
+  "yük maşını əraziyə daxil olmadı", "yük maşını növbə gözləyir", "sürücü sənədi imzalamadı",
+  "yük qəbul olunmadı", "yük sürücüyə geri qaytarıldı", "sənədlər təqdim edilməyib",
+  "nəqliyyat vasitəsinin qeydiyyat nişanı", "sürücü əraziyə daxil olmaq istəyir",
+  "sürücü sənədi təqdim edib", "sənədlər qaydasındadır", "sənədlər geri qaytarıldı",
+  "maşın əraziyə daxil olmayıb", "maşın əraziyə daxil olub", "yük təhvil verilməyib",
+  "sənədlər təhvil verilmədi", "sənəd qəbul edilib", "yük qəbul olunub", "çəki qeyd olunmayıb",
   "bu gün işə gəlmədi", "mən bu gün işə gəlmədim", "sürücü işə gəldi", "işçilər növbəyə gəlmədi",
   "təhlükəsizlik texnikası", "maşın əraziyə daxil olmadı", "yük maşını gəlib", "yük maşınları ərazidədir",
   "sürücü sənədin nömrəsini səhv yazıb", "operator icazə vermədi", "məsələ həll olundu",
@@ -69,6 +77,7 @@ for (const line of sentences) for (const word of line) counts.set(word, (counts.
 // Expand the word index with attested work vocabulary and inflected verbs.
 // Store full forms so selecting the right diacritics never changes tense or polarity.
 const extra = `
+isə amma geri qaytarıldı nişanı imzalamadı istəyir gələ getdi gecikdi başladı
 mən sən biz siz bu ki gün dünən bazar ertəsi səhər axşam axşamı günorta gecikmə haqqında
 şirkətindən şirkətinə şirkətində şirkətdən şirkətə şirkətdə şirkətinin göndərişi ilə göndərilib
 növbəyə növbədən növbəni işə işdə işdən işin işçisi işçiləri işçilərin maşınlar maşını maşınları sürücüyə vəsiqə vəsiqəsi

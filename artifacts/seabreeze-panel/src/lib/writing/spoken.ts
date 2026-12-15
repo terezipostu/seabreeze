@@ -9,7 +9,7 @@ for (const line of [
   "residence rezidens rezidans residens rezidence rezidense rezidenc",
   "residential rezidensial rezidensiyal", "apartments apartaments apartamentler",
   "prime praym praim", "beach bic bich", "club klub", "white vayt vait",
-  "garden qarden gardin", "royale royal", "casino kazino kazina",
+  "garden qarden gardin", "halfmoon halfmun", "royale royal", "casino kazino kazina",
   "sky skay skai", "village villic villac", "city siti", "center sentr senter",
   "house haus", "dream drim", "liner layner", "light layt", "fitness fitnes",
   "villas villalar", "pool pul", "food fud", "court kort", "bay bey",
@@ -20,8 +20,19 @@ for (const line of [
   for (const token of other) equivalents.set(token, name!);
 }
 
+// Split joined words only at a known phonetic ending. Match the entire
+// reconstructed name (including its number) against the directory.
+const combined = new RegExp("^([a-z]{3,}?)(" + [...equivalents.keys()].filter(k => k.length >= 4).join("|") + ")$", "u");
+
 export function spoken(search: string) {
-  const value = search.split(" ").map(word => latin(equivalents.get(word) ?? word)).join(" ");
+  const value = search.replace(/([a-z])(\d+)$/u, "$1 $2").split(" ").map(word => {
+    const direct = equivalents.get(word);
+    if (direct) return latin(direct);
+    const joined = combined.exec(word);
+    if (!joined) return latin(word);
+    const [, head, tail] = joined;
+    return latin((equivalents.get(head!) ?? head) + " " + equivalents.get(tail!));
+  }).join(" ");
   return value.replace(/\bdream liner\b/gu, "dreamliner");
 }
 
