@@ -311,7 +311,10 @@ type FormCatalog = ReturnType<ReturnType<typeof formCatalogQuery>["decode"]>;
  */
 export async function completeFormCatalog(input: RecordInput, known: FormCatalog, by: number,
   make: string | null, units: (Unit | null)[]): Promise<void> {
-  const plate = !known.vehicle && normalizePlate(input.plateNumber);
+  // With an explicit make the trip already has its complete display data.
+  // In that case the registration itself can upsert a new vehicle. Without
+  // it, resolve first so a concurrent insert can provide the missing make.
+  const plate = !known.vehicle && !make && normalizePlate(input.plateNumber);
   const driver = !known.driver && !input.driverId && cleanName(input.driverName);
   const project = !known.project && !input.projectId && cleanName(input.projectName);
   const companies = [

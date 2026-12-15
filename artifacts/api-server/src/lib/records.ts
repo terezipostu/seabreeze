@@ -1,4 +1,4 @@
-import { combine, runSnapshot, selectedRows, type SummaryQuery } from "./summary-query";
+import { combine, rawRows, runSnapshot, selectedRows, type SummaryQuery } from "./summary-query";
 import { getTableColumns, and, asc, desc, eq, inArray, ne, sql, type SQL } from "drizzle-orm";
 import {
   db,
@@ -52,7 +52,7 @@ import { bakuDateString, formatBakuDateTime } from "./time";
 import { hasPermission, visibleOperationTypes } from "./permissions";
 import { HttpError } from "./http-error";
 import { FIELD_MAX, phoneProblem, timeProblem, tooLong } from "./field-limits";
-import { linkRecordInTx, newCargoWrites, readCargoChoice, type CargoChoice, type CargoLinkOutcome } from "./cargo-links";
+import { linkRecordInTx, newCargoWrites, numberedCargoWrites, readCargoChoice, type CargoChoice, type CargoLinkOutcome } from "./cargo-links";
 import { automaticCargoDirection } from "./cargo-registration";
 import {
   type ReadingInput,
@@ -380,9 +380,30 @@ type RegistrationRead = {
   known: ReturnType<ReturnType<typeof formCatalogQuery>["decode"]>;
   hit?: { recordId: number };
   duplicate?: number;
+  guard?: boolean;
 };
 
 export function registrationQuery(input: RecordInput, excludeId?: number): SummaryQuery<RegistrationRead> {
+  const lookup = registrationLookup(input, excludeId);
+  if (excludeId || process.env.SEABREEZE_REGISTRATION_GUARD === "0") return lookup;
+  // Piggyback on the authorized lookup. Older databases and API roles without
+  // the private helper use the original transaction, with no failed INSERT.
+  const capability = rawRows<{ available: boolean }>(sql`select exists (
+    select 1 from pg_catalog.pg_proc p join pg_catalog.pg_namespace n on n.oid = p.pronamespace
+    where n.nspname = 'sb_registration' and p.proname = 'reserve_v1'
+      and n.nspowner = current_user::regrole and p.proowner = n.nspowner
+      and p.provolatile = 'v' and not p.prosecdef and p.prorettype = 'integer'::regtype
+      and p.pronargs = 2 and p.proargtypes[0] = 'text'::regtype and p.proargtypes[1] = 'boolean'::regtype
+      and obj_description(p.oid, 'pg_proc') = 'sb-registration-v1:' || md5(p.prosrc)
+      and has_schema_privilege(n.oid, 'usage') and has_function_privilege(p.oid, 'execute')
+      and current_setting('transaction_isolation') = 'read committed'
+      and to_regclass('records') = to_regclass('public.records')
+      and to_regclass('warehouse_cargo') = to_regclass('public.warehouse_cargo')
+  ) as available`);
+  return combine([lookup, capability], (read, [row]) => ({ ...read, guard: row?.available === true }));
+}
+
+function registrationLookup(input: RecordInput, excludeId?: number): SummaryQuery<RegistrationRead> {
   const catalog = formCatalogQuery(input);
   if (input.operationType === "scale" && input.readings?.length)
     return combine([catalog, storedReadingsQuery(input.readings)], (known, [hit]) => ({ known, hit }));
@@ -462,13 +483,13 @@ export async function buildRecordValues(
   rules = FIELD_RULES[input.operationType],
   excludeId?: number,
   prepared?: RegistrationRead,
-): Promise<{ record: RecordFormValues; lines: NewLine[]; vehicleId: number }> {
+): Promise<{ record: RecordFormValues; lines: NewLine[]; vehicleId: number | null; guard?: boolean }> {
   const type = input.operationType;
   const direction = autoDirection(type, input.direction);
 
   // The operator may type the make when the vehicle card has none (or override it for this record).
   const typedMake = rules.vehicleMake === "absent" ? null : cleanName(input.vehicleMake);
-  const { known, hit, duplicate } = prepared ?? await runSnapshot(registrationQuery(input, excludeId));
+  const { known, hit, duplicate, guard } = prepared ?? await runSnapshot(registrationQuery(input, excludeId));
   if (duplicate != null) rejectDuplicate(duplicate);
   assertUnusedReading(hit);
   const units = input.lines.map((line): Unit | null => {
@@ -478,9 +499,12 @@ export async function buildRecordValues(
   });
   if (excludeId == null) await completeFormCatalog(input, known, actor.id, typedMake, units);
   const phone = cleanName(input.driverPhone);
+  const inlineVehicle = excludeId == null && !known.vehicle && typedMake;
   const [vehicle, driver, project] = await Promise.all([
-    known.vehicle && (!typedMake || known.vehicle.make)
-      ? known.vehicle : resolveVehicle(input.plateNumber, typedMake, actor.id),
+    inlineVehicle
+      ? { id: null, plateNumber: normalizePlate(input.plateNumber), make: typedMake }
+      : known.vehicle && (!typedMake || known.vehicle.make)
+        ? known.vehicle : resolveVehicle(input.plateNumber, typedMake, actor.id),
     known.driver && (!phone || phone === known.driver.phone)
       ? known.driver : resolveDriver(input.driverId, input.driverName, input.driverPhone, actor.id),
     known.project ?? resolveProject(input.projectId, input.projectName, actor.id),
@@ -546,7 +570,7 @@ export async function buildRecordValues(
     createdById: actor.id,
     version: 1,
   };
-  return { record, lines, vehicleId: vehicle.id };
+  return { record, lines, vehicleId: vehicle.id, guard };
 }
 
 // ---------------------------------------------------------------- snapshot & diff
@@ -997,7 +1021,7 @@ export async function createRecordWithCargo(
     if (gross && tare && gross.kg < tare.kg) throw new HttpError(400, "Brutto Taradan kiçik ola bilməz");
   }
 
-  const { record, lines } = await buildRecordValues(input, actor, rules, undefined, options.prepared);
+  const { record, lines, guard } = await buildRecordValues(input, actor, rules, undefined, options.prepared);
   // Use the resolved company names, including when the input only carries
   // a catalog ID. All roles allowed to create a record get automatic linking,
   // without granting them permission to relink arbitrary existing cargo.
@@ -1015,8 +1039,28 @@ export async function createRecordWithCargo(
       const saved = await save(db, origin?.receiptNo ?? null);
       return { ...saved, cargo: cargoUnread ? { linked: false as const, reason: cargoUnread } : null };
     }
+    const openingCargo = cargoChoice && "direction" in cargoChoice ? cargoChoice.direction : null;
+    // Existing cargo and unreserved weighbridge receipts need other locks.
+    // Do not use this path for either. A failed write is never replayed.
+    if (guard && (!cargoChoice || openingCargo) && (!isScale || origin)) {
+      const number = sql<number>`(select cargo_number from registration_id)`;
+      const opening = openingCargo
+        ? numberedCargoWrites(number, savedId, openingCargo, actor, origin?.at, !!options.journal)
+        : undefined;
+      const reservation = sql`sb_registration.reserve_v1(${invoice?.toLowerCase() ?? null}::text,
+        ${!!opening}::boolean) as reservation(cargo_number)`;
+      try {
+        const saved = await insertRegistration(db, record, lines, actor, readings, origin?.receiptNo ?? null,
+          origin, options, null, opening, reservation);
+        return cargoUnread && !opening ? { ...saved, cargo: { linked: false as const, reason: cargoUnread } } : saved;
+      } catch (error) {
+        const cause = error instanceof Error ? error.cause ?? error : error;
+        const pg = cause as { code?: string; detail?: string } | null;
+        if (pg?.code === "SB409" && pg.detail && /^\d+$/.test(pg.detail)) rejectDuplicate(Number(pg.detail));
+        throw error;
+      }
+    }
     return db.transaction(async tx => {
-      const openingCargo = cargoChoice && "direction" in cargoChoice ? cargoChoice.direction : null;
       const priorLock = invoice ? invoiceLock(invoice) : undefined;
       if (priorLock && !openingCargo) await tx.execute(sql`select ${priorLock}`);
       if (isScale && !input.exitAt && !origin) await assertNotOnSite(tx, record.plateNumber);
@@ -1044,7 +1088,7 @@ const savedId = sql<number>`(select id from saved)`;
 async function insertRegistration(
   exec: Pick<typeof db, "with">, record: RecordFormValues, lines: NewLine[], actor: User,
   readings: VerifiedReading[], receiptNo: string | null, origin: PostRecordOrigin | undefined,
-  { journal, detail }: CreateRecordOptions, invoice: string | null, opening?: OpeningCargo,
+  { journal, detail }: CreateRecordOptions, invoice: string | null, opening?: OpeningCargo, reservation?: SQL,
 ) {
   const writes = [];
   let frames = sql<ScaleReadingRow[]>`'[]'::json`;
@@ -1058,10 +1102,15 @@ async function insertRegistration(
     ...(origin ? { clientKey: origin.clientKey, createdAt: origin.at, receivedAt: origin.receivedAt } : {}),
   };
   const reserved = sql<number>`(select id from registration_id)`;
-  if (readings.length) {
+  // A single materialized CTE reserves the ID and any warehouse number
+  // before writing. The VOLATILE function runs once even for invoice-only saves.
+  if (readings.length || reservation) {
     writes.push(db.$with("registration_id").as(db.select({
       id: sql<number>`nextval(pg_get_serial_sequence('records','id'))::int`.as("id"),
-    }).from(sql`(values (1)) as one(n)`)));
+      ...(reservation ? { number: sql<number>`reservation.cargo_number`.as("cargo_number") } : {}),
+    }).from(reservation ?? sql`(values (1)) as one(n)`)));
+  }
+  if (readings.length) {
     const taken = db.$with("taken").as(db.insert(scaleReadingsTable).values(readings.map(r => ({
       ...r, recordId: reserved, operatorId: actor.id, operatorName: actor.fullName,
     }))).returning());
@@ -1073,15 +1122,33 @@ async function insertRegistration(
   }
   const readingId = (r: VerifiedReading | null) =>
     r ? sql<number>`(select id from taken where client_key = ${r.clientKey})` : null;
+  // A new plate with an explicit make needs no separate catalogue request.
+  // Respect the lock order (invoice, cargo, vehicle) even on concurrent trips.
+  let vehicleId: number | SQL<number> | null = record.vehicleId;
+  if (vehicleId == null && record.vehicleMake) {
+    const plateNumber = reservation
+      ? sql<string>`(select ${record.plateNumber}::text from registration_id)` : record.plateNumber;
+    writes.push(db.$with("trip_vehicle").as(db.insert(vehiclesTable).values({
+      plateNumber, make: record.vehicleMake, createdById: actor.id, lastDriverId: record.driverId,
+    }).onConflictDoUpdate({
+      target: vehiclesTable.plateNumber,
+      set: {
+        make: sql`coalesce(nullif(${vehiclesTable.make}, ''), excluded.make)`,
+        lastDriverId: sql`coalesce(excluded.last_driver_id, ${vehiclesTable.lastDriverId})`,
+      },
+    }).returning({ id: vehiclesTable.id })));
+    vehicleId = sql<number>`(select id from trip_vehicle)`;
+  }
   const saved = db.$with("saved").as(db.insert(recordsTable).values({
-    ...values, ...(readings.length ? { id: reserved } : {}),
+    ...values, vehicleId, ...(readings.length || reservation ? { id: reserved } : {}),
     grossReadingId: readingId(gross), tareReadingId: readingId(tare),
   }).returning());
   writes.push(saved);
   const id = savedId;
   if (record.driverId && record.vehicleId) {
     writes.push(db.$with("driver_link").as(db.update(vehiclesTable)
-      .set({ lastDriverId: record.driverId }).where(eq(vehiclesTable.id, record.vehicleId))
+      .set({ lastDriverId: record.driverId })
+      .where(eq(vehiclesTable.id, reservation ? sql<number>`(select vehicle_id from saved)` : record.vehicleId))
       .returning({ id: vehiclesTable.id })));
   }
   if (actor.role !== "super_admin") {

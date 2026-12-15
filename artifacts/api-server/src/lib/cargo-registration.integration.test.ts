@@ -1,4 +1,5 @@
 import { after, before, test } from "node:test";
+import { readFileSync } from "node:fs";
 import assert from "node:assert/strict";
 import { prepareTestDatabase } from "@workspace/db/testing";
 import type { User, Direction, CargoDirection } from "@workspace/db";
@@ -10,7 +11,7 @@ process.env["DATABASE_URL"] = await prepareTestDatabase({ label: "automatic_carg
 process.env["LOG_LEVEL"] ??= "silent";
 const { db, pool, usersTable, companiesTable, warehouseCargoTable, warehouseCargoRecordsTable } = await import("@workspace/db");
 const { eq, count } = await import("drizzle-orm");
-const { createRecordWithCargo, registerExit } = await import("./records");
+const { createRecordWithCargo, registerExit, registrationQuery } = await import("./records");
 const { getCargo, listCargo, recordCargo, listWarehouseCargoOverview } = await import("./cargo");
 const { confirmConnection } = await import("./scale-connection");
 const { issueReceiptRange, submitOperation } = await import("./offline");
@@ -200,4 +201,70 @@ test("a refused link rolls the whole registration back, including the creation l
   }, users.admin, undefined, { operatorForm: true, journal: { late: "" } }), /Yük tapılmadı/);
   assert.equal((await pool.query("select id from records where document_no = 'REJECTED-LINK'")).rowCount, 0);
   assert.deepEqual((await pool.query("select count(*)::int as count from activity_log")).rows, prior.rows);
+});
+
+test("private registration helper keeps fast and legacy writers in the same numbering order", async t => {
+  const install = readFileSync(new URL("../../../../local/registration-guard.sql", import.meta.url), "utf8");
+  // This database is disposable, but its private schema can survive a previous test run.
+  await pool.query(install);
+  await pool.query(install);
+  const old = process.env.SEABREEZE_REGISTRATION_GUARD;
+  t.after(async () => {
+    if (old === undefined) delete process.env.SEABREEZE_REGISTRATION_GUARD;
+    else process.env.SEABREEZE_REGISTRATION_GUARD = old;
+    await pool.query("drop function sb_registration.reserve_v1(text,boolean); drop schema sb_registration");
+  });
+  const input = (i: number) => ({ ...invoice("PAR-" + i, "10-AA-170"), vehicleMake: "Test make" });
+  process.env.SEABREEZE_REGISTRATION_GUARD = "0";
+  const legacy = await registrationQuery(input(0)).run();
+  assert.ok(!legacy.guard);
+  process.env.SEABREEZE_REGISTRATION_GUARD = "1";
+  const prepared = await Promise.all(Array.from({ length: 12 }, (_, i) => registrationQuery(input(i)).run()));
+  assert.ok(prepared.every(read => read.guard && !read.known.vehicle));
+  const max = async () => (await pool.query("select max(number) as n from warehouse_cargo")).rows[0].n ?? 0;
+  const prior = await max();
+  const saved = await Promise.all(prepared.map((read, i) => createRecordWithCargo(input(i),
+    i % 2 ? users.admin : users.doc, undefined, {
+      prepared: i === 0 ? legacy : read, journal: { late: "" }, operatorForm: true,
+    })));
+  const numbers = saved.map(r => {
+    assert.ok(r.cargo?.linked);
+    assert.equal(r.created.vehicleMake, "Test make");
+    return r.cargo.cargo.number;
+  });
+  assert.deepEqual(numbers.sort((a, b) => a - b), prepared.map((_, i) => prior + i + 1));
+  const vehicle = await pool.query("select id, last_driver_id from vehicles where plate_number='10AA170'");
+  assert.equal(vehicle.rowCount, 1);
+  assert.ok(saved.every(r => r.created.vehicleId === vehicle.rows[0].id && r.created.driverId === vehicle.rows[0].last_driver_id));
+  const last = await max();
+
+  // Both readers saw the same free number. The second check must run under the
+  // lock even when no cargo is opened, and return the winning ID to the form.
+  for (const warehouse of [false, true]) {
+    const first = { ...input(warehouse ? 21 : 20), receiverCompanyName: warehouse ? "Mərkəzi Anbar" : "Other site" };
+    const second = { ...first, documentNo: first.documentNo!.toLowerCase() };
+    const [a, b] = await Promise.all([registrationQuery(first).run(), registrationQuery(second).run()]);
+    const race = await Promise.allSettled([
+      createRecordWithCargo(first, users.doc, undefined, { prepared: a }),
+      createRecordWithCargo(second, users.admin, undefined, { prepared: b }),
+    ]);
+    const winner = race.find(r => r.status === "fulfilled");
+    const loser = race.find(r => r.status === "rejected");
+    assert.ok(winner && loser);
+    assert.equal(loser.reason.status, 409);
+    assert.equal(loser.reason.extra.existingRecordId, winner.value.created.id);
+    assert.equal(await max(), last + Number(warehouse));
+  }
+  // Foreign key failure after reservation cannot leave a vehicle, record,
+  // warehouse number, or partial audit behind.
+  const bad = { ...input(30), plateNumber: "10-AA-171" };
+  const stale = await registrationQuery(bad).run();
+  stale.known.products[0] = { id: 2147483647, name: "Removed product" };
+  await assert.rejects(createRecordWithCargo(bad, users.doc, undefined, { prepared: stale, journal: { late: "" } }),
+    (error: unknown) => error instanceof Error && (error.cause as { code?: string })?.code === "23503");
+  assert.equal(await max(), last + 1);
+  assert.equal((await pool.query("select id from vehicles where plate_number='10AA171'")).rowCount, 0);
+  assert.equal((await pool.query("select id from records where document_no='PAR-30'")).rowCount, 0);
+  await pool.query("comment on function sb_registration.reserve_v1(text,boolean) is null");
+  assert.equal((await registrationQuery(input(31)).run()).guard, false);
 });

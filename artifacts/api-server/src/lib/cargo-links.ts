@@ -134,8 +134,16 @@ function linkWrites(recordId: number | SQL<number>, cargoId: number | SQL<number
  * the cargo, link and journal CTEs in the next statement of this transaction. */
 export async function newCargoWrites(tx: Tx, recordId: number | SQL<number>, direction: CargoDirection, actor: User, at?: Date,
   registration?: { priorLock?: SQL; journal: boolean }) {
+  return numberedCargoWrites(await lockedNumberQuery(tx, registration?.priorLock),
+    recordId, direction, actor, at, registration?.journal);
+}
+
+/** The number comes from either the previous lock statement or the private
+ * reservation function in this very statement. Keep all writes identical. */
+export function numberedCargoWrites(numberQuery: SQL<number>, recordId: number | SQL<number>,
+  direction: CargoDirection, actor: User, at?: Date, journal = false) {
   const opened = db.$with("opened_cargo").as(db.insert(warehouseCargoTable).values({
-    number: await lockedNumberQuery(tx, registration?.priorLock), direction, origin: "panel",
+    number: numberQuery, direction, origin: "panel",
     openedByName: actor.role === "super_admin" ? null : actor.fullName,
     ...(at ? { createdAt: at } : {}),
   }).returning());
@@ -143,7 +151,7 @@ export async function newCargoWrites(tx: Tx, recordId: number | SQL<number>, dir
   const rows = selectedRows(getTableColumns(warehouseCargoTable), db.select().from(opened));
   const writes = [];
   writes.push(opened, ...linkWrites(recordId, cargoId, actor, at, direction));
-  if (registration?.journal && actor.role !== "super_admin") {
+  if (journal && actor.role !== "super_admin") {
     const number = sql`(select number from opened_cargo)`;
     writes.push(db.$with("cargo_journal").as(db.insert(activityLogTable).values({
       actorId: actor.id, actorName: actor.fullName, actorRole: actor.role,

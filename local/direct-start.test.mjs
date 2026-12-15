@@ -19,6 +19,7 @@ function fixture(t) {
   write(".env", "DATABASE_URL=mock\nSESSION_SECRET=test\nPANEL_PORT=17845\nAPI_PORT=17846\n");
   const env = { ...process.env, PATH: path.join(cwd, "empty") };
   delete env.npm_execpath;
+  delete env.SEABREEZE_REGISTRATION_GUARD;
   const run = (...args) => spawnSync(process.execPath, ["local/run.mjs", ...args], { cwd, env, encoding: "utf8", timeout: 10000 });
   return { write, run };
 }
@@ -92,8 +93,17 @@ test("both compilers can run together and a failed build cannot start either ser
       throw new Error('sensitive database details');
     }
   `);
+  write("local/registration-guard.mjs", `
+    export async function installRegistrationGuard() {
+      console.log('checked registration');
+      throw new Error('private installation error');
+    }
+  `);
   const result = run("built", "--check-indexes");
   assert.equal(result.status, 1);
+  assert.match(result.stdout, /checked registration/);
+  assert.match(result.stderr, /Sürətli qeydiyyat funksiyası qurulmadı/);
+  assert.doesNotMatch(result.stderr, /private installation error/);
   assert.match(result.stdout, /checked indexes/);
   assert.match(result.stderr, /İndekslər tam qurulmadı/);
   assert.doesNotMatch(result.stderr, /sensitive database details/);

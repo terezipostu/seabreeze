@@ -1,4 +1,5 @@
 // Local run (VS Code / Windows / macOS / Linux), outside Replit.
+//   node local/run.mjs registration -> installs the optional private registration function
 //   node local/run.mjs indexes -> adds only the panel read indexes
 //   node local/run.mjs setup   -> creates the tables in the database from DATABASE_URL
 //   node local/run.mjs dev     -> starts the API server and the panel
@@ -50,6 +51,21 @@ try {
   process.exit(1);
 }
 const mode = process.argv[2];
+async function setupRegistrationGuard() {
+  if (env.SEABREEZE_REGISTRATION_GUARD === "0") return;
+  try {
+    const { installRegistrationGuard } = await import("./registration-guard.mjs");
+    await installRegistrationGuard(env.DATABASE_URL);
+    console.log("Qaimə və anbar qeydiyyatı üçün baza funksiyası hazırdır.");
+  } catch {
+    console.warn("Sürətli qeydiyyat funksiyası qurulmadı. Mövcud qeydiyyat qaydası saxlanıldı.");
+    if (mode === "registration") process.exitCode = 1;
+  }
+}
+if (mode === "registration") {
+  await setupRegistrationGuard();
+  process.exit(process.exitCode ?? 0);
+}
 if (mode === "indexes") {
   try {
     const { installReadIndexes } = await import("./read-indexes.mjs");
@@ -76,7 +92,7 @@ if (mode === "setup") {
 }
 const built = mode === "built";
 if (mode !== "dev" && !built) {
-  console.error("İstifadə: node local/run.mjs indexes  |  node local/run.mjs setup  |  node local/run.mjs dev  |  node local/run.mjs built");
+  console.error("İstifadə: node local/run.mjs registration  |  node local/run.mjs indexes  |  node local/run.mjs setup  |  node local/run.mjs dev  |  node local/run.mjs built");
   process.exit(1);
 }
 
@@ -137,10 +153,10 @@ const builds = [compile("api", apiDir, ["./build.mjs"], apiEnv)];
 if (built) builds.push(compile("panel", panelDir, [vite, "build", "--config", "vite.config.ts"], {
   ...panelEnv, NODE_ENV: "production", VITE_SEABREEZE_LOCAL_BUILT: "1",
 }));
-// The pinned launcher requests this only on installation. Database indexes
-// and the two local output trees are independent. As with the standalone
-// check, index failure is reported and does not block the existing panel.
+// The pinned launcher requests these optional database optimizations only
+// on installation. Neither failure can prevent the existing panel starting.
 if (built && process.argv.slice(3).includes("--check-indexes")) {
+  builds.push(setupRegistrationGuard());
   builds.push((async () => {
     console.log("Məlumat bazasının oxu indeksləri yoxlanılır...");
     try {

@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { randomBytes } from "node:crypto";
 import { once } from "node:events";
 import type { AddressInfo } from "node:net";
@@ -39,6 +40,9 @@ let base: string;
 let reads = 0;
 
 before(async () => {
+  // Exercise the optional registration path with real HTTP permissions.
+  await pool.query(readFileSync(new URL("../../../../local/registration-guard.sql", import.meta.url), "utf8"));
+  process.env.SEABREEZE_REGISTRATION_GUARD = "1";
   const password = randomBytes(16).toString("hex");
   const passwordHash = await bcrypt.hash(password, 4);
   server = app.listen(0, "127.0.0.1");
@@ -689,9 +693,9 @@ test("fast weighbridge delivery checks owner and readings and never reuses a cre
     const entryAt = new Date();
     const payload = { deviceKey, kind: "record", userId: ids.get(account), onConflict: "reject", occurredAt: entryAt,
       clientKey: "fast-registration-record-" + i, receiptNo: date.slice(2, 4) + "-" + String(block.from + i).padStart(6, "0"),
-      record: { operationType: "scale", direction: "in", plateNumber: "10-AA-885", entryAt,
+      record: { operationType: "scale", direction: "in", plateNumber: "10-AA-885", entryAt, vehicleMake: "KamAZ",
         driverName: "Test weigh driver", senderCompanyName: "Test weigh sender", projectName: "Test weigh site",
-        receiverCompanyName: "SeaBreeze Construction", lines: [{ productName: "Weighed item" }],
+        receiverCompanyName: i ? "SeaBreeze Construction" : "Mərkəzi Anbar", lines: [{ productName: "Weighed item" }],
         readings: [{ kind: "gross", clientKey: "fast-registration-gross-" + i, readAt: entryAt,
           rawHex: stableGrossHex(22000), weightKg: 22000 }] } };
     const refused = await send("second", payload);
