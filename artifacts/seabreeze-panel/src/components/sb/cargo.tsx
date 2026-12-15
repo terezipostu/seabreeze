@@ -523,11 +523,17 @@ function LinkedRecords({ records, variant }: { records: CargoRecord[]; variant: 
       ? <Link href={`/records/${r.recordId}`} className="font-bold text-[#1e6fd9] hover:underline" data-testid={`link-cargo-record-${r.recordId}`}>{text}</Link>
       : <span className="font-bold">{text}</span>;
   };
+  // A paper document is not an indicator reading. Show its number and
+  // mass in the same columns, explicitly labelled on both layouts.
+  const number = (r: CargoRecord) => r.receiptNo?.trim() ||
+    (r.documentNo?.trim() ? t("rec.documentNo") + " " + r.documentNo : "—");
+  const weight = (r: CargoRecord) => r.netKg != null ? fmtKg(r.netKg)
+    : r.documentWeightKg != null ? <>{fmtKg(r.documentWeightKg)} <small>{t("ws.document")}</small></> : "—";
   const about = (r: CargoRecord) => (
     <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-[11.5px] text-[#788da7]">
       <span>{L.op(r.operationType)}</span>
-      {r.documentNo && <span>{t("rec.documentNo")}: {r.documentNo}</span>}
-      {r.documentWeightKg != null && <span>{t("rec.docWeight")}: {fmtKg(r.documentWeightKg)}</span>}
+      {r.receiptNo && r.documentNo && <span>{t("rec.documentNo")}: {r.documentNo}</span>}
+      {r.netKg != null && r.documentWeightKg != null && <span>{t("rec.docWeight")}: {fmtKg(r.documentWeightKg)}</span>}
       {r.status === "cancelled" && <Pill tone="rejected">{t("wh.card.recordCancelled")}</Pill>}
     </div>
   );
@@ -537,10 +543,10 @@ function LinkedRecords({ records, variant }: { records: CargoRecord[]; variant: 
         <thead><tr>
           <th className="px-3 py-2">{t("wh.card.recordCol")}</th>
           <th className="px-3 py-2">{t("rec.plate")}</th>
-          <th className="px-3 py-2">{t("rec.receiptNo")}</th>
+          <th className="px-3 py-2">{t("wh.card.numberOrDoc")}</th>
           <th className="px-3 py-2 text-right">{t("rec.gross")}</th>
           <th className="px-3 py-2 text-right">{t("rec.tare")}</th>
-          <th className="px-3 py-2 text-right">{t("rec.net")}</th>
+          <th className="px-3 py-2 text-right">{t("wh.card.netOrDoc")}</th>
           <th className="px-3 py-2">{t("wh.card.time")}</th>
         </tr></thead>
         <WindowedRows columns={7} items={records}>
@@ -548,10 +554,10 @@ function LinkedRecords({ records, variant }: { records: CargoRecord[]; variant: 
             <tr key={r.recordId} data-testid={`row-cargo-record-${r.recordId}`}>
               <td className="px-3 py-2">{name(r)}{about(r)}</td>
               <td className="px-3 py-2 font-mono font-semibold">{r.plateNumber}</td>
-              <td className="px-3 py-2 font-semibold" data-testid={`text-cargo-receipt-${r.recordId}`}>{dash(r.receiptNo)}</td>
+              <td className="px-3 py-2 font-semibold" data-testid={`text-cargo-receipt-${r.recordId}`}>{number(r)}</td>
               <td className="px-3 py-2 text-right tabular-nums" data-testid={`text-cargo-gross-${r.recordId}`}>{fmtKg(r.grossKg)}</td>
               <td className="px-3 py-2 text-right tabular-nums" data-testid={`text-cargo-tare-${r.recordId}`}>{fmtKg(r.tareKg)}</td>
-              <td className="px-3 py-2 text-right font-bold tabular-nums" data-testid={`text-cargo-net-${r.recordId}`}>{fmtKg(r.netKg)}</td>
+              <td className="px-3 py-2 text-right font-bold tabular-nums" data-testid={`text-cargo-net-${r.recordId}`}>{weight(r)}</td>
               <td className="px-3 py-2">{fmtDT(r.at)}</td>
             </tr>
           )}
@@ -568,11 +574,11 @@ function LinkedRecords({ records, variant }: { records: CargoRecord[]; variant: 
           </div>
           {about(r)}
           <dl className="mt-2 grid grid-cols-2 gap-x-3 gap-y-1.5 text-[12.5px]">
-            <Fact label={t("rec.receiptNo")}>{dash(r.receiptNo)}</Fact>
+            <Fact label={t("wh.card.numberOrDoc")}>{number(r)}</Fact>
             <Fact label={t("wh.card.time")}>{fmtDT(r.at)}</Fact>
             <Fact label={t("rec.gross")}>{fmtKg(r.grossKg)}</Fact>
             <Fact label={t("rec.tare")}>{fmtKg(r.tareKg)}</Fact>
-            <Fact label={t("rec.net")}><b>{fmtKg(r.netKg)}</b></Fact>
+            <Fact label={t("wh.card.netOrDoc")}><b>{weight(r)}</b></Fact>
           </dl>
         </div>
       ))}

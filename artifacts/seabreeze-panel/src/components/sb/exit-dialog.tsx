@@ -3,9 +3,9 @@ import { useEffect, useState } from "react";
 import { useLocation } from "wouter";
 import { useQueryClient } from "@tanstack/react-query";
 import {
-  getGetDashboardSummaryQueryKey, getGetRecordQueryKey, getGetShiftSummaryQueryKey, getListOnSiteVehiclesQueryKey, getListRecordsQueryKey,
   useRegisterExit, type TripRecord,
 } from "@workspace/api-client-react";
+import { refreshScale } from "@/lib/live-updates";
 import { useToast } from "@/hooks/use-toast";
 import { apiErrorMessage, fmtKg, fromLocalInput, toLocalInput } from "@/lib/format";
 import { type TakenReading } from "@/lib/scale";
@@ -30,8 +30,7 @@ function useExit(record: TripRecord, onClose: () => void) {
   const [err, setErr] = useState<string | null>(null);
   /** The exit is on the server: the lists that show the trip are read again. */
   const done = () => {
-    qc.invalidateQueries({ queryKey: getGetRecordQueryKey(record.id) });
-    for (const k of [getListOnSiteVehiclesQueryKey(), getListRecordsQueryKey(), getGetDashboardSummaryQueryKey(), getGetShiftSummaryQueryKey()]) qc.invalidateQueries({ queryKey: [k[0]] });
+    void refreshScale(qc);
     toast({ title: t("detail.exitDone"), description: record.plateNumber });
     onClose();
   };

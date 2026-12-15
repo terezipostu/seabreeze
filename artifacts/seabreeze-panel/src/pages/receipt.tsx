@@ -1,3 +1,4 @@
+import { ticketMass } from "@workspace/scale";
 import logo from "@/assets/seabreeze-logo-alpha.png";
 import { useState, type ReactNode } from "react";
 import { Link, useParams } from "wouter";
@@ -19,6 +20,7 @@ import { Btn, ErrorState, FormError, SkeletonBlock } from "@/components/sb/ui";
  * from the Azerbaijani dictionary, never from the interface language.
  */
 function Copy({ r, s }: { r: TripRecord; s: Settings | undefined }) {
+  const mass = ticketMass(r, r.lines);
   const row = (k: string, v: string | null | undefined) => (
     <div className="flex justify-between gap-3 border-b border-dotted border-[#c9d4e1] py-[3px]">
       <span className="text-[#5a6d83]">{k}</span>
@@ -81,12 +83,12 @@ function Copy({ r, s }: { r: TripRecord; s: Settings | undefined }) {
           <>
             <div className="border-r border-[#0b1f3a] p-1.5"><div className="text-[9.5px]">{tAz("rec.tare")}</div><div className="text-[14.5px] font-bold">{fmtKg(r.tareKg)}</div></div>
             <div className="border-r border-[#0b1f3a] p-1.5"><div className="text-[9.5px]">{tAz("rec.gross")}</div><div className="text-[14.5px] font-bold">{fmtKg(r.grossKg)}</div></div>
-            <div className="p-1.5"><div className="text-[9.5px]">{tAz("rec.net")}</div><div className="text-[17px] font-bold">{fmtKg(r.netKg)}</div></div>
+            <div className="p-1.5"><div className="text-[9.5px]">{tAz("rec.net")}</div><div className="text-[17px] font-bold">{fmtKg(mass.netKg)}</div></div>
           </>
         ) : (
           <>
-            <div className="col-span-2 border-r border-[#0b1f3a] p-1.5"><div className="text-[9.5px]">{tAz("rec.weightSource")}</div><div className="text-[13.5px] font-bold">{tkAz("ws", r.weightSource)}</div></div>
-            <div className="p-1.5"><div className="text-[9.5px]">{tAz("rec.docWeight")}</div><div className="text-[17px] font-bold">{fmtNum(r.documentWeightKg)}</div></div>
+            <div className="col-span-2 border-r border-[#0b1f3a] p-1.5"><div className="text-[9.5px]">{tAz("rec.weightSource")}</div><div className="text-[13.5px] font-bold">{mass.documentKg != null && r.documentWeightKg == null ? tAz("rec.fromQuantity") : tkAz("ws", r.weightSource)}</div></div>
+            <div className="p-1.5"><div className="text-[9.5px]">{tAz("rec.docWeight")}</div><div className="text-[17px] font-bold">{fmtKg(mass.documentKg)}</div></div>
           </>
         )}
       </div>

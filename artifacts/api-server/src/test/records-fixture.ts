@@ -548,7 +548,7 @@ export const EXPECTED_EXPORT_ROWS: ExportCell[][] = [
   ["18.03.2026", "08:00", "08:50", "Tərəzi çəkisi", "Giriş", "10AA003", "Howo", "Orxan Məmmədov", "Qum Karxanası MMC", null, "Aypara layihəsi", null, receiptNo(7), "Torpaq", null, "kq", 12000, 29000, 17000, null, null, "Yük nəm idi"], // R7 (corrected project)
   ["18.03.2026", "09:30", "10:10", "Tərəzi çəkisi", "Giriş", "10AA005", "Volvo", "Vüqar Nəbiyev", "SeaBreeze Anbar", null, "Aypara layihəsi", null, receiptNo(8), "Daş", null, "kq", 10000, 24000, 14000, null, null, null], // R8
   ["18.03.2026", "10:30", null, "Gömrük bəyannaməsi", "Giriş", "20BB013", "DAF", "Ramil Cəfərov", "Türkiyə Tədarükçü", "SeaBreeze Construction", "Ada layihəsi", "GB-2026-55", null, "Keramik plitə", 1200, "m²", null, null, null, 18000, null, null], // R13
-  ["18.03.2026", "12:00", null, "Giriş deklarasiyası", "Giriş", "20BB014", "Scania", "Anar Quliyev", "Rusiya Metal", "SeaBreeze Construction", "Aypara layihəsi", "GD-301", null, "Metal profil", 4, "ton", null, null, null, null, null, null], // R14
+  ["18.03.2026", "12:00", null, "Giriş deklarasiyası", "Giriş", "20BB014", "Scania", "Anar Quliyev", "Rusiya Metal", "SeaBreeze Construction", "Aypara layihəsi", "GD-301", null, "Metal profil", 4, "ton", null, null, null, 4000, null, null], // R14
   ["18.03.2026", null, "16:45", "Buraxılış aktı", "Çıxış", "20BB015", null, "Elvin Salmanov", "SeaBreeze Construction", null, null, "BA-12", null, "Boş taralar", 40, "ədəd", null, null, null, null, null, null], // R15
 ];
 

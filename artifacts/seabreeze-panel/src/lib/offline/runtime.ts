@@ -10,6 +10,7 @@
  * session, so a tab only sends while it is certain that the user it shows is
  * the one signed in (`session-gate.ts`).
  */
+import { affected } from "../live-updates";
 import { onlineManager, type QueryClient } from "@tanstack/react-query";
 import {
   getGetMeQueryKey, requestReceiptRange, submitOfflineOperation,
@@ -68,7 +69,7 @@ const RANGE_LOCK = "sb-offline-range";
 const WRONG_ACCOUNT = "wrong_account";
 
 /** What these requests answer changes whenever an operation reaches the server (each also stands for the requests under it). */
-const TOUCHED = ["/api/records", "/api/dashboard", "/api/reports/scale", "/api/companies", "/api/projects", "/api/products", "/api/drivers", "/api/vehicles", "/api/cargo"];
+const TOUCHED = ["/api/companies", "/api/projects", "/api/products", "/api/drivers", "/api/vehicles"];
 
 function makeKey(): string {
   if (typeof crypto.randomUUID === "function") return crypto.randomUUID();
@@ -390,7 +391,7 @@ class OfflineRuntime {
     void this.qc?.invalidateQueries({
       predicate: (q) => {
         const first = q.queryKey[0];
-        return typeof first === "string" && TOUCHED.some((p) => first === p || first.startsWith(`${p}/`));
+        return affected(first, ["scale"], q.queryKey[1]) || typeof first === "string" && TOUCHED.some((p) => first === p || first.startsWith(`${p}/`));
       },
     });
   }

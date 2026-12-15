@@ -1,3 +1,4 @@
+import { ticketMass } from "@workspace/scale";
 import type { Response } from "express";
 import type ExcelJS from "exceljs";
 import type { RecordRow, RecordLineRow } from "@workspace/db";
@@ -91,6 +92,11 @@ export function recordTemplateRows(r: RecordRow, lines: RecordLineRow[]): Export
   ];
   // The weights belong to the whole record, not to each cargo line: they stand on the first row only, so that a
   // column total in Excel equals the report (a second line would otherwise count the same weighing again).
+  const { netKg, documentKg } = ticketMass(r, lines);
+  // Never emit both a header and a partial line allocation in the same column.
+  const byLine = lines.length > 0 && documentKg != null &&
+    lines.every(l => l.documentWeightKg != null && Number.isFinite(l.documentWeightKg) && l.documentWeightKg >= 0) &&
+    Math.abs(lines.reduce((sum, l) => sum + l.documentWeightKg!, 0) - documentKg) < 0.0005;
   const tail = (line: RecordLineRow | null, first: boolean): ExportCell[] => [
     line?.productName ?? "",
     line?.quantity ?? null,
@@ -98,8 +104,8 @@ export function recordTemplateRows(r: RecordRow, lines: RecordLineRow[]): Export
     line?.unitText ?? (line?.unit ? UNIT_LABELS[line.unit] : ""),
     first ? r.tareKg : null,
     first ? r.grossKg : null,
-    first ? r.netKg : null,
-    line?.documentWeightKg ?? (first ? r.documentWeightKg : null),
+    first ? (netKg ?? r.netKg) : null,
+    byLine ? line!.documentWeightKg : first ? documentKg : null,
     r.receivedBy ?? "",
     r.status === "cancelled"
       ? `LƏĞV EDİLİB${r.cancelReason ? ` (${r.cancelReason})` : ""}${r.note ? ` · ${r.note}` : ""}`

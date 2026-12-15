@@ -2,6 +2,7 @@ import { writing } from "@/components/sb/writing-assist";
 import { mappedWritingKind } from "@/lib/writing";
 import { createContext, useContext, useEffect, useState } from "react";
 import { Link, useSearch } from "wouter";
+import { refreshScale } from "@/lib/live-updates";
 import { useQueryClient } from "@tanstack/react-query";
 import { Download, FileSpreadsheet, Plus, Trash2, X } from "lucide-react";
 import {
@@ -99,9 +100,7 @@ function Wizard({ id, setId, onClose }: { id: number | null; setId: (id: number)
     if (hauling) {
       void qc.invalidateQueries({ predicate: q => typeof q.queryKey[0] === "string" && q.queryKey[0].startsWith("/api/hauling/") });
     } else {
-      void qc.invalidateQueries({ queryKey: ["/api/dashboard/summary"] });
-      void qc.invalidateQueries({ queryKey: ["/api/dashboard/construction"] });
-      void qc.invalidateQueries({ queryKey: ["/api/records"] });
+      void refreshScale(qc);
     }
   };
   useEffect(() => {

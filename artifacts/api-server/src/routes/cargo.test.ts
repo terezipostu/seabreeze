@@ -365,6 +365,87 @@ test("a late offline weighing is saved without a now-cancelled cargo; retry is i
   assert.ok(logs.some(l => l.action === "cargo.link_skipped" && l.recordId === first.recordId));
 });
 
+test("Armatur: document, operator quantities and warehouse links reconcile", async () => {
+  const { bakuDateString } = await import("../lib/time");
+  const now = new Date();
+  const day = bakuDateString(now);
+  const range = "dateFrom=" + day + "&dateTo=" + day;
+  const data = { ...invoice(), entryAt: now.toISOString(), projectName: "Royale Casino" };
+  const a = await ok("/records", "admin", { ...data, documentNo: "W-A", documentWeightKg: 10500,
+    lines: [{ productName: "Armatur", unit: "ton", quantity: 10.5 }], cargo: { direction: "incoming" } }, "POST", 201);
+  const cargoId = (await ok("/records/" + a.id)).cargo.id;
+  const b = await ok("/records", "doc", { ...data, documentNo: "W-B", documentWeightKg: null,
+    lines: [{ productName: "Armatur", unit: "ton", quantity: 8.5 }], cargo: { cargoId } }, "POST", 201);
+  assert.equal(b.lines[0].productId, a.lines[0].productId);
+  const home = async (role = "manager") => (await ok("/dashboard/construction?" + range, role)).rows
+    .find((g: any) => g.project === 2 && g.operation === "invoice");
+  const report = (kind: string, role = "manager", filter = "") =>
+    ok("/reports/scale?kind=" + kind + "&" + range + "&projectId=" + a.projectId + filter, role);
+  for (const role of ["manager", "top"]) {
+    const g = await home(role);
+    assert.deepEqual([g.entries, g.documentKg, g.documents, g.scaleKg], [2, 19000, 2, 0]);
+    assert.deepEqual(g.materials, [{ name: "Armatur", scaleKg: 0, documentKg: 19000 }]);
+    for (const kind of ["period", "project", "operator", "material"]) {
+      const r = await report(kind, role);
+      assert.deepEqual([r.totals.records, r.totals.documentKg], [2, 19000], kind);
+    }
+    const material = await report("material", role, "&productId=" + a.lines[0].productId);
+    assert.equal(material.rows[0].cells.documentKg, 19000);
+    assert.equal((await ok("/dashboard/summary?" + range, role)).documentNetKgToday, 19000);
+  }
+  assert.equal((await api("/reports/scale?kind=period&" + range, "doc")).status, 403);
+  assert.equal((await api("/dashboard/construction?" + range, "scale")).status, 403);
+  const linked = (await sameCargo(cargoId)).records;
+  assert.deepEqual(linked.map((r: any) => [r.documentNo, r.documentWeightKg, r.netKg, r.grossKg, r.tareKg]),
+    [["W-A", 10500, null, null, null], ["W-B", 8500, null, null, null]]);
+  const file = await api("/cargo/export?" + range, "warehouse");
+  const book = new ExcelJS.Workbook();
+  await book.xlsx.load(Buffer.from(await file.response.arrayBuffer()) as never);
+  const sheet = book.getWorksheet("Bağlı sənədlər")!;
+  const exported = Array.from({ length: sheet.rowCount - 6 }, (_, i) => rowCells(sheet, 7 + i, 13))
+    .filter(row => row[2] === a.id || row[2] === b.id);
+  assert.deepEqual(exported.map(row => [row[6], row[10], row[11]]), [["W-A", null, 10500], ["W-B", null, 8500]]);
+  const path = "/records/" + b.id;
+  const updated = await ok(path, "admin", { version: b.version,
+    lines: [{ productName: "Armatur", quantity: 9000, unit: "kg" }, { productName: "Armatur", quantity: 500, unit: "kg" }] }, "PATCH");
+  assert.equal((await home()).documentKg, 20000);
+  assert.equal((await report("material")).totals.documentKg, 20000);
+  assert.equal((await ok("/cargo/" + cargoId, "warehouse")).records[1].documentWeightKg, 9500);
+  await ok(path + "/cancel", "admin", { version: updated.version, reason: "Sınaq ləğvi" });
+  assert.equal((await home()).documentKg, 10500);
+  assert.equal((await report("period")).totals.cancelled, 1);
+  await ok(path + "/restore", "admin", {});
+  assert.equal((await home()).documentKg, 20000);
+  assert.equal((await api(path, "doc", undefined, "DELETE")).status, 403);
+  await ok(path, "root", undefined, "DELETE", 204);
+  assert.equal((await home()).documentKg, 10500);
+  assert.equal((await sameCargo(cargoId)).records.length, 1);
+});
+
+test("two completed scale receipts reconcile gross, tare and net without adding document weight", async () => {
+  const day = "2026-03-18";
+  const range = "dateFrom=" + day + "&dateTo=" + day;
+  for (const [role, gross, plate] of [["admin", 20500, "90-AA-021"], ["scale", 18500, "90-AA-022"]] as const) {
+    const made = await ok("/records", role, { ...scale(role), entryAt: baku("18.03.2026 08:10").toISOString(),
+      plateNumber: plate, projectName: "Royale Casino", lines: [{ productName: "Armatur" }],
+      readings: [reading(role, "gross", gross, "18.03.2026 08:10")], cargo: { direction: "incoming" } }, "POST", 201);
+    await ok("/records/" + made.id + "/exit", role, { exitAt: baku("18.03.2026 09:05").toISOString(),
+      readings: [reading(role, "tare", 10000, "18.03.2026 09:05")] });
+    const record = await ok("/records/" + made.id);
+    const [linked] = (await sameCargo(record.cargo.id)).records;
+    assert.ok(record.receiptNo);
+    assert.deepEqual([linked.receiptNo, linked.grossKg, linked.tareKg, linked.netKg, linked.documentWeightKg],
+      [record.receiptNo, gross, 10000, gross - 10000, null]);
+  }
+  for (const role of ["manager", "top"]) {
+    const [g] = (await ok("/dashboard/construction?" + range, role)).rows;
+    assert.deepEqual([g.entries, g.exits, g.scaleKg, g.documentKg], [2, 2, 19000, 0]);
+    assert.deepEqual(g.materials, [{ name: "Armatur", scaleKg: 19000, documentKg: 0 }]);
+    const report = await ok("/reports/scale?kind=material&" + range, role);
+    assert.deepEqual([report.totals.records, report.totals.scaleKg, report.totals.documentKg], [2, 19000, 0]);
+  }
+});
+
 test("the department account can sign out without touching other sessions", async () => {
   await ok("/auth/logout", "warehouse", {}, undefined, 204);
   assert.equal((await api("/cargo", "warehouse")).status, 401);

@@ -22,6 +22,13 @@ const text = (v: string | number | null | undefined): string => (v === null || v
 
 const number = (v: string): number | null => (v.trim() ? Number(v.replace(/\s/g, "").replace(",", ".")) : null);
 
+/** JSON would silently turn NaN/Infinity into null. Reject invalid input
+ * before a save, while allowing spaces as thousands separators. */
+export function validAmount(value: string) {
+  const s = value.trim();
+  return !s || (/^(?:\d+|\d{1,3}(?:[ \u00a0\u202f]\d{3})+)(?:[.,]\d+)?$/.test(s) && Number.isFinite(number(s)));
+}
+
 export const emptyEditLine = (): EditLine => ({ productName: "", quantity: "", unit: "", documentWeightKg: "", sourceUnit: "", unitText: null });
 
 export function toEditLines(lines: Pick<RecordLine, "productName" | "quantity" | "unit" | "unitText" | "documentWeightKg">[]): EditLine[] {

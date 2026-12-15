@@ -1,3 +1,4 @@
+import { ticketMass } from "@workspace/scale";
 import { WindowedRows } from "@/components/sb/windowed-body";
 import { memo } from "react";
 import { useLocation } from "wouter";
@@ -5,7 +6,7 @@ import { ArrowDownLeft, ArrowUpRight, ArrowLeftRight } from "lucide-react";
 import type { TripRecord } from "@workspace/api-client-react";
 import { useLabels } from "@/lib/meta";
 import { useAuth } from "@/lib/auth";
-import { fmtD, fmtDT, fmtNum } from "@/lib/format";
+import { fmtD, fmtDT, fmtKg } from "@/lib/format";
 import { t } from "@/i18n";
 import { Pill } from "./ui";
 
@@ -52,9 +53,7 @@ function DirectionValue({ dir, labels: L }: { dir: string | null; labels: Labels
 }
 
 export function recordNet(r: TripRecord): number | null {
-  if (r.netKg != null) return r.netKg;
-  if (r.documentWeightKg != null) return r.documentWeightKg;
-  return null;
+  return ticketMass(r, r.lines).kg;
 }
 
 export function lineSummary(r: TripRecord): string {
@@ -101,7 +100,7 @@ export const RecordsTable = memo(function RecordsTable({ items, extra = false }:
               <td className="max-w-[170px] truncate px-3 !text-[11.5px]">{r.senderCompanyName ?? "—"}</td>
               <td className="max-w-[150px] truncate px-3 !text-[11.5px]">{lineSummary(r)}</td>
               <td className="px-3"><DirectionValue labels={L} dir={r.direction} /></td>
-              <td className="px-3 text-right font-semibold">{fmtNum(recordNet(r))}</td>
+              <td className="px-3 text-right font-semibold">{fmtKg(recordNet(r))}</td>
               {tracksTrips && <td className="px-3"><StatusValue labels={L} record={r} id={r.id} /></td>}
               {extra && (
                 <>
@@ -130,7 +129,7 @@ export function RecordsCards({ items }: { items: TripRecord[] }) {
             {r.origin === "historical_excel" && <p className="text-[10px] text-[#74869e]">{t("hist.origin.historical_excel")}</p>}
           </div>
           <div className="text-right">
-            <b>{fmtNum(recordNet(r))} {t("common.kg")}</b>
+            <b>{fmtKg(recordNet(r))} {t("common.kg")}</b>
             <p className="mt-1"><DirectionValue labels={L} dir={r.direction} /></p>
           </div>
         </button>

@@ -17,6 +17,7 @@
  *
  * Nothing here writes.
  */
+import { materialShares, sources } from "../record-weights";
 import { sharedRead } from "../shared-read";
 import { and, desc, eq, inArray, or, sql, type SQL } from "drizzle-orm";
 import type { AnyPgColumn } from "drizzle-orm/pg-core";
@@ -35,21 +36,19 @@ import {
   type Unit,
   type User,
 } from "@workspace/db";
-import { buildRecordConditions, LINE_UNIT_KEY, writtenName, type RecordFilters, type WithoutKey } from "../record-filters";
+import { buildRecordConditions, writtenName, type RecordFilters, type WithoutKey } from "../record-filters";
 import {
-  RECORD_KG_SUBTOTALS,
+  kgMeasures,
+  kgSubtotals,
   RECORD_MEASURES,
   bakuDayOf,
   bucketFigures,
   figuresBetween,
   historical,
-  historicalWeight,
   notCancelled,
   periodOf,
   placedBetween,
   round3,
-  weighedInPanel,
-  weightByDocument,
   type Bucket,
 } from "../record-measures";
 import { effectiveAt, onSiteCondition, recordScope } from "../records";
@@ -175,7 +174,7 @@ const BUCKET_HEADINGS: Record<Bucket, string> = { day: "Gün", week: "Həftə", 
 
 const NOTE = {
   weights:
-    "Çəkilər kiloqramladır və mənbəyinə görə ayrı sütunlardadır: tərəzi çəkisi indikatordan alınıb, sənəd üzrə çəki paneldə sənəddən yazılıb, tarixi Excel çəkisi əvvəlki uçotdan götürülüb. Bu üç çəki bir-biri ilə cəmlənmir.",
+    "Çəkilər kiloqramla göstərilir. Tərəzi çəkisi indikatordan, sənəd çəkisi sənəddən götürülür. Sənəddə çəki yoxdursa, materialın kq və ya tonla göstərilən miqdarı əsas götürülür. Tarixi Excel çəkisi əvvəlki uçota aiddir. Hesabat hər mənbəni ayrıca göstərir.",
   cancelled: "Ləğv edilmiş qeydlər heç bir saya və cəmə daxil deyil; onların sayı ayrıca sütundadır.",
   exits:
     "«Çıxış» sütunu çıxış vaxtı sətrin dövrünə düşən qeydləri sayır. Qeydin özü giriş vaxtına görə yerləşdirilir: gecəyarısından əvvəl girib sonra çıxan maşın əvvəlki günün girişi, növbəti günün çıxışıdır.",
@@ -281,8 +280,8 @@ function bucketLabel(bucket: Bucket, start: string, from: string, to: string): s
 async function periodReport(c: Context): Promise<Built> {
   const groupBy: Bucket = c.params.groupBy ?? "day";
   const [buckets, totals] = await Promise.all([
-    bucketFigures(c.dateFrom, c.dateTo, c.conds, groupBy),
-    figuresBetween(c.start, c.end, c.conds),
+    bucketFigures(c.dateFrom, c.dateTo, c.conds, groupBy, c.params.productId),
+    figuresBetween(c.start, c.end, c.conds, c.params.productId),
   ]);
   const rows = [...buckets.values()]
     .sort((a, b) => (a.start < b.start ? -1 : a.start > b.start ? 1 : 0))
@@ -321,12 +320,13 @@ const busiestFirst = <G extends Group & { label: string }>(a: G, b: G): number =
 async function nameReport(c: Context, column: AnyPgColumn, heading: string, by: { name: "senderCompanyName" | "projectName"; without: WithoutKey }): Promise<Built> {
   // Aggregate once per name. Compute the grand total over the much smaller
   // set of exact decimal subtotals, preserving the real "unnamed" group.
+  const kg = kgSubtotals(c.params.productId);
   const grouped = db.select({
     name: writtenName(column).as("name"),
     records: M.records.as("records"), cancelled: M.cancelled.as("cancelled"),
-    scaleKg: RECORD_KG_SUBTOTALS.scaleKg.as("scale_kg"),
-    documentKg: RECORD_KG_SUBTOTALS.documentKg.as("document_kg"),
-    historicalKg: RECORD_KG_SUBTOTALS.historicalKg.as("historical_kg"),
+    scaleKg: kg.scaleKg.as("scale_kg"),
+    documentKg: kg.documentKg.as("document_kg"),
+    historicalKg: kg.historicalKg.as("historical_kg"),
   }).from(T).where(inScope(c)).groupBy(sql`1`).as("by_name");
   const sum = (value: SQL.Aliased) => sql<number>`coalesce(sum(${value}), 0)::float`;
   const result = await db.select({
@@ -356,10 +356,11 @@ async function operatorReport(c: Context): Promise<Built> {
   // a historical row was made by an import, whoever ran it — all of them are one row
   const creator = sql<number | null>`case when ${historical} then null else ${T.createdById} end`;
   // Resolve names only for the grouped creators, not every source record.
+  const kg = kgMeasures(c.params.productId);
   const perCreator = db.select({
     origin: T.origin, creator: creator.as("creator"), grand: sql<number>`grouping(${T.origin})`.as("grand"),
-    records: M.records.as("records"), scaleKg: M.scaleKg.as("scale_kg"),
-    documentKg: M.documentKg.as("document_kg"), historicalKg: M.historicalKg.as("historical_kg"),
+    records: M.records.as("records"), scaleKg: kg.scaleKg.as("scale_kg"),
+    documentKg: kg.documentKg.as("document_kg"), historicalKg: kg.historicalKg.as("historical_kg"),
     cancelled: M.cancelled.as("cancelled"),
   }).from(T).where(inScope(c)).groupBy(sql`grouping sets ((1, 2), ())`).as("per_creator");
   const result = await db.select({
@@ -398,46 +399,10 @@ function unitText(key: string | null): string | null {
   return UNIT_LABELS[key as Unit] ?? key;
 }
 
-/**
- * Every goods line of the period's records beside what its record weighs. A
- * record without lines is one row without a product, so its weight is not
- * lost. `lines` — how many lines the record has.
- */
 function materialLines(c: Context): SQL {
-  return sql`
-    select
-      ${T.id} as record_id,
-      (${notCancelled}) as live,
-      ${L.productName} as name,
-      ${L.productId} as product_id,
-      ${LINE_UNIT_KEY} as unit_key,
-      ${L.quantity} as quantity,
-      ${L.documentWeightKg} as line_kg,
-      row_number() over (partition by ${T.id} ${c.params.productId ? sql`, ${L.productId}` : sql``}) as line_number,
-      count(*) over w as lines,
-      count(${L.documentWeightKg}) over w as weighed_lines,
-      sum(${L.documentWeightKg}::numeric) over w as lines_kg,
-      case when ${weighedInPanel} then ${T.netKg} end as scale_kg,
-      case when ${weightByDocument} then ${T.documentWeightKg} end as document_kg,
-      case when ${historical} then ${historicalWeight} end as historical_kg,
-      (${historical} and ${T.netKg} is null) as historical_by_document
-    from ${T} left join ${L} on ${L.recordId} = ${T.id}
-    where ${inScope(c)}
-    window w as (partition by ${T.id})`;
+  return materialShares(sql`select ${sources}, (${notCancelled}) as live from ${T} where ${inScope(c)}`);
 }
 
-/**
- * The part of its record's weight a goods line carries.
- *
- * A record with one line (or none) gives its whole weight. A record with
- * several lines is never split by guess: a document weight goes to the lines
- * only when each of them states its own and together they make the record's
- * (within half a kilogram); a weight taken on the weighbridge — one figure for
- * the whole truck — goes to no line.
- */
-const SCALE_SHARE = sql`case when lines = 1 then scale_kg end`;
-const DOCUMENT_SHARE = sql`case when lines = 1 then document_kg when weighed_lines = lines and abs(lines_kg - document_kg::numeric) <= 0.5 then line_kg end`;
-const HISTORICAL_SHARE = sql`case when lines = 1 then historical_kg when historical_by_document and weighed_lines = lines and abs(lines_kg - historical_kg::numeric) <= 0.5 then line_kg end`;
 const shareSum = (share: SQL): SQL => sql`coalesce(sum((${share})::numeric) filter (where live), 0)::float`;
 
 type MaterialRow = {
@@ -461,7 +426,7 @@ async function materialReport(c: Context): Promise<Built> {
   const lineFilter = c.params.productId ? sql`where product_id = ${c.params.productId}` : sql``;
   // Count each record's whole weight once, even for repeated lines of
   // the selected product. Line shares still use ALL lines of the record.
-  const whole = (kg: SQL) => sql`coalesce(sum(${kg}::numeric) filter (where live and line_number = 1), 0)::float`;
+  const whole = (kg: SQL) => sql`coalesce(sum(${kg}::numeric) filter (where live and ${c.params.productId ? sql`product_number` : sql`line_number`} = 1), 0)::float`;
   const found = (
     await db.execute<MaterialRow>(sql`
       with x as (${materialLines(c)})
@@ -469,12 +434,12 @@ async function materialReport(c: Context): Promise<Built> {
         name,
         unit_key,
         grouping(name, unit_key)::int as level,
-        (count(distinct record_id) filter (where live))::int as records,
-        (count(distinct record_id) filter (where not live))::int as cancelled,
+        (count(distinct ticket) filter (where live))::int as records,
+        (count(distinct ticket) filter (where not live))::int as cancelled,
         (sum(quantity::numeric) filter (where live))::float as quantity,
-        ${shareSum(SCALE_SHARE)} as scale_kg,
-        ${shareSum(DOCUMENT_SHARE)} as document_kg,
-        ${shareSum(HISTORICAL_SHARE)} as historical_kg,
+        ${shareSum(sql`part_scale`)} as scale_kg,
+        ${shareSum(sql`part_document`)} as document_kg,
+        ${shareSum(sql`part_historical`)} as historical_kg,
         ${whole(sql`scale_kg`)} as whole_scale,
         ${whole(sql`document_kg`)} as whole_document,
         ${whole(sql`historical_kg`)} as whole_historical
@@ -512,10 +477,12 @@ async function materialReport(c: Context): Promise<Built> {
     { label: "tarixi Excel çəkisindən", kg: round3(total.whole_historical - total.historical_kg) },
   ].filter((w) => w.kg > 0);
   const notes = [NOTE.weights];
-  if (left.length)
-    notes.push(
-      `Bir neçə malı olan qeydin çəkisi mallar arasında təxminlə bölünmür. Buna görə ${left.map((w) => `${w.label} ${numberText(w.kg)} kq`).join(", ")} heç bir sətrə yazılmayıb.`,
-    );
+  if (left.length) {
+    const amounts = left.map((w) => `${w.label} ${numberText(w.kg)} kq`).join(", ");
+    notes.push(c.params.productId
+      ? `Digər mallara aid olan və ya dəqiq bölünməyən çəki seçilmiş materiala daxil edilməyib (${amounts}).`
+      : `Bir neçə malı olan qeydin çəkisi mallar arasında təxminlə bölünmür. Buna görə ${amounts} heç bir sətrə yazılmayıb.`);
+  }
   if (materials.reduce((n, r) => n + r.records, 0) > total.records) notes.push(NOTE.materialRows);
   if (unitTotals.length) notes.push(NOTE.materialQuantity);
   notes.push(NOTE.cancelled);

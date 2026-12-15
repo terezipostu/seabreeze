@@ -359,7 +359,7 @@ function ShiftHome() {
               [t("shift.records"), fmtNum(s.recordsCount)],
               [t("shift.entries"), fmtNum(s.entries)],
               [t("shift.exits"), fmtNum(s.exits)],
-              [t("shift.net"), fmtNum(s.netKg)],
+              [t("shift.net"), fmtKg(s.netKg)],
               ...(tracksTrips ? [[t("shift.open"), fmtNum(s.openTrips)]] : []),
             ].map(([label, value], i) => (
               <div key={label} className="sb-dashboard-metric border-b border-r border-[#e2e9f2] p-4 md:border-b-0 md:last:border-r-0" data-testid={`shift-metric-${i}`}>

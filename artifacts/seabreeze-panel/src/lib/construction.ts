@@ -1,18 +1,21 @@
 import { CONSTRUCTION_PROJECTS, type ConstructionFigures, type ConstructionGroup } from "@workspace/scale";
 
-export type WeightKey = "scaleKg" | "documentKg";
+export type WeightKey = "scaleKg" | "documentKg" | "total";
+export const weightOf = (r: ConstructionFigures, k: WeightKey) => k === "total" ? r.scaleKg + r.documentKg : r[k];
 export type Filters = { projects: string[]; materials: string[]; operations: string[] };
 export const NO_FILTERS: Filters = { projects: [], materials: [], operations: [] };
 export const projects = CONSTRUCTION_PROJECTS.map((name, i) => ({ name, id: i + 1 }));
-export type Project = typeof projects[number] & ConstructionFigures;
-export type Material = ConstructionFigures & { name: string };
-const zero = (): ConstructionFigures => ({ entries: 0, exits: 0, onSite: 0, scaleKg: 0, documentKg: 0 });
+export type Project = typeof projects[number] & Figures;
+export type Material = Figures & { name: string };
+export type Figures = ConstructionFigures & { documents: number };
+const zero = (): Figures => ({ documents: 0, entries: 0, exits: 0, onSite: 0, scaleKg: 0, documentKg: 0 });
 
 export function toggleMaterial(selected: string[], name: string) {
   return selected.includes(name) ? selected.filter(item => item !== name) : [...selected, name];
 }
 
-function add(target: ConstructionFigures, row: ConstructionFigures) {
+function add(target: Figures, row: ConstructionFigures & { documents?: number }) {
+  target.documents += row.documents ?? 0;
   target.entries += row.entries;
   target.exits += row.exits;
   target.onSite += row.onSite;

@@ -69,3 +69,21 @@ test("toggling a material again clears just that selection and restores mixed ti
     assert.equal(result.total.documentKg, 9000);
   }
 });
+
+test("Armatur shows both document origins by default, with no duplication after filtering", async () => {
+  const { weightOf } = await import("./construction");
+  const tickets = [10500, 8500].map(documentKg => ({
+    project: 2, operation: "invoice", entries: 1, documents: 1, exits: 0, onSite: 0, scaleKg: 0, documentKg,
+    materials: [{ name: "Armatur", scaleKg: 0, documentKg }],
+  }));
+  for (const filters of [NO_FILTERS, { projects: ["2"], materials: ["Armatur"], operations: ["invoice"] }]) {
+    const view = summarize(tickets, filters);
+    for (const r of [view.total, view.active[0]!, view.materials[0]!]) {
+      assert.equal(r.entries, 2);
+      assert.equal(r.documents, 2);
+      assert.equal(weightOf(r, "total"), 19000);
+      assert.equal(weightOf(r, "scaleKg"), 0);
+      assert.equal(weightOf(r, "documentKg"), 19000);
+    }
+  }
+});

@@ -1,22 +1,23 @@
 import { useCompanyNames } from "@/lib/writing/scale-companies";
 import { isWritingChange, writing } from "@/components/sb/writing-assist";
 import { mappedWritingKind } from "@/lib/writing";
-import { refreshNavigation } from "@/lib/scale-navigation";
+import { refreshScale } from "@/lib/live-updates";
 import { useEffect, useRef, useState } from "react";
 import { Link, useLocation, useParams, useSearch } from "wouter";
 import { useQueryClient } from "@tanstack/react-query";
 import { ArrowLeft, Ban, CheckCircle2, LogOut as ExitIcon, MessageSquarePlus, Pencil, Plus, Printer, RotateCcw, Trash2, Truck, X } from "lucide-react";
 import {
-  getGetRecordHistoryQueryKey, getGetRecordQueryKey, getListCorrectionRequestsQueryKey, getListOnSiteVehiclesQueryKey, getListRecordsQueryKey,
+  getGetRecordHistoryQueryKey, getGetRecordQueryKey,
   useCancelRecord, useCreateCorrectionRequest, useDeleteRecord, useGetRecord, useGetRecordHistory, useRestoreRecord, useSelectFinalWeights, useUpdateRecord,
   type RecordDetail, type RecordUpdate, type Direction, type ScaleReading, type TripRecord,
 } from "@workspace/api-client-react";
 import { useToast } from "@/hooks/use-toast";
 import { useAuth } from "@/lib/auth";
 import { useLabels } from "@/lib/meta";
+import { ticketMass } from "@workspace/scale";
 import { apiBase, apiErrorMessage, apiStatus, elapsed, fmtD, fmtDT, fmtKg, fmtNum, fromLocalInput, toLocalInput } from "@/lib/format";
 import { applyNameCapitals } from "@/lib/person-name";
-import { emptyEditLine, linesPayload, toEditLines, type EditLine } from "@/lib/record-lines";
+import { validAmount, emptyEditLine, linesPayload, toEditLines, type EditLine } from "@/lib/record-lines";
 import { t, tk } from "@/i18n";
 import { cn } from "@/lib/utils";
 import { Btn, EmptyState, ErrorState, Field, FormError, Input, KV, LinkBtn, Modal, ModalFooter, Page, Pill, Section, SkeletonBlock } from "@/components/sb/ui";
@@ -56,12 +57,7 @@ export default function RecordDetailPage() {
   const isSuper = session.user.role === "super_admin";
 
   const refresh = () => {
-    qc.invalidateQueries({ queryKey: getGetRecordQueryKey(id) });
-    qc.invalidateQueries({ queryKey: getGetRecordHistoryQueryKey(id) });
-    qc.invalidateQueries({ queryKey: [getListRecordsQueryKey()[0]] });
-    qc.invalidateQueries({ queryKey: [getListOnSiteVehiclesQueryKey()[0]] });
-    refreshNavigation(qc);
-    qc.invalidateQueries({ queryKey: [getListCorrectionRequestsQueryKey()[0]] });
+    void refreshScale(qc);
   };
 
   if (q.isLoading) {
@@ -81,6 +77,8 @@ export default function RecordDetailPage() {
   }
 
   const r = q.data;
+  const mass = ticketMass(r, r.lines);
+  const fromQuantity = mass.documentKg != null && r.documentWeightKg == null;
   const history = hist.data ?? r.history;
   const isScale = r.operationType === "scale";
   const cancelled = r.status === "cancelled";
@@ -207,7 +205,7 @@ export default function RecordDetailPage() {
                         <td className="px-4 font-semibold">{l.productName}</td>
                         <td className="px-4 text-right">{l.quantity ?? "—"}</td>
                         <td className="px-4">{l.unitText ?? (l.unit ? L.unit(l.unit) : "—")}</td>
-                        {lineWeights && <td className="px-4 text-right">{fmtNum(l.documentWeightKg)}</td>}
+                        {lineWeights && <td className="px-4 text-right">{fmtKg(l.documentWeightKg)}</td>}
                       </tr>
                     ))}
                   </tbody>
@@ -271,16 +269,16 @@ export default function RecordDetailPage() {
                 <div className="flex items-center justify-between rounded-md border border-[#dbe7f5] bg-[#fcfdff] px-3 py-2"><span className="sb-label">{t("rec.tare")}</span><b className="text-[22.5px] tracking-[-.5px]" data-testid="text-tare">{fmtKg(r.tareKg)}</b></div>
                 <div className="rounded-md border border-[#c0d7f6] bg-[#e2efff] p-3">
                   <div className="flex items-center justify-between"><span className="text-[12.5px] font-semibold text-[#315b8e]">{t("rec.net")}</span><span className="text-[10px] text-[#7194bf]">{t("new.netFormula")}</span></div>
-                  <div className="mt-2 text-right text-[34px] font-bold leading-none tracking-[-1.5px] text-[#1763c5]" data-testid="text-net">{fmtKg(r.netKg)}</div>
+                  <div className="mt-2 text-right text-[34px] font-bold leading-none tracking-[-1.5px] text-[#1763c5]" data-testid="text-net">{fmtKg(mass.netKg)}</div>
                 </div>
-                <p className="text-[11.5px] text-[#6e86a3]">{t("rec.weightSource")}: <b>{L.ws(r.weightSource)}</b></p>
+                <p className="text-[11.5px] text-[#6e86a3]">{t("rec.weightSource")}: <b>{fromQuantity ? t("rec.fromQuantity") : L.ws(r.weightSource)}</b></p>
               </div>
             </section>
           ) : (
             <section className="sb-card p-4" data-testid="panel-weights">
               <div className="sb-label">{t("rec.docWeight")}</div>
-              <div className="mt-1 text-[28px] font-bold tracking-[-1px]">{fmtNum(r.documentWeightKg ?? r.netKg)}</div>
-              <p className="mt-2 text-[11.5px] text-[#6e86a3]">{t("rec.weightSource")}: <b>{L.ws(r.weightSource)}</b></p>
+              <div className="mt-1 text-[28px] font-bold tracking-[-1px]">{fmtKg(mass.kg)}</div>
+              <p className="mt-2 text-[11.5px] text-[#6e86a3]">{t("rec.weightSource")}: <b>{fromQuantity ? t("rec.fromQuantity") : L.ws(r.weightSource)}</b></p>
             </section>
           )}
 
@@ -549,6 +547,10 @@ function EditDialog({ record: r, onClose, onDone, logged }: { record: RecordDeta
 
   const submit = () => {
     setErr(null);
+    if (!validAmount(f.documentWeightKg) || lines.some(l => !validAmount(l.quantity) || !validAmount(l.documentWeightKg))) {
+      setErr(t("rec.massError"));
+      return;
+    }
     const data: RecordUpdate = {
       version: r.version,
       direction: (f.direction || null) as Direction | null,

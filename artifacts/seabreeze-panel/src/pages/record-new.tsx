@@ -9,8 +9,8 @@ import { z } from "zod";
 import { useQueryClient } from "@tanstack/react-query";
 import { ArrowLeft, Check, CheckCircle2, AlertTriangle, CloudOff, LayoutGrid, Printer, Scale, FileText, Trash2, LogOut as ExitIcon } from "lucide-react";
 import {
-  getCheckDuplicateDocumentQueryKey, getGetDashboardSummaryQueryKey, getGetShiftSummaryQueryKey, getListCompaniesQueryKey,
-  getListDriversQueryKey, getListOnSiteVehiclesQueryKey, getListProductsQueryKey, getListProjectsQueryKey, getListRecordsQueryKey,
+  getCheckDuplicateDocumentQueryKey, getListCompaniesQueryKey,
+  getListDriversQueryKey, getListOnSiteVehiclesQueryKey, getListProductsQueryKey, getListProjectsQueryKey,
   getLookupVehicleQueryKey, getListVehicleMakesQueryKey, useListVehicleMakes, useCheckDuplicateDocument, useCreateRecord, useListDrivers, useListOnSiteVehicles, useListProducts,
   useListProjects, useLookupVehicle, type Direction, type OperationType, type RecordInput, type Unit,
 } from "@workspace/api-client-react";
@@ -32,7 +32,8 @@ import { applyNameCapitals } from "@/lib/person-name";
 import { useLocalTrips, useOffline } from "@/lib/offline/hooks";
 import { mergeOnSite, normalizePlate } from "@/lib/offline/local-trip";
 import { offline } from "@/lib/offline/runtime";
-import { invalidateCargo } from "@/components/sb/cargo";
+import { refreshScale } from "@/lib/live-updates";
+import { validAmount } from "@/lib/record-lines";
 
 const lineSchema = z.object({
   productName: z.string(),
@@ -292,6 +293,10 @@ export default function RecordNew() {
       });
       if (req("productName") && !v.lines.some((l) => l.productName.trim())) { setFormError(t("new.lineRequired")); bad = true; }
     }
+    if ((show("documentWeightKg") && !validAmount(v.documentWeightKg)) ||
+        (show("quantity") && v.lines.some(l => l.productName.trim() && !validAmount(l.quantity)))) {
+      setFormError(t("rec.massError")); bad = true;
+    }
     if (dupId) { setFormError(t("new.dupDoc")); bad = true; }
     if (bad) return;
 
@@ -333,8 +338,8 @@ export default function RecordNew() {
 
     sending.current = true;
     const saved = (id: number) => {
-      void invalidateCargo(qc);
-      for (const k of [getListRecordsQueryKey(), getListOnSiteVehiclesQueryKey(), getGetShiftSummaryQueryKey(), getGetDashboardSummaryQueryKey(), getListCompaniesQueryKey(), getListProjectsQueryKey(), getListProductsQueryKey(), getListDriversQueryKey()]) {
+      void refreshScale(qc);
+      for (const k of [getListCompaniesQueryKey(), getListProjectsQueryKey(), getListProductsQueryKey(), getListDriversQueryKey()]) {
         qc.invalidateQueries({ queryKey: [k[0]] });
       }
       toast({ title: t("new.saved", { id }) });

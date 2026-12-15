@@ -2,26 +2,23 @@ import { t } from "@/i18n";
 export { fmtD, fmtDT, fmtTime, fromLocalInput, toLocalInput } from "./baku-time";
 
 export function fmtNum(n: number | null | undefined): string {
-  if (n === null || n === undefined || Number.isNaN(n)) return "—";
+  if (n === null || n === undefined || !Number.isFinite(n)) return "—";
   return Math.round(n).toString().replace(/\B(?=(\d{3})+(?!\d))/g, "\u00a0");
 }
 
 /** A weight exactly as the indicator gave it: thousands separated, decimals kept when there are any. */
 export function fmtKg(n: number | null | undefined): string {
-  if (n === null || n === undefined || Number.isNaN(n)) return "—";
+  if (n === null || n === undefined || !Number.isFinite(n)) return "—";
   const [whole, frac] = (Math.round(n * 1000) / 1000).toString().split(".");
   const grouped = whole!.replace(/\B(?=(\d{3})+(?!\d))/g, "\u00a0");
   return frac ? `${grouped},${frac}` : grouped;
 }
 
-/** Kilograms as tons with one decimal — for the overview figures only; a report shows the kilograms exactly (`fmtKg`). */
+/** One kilogram is 0.001 t. Do not round a positive load down to a displayed zero. */
 export function fmtTon(kg: number | null | undefined): string {
-  if (kg === null || kg === undefined || Number.isNaN(kg)) return "—";
-  // Rounded as one number first: 1 999,96 kg is 2 t — rounding the fraction on its own gave «1,10».
-  const tenths = Math.round(kg / 100);
-  const whole = Math.trunc(Math.abs(tenths) / 10);
-  const frac = Math.abs(tenths) % 10;
-  return `${tenths < 0 ? "−" : ""}${fmtNum(whole)}${frac ? `,${frac}` : ""}`;
+  if (kg == null || !Number.isFinite(kg)) return "—";
+  if (kg > 0 && kg < 1) return "<0,001";
+  return fmtKg(kg / 1000);
 }
 
 export function elapsed(from: string | null | undefined, now = new Date()): string {

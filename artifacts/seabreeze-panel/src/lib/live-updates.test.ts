@@ -2,11 +2,13 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { QueryClient, QueryObserver } from "@tanstack/react-query";
 import { getGetDailyDigestQueryKey, getGetTvBoardQueryKey } from "@workspace/api-client-react";
-import { readFreshness, affected, createLiveRefresh, liveInterval } from "./live-updates";
+import { readFreshness, affected, refreshScale, createLiveRefresh, liveInterval } from "./live-updates";
 
 test("live hints select only their read models and fail back to polling", () => {
   assert.equal(liveInterval(5000)(), 5000);
   assert.ok(affected("/api/records/on-site", ["scale"]));
+  assert.ok(affected("/api/products", ["scale"]));
+  assert.ok(affected("/api/projects", ["scale"]));
   assert.ok(affected("/api/dashboard/navigation", ["scale"]));
   assert.ok(affected("/api/dashboard/navigation", ["requests"]));
   assert.ok(!affected("/api/dashboard/navigation", ["hauling"]));
@@ -177,4 +179,16 @@ test("an operator write refreshes both project-scoped home and all-project repor
     updates.dispose();
     client.clear();
   }
+});
+
+test("the offline fallback invalidates scale, reports and linked cargo but not hauling", async () => {
+  const client = new QueryClient();
+  const targets = [["/api/records/1"], ["/api/cargo/overview"], ["/api/cargo/4"], ["/api/dashboard/construction"],
+    ["/api/reports/scale"], ["/api/reports/tv", { scope: "scale" }], ["/api/reports/daily", { scope: "scale" }]];
+  const others = [["/api/reports/daily", { scope: "hauling" }], ["/api/hauling/dashboard"]];
+  for (const key of [...targets, ...others]) client.setQueryData(key, 1);
+  await refreshScale(client);
+  for (const key of targets) assert.equal(client.getQueryState(key)?.isInvalidated, true);
+  for (const key of others) assert.equal(client.getQueryState(key)?.isInvalidated, false);
+  client.clear();
 });

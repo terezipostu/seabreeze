@@ -2,7 +2,7 @@ import { useEffect } from "react";
 import { type Query, type QueryClient, useQueryClient } from "@tanstack/react-query";
 
 const scopes = {
-  scale: /^\/api\/(records|correction-requests|dashboard|reports\/scale)(\/|$)/,
+  scale: /^\/api\/(records|projects|products|correction-requests|dashboard|cargo|reports\/scale)(\/|$)/,
   requests: /^\/api\/(bot\/requests|warehouse|my\/requests|cargo|dashboard\/navigation)(\/|$)/,
   hauling: /^\/api\/hauling\/(?!contractor-reports)/,
 };
@@ -33,6 +33,13 @@ export function affected(key: unknown, topics: string[], params?: unknown) {
   }
   return typeof key === "string" && topics.some(t =>
     Object.hasOwn(scopes, t) && scopes[t as Topic].test(key));
+}
+
+/** Also invalidate after local mutations: the stream can be unavailable. */
+export function refreshScale(client: QueryClient) {
+  return client.invalidateQueries({
+    predicate: q => affected(q.queryKey[0], ["scale"], q.queryKey[1]),
+  });
 }
 
 /** Do not cancel a slow background response on every write. Keep one

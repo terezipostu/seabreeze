@@ -1,12 +1,11 @@
 import { writing } from "@/components/sb/writing-assist";
-import { refreshNavigation } from "@/lib/scale-navigation";
-import { liveInterval } from "@/lib/live-updates";
+import { liveInterval, refreshScale } from "@/lib/live-updates";
 import { useState } from "react";
 import { Link } from "wouter";
 import { useQueryClient } from "@tanstack/react-query";
 import { Check, ClipboardCheck, X } from "lucide-react";
 import {
-  getGetRecordQueryKey, getListCorrectionRequestsQueryKey, useApproveCorrectionRequest, useListCorrectionRequests, useRejectCorrectionRequest,
+  getListCorrectionRequestsQueryKey, useApproveCorrectionRequest, useListCorrectionRequests, useRejectCorrectionRequest,
   type CorrectionRequest, type CorrectionStatus, type ListCorrectionRequestsParams,
 } from "@workspace/api-client-react";
 import { useToast } from "@/hooks/use-toast";
@@ -90,9 +89,7 @@ function ReviewDialog({ req, mode, onClose }: { req: CorrectionRequest; mode: "a
   const reject = useRejectCorrectionRequest();
   const pending = approve.isPending || reject.isPending;
   const done = () => {
-    refreshNavigation(qc);
-    qc.invalidateQueries({ queryKey: [getListCorrectionRequestsQueryKey()[0]] });
-    qc.invalidateQueries({ queryKey: getGetRecordQueryKey(req.recordId) });
+    void refreshScale(qc);
     toast({ title: mode === "approve" ? t("corr.approveDone") : t("corr.rejectDone") });
     onClose();
   };

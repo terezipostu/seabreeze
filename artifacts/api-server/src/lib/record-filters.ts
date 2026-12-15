@@ -3,8 +3,8 @@
  * report build their WHERE here, so a row of a report and the list it opens
  * count the same records.
  *
- * Names are compared exactly as a record writes them — two spellings are two
- * names — and a text that is empty or blank counts as "not given".
+ * Compare the label displayed in the report. Current product IDs use the
+ * catalog label, while historical lines keep the spelling at import.
  */
 import { and, eq, gte, ilike, lt, ne, or, sql, type SQL } from "drizzle-orm";
 import type { AnyPgColumn } from "drizzle-orm/pg-core";
@@ -79,7 +79,10 @@ function lineUnitCondition(key: string): SQL {
 export function lineConditions(f: Pick<RecordFilters, "productId" | "productName" | "lineUnit">): SQL[] {
   const line: SQL[] = [];
   if (f.productId) line.push(eq(recordLinesTable.productId, f.productId));
-  if (f.productName !== undefined && f.productName !== "") line.push(eq(recordLinesTable.productName, f.productName));
+  if (f.productName !== undefined && f.productName !== "") line.push(sql`(case when "records"."origin" = 'historical_excel'
+    then ${recordLinesTable.productName} else coalesce(
+      (select nullif(btrim(p.name), '') from products p where p.id = ${recordLinesTable.productId}),
+      btrim(${recordLinesTable.productName})) end) = ${f.productName}`);
   if (f.lineUnit) line.push(lineUnitCondition(f.lineUnit));
   return line;
 }

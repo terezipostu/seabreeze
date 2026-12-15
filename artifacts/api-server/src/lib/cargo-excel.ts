@@ -145,7 +145,7 @@ export async function streamCargoXlsx(
             STATUS_LABELS[r.status],
             r.plateNumber,
             r.documentNo ?? "",
-            r.receiptNo ?? "",
+            r.receiptNo ?? r.originalReceiptNo ?? "",
             r.grossKg ?? "",
             r.tareKg ?? "",
             r.netKg ?? "",

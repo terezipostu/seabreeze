@@ -13,7 +13,7 @@
  */
 import { describe, test } from "node:test";
 import assert from "node:assert/strict";
-import { emptyEditLine, keepsSourceUnit, linesPayload, toEditLines } from "./record-lines";
+import { validAmount, emptyEditLine, keepsSourceUnit, linesPayload, toEditLines } from "./record-lines";
 
 const SERVER_LINES = [
   { productName: "Boya", quantity: 16, unit: null, unitText: "bağlama", documentWeightKg: null },
@@ -70,4 +70,9 @@ describe("goods lines of a record being edited", () => {
       { productName: "Çınqıl", quantity: 1250.5, unit: "kg", unitText: null, documentWeightKg: null },
     ]);
   });
+});
+
+test("mass input accepts decimal commas and rejects data JSON would silently erase", () => {
+  for (const s of ["", "0", "1 250,5", "8.5", "10 500"]) assert.ok(validAmount(s), s);
+  for (const s of ["-1", "1,2.3", "NaN", "Infinity", "8 5", "8 ton", "1e309"]) assert.ok(!validAmount(s), s);
 });

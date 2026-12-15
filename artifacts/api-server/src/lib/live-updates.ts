@@ -67,13 +67,16 @@ export const notifyWrites: RequestHandler = (req, res, next) => {
     res.once("finish", () => { if (res.statusCode < 300) forgetSharedReads(); });
     const group = req.path.split("/")[1];
     const scale = ["records", "correction-requests", "offline"].includes(group);
-    const project = group === "projects";
+    const catalog = group === "projects" || group === "products";
     const requests = ["bot", "warehouse", "cargo", "my"].includes(group);
     const hauling = group === "hauling" && !/^\/hauling\/refresh\/?$/.test(req.path);
-    if (scale || requests || hauling || project) res.once("finish", () => {
+    if (scale || requests || hauling || catalog) res.once("finish", () => {
       if (res.statusCode < 200 || res.statusCode >= 300) return;
       if (scale || requests) { changed("scale"); changed("requests"); }
-      if (project) changed("scale");
+      if (catalog) {
+        changed("scale");
+        if (group === "products") changed("requests");
+      }
       if (hauling) changed("hauling");
     });
   }

@@ -1,8 +1,9 @@
 import { constructionRole, constructionSummary } from "../lib/construction-dashboard";
+import { materialShares, sources, ticketKg as weightExpr } from "../lib/record-weights";
 import { readSummary } from "../lib/shared-read";
 import { Router, type IRouter } from "express";
 import { and, asc, desc, eq, gte, lt, sql, type SQL } from "drizzle-orm";
-import { db, recordsTable, recordLinesTable, correctionRequestsTable } from "@workspace/db";
+import { db, recordsTable, correctionRequestsTable } from "@workspace/db";
 import {
   GetDashboardSummaryQueryParams,
   GetDashboardSummaryResponse,
@@ -23,8 +24,6 @@ import { exitedBetween, figuresQuery, madeInPanel, notCancelled, periodOf, place
 
 const router: IRouter = Router();
 
-const weightExpr = sql<number>`coalesce(${recordsTable.netKg}, ${recordsTable.documentWeightKg}, 0)`;
-
 type Rank = { key: string; count: number; netKg: number };
 type SummaryStats = {
   figures: RecordFigures;
@@ -43,7 +42,6 @@ type SummaryStats = {
  * Exits use their own time, even if the vehicle entered before the window. */
 function summaryStats(start: Date, end: Date, weekStart: Date) {
   const r = recordsTable;
-  const l = recordLinesTable;
   const inDay = and(notCancelled, placedBetween(start, end));
   const top = (key: typeof r.senderCompanyName | typeof r.projectName | typeof r.operationType, byType = false) => sql`
     (select coalesce(json_agg(g), '[]'::json) from (
@@ -51,20 +49,14 @@ function summaryStats(start: Date, end: Date, weekStart: Date) {
       from ${r} where ${inDay} ${byType ? sql`` : sql`and ${key} is not null`}
       group by ${key} order by count(*) desc ${byType ? sql`` : sql`, sum(${weightExpr}) desc limit 8`}
     ) g)`;
-  // Both rankings need the same lines. For a single day give PostgreSQL
-  // the exact record ids as an index condition. For a wide date range let
-  // the planner choose a hash join without building a large id array.
-  const oneDay = end.getTime() - start.getTime() === 86_400_000;
-  const lines = oneDay ? sql`where ${l.recordId} = any(array(select id from selected))` : sql``;
+  const selected = sql`select ${sources}, ${r.projectName} as project, ${r.direction} as direction
+    from ${r} where ${inDay}`;
   return rawRows<SummaryStats>(sql`
-    with selected as (
-      select ${r.id} as id, ${r.projectName} as project, ${r.direction} as direction,
-             coalesce(${r.netKg}, ${r.documentWeightKg}, 0) as kg
-      from ${r} where ${inDay}
-    ), items as (
-      select s.project, s.direction, ${l.productName} as product,
-             coalesce(${l.documentWeightKg}, s.kg) as kg
-      from selected s join ${l} on ${l.recordId} = s.id ${lines}
+    with items as (
+      select ticket, project, direction, name as product,
+        coalesce(sum(coalesce(part_scale, part_document, part_historical)), 0) as kg
+      from (${materialShares(selected)}) allocated where name is not null
+      group by ticket, project, direction, name
     )
     select (select row_to_json(f) from (${figuresQuery(start, end)}) f) as figures,
            (select count(*)::int from ${r} where ${onSiteCondition}) as on_site,
@@ -238,12 +230,16 @@ export function operatorSummary(user: { id: number; role: string }, selected: { 
 export function shiftQuery(userId: number | SQL, start: Date, end: Date, label: string, selected: boolean) {
   // Only what the person made in the panel; no imported or other-user records.
   const own = and(eq(recordsTable.createdById, userId), madeInPanel);
+  // The operator activity list uses creation time and includes cancellations
+  // for review. Operational counters only count valid events in the period.
   const mine = and(own, gte(recordsTable.createdAt, start), lt(recordsTable.createdAt, end));
+  const exits = db.select({ n: sql<number>`count(*)::int` }).from(recordsTable)
+    .where(and(own, exitedBetween(start, end)));
   const totals = {
-    recordsCount: sql<number>`count(*)::int`,
-    entries: sql<number>`count(*) filter (where ${recordsTable.direction} <> 'out')::int`,
-    exits: sql<number>`count(*) filter (where ${recordsTable.exitAt} is not null)::int`,
-    netKg: sql<number>`coalesce(sum(${weightExpr}) filter (where ${recordsTable.status} <> 'cancelled'), 0)::float`,
+    recordsCount: sql<number>`count(*) filter (where ${notCancelled})::int`,
+    entries: sql<number>`count(*) filter (where ${notCancelled} and ${recordsTable.entryAt} is not null)::int`,
+    exits: sql<number>`(${exits})`,
+    netKg: sql<number>`coalesce(sum(${weightExpr}) filter (where ${notCancelled}), 0)::float`,
   };
   const openTrips = { n: sql<number>`count(*)::int` };
   return combine([

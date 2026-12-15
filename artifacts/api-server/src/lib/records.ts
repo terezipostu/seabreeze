@@ -464,7 +464,9 @@ export async function buildRecordValues(
 
   let documentWeightKg =
     rules.documentWeightKg === "absent" ? null : numOrNull(input.documentWeightKg);
-  if (documentWeightKg === null && anyLineDocWeight) documentWeightKg = lineDocWeight;
+  // A partial subtotal must not mask the other lines' kg/ton quantities.
+  if (documentWeightKg === null && anyLineDocWeight && lines.every(l => l.documentWeightKg != null))
+    documentWeightKg = lineDocWeight;
 
   const record: RecordFormValues = {
     operationType: type,
@@ -1093,10 +1095,11 @@ export async function updateRecord(
         // `record` holds form columns only — weights, reading references, the
         // receipt number and the old order number stay as they are.
         ...record,
-        // The source describes where the stored weight came from, so it only
-        // follows a change of the operation type.
-        weightSource:
-          merged.operationType === existing.operationType ? existing.weightSource : record.weightSource,
+        // Preserve legacy indicator sources on unrelated edits. A previously
+        // weightless invoice may now have an explicit document weight.
+        weightSource: merged.operationType === existing.operationType &&
+          !(existing.weightSource === "none" && record.documentWeightKg != null)
+          ? existing.weightSource : record.weightSource,
         status: existing.status,
         createdById: existing.createdById,
         version: newVersion,

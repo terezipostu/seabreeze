@@ -81,6 +81,7 @@ export type ConstructionFigures = ConstructionWeights & { entries: number; exits
  * Matching multiple materials on a single ticket must count it only once.
  * Mixed loads without a reliable split keep their weight on the group. */
 export type ConstructionGroup = ConstructionFigures & {
+  documents?: number;
   project: number;
   operation: string;
   materials: (ConstructionWeights & { name: string })[];

@@ -625,6 +625,10 @@ describe("weighbridge reports", () => {
     const r = await report({ kind: "material", productId });
     assert.deepEqual(table(r, MATERIAL_KEYS), [["Armatur", "ton", 3, 4.25, 0, 2500, 750, 1]]);
     assert.deepEqual(r.unitTotals, [{ unit: "ton", quantity: 4.25 }]);
+    for (const kind of ["period", "company", "project", "operator"] as const) {
+      const { totals } = await report({ kind, productId });
+      assert.deepEqual([totals.documentKg, totals.historicalKg, totals.scaleKg], [2500, 750, 0], kind);
+    }
     // D1 2 600 + D2 1 400 on the documents, 2 500 of it on the Armatur line of D1
     assert.ok(
       r.notes.some((n) => (plain(n) as string).includes("1 500 kq")),
@@ -882,7 +886,11 @@ describe("weighbridge reports", () => {
     const expected = panel.filter(r => bakuDay(r.createdAt) === date);
     const res = await call("/api/dashboard/shift?dateFrom=" + date + "&dateTo=" + date, "op");
     assert.equal(res.status, 200);
-    assert.equal(res.json.recordsCount, expected.length);
+    // Keep cancelled rows available for review, never in active figures.
+    const active = expected.filter(r => r.status !== "cancelled");
+    assert.equal(res.json.recordsCount, active.length);
+    assert.equal(res.json.entries, active.filter(r => r.entryAt != null).length);
+    assert.equal(res.json.exits, panel.filter(r => r.status !== "cancelled" && r.exitAt && bakuDay(r.exitAt) === date).length);
     assert.deepEqual(new Set(res.json.recentRecords.map((r: any) => r.id)), new Set(expected.sort((a,b) => b.createdAt.getTime() - a.createdAt.getTime() || b.id - a.id).slice(0,10).map(r => r.id)));
     const empty = await call("/api/dashboard/shift?dateFrom=2000-01-01&dateTo=2000-01-01", "op");
     assert.equal(empty.status, 200);

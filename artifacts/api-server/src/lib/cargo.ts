@@ -1,3 +1,4 @@
+import { documentKg, measuredKg } from "./record-weights";
 import { combine, runDashboard, selectedRows } from "./summary-query";
 import { and, asc, count, desc, eq, gte, inArray, lt, ne, or, isNull, sql, type SQL } from "drizzle-orm";
 import {
@@ -191,7 +192,7 @@ function warehouseParts(input: OverviewInput) {
     const columns = {
       id: visible.id, number: visible.number, direction: visible.direction, createdAt: visible.createdAt,
       origin: visible.origin, status: visible.status, recordId: r.id, plateNumber: r.plateNumber,
-      netKg: r.netKg, documentWeightKg: r.documentWeightKg, product: recordLinesTable.productName,
+      netKg: sql<number | null>`(${measuredKg})::float`, documentWeightKg: sql<number | null>`(${documentKg})::float`, product: recordLinesTable.productName,
     };
     const query = db.select(columns).from(visible)
       .leftJoin(l, eq(l.cargoId, visible.id))
@@ -303,7 +304,7 @@ function serializeLinkedRecord(record: RecordRow, linkedAt: Date) {
     status: record.status,
     plateNumber: record.plateNumber,
     documentNo: record.documentNo,
-    receiptNo: record.receiptNo,
+    receiptNo: record.receiptNo ?? record.originalReceiptNo,
     grossKg: record.grossKg,
     tareKg: record.tareKg,
     netKg: record.netKg,
@@ -317,12 +318,17 @@ function serializeLinkedRecord(record: RecordRow, linkedAt: Date) {
 
 async function linkedRecords(cargoIds: number[], reader: Pick<User, "role" | "botNumberId">) {
   if (!cargoIds.length) return [];
-  return db
-    .select({ cargoId: warehouseCargoRecordsTable.cargoId, linkedAt: warehouseCargoRecordsTable.linkedAt, record: recordsTable })
+  const rows = await db
+    .select({ cargoId: warehouseCargoRecordsTable.cargoId, linkedAt: warehouseCargoRecordsTable.linkedAt, record: recordsTable,
+      effectiveNet: sql<number | null>`(${measuredKg})::float`,
+      effectiveDoc: sql<number | null>`(${documentKg})::float` })
     .from(warehouseCargoRecordsTable)
     .innerJoin(recordsTable, eq(recordsTable.id, warehouseCargoRecordsTable.recordId))
     .where(and(inArray(warehouseCargoRecordsTable.cargoId, cargoIds), linkedRecordScope(reader)))
     .orderBy(asc(warehouseCargoRecordsTable.linkedAt), asc(warehouseCargoRecordsTable.id));
+  return rows.map(({ record, effectiveNet, effectiveDoc, ...rest }) => ({
+    ...rest, record: { ...record, netKg: effectiveNet, documentWeightKg: effectiveDoc },
+  }));
 }
 
 export async function getCargo(id: number, reader: Pick<User, "role" | "botNumberId">) {

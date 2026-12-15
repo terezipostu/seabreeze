@@ -213,7 +213,7 @@ test("entry preparation follows real role permissions, operator identity and the
   const keys = (user: User, hint = "picker") => entrySummaries(user, hint, now).map(t => t.key);
   assert.deepEqual(keys(users.root).map(k => k[0]), ["hauling", "dashboard"]);
   assert.deepEqual(keys(users.root, "warehouse").map(k => k[0]), ["cargo"]);
-  assert.deepEqual(keys(users.boss, "scale"), [["dashboard", "manager", "2026-12-13", "2026-12-13"]]);
+  assert.deepEqual(keys(users.boss, "scale"), [["construction", "manager", "2026-12-13", "2026-12-13"]]);
   assert.deepEqual(keys(users.op)[0]?.slice(0, 3), ["shift", users.op.id, "op_1c"]);
   assert.deepEqual(keys(users.op, "hauling"), []);
   assert.deepEqual(keys(users.op, "warehouse"), []);

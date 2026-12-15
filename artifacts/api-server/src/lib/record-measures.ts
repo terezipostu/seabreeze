@@ -17,6 +17,7 @@
 import { and, eq, gte, lt, ne, sql, type SQL } from "drizzle-orm";
 import type { AnyPgColumn } from "drizzle-orm/pg-core";
 import { db, recordsTable } from "@workspace/db";
+import { documentKg, isDocument, isScaleWeight, materialShares, measuredKg, sources } from "./record-weights";
 import { effectiveAt } from "./records";
 import { addDays, bakuDateString, bakuDayEnd, bakuDayStart, isValidDateString } from "./time";
 
@@ -28,9 +29,9 @@ export const isCancelled: SQL = eq(T.status, "cancelled");
 export const madeInPanel: SQL = sql`${T.origin} = 'panel'`;
 export const historical: SQL = sql`${T.origin} = 'historical_excel'`;
 /** A panel record whose weight is its Netto (`onec` on a panel record is a weight stored before v2.6). */
-export const weighedInPanel: SQL = sql`${madeInPanel} and ${T.weightSource} in ('scale','onec')`;
+export const weighedInPanel: SQL = sql`${madeInPanel} and ${isScaleWeight}`;
 /** A panel record whose weight is the one its document states. */
-export const weightByDocument: SQL = sql`${madeInPanel} and ${T.weightSource} = 'document'`;
+export const weightByDocument: SQL = isDocument;
 /** The weight a historical row carries: its Netto, or the document weight when it has no Netto. */
 export const historicalWeight: SQL = sql`coalesce(${T.netKg}, ${T.documentWeightKg})`;
 
@@ -48,19 +49,43 @@ export function kgSum(value: SQL | AnyPgColumn, when: SQL): SQL<number> {
 
 // Keep exact decimal subtotals inside SQL until the final projection.
 export const RECORD_KG_SUBTOTALS = {
-  scaleKg: decimalKgSum(T.netKg, sql`${notCancelled} and ${weighedInPanel}`),
-  documentKg: decimalKgSum(T.documentWeightKg, sql`${notCancelled} and ${weightByDocument}`),
+  scaleKg: decimalKgSum(measuredKg, sql`${notCancelled} and ${weighedInPanel}`),
+  documentKg: decimalKgSum(documentKg, sql`${notCancelled} and ${weightByDocument}`),
   historicalKg: decimalKgSum(historicalWeight, sql`${notCancelled} and ${historical}`),
 };
+
+// A product filter qualifies the ticket for counts, but only the reconciled
+// mass of the selected lines belongs to that product. Keep the fast path for
+// unfiltered summaries. The aggregate FILTER runs before its scalar subquery.
+export function kgSubtotals(productId?: number) {
+  if (!productId) return RECORD_KG_SUBTOTALS;
+  const shares = materialShares(sql`select ${sources}`);
+  const subtotal = (part: SQL, source: SQL) => decimalKgSum(
+    sql`(select sum(${part}) from (${shares}) allocated where product_id = ${productId})`,
+    sql`${notCancelled} and ${source}`,
+  );
+  return {
+    scaleKg: subtotal(sql`part_scale`, weighedInPanel),
+    documentKg: subtotal(sql`part_document`, weightByDocument),
+    historicalKg: subtotal(sql`part_historical`, historical),
+  };
+}
+
+export function kgMeasures(productId?: number) {
+  const kg = kgSubtotals(productId);
+  return {
+    scaleKg: sql<number>`${kg.scaleKg}::float`,
+    documentKg: sql<number>`${kg.documentKg}::float`,
+    historicalKg: sql<number>`${kg.historicalKg}::float`,
+  };
+}
 
 /** Aggregates over any set of records. Each leaves cancelled records out by itself; `cancelled` counts only them. */
 export const RECORD_MEASURES = {
   records: sql<number>`(count(*) filter (where ${notCancelled}))::int`,
   /** Records with an entry time; such a record is placed by that time. */
   entries: sql<number>`(count(*) filter (where ${notCancelled} and ${T.entryAt} is not null))::int`,
-  scaleKg: sql<number>`${RECORD_KG_SUBTOTALS.scaleKg}::float`,
-  documentKg: sql<number>`${RECORD_KG_SUBTOTALS.documentKg}::float`,
-  historicalKg: sql<number>`${RECORD_KG_SUBTOTALS.historicalKg}::float`,
+  ...kgMeasures(),
   historicalRecords: sql<number>`(count(*) filter (where ${notCancelled} and ${historical}))::int`,
   cancelled: sql<number>`(count(*) filter (where ${isCancelled}))::int`,
 };
@@ -100,7 +125,8 @@ export function exitedBetween(start: Date, end: Date): SQL {
  * The figures of the records placed in [start, end), with the exits of that
  * same window. `conds` narrows the records — never by time.
  */
-export function figuresQuery(start: Date, end: Date, conds: Array<SQL | undefined> = []) {
+export function figuresQuery(start: Date, end: Date, conds: Array<SQL | undefined> = [], productId?: number) {
+  const kg = kgMeasures(productId);
   // Keep the independent time predicates, including exits of records placed
   // before the period. Two scans, one database round trip and snapshot.
   const exitQuery = db
@@ -111,9 +137,9 @@ export function figuresQuery(start: Date, end: Date, conds: Array<SQL | undefine
     .select({
       records: RECORD_MEASURES.records.as("records"),
       entries: RECORD_MEASURES.entries.as("entries"),
-      scaleKg: RECORD_MEASURES.scaleKg.as("scaleKg"),
-      documentKg: RECORD_MEASURES.documentKg.as("documentKg"),
-      historicalKg: RECORD_MEASURES.historicalKg.as("historicalKg"),
+      scaleKg: kg.scaleKg.as("scaleKg"),
+      documentKg: kg.documentKg.as("documentKg"),
+      historicalKg: kg.historicalKg.as("historicalKg"),
       historicalRecords: RECORD_MEASURES.historicalRecords.as("historicalRecords"),
       cancelled: RECORD_MEASURES.cancelled.as("cancelled"),
       exits: sql<number>`(${exitQuery})`.as("exits"),
@@ -122,8 +148,8 @@ export function figuresQuery(start: Date, end: Date, conds: Array<SQL | undefine
     .where(and(placedBetween(start, end), ...conds));
 }
 
-export async function figuresBetween(start: Date, end: Date, conds: Array<SQL | undefined> = []): Promise<RecordFigures> {
-  const [figures] = await figuresQuery(start, end, conds);
+export async function figuresBetween(start: Date, end: Date, conds: Array<SQL | undefined> = [], productId?: number): Promise<RecordFigures> {
+  const [figures] = await figuresQuery(start, end, conds, productId);
   return { ...NO_FIGURES, ...figures };
 }
 
@@ -147,6 +173,7 @@ export async function bucketFigures(
   dateTo: string,
   conds: Array<SQL | undefined> = [],
   bucket: Bucket = "day",
+  productId?: number,
 ): Promise<Map<string, BucketFigures>> {
   const start = bakuDayStart(dateFrom);
   const end = bakuDayEnd(dateTo);
@@ -156,9 +183,7 @@ export async function bucketFigures(
         start: bucketStartOf(effectiveAt, bucket),
         records: RECORD_MEASURES.records,
         entries: RECORD_MEASURES.entries,
-        scaleKg: RECORD_MEASURES.scaleKg,
-        documentKg: RECORD_MEASURES.documentKg,
-        historicalKg: RECORD_MEASURES.historicalKg,
+        ...kgMeasures(productId),
         cancelled: RECORD_MEASURES.cancelled,
       })
       .from(T)

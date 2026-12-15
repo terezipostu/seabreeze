@@ -6,7 +6,7 @@ import { PeriodPicker, periodCaption, periodRange, type PeriodControl } from "@/
 import { t } from "@/i18n";
 import { useDashboardEnabled } from "@/lib/auth";
 import { constructionQuery } from "@/lib/department-queries";
-import { NO_FILTERS, summarize, projects, toggleMaterial, type Project, type WeightKey, type Filters, type Material } from "@/lib/construction";
+import { NO_FILTERS, summarize, projects, toggleMaterial, weightOf, type Figures, type Project, type WeightKey, type Filters, type Material } from "@/lib/construction";
 import { fmtKg, fmtTon, fmtNum } from "@/lib/format";
 import { liveInterval } from "@/lib/live-updates";
 import { OP_TYPES_SELECTABLE, useLabels } from "@/lib/meta";
@@ -23,7 +23,7 @@ import "./construction-dashboard.css";
 const pageSize = 6;
 const empty: ConstructionGroup[] = [];
 
-function Overview({ total, badge }: { total: ConstructionFigures; badge: string }) {
+function Overview({ total, badge }: { total: Figures; badge: string }) {
   const metrics = [
     { label: t("dash.entries"), value: fmtNum(total.entries), icon: <CheckpointIcon size={50} /> },
     { label: t("dash.exits"), value: fmtNum(total.exits), icon: <HaulingFleetIcon size={50} /> },
@@ -32,7 +32,7 @@ function Overview({ total, badge }: { total: ConstructionFigures; badge: string 
   ];
   return <section className="sb-card sc-metrics" aria-live="polite">
     {metrics.map(({ label, value, icon }, i) => <div key={label} data-testid={`metric-${i}`}>
-      <span>{label}</span>
+      <span>{label}{i === 3 && <span data-testid="document-count"> · {t("construction.docs", { n: fmtNum(total.documents) })}</span>}</span>
       <strong><AnimatedMetric value={value} />{i > 1 && <small>{t("common.ton")}</small>}</strong>
       <span className="sc-badge">{badge}</span>
       <div className="sc-art">{icon}</div>
@@ -126,35 +126,35 @@ function ProjectsTable({ data, badge, open, all, setAll, catalog, reset }: {
 }
 
 function WeightSwitch({ value, onChange }: { value: WeightKey; onChange: (w: WeightKey) => void }) {
-  return <>{(["scaleKg", "documentKg"] as const).map(key =>
+  return <>{(["total", "scaleKg", "documentKg"] as const).map(key =>
     <button key={key} aria-pressed={value === key} onClick={() => onChange(key)}>
-      {key === "scaleKg" ? t("ws.scale") : t("ws.document")}
+      {key === "total" ? t("construction.sum") : key === "scaleKg" ? t("ws.scale") : t("ws.document")}
     </button>)}</>;
 }
 
 function Ranking({ items, open }: { items: Project[]; open: OpenProject }) {
-  const [key, set] = useState<WeightKey>("scaleKg");
-  const top = items.filter(p => p[key] > 0).sort((a, b) => b[key] - a[key]).slice(0, 6);
+  const [key, set] = useState<WeightKey>("total");
+  const top = items.filter(p => weightOf(p, key) > 0).sort((a, b) => weightOf(b, key) - weightOf(a, key)).slice(0, 6);
   return <section className="sb-card sc-ranking" data-testid="construction-ranking">
     <Heading title={t("construction.ranking")}><WeightSwitch value={key} onChange={set} /></Heading>
     {top.length ? <div className="sc-ranks">
       {top.map(p => <button key={p.id} onClick={() => open(p.id)}>
-        <span>{p.name}</span><Track value={p[key]} max={top[0]![key]} />
-        <b>{fmtTon(p[key])} {t("common.ton")}</b>
+        <span>{p.name}</span><Track value={weightOf(p, key)} max={weightOf(top[0]!, key)} />
+        <b>{fmtTon(weightOf(p, key))} {t("common.ton")}</b>
       </button>)}
     </div> : <div className="sc-empty">{t("construction.noWeight")}</div>}
   </section>;
 }
 
 function Materials({ items, total, badge, selected, select }: {
-  items: Material[]; total: ConstructionFigures; badge: string; selected: string[]; select: (name: string) => void;
+  items: Material[]; total: Figures; badge: string; selected: string[]; select: (name: string) => void;
 }) {
-  const [key, set] = useState<WeightKey>("scaleKg");
+  const [key, set] = useState<WeightKey>("total");
   const [position, setPosition] = useState(0);
   const page = Math.min(position, Math.max(0, Math.ceil(items.length / pageSize) - 1));
-  const sorted = items.slice().sort((a, b) => b[key] - a[key] || b.entries - a.entries);
+  const sorted = items.slice().sort((a, b) => weightOf(b, key) - weightOf(a, key) || b.entries - a.entries);
   const shown = sorted.slice(page * pageSize, (page + 1) * pageSize);
-  const remainder = total[key] - items.reduce((sum, m) => sum + m[key], 0);
+  const remainder = weightOf(total, key) - items.reduce((sum, m) => sum + weightOf(m, key), 0);
   return <section className="sb-card sc-materials" data-testid="construction-breakdown">
     <Heading title={t("construction.materials")} badge={badge}>
       <WeightSwitch value={key} onChange={k => { set(k); setPosition(0); }} />
@@ -162,9 +162,9 @@ function Materials({ items, total, badge, selected, select }: {
     <div className="sc-goods" style={{ "--count": shown.length } as React.CSSProperties}>
       {shown.map(m => <button key={m.name} type="button" aria-pressed={selected.includes(m.name)} onClick={() => select(m.name)}>
         <span><b>{m.name || t("construction.missing")}</b>
-          <em>{total[key] ? fmtKg(Math.round(1000 * m[key] / total[key]) / 10) + "%" : "—"}</em></span>
-        <strong>{fmtTon(m[key])} <small>{t("common.ton")}</small></strong>
-        <Track value={m[key]} max={total[key]} />
+          <em>{weightOf(total, key) ? fmtKg(Math.round(1000 * weightOf(m, key) / weightOf(total, key)) / 10) + "%" : "—"}</em></span>
+        <strong>{fmtTon(weightOf(m, key))} <small>{t("common.ton")}</small></strong>
+        <Track value={weightOf(m, key)} max={weightOf(total, key)} />
         <small>{t("construction.trips", m)}</small>
       </button>)}
     </div>
