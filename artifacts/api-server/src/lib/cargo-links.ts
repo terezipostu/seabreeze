@@ -1,4 +1,4 @@
-import { eq, sql } from "drizzle-orm";
+import { eq, getTableColumns, sql, type SQL } from "drizzle-orm";
 import {
   db,
   warehouseCargoTable,
@@ -10,6 +10,7 @@ import {
   type CargoStatus,
   type User,
 } from "@workspace/db";
+import { selectedRows } from "./summary-query";
 import { HttpError } from "./http-error";
 import { logActivity } from "./activity";
 
@@ -107,6 +108,41 @@ export type CargoLinkOutcome =
   /** Only with `lenient`: the cargo could not take the record, and the record goes on without it. */
   | { linked: false; reason: string };
 
+function linkWrites(recordId: number | SQL<number>, cargoId: number | SQL<number>, actor: User,
+  at: Date | undefined, opened?: CargoDirection) {
+  const writes = [];
+  if (actor.role !== "super_admin") {
+    const common = { cargoId, actorName: actor.fullName, ...(at ? { at } : {}) };
+    writes.push(db.$with("link_history").as(db.insert(warehouseCargoHistoryTable).values([
+      ...(opened ? [{ ...common, action: "created" as const, direction: opened }] : []),
+      { ...common, action: "record_linked", recordId },
+    ]).returning({ id: warehouseCargoHistoryTable.id })));
+  }
+  writes.push(db.$with("cargo_link").as(db.insert(warehouseCargoRecordsTable).values({
+    cargoId, recordId, linkedByName: actor.role === "super_admin" ? null : actor.fullName,
+    ...(at ? { linkedAt: at } : {}),
+  }).returning({ id: warehouseCargoRecordsTable.id })));
+  return writes;
+}
+
+/** Hold the same numbering lock as imports and the bot. The caller executes
+ * the cargo, link and journal CTEs in the next statement of this transaction. */
+export async function newCargoWrites(tx: Tx, recordId: number | SQL<number>, direction: CargoDirection, actor: User, at?: Date) {
+  const opened = db.$with("opened_cargo").as(db.insert(warehouseCargoTable).values({
+    number: await lockedNumberQuery(tx), direction, origin: "panel",
+    openedByName: actor.role === "super_admin" ? null : actor.fullName,
+    ...(at ? { createdAt: at } : {}),
+  }).returning());
+  const cargoId = sql<number>`(select id from opened_cargo)`;
+  const rows = selectedRows(getTableColumns(warehouseCargoTable), db.select().from(opened));
+  return {
+    writes: [opened, ...linkWrites(recordId, cargoId, actor, at, direction)],
+    result: rows.expression.mapWith((value): CargoLinkOutcome =>
+      ({ linked: true, cargo: rows.decode(value)[0]!, opened: true })),
+    opened,
+  };
+}
+
 /**
  * Links a record to a cargo inside the caller's transaction.
  *
@@ -124,54 +160,28 @@ export async function linkRecordInTx(
   actor: User,
   options: { lenient?: boolean; at?: Date } = {},
 ): Promise<CargoLinkOutcome> {
-  let cargo: CargoRow;
-  let opened = false;
-  if ("cargoId" in choice) {
-    const [found] = await tx
-      .select()
-      .from(warehouseCargoTable)
-      .where(eq(warehouseCargoTable.id, choice.cargoId))
-      .for("update");
-    const refusal = !found
-      ? { status: 404, reason: CARGO_NOT_FOUND }
-      : found.status === "cancelled"
-        ? { status: 409, reason: `${cargoName(found)} ləğv edilmiş müraciətdir — ona qeyd bağlanmır` }
-        : null;
-    if (refusal) {
-      if (options.lenient) return { linked: false, reason: refusal.reason };
-      throw new HttpError(refusal.status, refusal.reason);
-    }
-    cargo = found!;
-  } else {
-    const [created] = await tx
-      .insert(warehouseCargoTable)
-      .values({
-        number: await lockedNumberQuery(tx),
-        direction: choice.direction,
-        origin: "panel",
-        openedByName: actor.role === "super_admin" ? null : actor.fullName,
-        ...(options.at ? { createdAt: options.at } : {}),
-      })
-      .returning();
-    cargo = created!;
-    opened = true;
+  if ("direction" in choice) {
+    const batch = await newCargoWrites(tx, recordId, choice.direction, actor, options.at);
+    const [row] = await tx.with(...batch.writes).select({ cargo: batch.result }).from(batch.opened);
+    return row!.cargo;
   }
-  const writes = [];
-  if (actor.role !== "super_admin") {
-    const common = { cargoId: cargo.id, actorName: actor.fullName, ...(options.at ? { at: options.at } : {}) };
-    const events: (typeof warehouseCargoHistoryTable.$inferInsert)[] = [];
-    if (opened) events.push({ ...common, action: "created", direction: cargo.direction });
-    events.push({ ...common, action: "record_linked", recordId });
-    writes.push(tx.$with("link_history").as(tx.insert(warehouseCargoHistoryTable)
-      .values(events).returning({ id: warehouseCargoHistoryTable.id })));
+  const [found] = await tx
+    .select()
+    .from(warehouseCargoTable)
+    .where(eq(warehouseCargoTable.id, choice.cargoId))
+    .for("update");
+  const refusal = !found
+    ? { status: 404, reason: CARGO_NOT_FOUND }
+    : found.status === "cancelled"
+      ? { status: 409, reason: `${cargoName(found)} ləğv edilmiş müraciətdir — ona qeyd bağlanmır` }
+      : null;
+  if (refusal) {
+    if (options.lenient) return { linked: false, reason: refusal.reason };
+    throw new HttpError(refusal.status, refusal.reason);
   }
-  await tx.with(...writes).insert(warehouseCargoRecordsTable).values({
-    cargoId: cargo.id,
-    recordId,
-    linkedByName: actor.role === "super_admin" ? null : actor.fullName,
-    ...(options.at ? { linkedAt: options.at } : {}),
-  });
-  return { linked: true, cargo, opened };
+  await tx.with(...linkWrites(recordId, found!.id, actor, options.at))
+    .select({ id: warehouseCargoTable.id }).from(warehouseCargoTable).where(eq(warehouseCargoTable.id, found!.id));
+  return { linked: true, cargo: found!, opened: false };
 }
 
 /** The journal line of a link made (or, for a late weighing, not made). Super Admin's is not written. */

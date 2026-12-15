@@ -160,3 +160,43 @@ test("old cargo remains visible with its status, even when no weighbridge docume
   assert.equal(result.items[0]?.list, "cancelled");
   assert.deepEqual(result.items[0]?.records, []);
 });
+
+test("rapid desk entries keep the invoice guard, one audit row and one numbered cargo per save", async () => {
+  const beforeCount = await totalCargo();
+  const save = (number: string, plate: string, actor: User) =>
+    createRecordWithCargo(invoice(number, plate), actor, undefined, { operatorForm: true, journal: { late: "" } });
+  const attempts = await Promise.allSettled([
+    save("FAST-QUEUE-1", "10-AA-151", users.doc),
+    save("fast-queue-1", "10-AA-152", users.admin),
+    save("FAST-QUEUE-2", "10-AA-153", users.doc),
+    save("FAST-QUEUE-3", "10-AA-154", users.admin),
+  ]);
+  const duplicates = attempts.filter(a => a.status === "rejected");
+  assert.equal(duplicates.length, 1);
+  assert.equal(duplicates[0]!.reason.status, 409);
+  assert.equal(await totalCargo(), beforeCount + 3);
+  const numbers = new Set<number>();
+  for (const attempt of attempts) {
+    if (attempt.status !== "fulfilled") continue;
+    const { created, cargo, lineRows } = attempt.value;
+    assert.ok(cargo?.linked);
+    numbers.add(cargo.cargo.number);
+    assert.equal(lineRows[0]?.recordId, created.id);
+    const { rows } = await pool.query(`select
+      (select count(*)::int from activity_log where record_id = $1 and action = 'record.create') as journal,
+      (select count(*)::int from record_versions where record_id = $1 and version = 1) as versions,
+      (select count(*)::int from warehouse_cargo_records where record_id = $1 and cargo_id = $2) as links`,
+      [created.id, cargo.cargo.id]);
+    assert.deepEqual(rows, [{ journal: 1, versions: 1, links: 1 }]);
+  }
+  assert.equal(numbers.size, 3);
+});
+
+test("a refused link rolls the whole registration back, including the creation log", async () => {
+  const prior = await pool.query("select count(*)::int as count from activity_log");
+  await assert.rejects(createRecordWithCargo({
+    ...invoice("REJECTED-LINK", "10-AA-161"), cargo: { cargoId: 2147483647 },
+  }, users.admin, undefined, { operatorForm: true, journal: { late: "" } }), /Yük tapılmadı/);
+  assert.equal((await pool.query("select id from records where document_no = 'REJECTED-LINK'")).rowCount, 0);
+  assert.deepEqual((await pool.query("select count(*)::int as count from activity_log")).rows, prior.rows);
+});

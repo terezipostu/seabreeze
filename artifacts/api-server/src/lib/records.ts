@@ -14,7 +14,8 @@ import {
   type RecordRow,
   type RecordLineRow,
   type InsertRecord,
-  type ScaleReadingRow,
+  scaleReadingsTable,
+  activityLogTable,
   type FieldChange,
   type OperationType,
   type Direction,
@@ -48,14 +49,17 @@ import { bakuDateString, formatBakuDateTime } from "./time";
 import { hasPermission, visibleOperationTypes } from "./permissions";
 import { HttpError } from "./http-error";
 import { FIELD_MAX, phoneProblem, timeProblem, tooLong } from "./field-limits";
-import { linkRecordInTx, readCargoChoice, type CargoChoice, type CargoLinkOutcome } from "./cargo-links";
+import { linkRecordInTx, newCargoWrites, readCargoChoice, type CargoChoice, type CargoLinkOutcome } from "./cargo-links";
 import { automaticCargoDirection } from "./cargo-registration";
 import {
   type ReadingInput,
   type VerifiedReading,
+  describeReading,
   verifyReadings,
   requireConfirmedConnection,
   rejectStoredReadings,
+  storedReadingsQuery,
+  assertUnusedReading,
   storingReadings,
   insertReadings,
   lastOfKind,
@@ -358,8 +362,14 @@ function duplicateInvoiceFilter(no: string, excludeId?: number) {
 
 // Check for an existing invoice before creating catalog entries. The check
 // under the transaction lock below is still authoritative for concurrent saves.
-async function prepareRecordCatalog(input: RecordInput, excludeId?: number) {
+async function prepareRecordCatalog(input: RecordInput, excludeId?: number, readings?: VerifiedReading[]) {
   const catalog = formCatalogQuery(input);
+  if (readings?.length) {
+    const { known, hit } = await runSnapshot(combine([catalog, storedReadingsQuery(readings)],
+      (known, [hit]) => ({ known, hit })));
+    assertUnusedReading(hit);
+    return known;
+  }
   const no = input.operationType === "invoice" && cleanName(input.documentNo);
   if (!no) return runSnapshot(catalog);
   const fields = { id: recordsTable.id };
@@ -424,10 +434,11 @@ async function assertNotOnSite(tx: Parameters<Parameters<typeof db.transaction>[
  * exit set the first three from indicator readings, an edit leaves all of
  * them exactly as they are.
  */
-export type RecordFormValues = Omit<
-  InsertRecord,
-  "order1cNo" | "receiptNo" | "tareKg" | "grossKg" | "netKg" | "grossReadingId" | "tareReadingId"
->;
+export type RecordFormValues = Pick<RecordRow,
+  "operationType" | "direction" | "status" | "entryAt" | "exitAt" | "plateNumber" | "vehicleId" |
+  "vehicleMake" | "driverId" | "driverName" | "driverPhone" | "senderCompanyId" | "senderCompanyName" |
+  "receiverCompanyId" | "receiverCompanyName" | "projectId" | "projectName" | "documentNo" |
+  "documentWeightKg" | "weightSource" | "receivedBy" | "note" | "createdById" | "version">;
 
 type NewLine = Omit<RecordLineRow, "id" | "recordId" | "unitText">;
 
@@ -436,13 +447,14 @@ export async function buildRecordValues(
   actor: User,
   rules = FIELD_RULES[input.operationType],
   excludeId?: number,
+  readings?: VerifiedReading[],
 ): Promise<{ record: RecordFormValues; lines: NewLine[]; vehicleId: number }> {
   const type = input.operationType;
   const direction = autoDirection(type, input.direction);
 
   // The operator may type the make when the vehicle card has none (or override it for this record).
   const typedMake = rules.vehicleMake === "absent" ? null : cleanName(input.vehicleMake);
-  const known = await prepareRecordCatalog(input, excludeId);
+  const known = await prepareRecordCatalog(input, excludeId, readings);
   const phone = cleanName(input.driverPhone);
   const [vehicle, driver, project] = await Promise.all([
     known.vehicle && (!typedMake || known.vehicle.make)
@@ -548,7 +560,9 @@ export function linesToText(
     .join("; ");
 }
 
-export function snapshot(r: RecordRow, lines: Parameters<typeof linesToText>[0]): Snapshot {
+type SnapshotRecord = RecordFormValues & Pick<RecordRow, "order1cNo" | "receiptNo" | "tareKg" | "grossKg" | "netKg">;
+
+export function snapshot(r: SnapshotRecord, lines: Parameters<typeof linesToText>[0]): Snapshot {
   const first = lines[0];
   return {
     operationType: OPERATION_TYPE_LABELS[r.operationType],
@@ -607,7 +621,7 @@ export async function addVersion(
   await db.insert(recordVersionsTable).values(versionFields(recordId, version, changeType, actor, changes, reason, at));
 }
 
-function versionFields(recordId: number, version: number, changeType: ChangeType,
+function versionFields<T extends number | SQL<number>>(recordId: T, version: number, changeType: ChangeType,
   actor: User | null, changes: FieldChange[], reason: string | null, at?: Date) {
   return {
     recordId,
@@ -893,6 +907,10 @@ export type CreateRecordOptions = {
   lenientCargo?: boolean;
   /** New entries from the operator screens (including scale offline sync). */
   operatorForm?: boolean;
+  /** Live settings read by the offline delivery check for this request only. */
+  connection?: { scaleConfirmedAt: Date | null };
+  /** Journal the accepted API operation atomically, including its offline label if applicable. */
+  journal?: { late: string };
 };
 
 export async function createRecord(
@@ -918,7 +936,7 @@ export async function createRecordWithCargo(
 ): Promise<{ created: RecordRow; cargo: CargoLinkOutcome | null; lineRows: RecordLineRow[] }> {
   const isScale = input.operationType === "scale";
   // Asked first: without the confirmation nothing can be weighed, whatever the form says.
-  if (isScale && !origin?.skipConnectionCheck) await requireConfirmedConnection();
+  if (isScale && !origin?.skipConnectionCheck) await requireConfirmedConnection(options.connection);
 
   const rules = options.operatorForm ? operatorRegistrationRules(input.operationType, actor.role, autoDirection(input.operationType, input.direction)) : FIELD_RULES[input.operationType];
   const errors = validateRecordInput(input, undefined, rules);
@@ -948,10 +966,9 @@ export async function createRecordWithCargo(
     // A record written with its exit time is a finished trip from the start.
     if (input.exitAt) requireBothWeights(gross?.kg ?? null, tare?.kg ?? null);
     if (gross && tare && gross.kg < tare.kg) throw new HttpError(400, "Brutto Taradan kiçik ola bilməz");
-    await rejectStoredReadings(readings);
   }
 
-  const { record, lines, vehicleId } = await buildRecordValues(input, actor, rules);
+  const { record, lines } = await buildRecordValues(input, actor, rules, undefined, readings);
   // Use the resolved company names, including when the input only carries
   // a catalog ID. All roles allowed to create a record get automatic linking,
   // without granting them permission to relink arbitrary existing cargo.
@@ -959,79 +976,110 @@ export async function createRecordWithCargo(
     const direction = automaticCargoDirection(record);
     if (direction) cargoChoice = { direction };
   }
-  return storingReadings(readings, () =>
-    db.transaction(async (tx) => {
-      if (input.operationType === "invoice" && input.documentNo) await assertInvoiceNoFree(tx, input.documentNo);
-      // A truck that is still on site is not let in a second time. A trip delivered from a post computer is exempt:
-      // the truck has already been weighed there, so the weighing is stored and the Admin sees the double entry.
+  const invoice = input.operationType === "invoice" && input.documentNo;
+  const save = (exec: Pick<typeof db, "with">, receiptNo: string | null, opening?: OpeningCargo) =>
+    insertRegistration(exec, record, lines, actor, readings, receiptNo, origin, options.journal, opening);
+  return storingReadings(readings, async () => {
+    // One PostgreSQL statement is already atomic. Only start a multi-statement
+    // transaction when a separate lock, number allocation or cargo link needs it.
+    if (!invoice && !cargoChoice && (!isScale || origin)) {
+      const saved = await save(db, origin?.receiptNo ?? null);
+      return { ...saved, cargo: cargoUnread ? { linked: false as const, reason: cargoUnread } : null };
+    }
+    return db.transaction(async tx => {
+      if (invoice) await assertInvoiceNoFree(tx, invoice);
       if (isScale && !input.exitAt && !origin) await assertNotOnSite(tx, record.plateNumber);
-      // Receipt numbers belong to weighbridge records only; the number is taken
-      // with the record, so a creation that fails does not use one up.
       const receiptNo = origin ? origin.receiptNo : isScale ? await nextReceiptNo(tx, new Date()) : null;
-      const [row] = await tx
-        .insert(recordsTable)
-        .values({
-          ...record,
-          receiptNo,
-          ...(origin ? { clientKey: origin.clientKey, createdAt: origin.at, receivedAt: origin.receivedAt } : {}),
-        })
-        .returning();
+      if (cargoChoice && "direction" in cargoChoice) {
+        const opening = await newCargoWrites(tx, savedId, cargoChoice.direction, actor, origin?.at);
+        return save(tx, receiptNo, opening);
+      }
+      const saved = await save(tx, receiptNo);
       const cargo: CargoLinkOutcome | null = cargoChoice
-        ? await linkRecordInTx(tx, row!.id, cargoChoice, actor, { lenient: options.lenientCargo, at: origin?.at })
-        : cargoUnread
-          ? { linked: false, reason: cargoUnread }
-          : null;
-      let created = row!;
-      let stored: ScaleReadingRow[] = [];
-      if (readings.length) {
-        // Every reading is kept; the last one of each kind is the one calculated with.
-        stored = await insertReadings(tx, row!.id, readings, actor);
-        const gross = lastOfKind(stored, "gross");
-        const tare = lastOfKind(stored, "tare");
-        const [weighed] = await tx
-          .update(recordsTable)
-          .set({
-            grossReadingId: gross?.id ?? null,
-            tareReadingId: tare?.id ?? null,
-            grossKg: gross?.kg ?? null,
-            tareKg: tare?.kg ?? null,
-            netKg: computeNet("scale", tare?.kg ?? null, gross?.kg ?? null),
-          })
-          .where(eq(recordsTable.id, row!.id))
-          .returning();
-        created = weighed!;
-      }
+        ? await linkRecordInTx(tx, saved.created.id, cargoChoice, actor, { lenient: options.lenientCargo, at: origin?.at })
+        : cargoUnread ? { linked: false, reason: cargoUnread } : null;
+      return { ...saved, cargo };
+    });
+  });
+}
 
-      // The initial version, the driver's vehicle association and the goods
-      // commit together with the record. No follow-up reads after commit.
-      const writes = [];
-      if (record.driverId && vehicleId) {
-        writes.push(tx.$with("driver_link").as(tx.update(vehiclesTable)
-          .set({ lastDriverId: record.driverId }).where(eq(vehiclesTable.id, vehicleId))
-          .returning({ id: vehiclesTable.id })));
-      }
-      if (actor.role !== "super_admin") {
-        const changes: FieldChange[] = [
-          ...Object.entries(snapshot(created, lines))
-            .filter(([, v]) => v !== null)
-            .map(([field, after]) => ({ field, before: null, after })),
-          ...readingChanges({ gross: null, tare: null }, finalPair(created, stored)),
-        ];
-        writes.push(tx.$with("first_version").as(tx.insert(recordVersionsTable)
-          .values(versionFields(created.id, 1, "create", actor, changes, null, origin?.at))
-          .returning({ id: recordVersionsTable.id })));
-      }
-      let lineRows: RecordLineRow[] = [];
-      if (lines.length) {
-        lineRows = await tx.with(...writes).insert(recordLinesTable)
-          .values(lines.map(l => ({ ...l, recordId: created.id }))).returning();
-        lineRows.sort((a, b) => a.sortOrder - b.sortOrder || a.id - b.id);
-      } else if (writes.length) {
-        await tx.with(...writes).select({ id: recordsTable.id }).from(recordsTable).where(eq(recordsTable.id, created.id));
-      }
-      return { created, cargo, lineRows };
-    }),
-  );
+type OpeningCargo = Awaited<ReturnType<typeof newCargoWrites>>;
+const savedId = sql<number>`(select id from saved)`;
+
+// PostgreSQL checks foreign keys at the end of the statement. Reserve one
+// record ID for the reading rows and use their RETURNING keys for the two
+// selected weights. No unweighed intermediate row or follow-up UPDATE.
+async function insertRegistration(
+  exec: Pick<typeof db, "with">, record: RecordFormValues, lines: NewLine[], actor: User,
+  readings: VerifiedReading[], receiptNo: string | null, origin: PostRecordOrigin | undefined,
+  journal: CreateRecordOptions["journal"], opening?: OpeningCargo,
+) {
+  const writes = [];
+  const gross = lastOfKind(readings, "gross");
+  const tare = lastOfKind(readings, "tare");
+  const grossKg = gross?.kg ?? null;
+  const tareKg = tare?.kg ?? null;
+  const values = {
+    ...record, receiptNo, grossKg, tareKg, netKg: computeNet(record.operationType, tareKg, grossKg),
+    ...(origin ? { clientKey: origin.clientKey, createdAt: origin.at, receivedAt: origin.receivedAt } : {}),
+  };
+  const reserved = sql<number>`(select id from registration_id)`;
+  if (readings.length) {
+    writes.push(db.$with("registration_id").as(db.select({
+      id: sql<number>`nextval(pg_get_serial_sequence('records','id'))::int`.as("id"),
+    }).from(sql`(values (1)) as one(n)`)));
+    writes.push(db.$with("taken").as(db.insert(scaleReadingsTable).values(readings.map(r => ({
+      ...r, recordId: reserved, operatorId: actor.id, operatorName: actor.fullName,
+    }))).returning({ id: scaleReadingsTable.id, clientKey: scaleReadingsTable.clientKey })));
+  }
+  const readingId = (r: VerifiedReading | null) =>
+    r ? sql<number>`(select id from taken where client_key = ${r.clientKey})` : null;
+  const saved = db.$with("saved").as(db.insert(recordsTable).values({
+    ...values, ...(readings.length ? { id: reserved } : {}),
+    grossReadingId: readingId(gross), tareReadingId: readingId(tare),
+  }).returning());
+  writes.push(saved);
+  const id = savedId;
+  if (record.driverId && record.vehicleId) {
+    writes.push(db.$with("driver_link").as(db.update(vehiclesTable)
+      .set({ lastDriverId: record.driverId }).where(eq(vehiclesTable.id, record.vehicleId))
+      .returning({ id: vehiclesTable.id })));
+  }
+  if (actor.role !== "super_admin") {
+    const changes: FieldChange[] = Object.entries(snapshot({ ...values, order1cNo: null }, lines))
+      .filter(([, v]) => v !== null)
+      .map(([field, after]) => ({ field, before: null, after }));
+    if (gross) changes.push({ field: "grossReading", before: null, after: describeReading(gross) });
+    if (tare) changes.push({ field: "tareReading", before: null, after: describeReading(tare) });
+    writes.push(db.$with("first_version").as(db.insert(recordVersionsTable)
+      .values(versionFields(id, 1, "create", actor, changes, null, origin?.at))
+      .returning({ id: recordVersionsTable.id })));
+    if (journal) {
+      const { operationType, plateNumber, documentNo } = record;
+      const label = OPERATION_TYPE_LABELS[operationType];
+      writes.push(db.$with("creation_log").as(db.insert(activityLogTable).values({
+        actorId: actor.id, actorName: actor.fullName, actorRole: actor.role,
+        action: "record.create", entityType: "record", entityId: id, recordId: id,
+        summary: sql`'Yeni qeyd №' || ${id}::text || ${": " + label + " · " + plateNumber + journal.late}::text`,
+        details: origin ? { operationType, plateNumber, receiptNo, offline: !!journal.late }
+          : { operationType, plateNumber, documentNo },
+      }).returning({ id: activityLogTable.id })));
+    }
+  }
+  let goods = sql<RecordLineRow[]>`'[]'::json`;
+  if (lines.length) {
+    const items = db.$with("goods").as(db.insert(recordLinesTable)
+      .values(lines.map(line => ({ ...line, recordId: id }))).returning());
+    writes.push(items);
+    goods = sql<RecordLineRow[]>`${selectedRows(getTableColumns(recordLinesTable),
+      db.select().from(items).orderBy(items.sortOrder, items.id)).expression}`;
+  }
+  if (opening) writes.push(...opening.writes);
+  const fields = selectedRows(getTableColumns(recordsTable), db.select().from(saved));
+  const [result] = await exec.with(...writes).select({
+    rows: fields.expression, lineRows: goods, cargo: opening?.result ?? sql<null>`null`,
+  }).from(saved);
+  return { created: fields.decode(result!.rows)[0]!, lineRows: result!.lineRows, cargo: result!.cargo };
 }
 
 export function serializeCreated(record: RecordRow, lines: RecordLineRow[], actor: User) {

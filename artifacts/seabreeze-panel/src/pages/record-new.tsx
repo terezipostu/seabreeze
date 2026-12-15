@@ -7,7 +7,7 @@ import { useForm, useFieldArray, useWatch } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { useQueryClient } from "@tanstack/react-query";
-import { ArrowLeft, Check, CheckCircle2, AlertTriangle, CloudOff, LayoutGrid, Printer, Scale, FileText, Trash2, LogOut as ExitIcon } from "lucide-react";
+import { ArrowLeft, Check, CheckCircle2, AlertTriangle, CloudOff, LayoutGrid, Plus, Printer, Scale, FileText, Trash2, LogOut as ExitIcon } from "lucide-react";
 import {
   getCheckDuplicateDocumentQueryKey, getListCompaniesQueryKey,
   getListDriversQueryKey, getListOnSiteVehiclesQueryKey, getListProductsQueryKey, getListProjectsQueryKey,
@@ -64,6 +64,21 @@ const schema = z.object({
 type Values = z.infer<typeof schema>;
 type FieldName = Exclude<keyof Values, "lines">;
 
+type SaveAction = "view" | "next" | "print";
+type Draft = { values: Values; readings: TakenReading[] };
+type Recovery =
+  | { kind: "previous"; draft: Draft; message: string; duplicate?: number }
+  | { kind: "next"; draft: Draft };
+
+function byName<T extends { id: number }>(rows: readonly T[] | undefined, label: (row: T) => string) {
+  const map = new Map<string, number>();
+  for (const row of rows ?? []) {
+    const name = label(row).trim().toLocaleLowerCase("az");
+    if (!map.has(name)) map.set(name, row.id);
+  }
+  return (name: string) => map.get(name.trim().toLocaleLowerCase("az"));
+}
+
 const emptyLine = { productName: "", quantity: "", unit: "", documentWeightKg: "" };
 function blank(): Values {
   return {
@@ -98,7 +113,21 @@ export default function RecordNew() {
   const lines = useFieldArray({ control: form.control, name: "lines" });
   const watch = useWatch({ control: form.control });
   const [formError, setFormError] = useState<string | null>(null);
-  const [printAfter, setPrintAfter] = useState(false);
+  const [action, setAction] = useState<SaveAction>("view");
+  const [lastSaved, setLastSaved] = useState<number | null>(null);
+  const [waiting, setWaiting] = useState<{ key: string; receipt: string } | null>(null);
+  const [pendingPlate, setPendingPlate] = useState<string | null>(null);
+  const [recovery, setRecovery] = useState<Recovery | null>(null);
+
+  useEffect(() => {
+    if (!pendingPlate && !recovery) return;
+    const guard = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+      event.returnValue = true;
+    };
+    window.addEventListener("beforeunload", guard);
+    return () => window.removeEventListener("beforeunload", guard);
+  }, [pendingPlate, recovery]);
 
   const companies = useCompanyNames();
   // Operator fields use their own short list. Avoid creating thousands of
@@ -108,6 +137,18 @@ export default function RecordNew() {
   const projects = useListProjects(undefined, { query: { queryKey: getListProjectsQueryKey(), staleTime: 60_000 } });
   const products = useListProducts(undefined, { query: { queryKey: getListProductsQueryKey(), staleTime: 60_000 } });
   const drivers = useListDrivers(undefined, { query: { queryKey: getListDriversQueryKey(), staleTime: 60_000 } });
+  // Keep the directories and native options stable as the operator types.
+  const ids = useMemo(() => ({
+    company: byName(companies.rows, c => c.name),
+    project: byName(projects.data, p => p.name),
+    product: byName(products.data, p => p.name),
+    driver: byName(drivers.data, d => d.fullName),
+  }), [companies.rows, projects.data, products.data, drivers.data]);
+  const productList = useMemo(() => (products.data ?? []).filter(c => c.isActive), [products.data]);
+  const productOptions = useMemo(() => operatorTemplates ? null :
+    productList.map(c => <option key={c.id} value={c.name} />), [operatorTemplates, productList]);
+  const driverOptions = useMemo(() => (drivers.data ?? []).map(d =>
+    <option key={d.id} value={d.fullName}>{d.phone ?? ""}</option>), [drivers.data]);
   const templates = useRegistrationTemplates(operatorTemplates);
   const makes = useListVehicleMakes({ query: { queryKey: getListVehicleMakesQueryKey(), staleTime: 60_000, enabled: operatorTemplates } });
   const indexes = useMemo(() => ({
@@ -117,8 +158,8 @@ export default function RecordNew() {
     senders: templates.data?.senders.length ? templateIndex(companies.names, templates.data.senders, "senders") : companies.index,
     receivers: templates.data?.receivers.length ? templateIndex(companies.names, templates.data.receivers, "receivers") : companies.index,
     projects: scaleProjectIndex(projects.data ?? [], templates.data?.projects ?? []),
-    products: templateIndex((products.data ?? []).filter(c => c.isActive).map(c => c.name), templates.data?.products ?? [], "products"),
-  }), [templates.data, makes.data, drivers.data, companies, projects.data, products.data]);
+    products: templateIndex(productList.map(c => c.name), templates.data?.products ?? [], "products"),
+  }), [templates.data, makes.data, drivers.data, companies, projects.data, productList]);
 
   // ---------- rules ----------
   const direction = op === "entry_decl" ? "in" : op === "release_act" ? "out" : watch.direction ?? "in";
@@ -219,6 +260,7 @@ export default function RecordNew() {
   const create = useCreateRecord();
   // A second click or Ctrl+Enter before the screen has redrawn must not send the same record twice.
   const sending = useRef(false);
+  const nextEdited = useRef(false);
   const saving = create.isPending || keeping;
 
   // ---------- weights ----------
@@ -234,7 +276,14 @@ export default function RecordNew() {
   const grossKg = grossReading?.weightKg ?? null;
   const tareKg = tareReading?.weightKg ?? null;
   const netKg = grossKg != null && tareKg != null ? grossKg - tareKg : null;
-  const onRead = (r: TakenReading) => { setReadings((all) => [...all, r]); setWeightError(null); };
+  // A slow serial read started on the previous trip must not fill the next one.
+  const trip = useRef(0);
+  const readingTrip = trip.current;
+  const onRead = (r: TakenReading) => {
+    if (readingTrip !== trip.current || sending.current) return;
+    setReadings(all => [...all, r]);
+    setWeightError(null);
+  };
 
   // ---------- driver name ----------
   // The text of the field before the keystroke being handled (see `applyNameCapitals`).
@@ -242,30 +291,39 @@ export default function RecordNew() {
   const driverNow = watch.driverName ?? "";
   useEffect(() => { driverBefore.current = driverNow; }, [driverNow]);
 
-  const reset = () => {
+  const reset = (nextDirection?: Direction, draft?: Draft) => {
+    trip.current++;
     const initial = blank();
-    if (lockRegistrationDate && op === "release_act") {
-      initial.direction = "out";
+    initial.direction = op === "release_act" ? "out" : nextDirection ?? "in";
+    if (initial.direction === "out" && (lockRegistrationDate || op !== "scale")) {
       initial.entryAt = "";
       initial.exitAt = toLocalInput(new Date());
     }
-    form.reset(initial);
-    setReadings([]);
+    if (op === "machinery") initial.lines = [{ ...emptyLine, quantity: "1", unit: "pcs" }];
+    form.reset(draft?.values ?? initial);
+    driverBefore.current = draft?.values.driverName ?? "";
+    setReadings(draft?.readings ?? []);
     setWeightError(null);
-    setLookupPlate("");
-    appliedFor.current = "";
+    const plate = draft?.values.plateNumber.trim().toUpperCase() ?? "";
+    setLookupPlate(plate);
+    appliedFor.current = plate;
     setDupDoc("");
     setServerDupId(null);
     setFormError(null);
-    if (op === "machinery") form.setValue("lines", [{ ...emptyLine, quantity: "1", unit: "pcs" }]);
-    setTimeout(() => document.getElementById("f-plateNumber")?.focus(), 0);
+    requestAnimationFrame(() => document.getElementById("f-plateNumber")?.focus());
   };
 
-  const findId = (list: { id: number; name: string }[] | undefined, name: string) =>
-    list?.find((x) => x.name.trim().toLocaleLowerCase("az") === name.trim().toLocaleLowerCase("az"))?.id;
+  const correctPrevious = () => {
+    if (recovery?.kind !== "previous") return;
+    setRecovery({ kind: "next", draft: { values: structuredClone(form.getValues()), readings } });
+    reset(undefined, recovery.draft);
+    setServerDupId(recovery.duplicate ?? null);
+    setFormError(recovery.message);
+  };
 
-  const submit = (v: Values) => {
-    if (saving || sending.current || docOffline) return;
+  const submit = (v: Values, after: SaveAction) => {
+    if (saving || sending.current || docOffline || recovery?.kind === "previous") return;
+    if (recovery) after = "next";
     if (lockRegistrationDate) {
       // Use today's Baku date again at submission, including across midnight.
       // Do not create a second timestamp for the hidden direction.
@@ -304,10 +362,10 @@ export default function RecordNew() {
     if (bad) return;
 
     const dir = (op === "entry_decl" ? "in" : op === "release_act" ? "out" : v.direction) as Direction;
-    const senderId = findId(companies.rows, v.senderCompany);
-    const receiverId = findId(companies.rows, v.receiverCompany);
-    const projectId = findId(projects.data, v.project);
-    const driverId = drivers.data?.find((d) => d.fullName.trim().toLocaleLowerCase("az") === v.driverName.trim().toLocaleLowerCase("az"))?.id;
+    const senderId = ids.company(v.senderCompany);
+    const receiverId = ids.company(v.receiverCompany);
+    const projectId = ids.project(v.project);
+    const driverId = ids.driver(v.driverName);
 
     const data: RecordInput = {
       operationType: op,
@@ -315,7 +373,7 @@ export default function RecordNew() {
       lines: show("productName")
         ? v.lines.filter((l) => l.productName.trim()).map((l) => ({
             productName: l.productName.trim(),
-            productId: findId(products.data, l.productName),
+            productId: ids.product(l.productName),
             quantity: show("quantity") ? num(l.quantity) : null,
             unit: (show("unit") ? (op === "machinery" ? "pcs" : l.unit || null) : null) as Unit | null,
             // The document weight is entered once for the whole record (right-hand panel), not per line.
@@ -340,23 +398,64 @@ export default function RecordNew() {
     if (show("note")) data.note = str(v.note);
 
     sending.current = true;
-    void preloadRoute(printAfter ? "/records/:id/receipt" : "/records/:id");
+    setAction(after);
+    // One request at a time. While it is in flight the operator can type
+    // the next trip. Keep a separate snapshot until the server answers.
+    const advance = after === "next" && !recovery;
+    const submitted = advance ? { values: structuredClone(v), readings } : null;
+    if (advance) {
+      nextEdited.current = false;
+      setPendingPlate(data.plateNumber);
+      reset(dir);
+    } else if (after !== "next") {
+      void preloadRoute(after === "print" ? "/records/:id/receipt" : "/records/:id");
+    }
+    const nextReady = () => {
+      sending.current = false;
+      setPendingPlate(null);
+      if (recovery?.kind === "next") {
+        reset(undefined, recovery.draft);
+        setRecovery(null);
+      }
+    };
+    const queued = (key: string, receipt?: string | null) => {
+      if (after !== "next") return go(`/waiting/${key}`);
+      setLastSaved(null);
+      setWaiting({ key, receipt: receipt ?? "" });
+      nextReady();
+    };
     const saved = (id: number) => {
-      // Mark the departing form stale without reloading its catalogs or
-      // checking the number of the document we just saved for duplicates.
+      // Never refetch the duplicate check for the number just saved.
       void refreshScale(qc, "none");
-      void prepareRecord(qc, id);
+      if (after !== "next") void prepareRecord(qc, id);
       refreshNavigation(qc);
       for (const k of [getListCompaniesQueryKey(), getListProjectsQueryKey(), getListProductsQueryKey(), getListDriversQueryKey()]) {
         void qc.invalidateQueries({ queryKey: [k[0]], refetchType: "none" });
       }
       toast({ title: t("new.saved", { id }) });
-      go(printAfter ? `/records/${id}/receipt` : `/records/${id}?created=1`);
+      if (after === "next") {
+        setWaiting(null);
+        setLastSaved(id);
+        nextReady();
+        return;
+      }
+      go(after === "print" ? `/records/${id}/receipt` : `/records/${id}?created=1`);
     };
     /** The server's refusal, shown on the form. */
     const refused = (message: string, body: unknown) => {
       sending.current = false;
       const ed = body as { error?: string; existingRecordId?: number; field?: string } | null | undefined;
+      if (submitted) {
+        setPendingPlate(null);
+        // Never switch vehicles under a typing operator. Keep both drafts
+        // and let them open the rejected one for correction explicitly.
+        if (nextEdited.current) {
+          setRecovery({ kind: "previous", draft: submitted, message, duplicate: ed?.existingRecordId });
+          toast({ title: t("new.notSaved", { plate: data.plateNumber }), description: message });
+          return;
+        }
+        reset(undefined, submitted);
+      }
       if (ed?.existingRecordId) setServerDupId(ed.existingRecordId);
       if (ed?.field) {
         const f = ed.field as FieldName;
@@ -375,22 +474,23 @@ export default function RecordNew() {
       switch (res.kind) {
         case "saved":
           if (res.recordId != null) return saved(res.recordId);
-          return go(`/waiting/${res.op.clientKey}`);
+          return queued(res.op.clientKey, res.op.receiptNo);
         case "kept":
           toast({ title: t("off.new.kept", { no: res.op.receiptNo ?? "" }), description: t(res.why === "offline" ? "off.new.keptText" : res.why === "account" ? "off.new.accountText" : "off.new.queuedText") });
-          return go(`/waiting/${res.op.clientKey}`);
+          return queued(res.op.clientKey, res.op.receiptNo);
         case "rejected":
           return refused(res.message, res.data);
         case "noNumbers":
           // With the server at hand it numbers the receipt itself, as it always did.
           if (offline.getState().online) return direct();
-          sending.current = false;
-          return setFormError(t("off.new.noNumbers"));
+          return refused(t("off.new.noNumbers"), null);
         default:
           if (offline.getState().online) return direct();
-          sending.current = false;
-          return setFormError(t("off.new.unavailable"));
+          return refused(t("off.new.unavailable"), null);
       }
+    }, () => {
+      setKeeping(false);
+      refused(t("off.new.unavailable"), null);
     });
   };
 
@@ -398,13 +498,12 @@ export default function RecordNew() {
     if (e.nativeEvent.isComposing || e.keyCode === 229) return;
     if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) {
       e.preventDefault();
-      setPrintAfter(false);
-      form.handleSubmit(submit)();
+      if (!e.repeat && !saving && !sending.current) void form.handleSubmit(v => submit(v, e.shiftKey ? "next" : "view"))();
       return;
     }
     if (e.key === "Escape") {
       e.preventDefault();
-      reset();
+      if (!sending.current && !recovery) reset();
       return;
     }
     const tgt = e.target as HTMLElement;
@@ -442,7 +541,6 @@ export default function RecordNew() {
   const err = form.formState.errors;
   const inputCls = (bad?: unknown) => cn("sb-input", !!bad && "sb-err");
 
-  const productList = (products.data ?? []).filter((c) => c.isActive);
   const unitOpts = meta.data?.units?.length ? meta.data.units : UNITS.map((u) => ({ key: u, label: L.unit(u) }));
 
   return (
@@ -452,12 +550,39 @@ export default function RecordNew() {
       actions={<Link href="/" className="flex items-center gap-1.5 text-[12.5px] font-medium text-[#647b96]" data-testid="link-back-panel"><ArrowLeft size={13} />{t("new.backToPanel")}</Link>}
     >
       <Form {...form}>
-        <form onSubmit={form.handleSubmit(submit)} onKeyDown={onKeyDown} noValidate>
+        <form onSubmit={form.handleSubmit(v => submit(v, "view"))} onKeyDown={onKeyDown} noValidate
+          onInputCapture={() => { nextEdited.current = true; }}
+          onClickCapture={() => { if (pendingPlate) nextEdited.current = true; }}>
+          <fieldset className="min-w-0" disabled={saving && !pendingPlate} aria-busy={saving}>
           <div className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-md border border-[#d7e5f7] bg-[#eaf2fd] px-3 py-2">
             <div className="flex items-center gap-2 text-[11.5px] text-[#486c98]"><LayoutGrid size={13} /><span>{L.role(session.user.role)} · <b>{session.user.fullName}</b></span></div>
+            {pendingPlate && <span role="status" className="text-xs font-semibold text-[#1763c5]" data-testid="pending-record">
+              {t("new.savingPrevious", { plate: pendingPlate })}
+            </span>}
+            {waiting && !pendingPlate && !recovery && <Link href={`/waiting/${waiting.key}`} className="text-xs font-semibold" data-testid="queued-record">
+              {t("off.new.kept", { no: waiting.receipt })} ↗
+            </Link>}
+            {lastSaved !== null && !pendingPlate && !recovery && (
+              <Link href={`/records/${lastSaved}`} className="text-xs font-semibold text-[#1763c5] hover:underline" data-testid="last-saved-record">
+                {t("new.saved", { id: lastSaved })} ↗
+              </Link>
+            )}
             <span className="text-[11.5px] text-[#718baa]">{L.op(op)}</span>
           </div>
 
+          {recovery && (
+            <div className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-md border border-[#eed4a0] bg-[#fff7e4] p-3 text-xs text-[#724b0e]" role="alert">
+              {recovery.kind === "previous" ? <>
+                <span>{t("new.notSaved", { plate: recovery.draft.values.plateNumber })} {recovery.message}</span>
+                <Btn onClick={correctPrevious} testId="button-fix-previous">{t("new.fixPrevious")}</Btn>
+              </> : <>
+                <span>{t("new.draftWaiting")}</span>
+                <Btn disabled={saving} onClick={() => { reset(undefined, recovery.draft); setRecovery(null); }} testId="button-skip-previous">
+                  {t("new.skipPrevious")}
+                </Btn>
+              </>}
+            </div>
+          )}
           <div className="sb-card mb-3 flex flex-wrap items-center gap-1.5 p-2.5">
             <span className="mr-1 whitespace-nowrap text-[11.5px] font-semibold">{t("new.opType")}</span>
             {allowed.map((o) => (
@@ -472,6 +597,7 @@ export default function RecordNew() {
                   }
                   setOp(o); form.clearErrors(); setFormError(null);
                 }}
+                disabled={saving || !!recovery}
                 data-testid={`button-type-${o}`}
                 className={cn("rounded-md px-2.5 py-2 text-[12px] transition-colors", op === o ? "bg-[#1e6fd9] font-semibold text-[#f6faff]" : "bg-[#f0f3f7] text-[#4f6680] hover:bg-[#e3ecf7]")}
               >
@@ -745,23 +871,25 @@ export default function RecordNew() {
                   <div className="flex flex-col gap-3 p-3">
                     {unconfirmed ? <UnconfirmedNotice /> : <LiveIndicator />}
                     <ScaleReadField
+                      key={`gross-${readingTrip}`}
                       kind="gross"
                       label={label("grossKg")}
                       value={grossKg}
                       reading={grossReading}
                       taken={readings.filter((r) => r.kind === "gross").length}
                       onRead={onRead}
-                      disabled={unconfirmed}
+                      disabled={unconfirmed || saving || recovery?.kind === "previous"}
                       testId="input-grossKg"
                     />
                     <ScaleReadField
+                      key={`tare-${readingTrip}`}
                       kind="tare"
                       label={label("tareKg")}
                       value={tareKg}
                       reading={tareReading}
                       taken={readings.filter((r) => r.kind === "tare").length}
                       onRead={onRead}
-                      disabled={unconfirmed}
+                      disabled={unconfirmed || saving || recovery?.kind === "previous"}
                       testId="input-tareKg"
                     />
                     {weightError && <p className="text-[12px] font-semibold text-[#b6463f]" data-testid="text-weight-error">{weightError}</p>}
@@ -803,29 +931,34 @@ export default function RecordNew() {
 
           <FormError message={docOffline ? t("off.new.docOffline") : formError} />
 
-          <div className="mt-4 flex flex-col gap-3 border-t border-[#d8e3ef] pt-3 md:flex-row md:items-center md:justify-between">
+          <div className="mt-4 flex flex-col gap-3 border-t border-[#d8e3ef] pt-3 xl:flex-row xl:flex-wrap xl:items-center xl:justify-between">
             <div className="hidden flex-wrap items-center gap-x-3 gap-y-1 text-[11.5px] text-[#7a8da4] md:flex">
               <span><span className="sb-kbd">Enter</span> {t("new.hintEnter")}</span>
               <span><span className="sb-kbd">Ctrl</span>+<span className="sb-kbd">Enter</span> {t("new.hintSave")}</span>
+              <span><span className="sb-kbd">Ctrl + Shift + Enter</span> {t("new.saveNext")}</span>
               <span><span className="sb-kbd">Esc</span> {t("new.hintClear")}</span>
               <span><span className="text-[#1e6fd9]">*</span> {t("common.requiredHint")}</span>
             </div>
             <div className="flex flex-wrap gap-2">
-              <Btn onClick={reset} testId="button-clear">{t("common.clear")}</Btn>
+              <Btn disabled={saving || !!recovery} onClick={() => reset()} testId="button-clear">{t("common.clear")}</Btn>
               {can("records.print") && (
-                <Btn type="submit" onClick={() => setPrintAfter(true)} disabled={saving || !!dupId || docOffline} testId="button-save-print">
-                  <Printer size={13} />{t("new.saveAndPrint")}
+                <Btn onClick={() => void form.handleSubmit(v => submit(v, "print"))()} disabled={saving || !!dupId || docOffline || !!recovery} testId="button-save-print">
+                  <Printer size={13} />{saving && action === "print" ? t("app.loading") : t("new.saveAndPrint")}
                 </Btn>
               )}
-              <Btn type="submit" variant="primary" onClick={() => setPrintAfter(false)} disabled={saving || !!dupId || docOffline} testId="button-save">
-                <CheckCircle2 size={14} />{saving ? t("app.loading") : t("common.save")}
+              <Btn onClick={() => void form.handleSubmit(v => submit(v, "next"))()} title="Ctrl + Shift + Enter" disabled={saving || !!dupId || docOffline || recovery?.kind === "previous"} testId="button-save-next">
+                <Plus size={14} />{saving && action === "next" ? t("app.loading") : t("new.saveNext")}
+              </Btn>
+              <Btn type="submit" variant="primary" disabled={saving || !!dupId || docOffline || !!recovery} testId="button-save">
+                <CheckCircle2 size={14} />{saving && action === "view" ? t("app.loading") : t("common.save")}
               </Btn>
             </div>
           </div>
 
           {companyOptions && <datalist id="dl-companies">{companyOptions}</datalist>}
-          <datalist id="dl-products">{productList.map((c) => <option key={c.id} value={c.name} />)}</datalist>
-          <datalist id="dl-drivers">{(drivers.data ?? []).map((d) => <option key={d.id} value={d.fullName}>{d.phone ?? ""}</option>)}</datalist>
+          {productOptions && <datalist id="dl-products">{productOptions}</datalist>}
+          <datalist id="dl-drivers">{driverOptions}</datalist>
+          </fieldset>
         </form>
       </Form>
     </Page>

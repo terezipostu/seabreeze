@@ -22,7 +22,7 @@ import { uniqueViolation, type Tx } from "./readings";
 import { OPERATION_TYPE_LABELS } from "./meta";
 import { getSettings } from "./settings";
 import { combine, runSnapshot, selectedRows } from "./summary-query";
-import { WIPED_OPERATION_REASON, madeBeforeWipe } from "./scale-wipe-guard";
+import { WIPED_OPERATION_REASON, predatesWipe } from "./scale-wipe-guard";
 import { formatBakuDateTime } from "./time";
 
 /**
@@ -178,24 +178,29 @@ export async function issueReceiptRange(
 
 const RECEIPT_NO = /^\d{2}-(\d{6,9})$/;
 
-/** A record made at the post may only carry a number out of a block of that same browser. */
-async function requireDeviceNumber(deviceKey: string, receiptNo: string): Promise<void> {
+function receiptCounter(receiptNo: string) {
   const m = RECEIPT_NO.exec(receiptNo);
   const counter = m ? Number(m[1]) : NaN;
-  if (!m || m[1] !== String(counter).padStart(6, "0")) throw new HttpError(400, "Qəbz nömrəsi düzgün deyil");
+  return m && m[1] === String(counter).padStart(6, "0") ? counter : null;
+}
+
+function receiptCheckQuery(op: PostOperation) {
+  const receiptNo = op.kind === "record" ? op.receiptNo ?? "" : "";
+  const counter = receiptCounter(receiptNo);
   const taken = db.select({ id: recordsTable.id }).from(recordsTable)
     .where(eq(recordsTable.receiptNo, receiptNo)).limit(1);
-  const [range] = await db
-    .select({ takenId: sql<number | null>`(${taken})` })
-    .from(receiptRangesTable)
-    .where(
-      and(
-        eq(receiptRangesTable.deviceKey, deviceKey),
-        lte(receiptRangesTable.fromNo, counter),
-        gte(receiptRangesTable.toNo, counter),
-      ),
-    )
-    .limit(1);
+  const fields = { takenId: sql<number | null>`(${taken})` };
+  return selectedRows(fields, db.select(fields).from(receiptRangesTable)
+    .where(counter === null ? sql`false` : and(
+      eq(receiptRangesTable.deviceKey, op.deviceKey),
+      lte(receiptRangesTable.fromNo, counter),
+      gte(receiptRangesTable.toNo, counter),
+    )).limit(1));
+}
+
+/** Keep validation after the idempotency, wipe and account checks. */
+function requireDeviceNumber(receiptNo: string, range?: { takenId: number | null }): void {
+  if (receiptCounter(receiptNo) === null) throw new HttpError(400, "Qəbz nömrəsi düzgün deyil");
   if (!range) throw new HttpError(409, `Qəbz №${receiptNo} bu kompüterə ayrılmış nömrələrdən deyil`);
   if (range.takenId != null)
     throw new HttpError(409, `Qəbz №${receiptNo} artıq başqa qeyddədir (qeyd №${range.takenId})`, {
@@ -223,20 +228,30 @@ async function conflictByKey(clientKey: string): Promise<SyncConflictRow | null>
 }
 
 /** Where an operation stands when the server has seen it before; null when it is new. */
-async function standing(op: Pick<PostOperation, "clientKey" | "kind">): Promise<Standing | null> {
+function standingQuery(op: Pick<PostOperation, "clientKey" | "kind">) {
   const c = syncConflictsTable;
   const fields = { recordId: c.recordId, receiptNo: c.receiptNo, status: c.status, reason: c.reason, resolutionNote: c.resolutionNote };
   const conflict = selectedRows(fields, db.select(fields).from(c).where(eq(c.clientKey, op.clientKey)));
-  const { record, kept } = await runSnapshot(combine([appliedRecordQuery(op), conflict],
-    ([record], [kept]) => ({ record, kept })));
-  if (record) return { state: "applied", recordId: record.id, receiptNo: record.receiptNo, reason: null, note: null };
-  if (!kept) return null;
-  const about = { recordId: kept.recordId, receiptNo: kept.receiptNo };
-  // Kept by the earlier «yoxlama» stage and never decided: it is tried again like any new delivery.
-  if (kept.status === "pending_check") return null;
-  if (kept.status === "closed") return { state: "closed", ...about, reason: kept.reason, note: kept.resolutionNote };
-  // Accepted, and what it made leaves no key behind (a print by Super Admin).
-  return { state: "applied", ...about, reason: null, note: null };
+  return combine([appliedRecordQuery(op), conflict], ([record], [kept]): Standing | null => {
+    if (record) return { state: "applied", recordId: record.id, receiptNo: record.receiptNo, reason: null, note: null };
+    if (!kept) return null;
+    const about = { recordId: kept.recordId, receiptNo: kept.receiptNo };
+    // Kept by the earlier «yoxlama» stage and never decided: it is tried again like any new delivery.
+    if (kept.status === "pending_check") return null;
+    if (kept.status === "closed") return { state: "closed", ...about, reason: kept.reason, note: kept.resolutionNote };
+    // Accepted, and what it made leaves no key behind (a print by Super Admin).
+    return { state: "applied", ...about, reason: null, note: null };
+  });
+}
+
+// All checks use one snapshot of the current database, never a cached
+// approval. Receipt and reading uniqueness are also enforced at insert.
+async function deliveryChecks(op: PostOperation) {
+  const fields = { scaleWipedAt: settingsTable.scaleWipedAt, scaleConfirmedAt: settingsTable.scaleConfirmedAt };
+  const settings = selectedRows(fields, db.select(fields).from(settingsTable).where(eq(settingsTable.id, 1)));
+  const result = await runSnapshot(combine([standingQuery(op), settings, receiptCheckQuery(op)],
+    (known, [config], [range]) => ({ known, config, range })));
+  return { ...result, config: result.config ?? await getSettings() };
 }
 
 // ---------------------------------------------------------------- applying one operation
@@ -271,6 +286,7 @@ async function apply(
   actor: User,
   waived: Waived,
   now: Date,
+  checks: Awaited<ReturnType<typeof deliveryChecks>>,
 ): Promise<{ record: RecordRef; isReprint?: boolean; cargo?: CargoLinkOutcome | null }> {
   // The time is the operator's; a clock that runs ahead cannot put it into the future.
   const at = op.occurredAt.getTime() > now.getTime() ? now : op.occurredAt;
@@ -284,7 +300,7 @@ async function apply(
       throw new HttpError(400, `Oflayn yalnız «${OPERATION_TYPE_LABELS.scale}» növündə qeyd yaradılır`);
     if (!allowed("records.create.scale"))
       throw new HttpError(403, `${OPERATION_TYPE_LABELS.scale} növündə qeyd yaratmaq icazəniz yoxdur`);
-    await requireDeviceNumber(op.deviceKey, op.receiptNo);
+    requireDeviceNumber(op.receiptNo, checks.range);
     try {
       // Mərkəzi Anbar: the operator is still at the form only while the operation is sent to be
       // refused on an error. Delivered after the fact, a weighing is never held back by its
@@ -294,7 +310,7 @@ async function apply(
         op.record,
         actor,
         { ...origin, receiptNo: op.receiptNo, receivedAt: now },
-        { lenientCargo, operatorForm: true },
+        { lenientCargo, operatorForm: true, connection: checks.config, journal: { late: lateLabel(op, now) } },
       );
       return { record: created, cargo };
     } catch (err) {
@@ -322,6 +338,11 @@ async function apply(
   return { record, isReprint };
 }
 
+function lateLabel(op: PostOperation, now: Date) {
+  return now.getTime() - op.occurredAt.getTime() > 60_000
+    ? ` (oflayn edilib: ${formatBakuDateTime(op.occurredAt)})` : "";
+}
+
 /** The journal line of an applied operation — the same text as for the panel's ordinary request. */
 async function logApplied(
   op: PostOperation,
@@ -330,18 +351,9 @@ async function logApplied(
   now: Date,
 ): Promise<void> {
   const { record } = done;
-  // Said only when the operation waited at the post, not for one sent the moment it was made.
-  const late =
-    now.getTime() - op.occurredAt.getTime() > 60_000 ? ` (oflayn edilib: ${formatBakuDateTime(op.occurredAt)})` : "";
+  const late = lateLabel(op, now);
   if (op.kind === "record") {
-    await logActivity(actor, {
-      action: "record.create",
-      entityType: "record",
-      entityId: record.id,
-      recordId: record.id,
-      summary: `Yeni qeyd №${record.id}: ${OPERATION_TYPE_LABELS.scale} · ${record.plateNumber}${late}`,
-      details: { operationType: "scale", plateNumber: record.plateNumber, receiptNo: record.receiptNo, offline: !!late },
-    });
+    // Creation was journalled by the atomic record write.
     if (done.cargo) await logCargoLink(actor, record.id, done.cargo);
   } else if (op.kind === "exit") {
     await logActivity(actor, {
@@ -376,15 +388,16 @@ async function logApplied(
  */
 export async function submitOperation(op: PostOperation, actor: User): Promise<OperationResult> {
   requireOwnAccount(op, actor);
-  const known = await standing(op);
+  const checks = await deliveryChecks(op);
+  const { known } = checks;
   if (known) return { clientKey: op.clientKey, duplicate: true, ...known };
   // Made before the Tərəzi data was wiped and kept on a post computer since: it must not bring the wiped data back.
-  if (await madeBeforeWipe(op.occurredAt))
+  if (predatesWipe(op.occurredAt, checks.config.scaleWipedAt))
     return { clientKey: op.clientKey, state: "closed", duplicate: false, recordId: null, receiptNo: null, reason: WIPED_OPERATION_REASON, note: null };
 
   const now = new Date();
   try {
-    const done = await apply(op, actor, NOTHING_WAIVED, now);
+    const done = await apply(op, actor, NOTHING_WAIVED, now, checks);
     await logApplied(op, actor, done, now);
     return {
       clientKey: op.clientKey,
@@ -397,7 +410,7 @@ export async function submitOperation(op: PostOperation, actor: User): Promise<O
     };
   } catch (err) {
     // The same operation sent twice at once: the other request stored it, so there is nothing to report here.
-    const twin = await standing(op);
+    const twin = await runSnapshot(standingQuery(op));
     if (twin) return { clientKey: op.clientKey, duplicate: true, ...twin };
     throw err;
   }

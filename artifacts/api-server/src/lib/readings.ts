@@ -13,6 +13,7 @@ import {
 import { parseFrameHex, checkOfficial, type OfficialReject } from "@workspace/scale";
 import { HttpError } from "./http-error";
 import { READING_KIND_LABELS } from "./meta";
+import { selectedRows } from "./summary-query";
 import { getSettings } from "./settings";
 import { bakuDateString, formatBakuDateTime } from "./time";
 
@@ -92,28 +93,26 @@ export const CONNECTION_NOT_CONFIRMED =
   "İndikator bağlantısı hələ təsdiqlənməyib. Admin və ya Super Admin «İndikator bağlantısı» ekranında «Bağlantı yoxlanıldı» təsdiqini verənədək tərəzidən çəki qəbul edilmir";
 
 /** No official weight is accepted until the panel was compared with the indicator's display at the post. */
-export async function requireConfirmedConnection(): Promise<void> {
-  const settings = await getSettings();
-  if (!settings.scaleConfirmedAt) throw new HttpError(400, CONNECTION_NOT_CONFIRMED);
+export async function requireConfirmedConnection(settings?: { scaleConfirmedAt: Date | null }): Promise<void> {
+  if (!(settings ?? await getSettings()).scaleConfirmedAt) throw new HttpError(400, CONNECTION_NOT_CONFIRMED);
 }
 
-/** A reading that is already stored is never stored again; the answer names the record that has it. */
-export async function rejectStoredReadings(readings: VerifiedReading[]): Promise<void> {
-  if (!readings.length) return;
-  const [hit] = await db
-    .select({ recordId: scaleReadingsTable.recordId })
-    .from(scaleReadingsTable)
-    .where(
-      inArray(
-        scaleReadingsTable.clientKey,
-        readings.map((r) => r.clientKey),
-      ),
-    )
-    .limit(1);
+export function storedReadingsQuery(readings: VerifiedReading[]) {
+  const fields = { recordId: scaleReadingsTable.recordId };
+  return selectedRows(fields, db.select(fields).from(scaleReadingsTable)
+    .where(inArray(scaleReadingsTable.clientKey, readings.map(r => r.clientKey))).limit(1));
+}
+
+export function assertUnusedReading(hit?: { recordId: number }) {
   if (hit)
     throw new HttpError(409, `Bu oxunuş artıq saxlanılıb (qeyd №${hit.recordId})`, {
       existingRecordId: hit.recordId,
     });
+}
+
+/** A reading that is already stored is never stored again; the answer names the record that has it. */
+export async function rejectStoredReadings(readings: VerifiedReading[]): Promise<void> {
+  if (readings.length) assertUnusedReading((await storedReadingsQuery(readings).run())[0]);
 }
 
 /** The name of the unique index a failed write ran into, when that is why it failed. */

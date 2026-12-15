@@ -9,6 +9,9 @@ export const WIPED_OPERATION_REASON = "Tərəzi məlumatları silindiyi üçün 
 
 /** True when an operation made at `occurredAt` was made before the last wipe. */
 export async function madeBeforeWipe(occurredAt: Date): Promise<boolean> {
-  const { scaleWipedAt } = await getSettings();
+  return predatesWipe(occurredAt, (await getSettings()).scaleWipedAt);
+}
+
+export function predatesWipe(occurredAt: Date, scaleWipedAt: Date | null) {
   return !!scaleWipedAt && occurredAt.getTime() <= scaleWipedAt.getTime();
 }

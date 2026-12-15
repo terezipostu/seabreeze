@@ -137,14 +137,8 @@ router.post("/records", requirePermission("records.create.scale", "records.creat
     return;
   }
   try {
-    const { created, cargo, lineRows } = await createRecordWithCargo(parsed.data, req.user!, undefined, { operatorForm: true });
-    await logFromRequest(req, {
-      action: "record.create",
-      entityType: "record",
-      entityId: created.id,
-      recordId: created.id,
-      summary: `Yeni qeyd №${created.id}: ${OPERATION_TYPE_LABELS[created.operationType]} · ${created.plateNumber}`,
-      details: { operationType: created.operationType, plateNumber: created.plateNumber, documentNo: created.documentNo },
+    const { created, cargo, lineRows } = await createRecordWithCargo(parsed.data, req.user!, undefined, {
+      operatorForm: true, journal: { late: "" },
     });
     if (cargo) await logCargoLink(req.user!, created.id, cargo);
     res.status(201).json(CreateRecordResponse.parse(serializeCreated(created, lineRows, req.user!)));
