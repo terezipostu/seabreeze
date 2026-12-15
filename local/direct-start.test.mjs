@@ -62,6 +62,8 @@ test("the optional bot preflight checks local settings without starting the API 
   assert.equal(ready.status, 0, ready.stderr);
   assert.ok(ready.stdout.includes("https://bot.example.org/api/bot/webhook"));
   assert.ok(ready.stdout.includes("http://127.0.0.1:8787"));
+  const duplicate = probe({ PRIVATE_OBJECT_DIR: "\nWHATSAPP_APP_SECRET=private-second" });
+  assert.match(duplicate.stderr, /DUPLICATE_APP_SECRET/);
 });
 
 test("a missing install is distinguished from an inaccessible pnpm command", t => {

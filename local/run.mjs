@@ -16,6 +16,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { parsePort, checkPort, resolvePnpm } from "./startup-utils.mjs";
 import { botSettings } from "./bot-gateway.mjs";
+import { testBotConnection } from "./bot-test.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 // In a detached release the launcher's original working directory still
@@ -33,9 +34,11 @@ if (!existsSync(envFile)) {
 }
 
 const fromFile = {};
+let appSecretCount = 0;
 for (const line of readFileSync(envFile, "utf8").split(/\r?\n/)) {
   const m = /^\s*([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*?)\s*$/.exec(line);
   if (!m || line.trim().startsWith("#")) continue;
+  if (m[1].toUpperCase() === "WHATSAPP_APP_SECRET") appSecretCount++;
   fromFile[m[1]] = m[2].replace(/^(['"])(.*)\1$/, "$2");
 }
 const env = { ...process.env, ...fromFile };
@@ -49,6 +52,7 @@ try {
   panelPort = parsePort(env.PANEL_PORT || "5173");
   if (apiPort === panelPort) throw new Error("API_PORT və PANEL_PORT fərqli olmalıdır.");
   if (mode === "built" || mode === "bot-check") bot = botSettings(env, apiPort, panelPort);
+  if (bot && appSecretCount > 1) console.warn("[bot-test] DUPLICATE_APP_SECRET — .env faylında WHATSAPP_APP_SECRET təkrarlanır.");
   if (mode === "bot-check") {
     if (!bot) throw new Error("Bot portu bağlıdır. .env faylında SEABREEZE_BOT_PORT təyin edin.");
     console.log("Lokal bot parametrlərinin formatı uyğundur. Meta və baza ilə əlaqə yoxlanılmayıb.");
@@ -287,9 +291,21 @@ if (timings) {
 // A line of input reaches this launcher only, without a console-wide signal.
 if (process.stdin.isTTY) {
   input = createInterface({ input: process.stdin, terminal: false });
-  input.on("line", (line) => {
-    if (line.trim().toLowerCase() === "stop") void stop(0);
+  let testing = false;
+  input.on("line", async (line) => {
+    const command = line.trim().toLowerCase();
+    if (command === "stop") return void stop(0);
+    if (command !== "bot-test" || !bot || testing || stopping) return;
+    testing = true;
+    try {
+      console.log("[bot-test] " + await testBotConnection(env, bot.port));
+    } catch {
+      console.warn("[bot-test] CHECK_FAILED");
+    } finally {
+      testing = false;
+    }
   });
+  if (bot) console.log("Lokal imzanı və Meta API bağlantısını yoxlamaq üçün bot-test yazın. WhatsApp mesajı göndərilmir.");
   console.log("Təhlükəsiz dayandırmaq üçün bu terminalda stop yazıb Enter basın.");
 }
 console.log(`\nPanel ünvanı (server hazır olduqda): http://localhost:${panelPort}\n`);

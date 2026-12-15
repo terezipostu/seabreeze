@@ -76,3 +76,22 @@ node .\.cache\sb-panel.cjs start
 5. İcazəli başqa telefondan bota yazın. Cavabın yeni nömrədən gəlməsini, formanın açılmasını, bir müraciətin bir dəfə görünməsini və imzalı PDF keçidini yoxlayın. Təsdiq almadan köhnə nömrələri silməyin.
 
 Sınağı bitirəndə əvvəl tuneli `Ctrl+C` ilə bağlayın, sonra panel terminalında `stop` yazın. Sonrakı açılışda bot portunu söndürmək üçün `SEABREEZE_BOT_PORT` sətrini şərhə çevirin. Bu, ayrıca girişi bağlayır. API-də qalan aktiv WhatsApp açarları ilə göndərmə prosesi yenə işləyə bilər.
+
+## 5. Meta sınağında POST sorğusu 403 alarsa
+
+Server başladıqdan sonra panelin işlədiyi terminalda `bot-test` yazıb Enter basın. Bu əmri yalnız bot portu açıq olanda panel qəbul edir. Yoxlama işə salınanda oxunmuş parametrlərdən istifadə edir. `.env` dəyişibsə, paneli yenidən başladın.
+
+- `LOCAL=200` o deməkdir ki, kompüterdəki bot portundan keçən, lokal açarla imzalanmış boş bildirişi API qəbul edib. Yoxlama tuneldən keçmir, mesaj göndərmir və müraciət yaratmır.
+- `META=OK` o deməkdir ki, Meta giriş tokeni və [appsecret_proof](https://developers.facebook.com/docs/graph-api/guides/secure-requests/) ilə göndərilən oxu sorğusuna gözlənilən nömrə ID-sini qaytarıb. Bu nəticə Meta-dan daxil olan bildirişin imzasını ayrıca təsdiqləmir.
+- `DUPLICATE_APP_SECRET` görünürsə, `.env` faylında yalnız bir aktiv `WHATSAPP_APP_SECRET` sətri saxlayın. `CHECK_APP_SECRET` zamanı açarın həmin giriş tokeninin tətbiqinə aid olduğunu və yanında əlavə mətn olmadığını yoxlayın.
+
+Sonra Meta-da **Configure Webhooks → messages → Test → Incoming Message → Send to server** seçin. Məhz bu düymədən sonra yaranan yeni `POST` sorğusuna baxın. `403` olarsa, `bot.webhook.rejected` hadisəsindəki `reason` sahəsi səbəbi ayırd etməyə kömək edir.
+
+| Səbəb | Nəyi yoxlamalı |
+| --- | --- |
+| `raw_body_missing` | API-yə JSON məzmunu ilkin baytlar şəklində çatmayıb. Məzmun növünü və serverdə sorğunun oxunma ardıcıllığını yoxlayın. |
+| `signature_missing` | `X-Hub-Signature-256` başlığı boşdur və ya çatmayıb. Göndərən tərəfi və tuneldə başlığın ötürülməsini yoxlayın. |
+| `signature_format` | Başlığın formatı yanlışdır. Təkrarlanan başlıq və ya dəyişdirilmiş imza olub-olmadığını yoxlayın. |
+| `signature_mismatch` | İmza alınan baytlarla və işləyən serverin açarı ilə uyğun gəlmir. Testi göndərən tətbiqi, həmin tətbiqin App secret dəyərini və sorğunun dəyişmədən ötürüldüyünü yoxlayın. |
+
+İmza yoxlamasını aktiv saxlayın. Yalnız nəticə kodlarını paylaşın. Nümunə fərqli nömrə ID-si ilə gələndə düzgün imza üçün `200` qaytarıla bilər və bot cavab mesajı göndərmir.

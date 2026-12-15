@@ -1,6 +1,6 @@
 import { sendBotReply } from "./bot-send";
 import { DOCUMENT_ID_LABEL, botDocumentConfirm, documentColumns, documentDirection, isCompleteDocument, isDocumentType, type DocumentType } from "./bot-document";
-import { createHash, createHmac, timingSafeEqual } from "node:crypto";
+import { createHash } from "node:crypto";
 import { and, count, eq, inArray, isNull, sql } from "drizzle-orm";
 import { db, botNumbersTable, botDraftsTable, botMediaTable, botMessagesTable, botRequestsTable, botDocumentSeriesTable, botOutboxTable, activityLogTable, type BotDocument, type BotNumberKind, type BotNumberRow, type BotApproval } from "@workspace/db";
 
@@ -28,12 +28,6 @@ const BOT_DECIDERS_SET = new Set<string>(BOT_DECIDERS);
 export type BotServices = { storage: BotStorage; transport: BotTransport };
 export const botServices: BotServices = { storage: botStorage, transport: botTransport };
 export const BOT_DRAFT_TTL = BOT_DRAFT_TTL_MS;
-
-export function verifyBotSignature(raw: Buffer, signature: string | undefined, secret: string): boolean {
-  if (!/^sha256=[a-f0-9]{64}$/.test(signature ?? "")) return false;
-  const expected = createHmac("sha256", secret).update(raw).digest();
-  return timingSafeEqual(expected, Buffer.from(signature!.slice(7), "hex"));
-}
 
 export type BotProcessing = { /** Public address of this server as the provider reached it; the form link is built from it. */ origin?: string };
 type Incoming = { id: string; from: string; phoneId: string; text: string | null; mediaId: string | null; caption: string; image: boolean;
@@ -177,6 +171,8 @@ export async function processBotNotification(payload: unknown, services: BotServ
   })]);
   const failed = results.find((r): r is PromiseRejectedResult => r.status === "rejected");
   if (failed) throw failed.reason;
+  // An empty delivery or a sample for an unrelated phone should not invalidate panel reads.
+  return bySender.size > 0 || statuses.length > 0;
 }
 
 type Draft = typeof botDraftsTable.$inferSelect;

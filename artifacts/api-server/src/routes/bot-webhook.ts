@@ -1,7 +1,8 @@
 import { changed } from "../lib/live-updates";
 import { timingSafeEqual } from "node:crypto";
 import { Router, raw, type IRouter } from "express";
-import { botServices, processBotNotification, verifyBotSignature } from "../lib/bot-intake";
+import { botServices, processBotNotification } from "../lib/bot-intake";
+import { botSignatureFailure } from "../lib/bot-signature";
 import { HttpError } from "../lib/http-error";
 import { botPublicOrigin } from "../lib/bot-pdf-token";
 
@@ -22,7 +23,9 @@ router.post("/api/bot/webhook", raw({ type: "application/json", limit: "2mb" }),
   if (!secret || !botServices.transport.configured()) {
     res.status(503).json({ error: "WhatsApp botu qoşulmayıb" }); return;
   }
-  if (!Buffer.isBuffer(req.body) || !verifyBotSignature(req.body, req.get("X-Hub-Signature-256"), secret)) {
+  const reason = botSignatureFailure(req.body, req.get("X-Hub-Signature-256"), secret);
+  if (reason) {
+    req.log.warn({ event: "bot.webhook.rejected", reason }, "WhatsApp bildirişinin imzası təsdiqlənmədi");
     res.sendStatus(403); return;
   }
   let payload: unknown;
@@ -31,8 +34,8 @@ router.post("/api/bot/webhook", raw({ type: "application/json", limit: "2mb" }),
   try {
     // No detached work after HTTP 200: Autoscale may suspend immediately afterwards.
     // A retryable failure returns 503 and has no processed marker.
-    await processBotNotification(payload, undefined, undefined, { origin: botPublicOrigin(`${req.protocol}://${req.get("host")}`) ?? undefined });
-    changed("requests");
+    const processed = await processBotNotification(payload, undefined, undefined, { origin: botPublicOrigin(`${req.protocol}://${req.get("host")}`) ?? undefined });
+    if (processed) changed("requests");
     res.sendStatus(200);
   } catch (err) {
     if (err instanceof HttpError && err.status === 400) {

@@ -119,6 +119,16 @@ test("verification handshake and raw-byte signature reject tampering without sav
   assert.equal(await (await fetch(good)).text(), "check");
   good.searchParams.set("hub.verify_token", "wrong");
   assert.equal((await fetch(good)).status, 403);
+  const empty = JSON.stringify({ object: "whatsapp_business_account", entry: [] });
+  const replies = fake.replies.length;
+  for (const signature of [undefined, "sha256=invalid", fake.signature(empty + " "), fake.signature(empty)]) {
+    const headers = new Headers({ "Content-Type": "application/json" });
+    if (signature) headers.set("X-Hub-Signature-256", signature);
+    const response = await fetch(`${base}/api/bot/webhook`, { method: "POST", headers, body: empty });
+    assert.equal(response.status, signature === fake.signature(empty) ? 200 : 403);
+    if (response.status === 403) assert.equal(await response.text(), "Forbidden");
+  }
+  assert.equal(fake.replies.length, replies);
   assert.equal((await fake.notify(`${base}/api/bot/webhook`, envelope(text("Salam")), { badSignature: true })).status, 403);
   assert.equal((await db.select().from(botDraftsTable)).length, 0);
   assert.equal((await db.select().from(botMessagesTable)).length, 0);
