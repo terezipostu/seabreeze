@@ -44,7 +44,8 @@ export function SearchField({
           const next = e.target.value;
           onChange(next);
           const event = e.nativeEvent as InputEvent;
-          if (!event.isComposing && event.inputType === "insertFromPaste") onCommit?.(next);
+          if (!event.isComposing && (event.inputType === "insertFromPaste" ||
+            (event.inputType === "insertReplacementText" && e.currentTarget.dataset.writing))) onCommit?.(next);
         }}
         onKeyDown={e => {
           if (e.nativeEvent.isComposing) return;

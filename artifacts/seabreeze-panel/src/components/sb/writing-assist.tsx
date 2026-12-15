@@ -3,77 +3,126 @@ import { ToastAction } from "@/components/ui/toast";
 import { toast } from "@/hooks/use-toast";
 import { t } from "@/i18n";
 import type { SearchEntry } from "@/lib/registration-template-search";
-import { advise, type WritingKind } from "@/lib/writing";
+import { advise, liveCorrection, type WritingKind } from "@/lib/writing";
 
 type Field = HTMLInputElement | HTMLTextAreaElement;
-type Correction = { original: string; replacement: string };
+type Correction = { original: string; replacement: string; caret: number; dismiss?: () => void };
 const dirty = new WeakSet<Field>();
 const composing = new WeakSet<Field>();
 const last = new WeakMap<Field, Correction>();
+const timers = new WeakMap<Field, ReturnType<typeof setTimeout>>();
 const replacing = new WeakSet<Field>();
 export const isWritingChange = (node: Field) => replacing.has(node);
 
+function cancel(node: Field) {
+  clearTimeout(timers.get(node));
+  timers.delete(node);
+}
+
 function editable(node: Field) {
-  return !node.disabled && !node.readOnly && !composing.has(node) &&
+  return node.isConnected && !node.disabled && !node.readOnly && !composing.has(node) &&
     (node.type === "text" || node.type === "textarea") && !["decimal", "numeric", "tel"].includes(node.inputMode);
 }
 
-// setRangeText and a normal input event keep native forms, controlled React
-// fields and react-hook-form in sync, including when Enter moves focus.
-function replace(node: Field, value: string) {
-  if (!node.isConnected || !editable(node) || (node.maxLength >= 0 && value.length > node.maxLength)) return false;
+// A real input event keeps native forms, controlled React fields and
+// react-hook-form in sync. Keep the visible line and insertion point.
+function replace(node: Field, value: string, caret = value.length) {
+  if (!editable(node) || (node.maxLength >= 0 && value.length > node.maxLength)) return false;
+  const scroll = node.scrollTop;
   replacing.add(node);
   try {
     node.setRangeText(value, 0, node.value.length, "end");
+    node.setSelectionRange(caret, caret);
+    node.scrollTop = scroll;
     node.dispatchEvent(new InputEvent("input", { bubbles: true, inputType: "insertReplacementText" }));
   } finally {
     replacing.delete(node);
   }
-  return true;
+  return node.value === value;
 }
 
 function undo(node: Field, change: Correction) {
-  if (last.get(node) !== change || node.value !== change.replacement || !replace(node, change.original)) return false;
+  if (last.get(node) !== change || node.value !== change.replacement || !replace(node, change.original, change.caret)) return false;
+  cancel(node);
   last.delete(node);
   dirty.delete(node);
+  change.dismiss?.();
   return true;
 }
 
-/** Opt-in on human writing fields only. No document-wide listener, storage
- * or network call. Merely visiting a prefilled field never changes it. */
-export function writing(kind?: WritingKind, catalog?: readonly SearchEntry[], enterOnly = false) {
+const notice = {
+  placement: "top-start",
+  className: "py-2 pl-3 pr-7 shadow-md border-[#cbdced] bg-white text-[#173552]",
+} as const;
+
+function notify(node: Field, kind: WritingKind, change: Correction) {
+  if (change.dismiss || last.get(node) !== change || !node.isConnected || node.value !== change.replacement) return;
+  change.dismiss = toast({
+    ...notice,
+    title: t("writing.fixed"),
+    description: kind !== "person" && kind !== "text" ? <span className="break-words">{change.replacement}</span> : undefined,
+    duration: 5000,
+    action: <ToastAction altText={t("writing.undo")} data-testid="writing-undo"
+      onMouseDown={e => e.preventDefault()} onClick={() => undo(node, change)}>{t("writing.undo")}</ToastAction>,
+  }).dismiss;
+}
+
+/** Attach only to human writing fields. A passive visit to prefilled data
+ * never changes it. Each field has at most one pending check or notice. */
+export function writing(kind?: WritingKind, catalog?: readonly SearchEntry[], search = false) {
   if (!kind) return {};
-  function finish(node: Field) {
-    if (!kind || !editable(node) || !dirty.delete(node)) return;
+  const apply = (node: Field, value: string, caret: number, live: boolean) => {
+    const change: Correction = { original: node.value, replacement: value, caret: node.selectionStart ?? node.value.length };
+    if (!replace(node, value, caret)) return;
+    last.set(node, change);
+    // Avoid a toast for every word or search query. Ctrl+Z works immediately.
+    if (search) return;
+    if (live) timers.set(node, setTimeout(() => notify(node, kind, change), 400));
+    else notify(node, kind, change);
+  };
+
+  const schedule = (node: Field) => {
+    cancel(node);
+    const raw = node.value;
+    const caret = node.selectionStart;
+    if (!raw || !editable(node) || caret === null || caret !== node.selectionEnd) return;
+    // Settle a search before the existing 200 ms request debounce. In notes,
+    // check completed words quickly and let unfinished typing settle first.
+    const boundary = kind === "text" && /[\s.,!?]/u.test(raw[caret - 1] ?? "");
+    timers.set(node, setTimeout(() => {
+      timers.delete(node);
+      if (!editable(node) || !dirty.has(node) || node.ownerDocument.activeElement !== node ||
+          node.dataset.writing !== kind || node.value !== raw || node.selectionStart !== caret ||
+          node.selectionEnd !== caret || node.getAttribute("aria-activedescendant")) return;
+      const edit = liveCorrection(kind, raw, caret, catalog);
+      if (edit) apply(node, edit.value, edit.caret, true);
+    }, search ? 140 : boundary ? 35 : 280));
+  };
+
+  const finish = (node: Field) => {
+    cancel(node);
+    if (!editable(node) || !dirty.delete(node)) return;
     const original = node.value;
     const { value, suggestions } = advise(kind, original, catalog);
-    if (suggestions.length) {
+    if (suggestions.length && !search) {
       const message = toast({
-        placement: "top-start",
-        className: "py-2 pl-3 pr-7 shadow-md border-[#cbdced] bg-white text-[#173552]",
+        ...notice,
         title: t("writing.choose"),
         description: <div className="mt-1 flex flex-wrap gap-2">
           {suggestions.map(s => <button key={s} type="button" className="rounded bg-[#edf4ff] px-2 py-1 text-left text-[#1456ac]"
             onMouseDown={e => e.preventDefault()} onClick={() => {
-              if (node.value === original && !dirty.has(node)) replace(node, s);
+              if (node.value === original && !dirty.has(node) && node.dataset.writing === kind) replace(node, s);
               message.dismiss();
             }}>{s}</button>)}
         </div>,
       });
-    } else if (original !== value && replace(node, value)) {
-      const change = { original, replacement: value };
-      last.set(node, change);
-      toast({
-        placement: "top-start",
-        className: "py-2 pl-3 pr-7 shadow-md border-[#cbdced] bg-white text-[#173552]",
-        title: t("writing.fixed"),
-        description: kind !== "person" && kind !== "text" ? <span className="break-words">{value}</span> : undefined,
-        duration: 5000,
-        action: <ToastAction altText={t("writing.undo")} data-testid="writing-undo"
-          onMouseDown={e => e.preventDefault()} onClick={() => undo(node, change)}>{t("writing.undo")}</ToastAction>,
-      });
+    } else if (original !== value) {
+      apply(node, value, value.length, false);
+    } else {
+      const change = last.get(node);
+      if (!search && change) notify(node, kind, change);
     }
-  }
+  };
   return {
     "data-writing": kind,
     autoCorrect: "off",
@@ -81,24 +130,35 @@ export function writing(kind?: WritingKind, catalog?: readonly SearchEntry[], en
     onInput: (e: FormEvent<Field>) => {
       const node = e.currentTarget;
       if (replacing.has(node)) return;
-      // A textarea adds the newline after keydown. Undo the corrected
-      // wording while preserving the line break the operator requested.
+      cancel(node);
+      const input = e.nativeEvent as InputEvent;
       const change = last.get(node);
-      if (change && (e.nativeEvent as InputEvent).inputType === "insertLineBreak"
-          && node.value === change.replacement + "\n") {
+      // Keep the native textarea line break if the preceding correction is undone.
+      if (change && input.inputType === "insertLineBreak" && node.value === change.replacement + "\n") {
         change.replacement = node.value;
         change.original += "\n";
+        change.caret++;
         return;
       }
+      change?.dismiss?.();
       last.delete(node);
       dirty.add(node);
+      // A controlled field may capitalize the value in its own onChange.
+      // Snapshot the settled value and caret after that handler has run.
+      if (!input.isComposing && !/^(delete|history)/.test(input.inputType)) {
+        queueMicrotask(() => {
+          if (dirty.has(node) && node.ownerDocument.activeElement === node) schedule(node);
+        });
+      }
     },
-    onCompositionStart: (e: FormEvent<Field>) => { composing.add(e.currentTarget); },
-    onCompositionEnd: (e: FormEvent<Field>) => { composing.delete(e.currentTarget); },
+    onCompositionStart: (e: FormEvent<Field>) => { cancel(e.currentTarget); composing.add(e.currentTarget); },
+    onCompositionEnd: (e: FormEvent<Field>) => {
+      composing.delete(e.currentTarget);
+      if (dirty.has(e.currentTarget)) schedule(e.currentTarget);
+    },
     onBlurCapture: (e: FocusEvent<Field>) => {
-      // Partial filter text is intentional until Enter.
-      if (enterOnly) return;
-      finish(e.currentTarget);
+      if (search) cancel(e.currentTarget);
+      else finish(e.currentTarget);
     },
     onKeyDownCapture: (e: KeyboardEvent<Field>) => {
       const node = e.currentTarget;
@@ -119,7 +179,6 @@ export function writing(kind?: WritingKind, catalog?: readonly SearchEntry[], en
   };
 }
 
-// Leave partial queries untouched when the user clicks a result.
-export function searchWriting(kind?: WritingKind) {
-  return writing(kind, undefined, true);
+export function searchWriting(kind?: WritingKind, catalog?: readonly SearchEntry[]) {
+  return writing(kind, catalog, true);
 }

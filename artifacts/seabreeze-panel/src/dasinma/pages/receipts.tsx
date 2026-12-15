@@ -1,3 +1,4 @@
+import { searchWriting } from "@/components/sb/writing-assist";
 import { dateParams } from "../period-selection";
 import { isLive } from "@/lib/live-updates";
 import { useQueryClient } from "@tanstack/react-query";
@@ -72,7 +73,7 @@ export default function Receipts() {
       <PrintHeader title={t("hl.rc.title")} from={period.range.from} to={period.range.to} dateRanges={period.range.dateRanges} />
       <div className="no-print mb-3 flex flex-col gap-2">
         <PeriodPicker period={period} onPrepare={key => prepare(1, period.preview(key))} />
-        <SearchField className="w-full" value={q} onChange={setQ} onCommit={text => commitSearch(text.trim())} placeholder={t("hl.rc.search")} testId="input-receipts-search" />
+        <SearchField {...searchWriting("query")} className="w-full" value={q} onChange={setQ} onCommit={text => commitSearch(text.trim())} placeholder={t("hl.rc.search")} testId="input-receipts-search" />
         <NameFilters filters={filters} testId="receipts" />
       </div>
 

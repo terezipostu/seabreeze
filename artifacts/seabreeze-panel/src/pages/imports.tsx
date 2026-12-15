@@ -1,3 +1,5 @@
+import { writing } from "@/components/sb/writing-assist";
+import { mappedWritingKind } from "@/lib/writing";
 import { createContext, useContext, useEffect, useState } from "react";
 import { Link, useSearch } from "wouter";
 import { useQueryClient } from "@tanstack/react-query";
@@ -271,7 +273,14 @@ function FixRow({ row, session: s, onClose, onChanged }: { row: ImportRow; sessi
   const [err, setErr] = useState<string | null>(null);
   const fix = useFixImportRows();
   return <Modal open onClose={onClose} title={t("hist.fix")} description={t("hist.fixNote")} wide>
-    <div className="max-h-[60vh] overflow-y-auto grid gap-3 sm:grid-cols-2">{row.cells.map((cell, i) => <Field key={i} label={sheet?.headers[i] || `#${i + 1}`} hint={`${t("hist.original")}: ${cell || "—"}`}><Input value={values[String(i)] ?? ""} onChange={(e) => setValues({ ...values, [String(i)]: e.target.value })} data-testid={`input-fix-${i}`} /></Field>)}</div>
+    <div className="max-h-[60vh] overflow-y-auto grid gap-3 sm:grid-cols-2">{row.cells.map((cell, i) => {
+      const header = sheet?.headers[i];
+      const target = header ? sheet?.mapping[header] : undefined;
+      return <Field key={i} label={header || "#" + (i + 1)} hint={t("hist.original") + ": " + (cell || "—")}>
+        <Input {...writing(mappedWritingKind(target))} value={values[String(i)] ?? ""}
+          onChange={(e) => setValues({ ...values, [String(i)]: e.target.value })} data-testid={"input-fix-" + i} />
+      </Field>;
+    })}</div>
     <FormError message={err} />
     <ModalFooter><Btn onClick={onClose}>{t("common.cancel")}</Btn><Btn variant="primary" disabled={fix.isPending} onClick={() => {
       const fixes: Record<string, string | null> = {};

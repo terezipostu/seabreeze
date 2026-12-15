@@ -8,6 +8,22 @@ export const materials = [
 export const places = ["Mərkəzi anbar", "Ağdam", "Füzuli", "Qubadlı", "Hadrut", "Şahdağ", "Tərəzi postu"];
 export const companyNames = ["SeaBreeze Construction", "Nardaran Invest"];
 export const terms = `
+bir iki üç dörd beş altı yeddi səkkiz doqquz on neçə hər bütün daha artıq az çox bir neçə
+təmiri təmirə təmirdə təmirdən təmirini təmirçi nasaz nasazlıq nasazlığı saz vəziyyətdə işləyir işləmir
+işlək vəziyyəti dəyişdirilib dəyişdirilməyib mexanik təhvil təslim başa çatdı çatıb çatmadı bitdi bitib
+texnikalar texnikaya texnikanı texnikada avadanlıq avadanlıqlar ehtiyat hissələri maşınlar avtomobillər
+anbarın anbarına anbarında anbarından daxilolma çıxarış göndərilən gətirilən qəbulundan geri qaytarılıb
+qaytarılmayıb daşınması daşındı daşınmadı daşınıb daşınmayıb yola düşdü düşüb yoldadır yükləmə boşaltma
+boşaldılması boşaldılmasını tikintidə tikintinin tikintisinə dolğunun ərazidədir çəkilməyib çəkilməlidir
+gündüz gecə növbəsində növbəsinə növbəsinin növbə növbələr növbəni nəzarət mühafizə əməkdaş əməkdaşlar
+operator operatorlar rəhbərlik rəhbərliyə rəhbərliyin rəhbərliyi məsul şəxs məsələ məsələyə tərəfindən
+şöbəyə şöbənin şöbəsində şöbəsindən icmala hesabat hesabatlar hesabatda gündəlik aylıq məlumatda
+çəkilər sənədlərdə sənədlərinə çəkilərində çəkiləri sənədlərin sənədlərini çəkisinin sürücülər
+fərqlidir fərqlənir müəyyən aşkar səbəbdən göstərilən göndərən göndərdi göndərməyib təqdimat əlavə etmək
+edilməsi edilməsini təsdiqlənməsi göndərilməsini verilməsini dəyişdirilməsini gözlənilir gecikmə gecikib
+ehtiyac var olmadığı əlaqədar xahiş nəzərinizə çatdırıram ki icazənin buraxılış buraxılışı aktı qəbzin
+düzəldin düzəldilsin yoxlanılsın yoxlayın bildirin cavab verin imtina yüklər yükləri mallar qəbuluna
+etmişəm etmişik etdim etdik etsin yenə yenidən belə gələcək oldular gəldilər gəliblər çıxdılar
 maşın maşını maşına maşınlar maşının avtomobil avtomobili nəqliyyat vasitəsi vasitələri sürücü sürücünün
 ərazi əraziyə ərazidən ərazidə ərazinin sahəyə sahədə sahədən daxil giriş çıxış edildi edir
 etdi etmədi etmir edilmədi edilməyib etmişdir edilib edildi edilmişdir olunub olunmadı olunmayıb

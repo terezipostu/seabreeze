@@ -46,6 +46,15 @@ for (let epoch = 0; epoch < 110; epoch++) {
 // Adjacent word counts from the Azerbaijani panel and representative notes.
 // Only retain recurring words or words from the reviewed domain vocabulary.
 const examples = [
+  "bu gün işə gəlmədi", "mən bu gün işə gəlmədim", "sürücü işə gəldi", "işçilər növbəyə gəlmədi",
+  "təhlükəsizlik texnikası", "maşın əraziyə daxil olmadı", "yük maşını gəlib", "yük maşınları ərazidədir",
+  "sürücü sənədin nömrəsini səhv yazıb", "operator icazə vermədi", "məsələ həll olundu",
+  "icazə verilmədi", "sənəd təhvil verildi", "sənədlər təqdim edildi", "yük anbarda təhvil verildi",
+  "texnikanın təmiri başa çatdı", "texnika nasaz vəziyyətdədir", "texnika işlək vəziyyətdədir",
+  "sənədlər imzalanmayıb", "zəhmət olmasa sənədi yoxlayın", "göndərilən sənədlər təqdim edildi",
+  "bir neçə maşın gəldi", "bir neçə sürücü gözləyir", "nəqliyyat vasitəsi ərazidən çıxdı",
+  "gündüz növbəsində qeyd edilib", "podratçı şirkət tərəfindən göndərilib", "gecə növbəsində qeyd olunub",
+  "məlumat üçün bildirirəm ki", "xahiş edirəm ki", "sürücü sənədi təqdim etdi", "icazə verildi",
   "maşın əraziyə daxil oldu", "yük maşını ərazidən çıxdı", "yük boşaldıldı", "sürücü sənədi təqdim etmədi",
   "sənəd təqdim edildi", "layihə üçün maşın gəldi", "layihə üzrə material gətirildi", "yeni sənəd yoxdur",
   "maşın nömrəsi səhv yazılıb", "qeydiyyat nömrəsi səhv qeyd edilib", "tərəzi çəkisi səhv göstərilib",
@@ -57,7 +66,29 @@ const examples = [
 const sentences = [...Object.values(az), ...examples].map(line => line.toLocaleLowerCase("az").match(/[a-zəçşğıöü]+/gu) ?? []);
 const counts = new Map<string, number>();
 for (const line of sentences) for (const word of line) counts.set(word, (counts.get(word) ?? 0) + 1);
-const words = [...new Set([...terms, ...materials.map(x => x.toLocaleLowerCase("az")).filter(x => !x.includes(" ")),
+// Expand the word index with attested work vocabulary and inflected verbs.
+// Store full forms so selecting the right diacritics never changes tense or polarity.
+const extra = `
+mən sən biz siz bu ki gün dünən bazar ertəsi səhər axşam axşamı günorta gecikmə haqqında
+növbəyə növbədən növbəni işə işdə işdən işin işçisi işçiləri işçilərin maşınlar maşını maşınları sürücüyə vəsiqə vəsiqəsi
+qırmızı ağ qara yaşıl sarı mavi böyük kiçik xırda təmiz qarışıq yaş quru tikinti təmir dəmir polad
+qumu çınqılı sementi materialın torpağın armaturun kub metr min ədəd ədədi üzərində qalıb qalan
+təhlükəsizlik texnikası qaydaları ilə bağlı uyğun deyil həll olundu çatıb lazımdır qeydiyyatçı
+gəlməyib gəlməyiblər getməyib getməyiblər çıxmayıblar gəlib gəliblər gedib gediblər çıxıb çıxıblar
+olublar olmayıblar olmadılar gəlmədilər getdilər getmədilər çıxmadılar daxil işıq gecikib
+yazıb edilib edib verib gətirib aparıb alıb imzalayıb yoxlayıb görüb deyib bildirib ödəyib
+`.trim().split(/\s+/u);
+for (const [stem, suffix] of [
+  ["yaz", "dı"], ["al", "dı"], ["burax", "dı"], ["apar", "dı"], ["ol", "du"], ["çıx", "dı"],
+  ["ver", "di"], ["et", "di"], ["gəl", "di"], ["get", "di"], ["gətir", "di"], ["gör", "dü"],
+  ["yoxla", "dı"], ["işlə", "di"], ["imzala", "dı"], ["ödə", "di"], ["ölç", "dü"], ["saxla", "dı"],
+] as const) {
+  const front = suffix === "di" || suffix === "dü";
+  for (const base of [stem + suffix, stem + (front ? "mədi" : "madı")]) {
+    extra.push(base, base + "m", base + "n", base + (front ? "k" : "q"), base + (front ? "lər" : "lar"));
+  }
+}
+const words = [...new Set([...terms, ...extra, ...materials.map(x => x.toLocaleLowerCase("az")).filter(x => !x.includes(" ")),
   ...[...counts].filter(([word, count]) => word.length >= 5 && count >= 3 && /[əçşğıöü]/u.test(word)).map(([word]) => word)])].sort();
 const ids = new Map(words.map((w, i) => [w, i]));
 const pairs = new Map<string, number>();

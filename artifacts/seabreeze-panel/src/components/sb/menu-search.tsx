@@ -1,4 +1,6 @@
-import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
+import { searchWriting } from "./writing-assist";
+import { templateIndex } from "@/lib/registration-template-search";
+import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { ArrowUpRight } from "lucide-react";
 import { Link, useLocation } from "wouter";
 import { getLang } from "@/i18n";
@@ -14,6 +16,7 @@ export function MenuSearch({ items }: { items: SearchItem[] }) {
   const wrap = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLInputElement>(null);
   const listId = useId();
+  const names = useMemo(() => templateIndex(items.map(item => item.label), [], "projects"), [items]);
   const matches = menuMatches(items, query, locale);
   const hasQuery = !!query.trim();
 
@@ -36,6 +39,14 @@ export function MenuSearch({ items }: { items: SearchItem[] }) {
       input.current?.focus();
       return;
     }
+    if (e.target === input.current && e.key === "Enter") {
+      const target = menuMatches(items, input.current.value, locale)[0];
+      if (!target) return;
+      e.preventDefault();
+      setQuery("");
+      navigate(target.href);
+      return;
+    }
     if (!matches.length) return;
     if (e.key === "ArrowDown" || e.key === "ArrowUp") {
       const links = Array.from(e.currentTarget.querySelectorAll<HTMLAnchorElement>("a"));
@@ -44,11 +55,6 @@ export function MenuSearch({ items }: { items: SearchItem[] }) {
       e.preventDefault();
       const next = e.key === "ArrowDown" ? current + 1 : current < 0 ? links.length - 1 : current - 1;
       (links[next] ?? input.current)?.focus();
-    }
-    if (e.target === input.current && e.key === "Enter") {
-      e.preventDefault();
-      setQuery("");
-      navigate(matches[0]!.href);
     }
   };
   return (
@@ -63,6 +69,7 @@ export function MenuSearch({ items }: { items: SearchItem[] }) {
       }}
     >
       <SearchField
+        {...searchWriting("option", names)}
         inputRef={input}
         value={query}
         onChange={setQuery}

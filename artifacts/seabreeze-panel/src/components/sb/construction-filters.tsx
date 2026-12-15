@@ -1,5 +1,6 @@
+import { templateIndex } from "@/lib/registration-template-search";
 import { searchWriting } from "@/components/sb/writing-assist";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { ChevronDown, ChevronLeft, ChevronRight } from "lucide-react";
 import type { ConstructionGroup } from "@workspace/scale";
 import { t } from "@/i18n";
@@ -20,6 +21,7 @@ export function ConstructionFilter({ label, choices, value, onApply, name }: {
   const [draft, setDraft] = useState<string[]>([]);
   const selected = value.length > 1 ? t("construction.chosen", { n: value.length })
     : value.length ? choices.find(o => o.key === value[0])?.label : t("common.all");
+  const names = useMemo(() => templateIndex(choices.map(o => o.label), [], "projects"), [choices]);
   const shown = searchChoices(choices, search, o => o.label);
   const id = "construction-" + name;
   return <div className="min-w-0">
@@ -37,7 +39,7 @@ export function ConstructionFilter({ label, choices, value, onApply, name }: {
       <PopoverContent align="start" collisionPadding={8} aria-label={label}
         className="sb-choice-panel flex flex-col gap-2 bg-white p-2 text-[#0b1f3a]"
         style={{ width: "min(var(--radix-popover-trigger-width), 100vw - 16px)", maxHeight: "min(380px, var(--radix-popover-content-available-height))" }}>
-        <SearchField {...searchWriting(name === "projects" ? "project" : name === "materials" ? "material" : undefined)} testId={id + "-search"} value={search} onChange={setSearch} placeholder={t("common.search")} aria-label={label} />
+        <SearchField {...searchWriting(name === "projects" ? "project" : name === "materials" ? "material" : "option", names)} testId={id + "-search"} value={search} onChange={setSearch} placeholder={t("common.search")} aria-label={label} />
         <div key={search} className="min-h-0 overflow-y-auto">
           {shown.map(o => <label key={o.key} className="flex min-h-8 cursor-pointer items-center gap-2 rounded px-2 py-1 text-[13px] hover:bg-[#eaf2fc]">
             <input type="checkbox" className="size-4 shrink-0 accent-[#1e6fd9]" checked={draft.includes(o.key)}

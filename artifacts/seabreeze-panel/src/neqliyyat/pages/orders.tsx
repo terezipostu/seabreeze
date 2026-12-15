@@ -1,3 +1,4 @@
+import { searchWriting } from "@/components/sb/writing-assist";
 import { useViewState } from "@/lib/view-memory";
 import { SearchField } from "@/components/sb/search-field";
 import { useEffect, useMemo, useState } from "react";
@@ -77,7 +78,7 @@ export default function OrdersPage() {
               <option value="">{t("tr.o.status")}: {t("common.all")}</option>
               {ORDER_STATUSES.map((s) => <option key={s} value={s}>{tk("tr.os", s)}</option>)}
             </Select>
-            <SearchField className="w-full sm:w-[240px]" value={q} onChange={setQ} placeholder={t("tr.o.search")} testId="input-order-search" />
+            <SearchField {...searchWriting("query")} className="w-full sm:w-[240px]" value={q} onChange={setQ} placeholder={t("tr.o.search")} testId="input-order-search" />
           </div>
         }
       >

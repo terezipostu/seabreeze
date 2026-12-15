@@ -1,4 +1,4 @@
-import { writing } from "@/components/sb/writing-assist";
+import { writing, searchWriting } from "@/components/sb/writing-assist";
 import { templateIndex } from "@/lib/registration-template-search";
 import { WindowedRows } from "@/components/sb/windowed-body";
 import { DirectorySearch } from "@/components/sb/search-field";
@@ -103,7 +103,7 @@ export default function Vehicles() {
       <Tabs value={tab} onChange={(k) => setTab(k as "vehicles" | "drivers")} items={[{ key: "vehicles", label: <><Truck size={14} />{t("veh.tabVehicles")}</> }, { key: "drivers", label: <><UserRound size={14} />{t("veh.tabDrivers")}</> }]} />
       <section className="sb-card overflow-hidden">
         <div className="border-b border-[#e1e9f3] p-3">
-          <DirectorySearch className="w-full sm:w-[280px]" onApply={setQ} placeholder={t("common.search")} testId="input-search-vehicles" />
+          <DirectorySearch {...searchWriting("query")} className="w-full sm:w-[280px]" onApply={setQ} placeholder={t("common.search")} testId="input-search-vehicles" />
         </div>
         {tab === "vehicles" ? (
           vehicles.isLoading ? <SkeletonRows /> : vehicles.isError ? <ErrorState onRetry={() => vehicles.refetch()} /> : !vehicles.data?.length ? <EmptyState title={t("veh.empty")} icon={<Truck size={20} />} /> : (

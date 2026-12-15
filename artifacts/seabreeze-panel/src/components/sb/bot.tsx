@@ -1,3 +1,4 @@
+import { searchWriting } from "@/components/sb/writing-assist";
 import { useFilterDraft } from "@/lib/debounced-filter";
 import { SearchField } from "@/components/sb/search-field";
 import { useState, type ReactNode } from "react";
@@ -95,7 +96,7 @@ export function FilterBar({ initial, onApply, placeholder }: { initial: DateFilt
     <div className="sb-card mb-3 grid grid-cols-1 gap-3 p-3 sm:grid-cols-[1fr_150px_150px_auto] sm:items-end">
       <div className="min-w-0">
         <label className="sb-label mb-1 block" htmlFor="bot-filter-search">{t("bot.req.search")}</label>
-        <SearchField id="bot-filter-search" className="w-full" value={value.search} onCommit={flush} placeholder={placeholder} onChange={search => onChange({ ...value, search })} testId="input-search" />
+        <SearchField {...searchWriting("query")} id="bot-filter-search" className="w-full" value={value.search} onCommit={flush} placeholder={placeholder} onChange={search => onChange({ ...value, search })} testId="input-search" />
       </div>
       <Field label={t("bot.req.dateFrom")}>
         <Input type="date" value={value.dateFrom} onChange={(e) => onChange({ ...value, dateFrom: e.target.value })} data-testid="input-date-from" />

@@ -1,5 +1,5 @@
 import { writing } from "@/components/sb/writing-assist";
-import type { WritingKind } from "@/lib/writing";
+import { mappedWritingKind } from "@/lib/writing";
 import { refreshNavigation } from "@/lib/scale-navigation";
 import { useEffect, useRef, useState } from "react";
 import { Link, useLocation, useParams, useSearch } from "wouter";
@@ -451,11 +451,6 @@ function DeleteDialog({ open, onClose, id, onDone }: { open: boolean; onClose: (
   );
 }
 
-const correctionKinds: Partial<Record<string, WritingKind>> = {
-  project: "project", productName: "material", receiverCompany: "company", senderCompany: "company",
-  vehicleMake: "make", receivedBy: "person", driverName: "person", note: "text",
-};
-
 function currentValue(r: TripRecord, field: string): string {
   const map: Record<string, unknown> = {
     ...r,
@@ -510,7 +505,7 @@ function CorrectionDialog({ open, onClose, record, onDone }: { open: boolean; on
               <option value="">—</option>{(L.meta?.units ?? []).map((u) => <option key={u.key} value={u.key}>{u.label}</option>)}
             </select>
           ) : (
-            <Input type={isDate ? "datetime-local" : "text"} value={val} onChange={(e) => setVal(e.target.value)} {...writing(correctionKinds[field])} data-testid="input-corr-value" />
+            <Input type={isDate ? "datetime-local" : "text"} value={val} onChange={(e) => setVal(e.target.value)} {...writing(mappedWritingKind(field))} data-testid="input-corr-value" />
           )}
         </Field>
         <Field label={t("common.reason")} required>

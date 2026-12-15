@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import type { WritingKind } from "@/lib/writing";
 import { searchWriting } from "@/components/sb/writing-assist";
 import { SearchField } from "@/components/sb/search-field";
 import { queryOptions, useQuery } from "@tanstack/react-query";
@@ -31,6 +32,10 @@ type ColumnKey =
   | "filterProject" | "filterTransportType" | "filterQuantity" | "filterTrips"
   | "filterContractor" | "filterShift" | "filterOperator" | "filterPrintCount"
   | "filterNote";
+const writingByColumn: Partial<Record<ColumnKey, WritingKind>> = {
+  filterProject: "project", filterFrom: "project", filterPoint: "place", filterTransportType: "material",
+  filterDriver: "person", filterOperator: "person", filterContractor: "company", filterNote: "text",
+};
 type ColumnFilters = Partial<Record<ColumnKey, string>> & { filterSource?: string[] };
 const hasFilters = (filters: ColumnFilters) => Object.values(filters).some(value => Array.isArray(value) ? value.length > 0 : !!value?.trim());
 
@@ -88,8 +93,7 @@ export function PointShiftDetail({ selection, onClose }: { selection: PointShift
   const mismatch = part === "open" && !hasFilters(applied) && data && ((selection.sourceTrips != null && selection.sourceTrips !== data.trips) || !sameTotals(selection.sourceTotals ?? [], data.totals));
   const input = (key: ColumnKey, label: string, type: "text" | "number" | "date" | "time" = "text") => type === "text" ? (
     <SearchField compact className="w-full"
-      {...searchWriting(key === "filterProject" || key === "filterFrom" ? "project" : key === "filterPoint" ? "place" :
-        key === "filterTransportType" ? "material" : key === "filterDriver" ? "person" : undefined)}
+      {...searchWriting(writingByColumn[key])}
       value={draft[key] ?? ""} onChange={text => setFilter(key, text)}
       aria-label={label} title={label} placeholder={t("common.search")} maxLength={160} testId={`point-shift-${key}`} />
   ) : (

@@ -4,7 +4,17 @@ import { distance, features, fold, latin } from "./writing/features";
 import { companyNames, materials, places } from "./writing/vocabulary";
 import model from "./writing/model.json" with { type: "json" };
 
-export type WritingKind = "project" | "place" | "material" | "company" | "make" | "person" | "text";
+export type WritingKind = "project" | "place" | "material" | "company" | "make" | "person" | "text" | "query" | "option";
+
+/** Only mapped human text in the correction form and in editable workbook cells. */
+const targets = new Map<string, WritingKind>([
+  ["project", "project"], ["point", "place"], ["productName", "material"], ["transportType", "material"],
+  ["senderCompany", "company"], ["receiverCompany", "company"], ["contractor", "company"],
+  ["vehicleMake", "make"], ["driver", "person"], ["driverName", "person"], ["operator", "person"],
+  ["registrarName", "person"], ["receivedBy", "person"], ["note", "text"], ["totalLabel", "text"],
+]);
+export const mappedWritingKind = (field: string | undefined) => field ? targets.get(field) : undefined;
+
 type Advice = { value: string; suggestions: string[] };
 const result = (value: string, suggestions: string[] = []): Advice => ({ value, suggestions });
 const clean = (s: string) => s.trim().replace(/[ \t]+/g, " ");
@@ -16,7 +26,7 @@ for (const [official, ...other] of [
   ["CaspiMayr", "Caspi Mayer", "Caspian Mayer", "Caspi Mayr"],
   ["Business District", "Busines District"],
 ]) {
-  for (const name of other) aliases.set(key(name!), official!);
+  for (const name of other) aliases.set(key(name), official!);
 }
 export const projectSpelling = (name: string) => aliases.get(key(name)) ?? name;
 const variants = [...aliases].map(([search, value]) => ({ search, value }));
@@ -25,7 +35,8 @@ const common = {
   place: templateIndex(places, [], "projects"),
   material: templateIndex(materials, [], "products"),
   company: templateIndex(companyNames, [], "senders"),
-  make: [] as SearchEntry[],
+  make: templateIndex(["Kamaz", "Shacman", "Mercedes-Benz", "Volvo", "Hyundai", "Caterpillar", "Komatsu", "Liebherr"], [], "makes"),
+  option: [] as SearchEntry[],
 };
 
 function probability(a: string, b: string, d: number) {
@@ -38,7 +49,7 @@ const code = /(?:@|:\/\/|www\.|[\\#]|\b[A-Z]{1,5}[-/]\d+)/iu;
 
 // Score local, authorized catalogue entries at commit time only. Never guess
 // missing building numbers, change an identifier, or resolve a tie by list order.
-function named(kind: Exclude<WritingKind, "person" | "text">, raw: string, catalog: readonly SearchEntry[]): Advice {
+function named(kind: Exclude<WritingKind, "person" | "text" | "query">, raw: string, catalog: readonly SearchEntry[]): Advice {
   const input = clean(raw);
   if (!input || input.length > 150 || code.test(input)) return result(raw);
   const q = key(input);
@@ -81,6 +92,16 @@ function named(kind: Exclude<WritingKind, "person" | "text">, raw: string, catal
   if (best && (best[1] >= 1 || (kind !== "company" && kind !== "make" && best[1] >= 0.88))
       && (!ranked[1] || best[1] - ranked[1][1] >= 0.15)) return result(best[0]);
   const choices = [...new Set([...ranked.map(([name]) => name), ...alternatives])].slice(0, 3);
+  if (!choices.length && kind === "material" && /^[\p{L} ]+$/u.test(input) && input.split(" ").every(w => wordId(w) !== undefined)) {
+    return result(prose(input));
+  }
+  if (!choices.length && kind === "company") {
+    const parts = input.match(/^(.+) (mmc|qsc|asc|llc)$/iu);
+    if (parts) {
+      const base = common.company.find(r => r.search === key(parts[1]!))?.value ?? firstUpper(parts[1]!);
+      return result(base + " " + parts[2]!.toUpperCase());
+    }
+  }
   return result(input, choices);
 }
 
@@ -104,18 +125,22 @@ const neighbors = (a: number | undefined, b: number | undefined) =>
 // Common metathesis in layihə and its inflected forms.
 const proseKey = (s: string) => latin(fold(s)).replace(/^lahiye/u, "layihe");
 const wordId = (s: string) => exact.get(proseKey(s))?.[0];
-const short = new Set(["üçün", "yük", "işçi", "üzrə", "görə", "çıxdı", "gün", "yox", "çox", "səhv", "neçə", "iş", "hələ", "gəldi", "çəki"]);
-const negatives = /(?:ma|me)(?:di|yib|yacaq|yecek|mis|yir|yindi|z)$/u;
+const short = new Set(["mən", "sən", "üç", "dörd", "beş", "altı", "başa", "saat", "gəlir", "geri", "yola", "hər",
+  "üçün", "yük", "işçi", "üzrə", "görə", "çıxdı", "gün", "yox", "çox", "səhv", "neçə", "iş", "hələ", "gəldi", "çəki"]);
+const ordinary = new Set(["bu", "bir", "iki", "üç", "dörd", "beş", "altı", "yük", "gün", "oldu", "olub", "edib",
+  "etdi", "ver", "iş", "yol", "qeyd", "saat", "çox", "yox", "yeni", "sən", "mən", "var", "ki", "üçün"]);
+const negatives = /m[ae](?:di|yib|yacaq|yecek|mis|yir|z)(?:m|n|q|k|lar|ler)?$/u;
 
 function spell(word: string, left: number | undefined, right: number | undefined) {
   if (word.length < 2 || word.length > 36) return word;
   const lower = word.toLocaleLowerCase("az");
   const s = proseKey(lower);
+  if (s === "bugun") return "bu gün";
   const ids = exact.get(s);
   if (ids?.some(i => words[i] === lower)) {
     if (word === lower || word === firstUpper(lower)) return word;
     // Only normalize known words. Keep short uppercase abbreviations.
-    return word.length < 5 && word === word.toLocaleUpperCase("az") ? word : lower;
+    return word.length < 5 && !ordinary.has(lower) && word === word.toLocaleUpperCase("az") ? word : lower;
   }
   const context = (i: number) => neighbors(left, i) + neighbors(i, right);
   let replacement: string | undefined;
@@ -125,29 +150,47 @@ function spell(word: string, left: number | undefined, right: number | undefined
   } else if (ids) {
     const order = ids.slice().sort((a, b) => context(b) - context(a));
     if (context(order[0]!) > context(order[1]!)) replacement = words[order[0]!];
-  } else if (s.length >= 6 && (left !== undefined || right !== undefined)) {
-    // For free prose a near spelling alone is not evidence: also require
-    // an attested adjacent word and do not invent a different verb ending.
+  } else if (s.length >= 5) {
+    // Require an attested adjacent word for substitutions. A unique
+    // internal swap can also be inferred from a longer word alone.
     const possible: string[] = [];
     for (let len = s.length - 1; len <= s.length + 1; len++) {
       for (const id of groups.get(s[0] + String(len)) ?? []) {
         const target = spellings[id]!;
-        if (s.slice(-2) !== target.slice(-2) || context(id) === 0 || distance(s, target, 1) !== 1) continue;
-        if (negatives.test(s) !== negatives.test(target) || probability(s, target, 1) < 0.93) continue;
+        const adjacent = context(id);
+        if (adjacent === 0 && (s.length < 6 || target.length !== s.length || s.slice(-2) !== target.slice(-2))) continue;
+        if (distance(s, target, 1) !== 1) continue;
+        // A swap or a repeated letter at the end can be repaired without
+        // guessing a suffix. A real suffix change can reverse the meaning.
+        const repeat = s.length === target.length + 1 && s.endsWith(s.at(-1)!.repeat(2)) && s.slice(0, -1) === target;
+        // With exactly one edit, equal lengths and two unequal positions imply a swap.
+        const first = s.length === target.length ? [...s].findIndex((c, j) => c !== target[j]) : -1;
+        const swap = first >= 0 && s[first] === target[first + 1] && s[first + 1] === target[first];
+        if (!adjacent && !swap) continue;
+        if (!repeat && !swap && (s.slice(-2) !== target.slice(-2) || (s.length === 5 && adjacent < 2))) continue;
+        if (!repeat && (negatives.test(s) !== negatives.test(target) || probability(s, target, 1) < 0.93)) continue;
         possible.push(words[id]!);
       }
     }
     if (possible.length === 1) replacement = possible[0];
   }
   if (!replacement) return word;
-  if (word === word.toLocaleUpperCase("az") && word.length < 5) return word;
+  if (word === word.toLocaleUpperCase("az") && word.length < 5 && !ordinary.has(replacement)) return word;
   return word === firstUpper(lower) ? firstUpper(replacement) : replacement;
 }
 
 const singular: Record<string, string> = {
+  avtomobillər: "avtomobil", texnikalar: "texnika", layihələr: "layihə", yüklər: "yük", operatorlar: "operator",
   maşınlar: "maşın", nəfərlər: "nəfər", işçilər: "işçi", sürücülər: "sürücü",
   reyslər: "reys", sənədlər: "sənəd", ədədlər: "ədəd", tonlar: "ton", materiallar: "material",
 };
+const count = /^(?:\d+|bir|iki|üç|dörd|beş|altı|yeddi|səkkiz|doqquz|on|neçə)$/u;
+const agreements = new Map([
+  ["oldular", "oldu"], ["olmadılar", "olmadı"], ["olublar", "olub"], ["olmayıblar", "olmayıb"],
+  ["gəldilər", "gəldi"], ["gəliblər", "gəlib"], ["gəlmədilər", "gəlmədi"], ["gəlməyiblər", "gəlməyib"],
+  ["getdilər", "getdi"], ["getmədilər", "getmədi"], ["gediblər", "gedib"], ["getməyiblər", "getməyib"],
+  ["çıxdılar", "çıxdı"], ["çıxmadılar", "çıxmadı"], ["çıxıblar", "çıxıb"], ["çıxmayıblar", "çıxmayıb"],
+]);
 const protectedToken = /@|:\/\/|www\.|[\d_#\/\\-]|\p{L}\.\p{L}/iu;
 function prose(line: string) {
   const tokens = line.match(/\S+/gu);
@@ -164,25 +207,64 @@ function prose(line: string) {
     const changed = token.replace(/[a-zəçşğıöüİ]+/giu, (word: string, offset: number) => {
       const value = spell(word, ids[i - 1], ids[i + 1]);
       const noun = singular[value.toLocaleLowerCase("az")];
-      if (typeof noun === "string" && /^\d+$/u.test(tokens[i - 1] ?? "")) return noun;
+      if (typeof noun === "string" && count.test(output.at(-1)?.toLocaleLowerCase("az") ?? "")) return noun;
       return start && offset === 0 ? firstUpper(value) : value;
     });
     output.push(changed);
     start = /[.!?]$/u.test(token);
   }
   return output.join(" ")
+    .replace(/(^| )([Zz])əhmət olmasa (?=\p{L})/gu, "$1$2əhmət olmasa, ")
+    .replace(/(^| )([Xx])ahiş edirəm ki (?=\p{L})/gu, "$1$2ahiş edirəm ki, ")
+    .replace(/(^| )((?:\d+|[Bb]ir neçə) yük )maşınları(?=[ .,!?]|$)/gu, "$1$2maşını")
+    .replace(/(^| )((?:\d+|[Bb]ir neçə) (?:maşın|yük maşını|avtomobil|texnika) (?:əraziyə |ərazidən )?(?:daxil )?)(\p{L}+)(?=[ .,!?]|$)/gu,
+      (_, space, subject, verb) => space + subject + (agreements.get(verb) ?? verb))
     .replace(/(^| )([Hh])al haz[ıi]rda(?= |[.,!?]|$)/gu, "$1$2azırda")
     .replace(/(^| )([Bb])irne[cç][eə](?= |[.,!?]|$)/gu, "$1$2ir neçə")
     .replace(/(^| )([Hh])e[cç]bir(?= |[.,!?]|$)/gu, "$1$2eç bir");
 }
 
 export function advise(kind: WritingKind, raw: string, catalog: readonly SearchEntry[] = []): Advice {
-  if (!raw.trim() || raw.length > 4000) return result(raw);
-  if (kind === "person") return result(clean(raw).split(" ").map(firstUpper).join(" "));
+  if (raw.length > 4000 || !raw.trim()) return result(raw);
+  if (kind === "person") {
+    return result(clean(raw).split(" ").map(part => {
+      if (!/^\p{L}+$/u.test(part)) return part;
+      const mixed = /\p{Ll}/u.test(part) && /\p{Lu}/u.test(part.slice(1));
+      return firstUpper(mixed ? part.toLocaleLowerCase("az") : part);
+    }).join(" "));
+  }
+  // Free searches can also contain a receipt number, a plate or a code.
+  // Only expand an unambiguous match with no identifier-like characters.
+  if (kind === "query") {
+    if (!/^[\p{L} ]{4,100}$/u.test(raw) || /^[A-Z]{1,4}$/u.test(raw)) return result(raw);
+    const input = clean(raw);
+    for (const source of ["place", "material", "company", "make"] as const) {
+      const match = named(source, input, []);
+      if (match.suggestions.length) return result(raw);
+      if (match.value !== input) return match;
+    }
+    if (!input.split(" ").some(token => wordId(token) !== undefined)) return result(raw);
+    return result(prose(input));
+  }
   if (kind !== "text") return named(kind, raw, catalog);
   const lines = raw.split("\n").map(line => {
     if (/[^\s]*@|:\/\/|www\./iu.test(line)) return line;
     return prose(line.replace(/ +\.([a-zəçşğıöü])/gu, ". $1").replace(/ +([,.!?])/gu, "$1").replace(/([!?])(?=\p{Ll})/gu, "$1 "));
   });
   return result(lines.join("\n"));
+}
+
+/** Compute the editable prefix only. Do not consume the separator just typed
+ * or move the caret into the remainder of a line during a mid-text edit. */
+export function liveCorrection(kind: WritingKind, raw: string, caret: number, catalog: readonly SearchEntry[] = []) {
+  if (caret <= 0 || caret > raw.length || raw.length > 4000) return;
+  if (caret < raw.length && (kind !== "text" || !/\s/u.test(raw[caret - 1]!))) return;
+  const prefix = raw.slice(0, caret).trimEnd();
+  if (!prefix) return;
+  const next = advise(kind, prefix, catalog);
+  if (next.suggestions.length || next.value === prefix) return;
+  // A pause in the middle of a catalogue name is not a request to finish it.
+  if (prefix.length === caret && next.value.length > prefix.length && key(next.value).startsWith(key(prefix))) return;
+  const value = next.value + raw.slice(prefix.length);
+  return { value, caret: caret + value.length - raw.length };
 }

@@ -1,3 +1,4 @@
+import { searchWriting } from "@/components/sb/writing-assist";
 import { DateTimeField } from "@/components/sb/date-time-field";
 import { useState } from "react";
 import { Download, Filter, Plus, Search, X } from "lucide-react";
@@ -152,7 +153,7 @@ export default function Records() {
     >
       <section className="sb-card overflow-hidden">
         <div className="flex flex-wrap gap-2 border-b border-[#e1e9f3] p-3">
-          <SearchField className="w-full sm:w-[335px]" value={qText} onChange={setQText} onCommit={commitSearch} placeholder={t("list.searchPh")} testId="input-search" />
+          <SearchField {...searchWriting("query")} className="w-full sm:w-[335px]" value={qText} onChange={setQText} onCommit={commitSearch} placeholder={t("list.searchPh")} testId="input-search" />
           <DateTimeField type="date" value={dateFrom} onChange={(e) => set({ dateFrom: e.target.value || null })} className="sb-input !h-8 !w-[140px]" aria-label={t("common.dateFrom")} title={t("common.dateFrom")} data-testid="input-date-from" />
           <DateTimeField type="date" value={dateTo} onChange={(e) => set({ dateTo: e.target.value || null })} className="sb-input !h-8 !w-[140px]" aria-label={t("common.dateTo")} title={t("common.dateTo")} data-testid="input-date-to" />
           <Select popover={leadership} value={operationType ?? ""} onChange={v => set({ operationType: v || null })} className="!h-8 !w-[160px]" testId="select-type" ariaLabel={t("rec.type")}>

@@ -1,3 +1,4 @@
+import { searchWriting } from "@/components/sb/writing-assist";
 import { useViewState } from "@/lib/view-memory";
 import { SearchField } from "@/components/sb/search-field";
 import { useMemo, useState } from "react";
@@ -53,7 +54,7 @@ export default function MachinesPage() {
               <option value="">{t("tr.m.status")}: {t("common.all")}</option>
               {MACHINE_STATUSES.map((s) => <option key={s} value={s}>{tk("tr.ms", s)}</option>)}
             </Select>
-            <SearchField className="w-full sm:w-[200px]" value={q} onChange={setQ} placeholder={t("common.search")} testId="input-machine-search" />
+            <SearchField {...searchWriting("query")} className="w-full sm:w-[200px]" value={q} onChange={setQ} placeholder={t("common.search")} testId="input-machine-search" />
           </div>
         }
       >
