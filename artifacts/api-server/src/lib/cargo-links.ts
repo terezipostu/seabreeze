@@ -66,11 +66,16 @@ export function readCargoChoice(
  * opened; taken inside the transaction that stores the cargo, one at a time,
  * so a cargo that is not stored uses no number.
  */
-export async function nextCargoNumber(tx: Tx): Promise<number> {
+async function lockedNumberQuery(tx: Tx) {
+  // Acquire the lock in a separate statement. The following read must see
+  // any cargo committed while waiting for the lock.
   await tx.execute(sql`select pg_advisory_xact_lock(760033)`);
-  const [next] = await tx
-    .select({ number: sql<number>`coalesce(max(${warehouseCargoTable.number}), 0)::int + 1` })
-    .from(warehouseCargoTable);
+  return sql<number>`(select coalesce(max(${warehouseCargoTable.number}), 0)::int + 1 from ${warehouseCargoTable})`;
+}
+
+export async function nextCargoNumber(tx: Tx): Promise<number> {
+  const number = await lockedNumberQuery(tx);
+  const { rows: [next] } = await tx.execute<{ number: number }>(sql`select ${number} as number`);
   return next!.number;
 }
 
@@ -141,7 +146,7 @@ export async function linkRecordInTx(
     const [created] = await tx
       .insert(warehouseCargoTable)
       .values({
-        number: await nextCargoNumber(tx),
+        number: await lockedNumberQuery(tx),
         direction: choice.direction,
         origin: "panel",
         openedByName: actor.role === "super_admin" ? null : actor.fullName,
@@ -150,15 +155,22 @@ export async function linkRecordInTx(
       .returning();
     cargo = created!;
     opened = true;
-    await addCargoHistory(tx, cargo.id, "created", actor, { at: options.at, direction: choice.direction });
   }
-  await tx.insert(warehouseCargoRecordsTable).values({
+  const writes = [];
+  if (actor.role !== "super_admin") {
+    const common = { cargoId: cargo.id, actorName: actor.fullName, ...(options.at ? { at: options.at } : {}) };
+    const events: (typeof warehouseCargoHistoryTable.$inferInsert)[] = [];
+    if (opened) events.push({ ...common, action: "created", direction: cargo.direction });
+    events.push({ ...common, action: "record_linked", recordId });
+    writes.push(tx.$with("link_history").as(tx.insert(warehouseCargoHistoryTable)
+      .values(events).returning({ id: warehouseCargoHistoryTable.id })));
+  }
+  await tx.with(...writes).insert(warehouseCargoRecordsTable).values({
     cargoId: cargo.id,
     recordId,
     linkedByName: actor.role === "super_admin" ? null : actor.fullName,
     ...(options.at ? { linkedAt: options.at } : {}),
   });
-  await addCargoHistory(tx, cargo.id, "record_linked", actor, { at: options.at, recordId });
   return { linked: true, cargo, opened };
 }
 

@@ -32,6 +32,9 @@ import { applyNameCapitals } from "@/lib/person-name";
 import { useLocalTrips, useOffline } from "@/lib/offline/hooks";
 import { mergeOnSite, normalizePlate } from "@/lib/offline/local-trip";
 import { offline } from "@/lib/offline/runtime";
+import { prepareRecord } from "@/lib/open-record";
+import { preloadRoute } from "@/lib/route-page";
+import { refreshNavigation } from "@/lib/scale-navigation";
 import { refreshScale } from "@/lib/live-updates";
 import { validAmount } from "@/lib/record-lines";
 
@@ -337,10 +340,15 @@ export default function RecordNew() {
     if (show("note")) data.note = str(v.note);
 
     sending.current = true;
+    void preloadRoute(printAfter ? "/records/:id/receipt" : "/records/:id");
     const saved = (id: number) => {
-      void refreshScale(qc);
+      // Mark the departing form stale without reloading its catalogs or
+      // checking the number of the document we just saved for duplicates.
+      void refreshScale(qc, "none");
+      void prepareRecord(qc, id);
+      refreshNavigation(qc);
       for (const k of [getListCompaniesQueryKey(), getListProjectsQueryKey(), getListProductsQueryKey(), getListDriversQueryKey()]) {
-        qc.invalidateQueries({ queryKey: [k[0]] });
+        void qc.invalidateQueries({ queryKey: [k[0]], refetchType: "none" });
       }
       toast({ title: t("new.saved", { id }) });
       go(printAfter ? `/records/${id}/receipt` : `/records/${id}?created=1`);

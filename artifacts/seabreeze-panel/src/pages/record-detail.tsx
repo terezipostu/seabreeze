@@ -1,3 +1,4 @@
+import { useOpenedRecord } from "@/lib/open-record";
 import { useCompanyNames } from "@/lib/writing/scale-companies";
 import { isWritingChange, writing } from "@/components/sb/writing-assist";
 import { mappedWritingKind } from "@/lib/writing";
@@ -7,8 +8,7 @@ import { Link, useLocation, useParams, useSearch } from "wouter";
 import { useQueryClient } from "@tanstack/react-query";
 import { ArrowLeft, Ban, CheckCircle2, LogOut as ExitIcon, MessageSquarePlus, Pencil, Plus, Printer, RotateCcw, Trash2, Truck, X } from "lucide-react";
 import {
-  getGetRecordHistoryQueryKey, getGetRecordQueryKey,
-  useCancelRecord, useCreateCorrectionRequest, useDeleteRecord, useGetRecord, useGetRecordHistory, useRestoreRecord, useSelectFinalWeights, useUpdateRecord,
+  useCancelRecord, useCreateCorrectionRequest, useDeleteRecord, useRestoreRecord, useSelectFinalWeights, useUpdateRecord,
   type RecordDetail, type RecordUpdate, type Direction, type ScaleReading, type TripRecord,
 } from "@workspace/api-client-react";
 import { useToast } from "@/hooks/use-toast";
@@ -42,9 +42,8 @@ export default function RecordDetailPage() {
   const qc = useQueryClient();
   const { toast } = useToast();
 
-  const q = useGetRecord(id, { query: { enabled: !!id, queryKey: getGetRecordQueryKey(id) } });
+  const q = useOpenedRecord(id);
   const showHistory = can("records.history");
-  const hist = useGetRecordHistory(id, { query: { enabled: !!id && showHistory, queryKey: getGetRecordHistoryQueryKey(id) } });
 
   const [exitOpen, setExitOpen] = useState(false);
   const [cancelOpen, setCancelOpen] = useState(false);
@@ -79,7 +78,7 @@ export default function RecordDetailPage() {
   const r = q.data;
   const mass = ticketMass(r, r.lines);
   const fromQuantity = mass.documentKg != null && r.documentWeightKg == null;
-  const history = hist.data ?? r.history;
+  const history = r.history;
   const isScale = r.operationType === "scale";
   const cancelled = r.status === "cancelled";
   // Fields this operation type does not use are hidden unless an older record still carries a value.
@@ -326,7 +325,7 @@ export default function RecordDetailPage() {
         </div>
       </div>
 
-      {exitOpen && <ExitDialog record={r} onClose={() => { setExitOpen(false); qc.invalidateQueries({ queryKey: getGetRecordHistoryQueryKey(id) }); }} />}
+      {exitOpen && <ExitDialog record={r} onClose={() => setExitOpen(false)} />}
       <CancelDialog open={cancelOpen} onClose={() => setCancelOpen(false)} id={r.id} onDone={refresh} logged={!isSuper} />
       <DeleteDialog open={deleteOpen} onClose={() => setDeleteOpen(false)} id={r.id} onDone={() => { refresh(); go("/records"); }} />
       <CorrectionDialog open={corrOpen} onClose={() => setCorrOpen(false)} record={r} onDone={refresh} />

@@ -347,6 +347,34 @@ test("sidebar counters and on-site records obey the same per-account permissions
   assert.equal((await get("/hauling/match-reviews/count", cookies.get("boss")!)).status, 403);
 });
 
+test("one authorized record read includes lines, scoped history, requests, cargo, readings and prints", async () => {
+  const { rows: [record] } = await pool.query("select id from records where plate_number = 'TEST0'");
+  const path = "/records/" + record.id;
+  const id = record.id;
+  await pool.query(`insert into correction_requests(record_id, field, reason, requested_by_id)
+    select id, 'projectName', 'test', created_by_id from records where id = $1`, [id]);
+  await pool.query(`insert into record_versions (record_id, version, change_type, changed_by_name)
+    values ($1, 1, 'create', 'test')`, [id]);
+  await pool.query(`insert into scale_readings(record_id, kind, kg, read_at, operator_name, raw_hex, client_key)
+    values ($1, 'gross', 2000, now(), 'test', '0102', 'test-snapshot')`, [id]);
+  await pool.query(`insert into receipt_prints(record_id, printed_by_name) values ($1, 'test')`, [id]);
+  for (const role of ["root", "boss", "first"] as const) {
+    const result = await compare(path, role) as {
+      lines: { productName: string }[]; history: unknown[]; readings: { rawHex: string | null }[];
+      cargo: { number: number }; correctionRequests: { requestedByName: string }[]; receiptPrints: unknown[];
+    };
+    assert.equal(result.lines[0]?.productName, "Qum");
+    assert.equal(result.history.length, role === "first" ? 0 : 1);
+    assert.equal(result.readings[0]?.rawHex, role === "root" ? "0102" : null);
+    assert.equal(result.cargo.number, 1);
+    assert.equal(result.correctionRequests[0]?.requestedByName, "first");
+    assert.equal(result.receiptPrints.length, 1);
+  }
+  assert.equal((await get(path, cookies.get("excel")!)).status, 404);
+  assert.equal((await get(path, cookies.get("store")!)).status, 403);
+  assert.equal((await get(path, "")).status, 401);
+});
+
 test("an early chooser shares one statement and returns only the live account's default dashboards", async () => {
   for (const [account, paths] of [
     ["root", { scale, hauling: "/hauling/dashboard", warehouse: cargo }],
@@ -573,6 +601,38 @@ test("operator posts a short project name and both leadership accounts read the 
     assert.deepEqual(byProject.rows.map(r => r.cells.name).sort(),
       ["CaspiMayr", "Royale Casino", "Villa 204"]);
   }
+});
+
+test("fast registration returns the persisted goods in order and preserves the duplicate guard", async () => {
+  const { productsTable } = await import("@workspace/db");
+  const [known] = await db.insert(productsTable).values({ name: "Armatur A500" }).returning();
+  const input = {
+    operationType: "invoice", direction: "in", entryAt: new Date().toISOString(), plateNumber: "10-AA-014",
+    driverName: "Test", senderCompanyName: "Test MMC", receiverCompanyName: "SeaBreeze Construction",
+    projectName: "Casino", documentNo: "FAST-1",
+    lines: [
+      { productName: "Item A", quantity: 5, unit: "kg" },
+      { productId: known!.id, productName: "Old name", quantity: 7, unit: "kg" },
+      { productName: "armatur a500", quantity: 2, unit: "kg" },
+      { productName: "Item B", quantity: 3, unit: "kg" },
+    ],
+  };
+  const submit = (documentNo: string) => fetch(base + "/records", {
+    method: "POST", headers: { "Content-Type": "application/json", cookie: cookies.get("excel")! },
+    body: JSON.stringify({ ...input, documentNo }),
+  });
+  const response = await submit(input.documentNo);
+  const json = await response.json();
+  assert.equal(response.status, 201, JSON.stringify(json));
+  const created = CreateRecordResponse.parse(json);
+  assert.deepEqual(created.lines.map(line => line.productName), ["Item A", "Armatur A500", "Armatur A500", "Item B"]);
+  assert.equal(created.lines[1]!.productId, known!.id);
+  assert.equal(created.lines[2]!.productId, known!.id);
+  const saved = await compare("/records/" + created.id, "excel");
+  assert.deepEqual(CreateRecordResponse.parse(saved), created);
+  const duplicate = await submit("fast-1");
+  assert.equal(duplicate.status, 409);
+  assert.equal((await duplicate.json() as { existingRecordId: number }).existingRecordId, created.id);
 });
 
 test("the next read respects role, bot link, device, active flag and expiration changes", async () => {

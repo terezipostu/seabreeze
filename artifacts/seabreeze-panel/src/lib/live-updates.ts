@@ -36,9 +36,10 @@ export function affected(key: unknown, topics: string[], params?: unknown) {
 }
 
 /** Also invalidate after local mutations: the stream can be unavailable. */
-export function refreshScale(client: QueryClient) {
+export function refreshScale(client: QueryClient, refetchType: "active" | "none" = "active") {
   return client.invalidateQueries({
     predicate: q => affected(q.queryKey[0], ["scale"], q.queryKey[1]),
+    refetchType,
   });
 }
 

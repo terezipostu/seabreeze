@@ -1,3 +1,4 @@
+import { useOpenedRecord } from "@/lib/open-record";
 import { ticketMass } from "@workspace/scale";
 import logo from "@/assets/seabreeze-logo-alpha.png";
 import { useState, type ReactNode } from "react";
@@ -5,7 +6,7 @@ import { Link, useParams } from "wouter";
 import { ArrowLeft, Printer } from "lucide-react";
 import { useQueryClient } from "@tanstack/react-query";
 import {
-  getGetRecordQueryKey, getGetSettingsQueryKey, useGetRecord, useGetSettings, useLogReceiptPrint,
+  getGetRecordQueryKey, getGetSettingsQueryKey, useGetSettings, useLogReceiptPrint,
   type ReceiptPrint, type RecordDetail, type Settings, type TripRecord,
 } from "@workspace/api-client-react";
 import { apiErrorMessage, fmtD, fmtDT, fmtKg, fmtNum } from "@/lib/format";
@@ -180,7 +181,7 @@ export function ReceiptView({ back, record, settings, prints, onPrint, busy, err
 export default function Receipt() {
   const params = useParams<{ id: string }>();
   const id = Number(params.id);
-  const q = useGetRecord(id, { query: { enabled: !!id, queryKey: getGetRecordQueryKey(id) } });
+  const q = useOpenedRecord(id);
   const s = useGetSettings({ query: { queryKey: getGetSettingsQueryKey(), staleTime: 60_000 } });
   const qc = useQueryClient();
   const log = useLogReceiptPrint();

@@ -1,3 +1,6 @@
+import type { RecordInput } from "./records";
+import { combine, rawRows, selectedRows } from "./summary-query";
+
 import { scaleProjectName } from "@workspace/scale";
 import { eq, sql } from "drizzle-orm";
 import {
@@ -256,4 +259,45 @@ export async function resolveVehicle(
   const created = inserted ?? (await db.select().from(vehiclesTable).where(eq(vehiclesTable.plateNumber, plate)))[0];
   cache?.vehicles.set(plate, { id: created!.id, make: created!.make });
   return { id: created!.id, plateNumber: plate, make: created!.make };
+}
+
+/** Fetch only the requested catalog values in one round trip. IDs take
+ * precedence over typed names. Misses still use the ordinary conflict-safe
+ * resolvers. There is no cross-request cache of names, phones or plates. */
+export function formCatalogQuery(input: RecordInput) {
+  const vehicleFields = { id: vehiclesTable.id, plateNumber: vehiclesTable.plateNumber, make: vehiclesTable.make };
+  const vehicle = selectedRows(vehicleFields, db.select(vehicleFields).from(vehiclesTable)
+    .where(eq(vehiclesTable.plateNumber, normalizePlate(input.plateNumber))).limit(1));
+  const driverFields = { id: driversTable.id, name: driversTable.fullName, phone: driversTable.phone };
+  const driver = selectedRows(driverFields, db.select(driverFields).from(driversTable)
+    .where(input.driverId ? eq(driversTable.id, input.driverId)
+      : sql`lower(${driversTable.fullName}) = lower(${cleanName(input.driverName)})`).limit(1));
+  function named(table: typeof companiesTable | typeof projectsTable, id?: number | null, name?: string | null) {
+    const fields = { id: table.id, name: table.name };
+    return selectedRows(fields, db.select(fields).from(table)
+      .where(id ? eq(table.id, id) : sql`lower(${table.name}) = lower(${cleanName(name)})`).limit(1));
+  }
+  const sender = named(companiesTable, input.senderCompanyId, input.senderCompanyName);
+  const receiver = named(companiesTable, input.receiverCompanyId, input.receiverCompanyName);
+  const typed = cleanName(input.projectName);
+  const project = named(projectsTable, input.projectId, typed && scaleProjectName(typed));
+
+  // Keep one slot per line (including missing products), without generating
+  // an unbounded number of SQL parameters or subqueries for a long ticket.
+  const lines = input.lines.map(line => ({ id: line.productId || null, name: cleanName(line.productName) }));
+  const products = rawRows<{ product: Resolved }>(sql`select
+    case when item.id is not null then (select json_build_object('id', p.id, 'name', p.name)
+      from ${productsTable} p where p.id = item.id)
+    else (select json_build_object('id', p.id, 'name', p.name) from ${productsTable} p
+      where lower(p.name) = lower(item.name) limit 1)
+    end as product
+    from rows from (jsonb_to_recordset(${JSON.stringify(lines)}::jsonb) as (id int, name text))
+      with ordinality as item(id, name, pos) order by item.pos`);
+  return combine([vehicle, driver, sender, receiver, project, products],
+    ([v], [d], [s], [r], [p], items) => {
+      const official = p && scaleProjectName(p.name);
+      return { vehicle: v, driver: d, sender: s, receiver: r, products: items.map(item => item.product),
+        project: p && official && official.toLowerCase() === p.name.toLowerCase()
+          ? { id: p.id, name: official } : undefined };
+    });
 }

@@ -3,6 +3,8 @@ import { WindowedRows } from "@/components/sb/windowed-body";
 import { memo } from "react";
 import { useLocation } from "wouter";
 import { ArrowDownLeft, ArrowUpRight, ArrowLeftRight } from "lucide-react";
+import { useQueryClient } from "@tanstack/react-query";
+import { prepareRecord } from "@/lib/open-record";
 import type { TripRecord } from "@workspace/api-client-react";
 import { useLabels } from "@/lib/meta";
 import { useAuth } from "@/lib/auth";
@@ -62,10 +64,19 @@ export function lineSummary(r: TripRecord): string {
   return r.lines.length > 1 ? `${first} +${r.lines.length - 1}` : first;
 }
 
+function useOpenRecord() {
+  const [, go] = useLocation();
+  const client = useQueryClient();
+  return (id: number) => {
+    void prepareRecord(client, id);
+    go(`/records/${id}`);
+  };
+}
+
 export const RecordsTable = memo(function RecordsTable({ items, extra = false }: { items: TripRecord[]; extra?: boolean }) {
   const L = useLabels();
   const { tracksTrips } = useAuth();
-  const [, go] = useLocation();
+  const open = useOpenRecord();
   // The status column (on site / completed) is meaningless for a user who only registers documents.
   const cols = [t("rec.number"), t("rec.entryAt"), t("rec.plate"), t("rec.type"), t("rec.sender"), t("rec.product"), t("rec.direction"), t("rec.net")];
   if (tracksTrips) cols.push(t("common.status"));
@@ -86,9 +97,10 @@ export const RecordsTable = memo(function RecordsTable({ items, extra = false }:
               key={r.id}
               tabIndex={0}
               className="sb-click"
+              data-panel-route="/records/:id"
               data-testid={`row-record-${r.id}`}
-              onClick={() => go(`/records/${r.id}`)}
-              onKeyDown={(e) => e.key === "Enter" && go(`/records/${r.id}`)}
+              onClick={() => open(r.id)}
+              onKeyDown={(e) => e.key === "Enter" && open(r.id)}
             >
               <td className="px-3 py-[8px] text-[11.5px] text-[#8292a8]">#{r.id}</td>
               <td className="px-3 text-[#657990]">{r.entryAt || r.exitAt ? fmtDT(r.entryAt ?? r.exitAt) : fmtD(r.operationDate)}</td>
@@ -118,11 +130,11 @@ export const RecordsTable = memo(function RecordsTable({ items, extra = false }:
 
 export function RecordsCards({ items }: { items: TripRecord[] }) {
   const L = useLabels();
-  const [, go] = useLocation();
+  const open = useOpenRecord();
   return (
     <div className="px-4 pb-2">
       {items.map((r) => (
-        <button key={r.id} onClick={() => go(`/records/${r.id}`)} data-testid={`card-record-${r.id}`} className="flex w-full justify-between border-t border-[#e7edf4] py-3 text-left">
+        <button key={r.id} data-panel-route="/records/:id" onClick={() => open(r.id)} data-testid={`card-record-${r.id}`} className="flex w-full justify-between border-t border-[#e7edf4] py-3 text-left">
           <div className="min-w-0 space-y-1">
             <b className="tracking-[.3px]">{r.plateNumber}</b>
             <p className="truncate text-[11.5px] text-[#74869e]">{lineSummary(r)} · {r.entryAt || r.exitAt ? fmtDT(r.entryAt ?? r.exitAt) : fmtD(r.operationDate)}</p>

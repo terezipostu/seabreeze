@@ -21,6 +21,7 @@ import { logCargoLink, type CargoLinkOutcome } from "./cargo-links";
 import { uniqueViolation, type Tx } from "./readings";
 import { OPERATION_TYPE_LABELS } from "./meta";
 import { getSettings } from "./settings";
+import { combine, runSnapshot, selectedRows } from "./summary-query";
 import { WIPED_OPERATION_REASON, madeBeforeWipe } from "./scale-wipe-guard";
 import { formatBakuDateTime } from "./time";
 
@@ -182,8 +183,10 @@ async function requireDeviceNumber(deviceKey: string, receiptNo: string): Promis
   const m = RECEIPT_NO.exec(receiptNo);
   const counter = m ? Number(m[1]) : NaN;
   if (!m || m[1] !== String(counter).padStart(6, "0")) throw new HttpError(400, "Qəbz nömrəsi düzgün deyil");
+  const taken = db.select({ id: recordsTable.id }).from(recordsTable)
+    .where(eq(recordsTable.receiptNo, receiptNo)).limit(1);
   const [range] = await db
-    .select({ id: receiptRangesTable.id })
+    .select({ takenId: sql<number | null>`(${taken})` })
     .from(receiptRangesTable)
     .where(
       and(
@@ -194,27 +197,24 @@ async function requireDeviceNumber(deviceKey: string, receiptNo: string): Promis
     )
     .limit(1);
   if (!range) throw new HttpError(409, `Qəbz №${receiptNo} bu kompüterə ayrılmış nömrələrdən deyil`);
+  if (range.takenId != null)
+    throw new HttpError(409, `Qəbz №${receiptNo} artıq başqa qeyddədir (qeyd №${range.takenId})`, {
+      existingRecordId: range.takenId,
+    });
 }
 
 // ---------------------------------------------------------------- what is already stored
 
 /** The record an operation made, when it was applied before. */
-async function appliedRecord(op: Pick<PostOperation, "clientKey" | "kind">): Promise<RecordRef | null> {
-  const cols = { id: recordsTable.id, receiptNo: recordsTable.receiptNo, plateNumber: recordsTable.plateNumber };
-  if (op.kind === "record") {
-    const [r] = await db.select(cols).from(recordsTable).where(eq(recordsTable.clientKey, op.clientKey));
-    return r ?? null;
+function appliedRecordQuery(op: Pick<PostOperation, "clientKey" | "kind">) {
+  const cols = { id: recordsTable.id, receiptNo: recordsTable.receiptNo };
+  if (op.kind === "record" || op.kind === "exit") {
+    const key = op.kind === "record" ? recordsTable.clientKey : recordsTable.exitClientKey;
+    return selectedRows(cols, db.select(cols).from(recordsTable).where(eq(key, op.clientKey)));
   }
-  if (op.kind === "exit") {
-    const [r] = await db.select(cols).from(recordsTable).where(eq(recordsTable.exitClientKey, op.clientKey));
-    return r ?? null;
-  }
-  const [r] = await db
-    .select(cols)
-    .from(receiptPrintsTable)
+  return selectedRows(cols, db.select(cols).from(receiptPrintsTable)
     .innerJoin(recordsTable, eq(recordsTable.id, receiptPrintsTable.recordId))
-    .where(eq(receiptPrintsTable.clientKey, op.clientKey));
-  return r ?? null;
+    .where(eq(receiptPrintsTable.clientKey, op.clientKey)));
 }
 
 async function conflictByKey(clientKey: string): Promise<SyncConflictRow | null> {
@@ -224,9 +224,12 @@ async function conflictByKey(clientKey: string): Promise<SyncConflictRow | null>
 
 /** Where an operation stands when the server has seen it before; null when it is new. */
 async function standing(op: Pick<PostOperation, "clientKey" | "kind">): Promise<Standing | null> {
-  const record = await appliedRecord(op);
+  const c = syncConflictsTable;
+  const fields = { recordId: c.recordId, receiptNo: c.receiptNo, status: c.status, reason: c.reason, resolutionNote: c.resolutionNote };
+  const conflict = selectedRows(fields, db.select(fields).from(c).where(eq(c.clientKey, op.clientKey)));
+  const { record, kept } = await runSnapshot(combine([appliedRecordQuery(op), conflict],
+    ([record], [kept]) => ({ record, kept })));
   if (record) return { state: "applied", recordId: record.id, receiptNo: record.receiptNo, reason: null, note: null };
-  const kept = await conflictByKey(op.clientKey);
   if (!kept) return null;
   const about = { recordId: kept.recordId, receiptNo: kept.receiptNo };
   // Kept by the earlier «yoxlama» stage and never decided: it is tried again like any new delivery.
@@ -282,14 +285,6 @@ async function apply(
     if (!allowed("records.create.scale"))
       throw new HttpError(403, `${OPERATION_TYPE_LABELS.scale} növündə qeyd yaratmaq icazəniz yoxdur`);
     await requireDeviceNumber(op.deviceKey, op.receiptNo);
-    const [taken] = await db
-      .select({ id: recordsTable.id })
-      .from(recordsTable)
-      .where(eq(recordsTable.receiptNo, op.receiptNo));
-    if (taken)
-      throw new HttpError(409, `Qəbz №${op.receiptNo} artıq başqa qeyddədir (qeyd №${taken.id})`, {
-        existingRecordId: taken.id,
-      });
     try {
       // Mərkəzi Anbar: the operator is still at the form only while the operation is sent to be
       // refused on an error. Delivered after the fact, a weighing is never held back by its

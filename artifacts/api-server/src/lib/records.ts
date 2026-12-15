@@ -1,4 +1,4 @@
-import { combine, selectedRows } from "./summary-query";
+import { combine, runSnapshot, selectedRows } from "./summary-query";
 import { getTableColumns, and, asc, desc, eq, inArray, ne, sql, type SQL } from "drizzle-orm";
 import {
   db,
@@ -14,7 +14,7 @@ import {
   type RecordRow,
   type RecordLineRow,
   type InsertRecord,
-  type InsertRecordLine,
+  type ScaleReadingRow,
   type FieldChange,
   type OperationType,
   type Direction,
@@ -35,6 +35,7 @@ import {
   type RecordFieldKey,
 } from "./meta";
 import {
+  formCatalogQuery,
   resolveCompany,
   resolveDriver,
   resolveProduct,
@@ -345,6 +346,31 @@ export function registrationDateProblem(input: RecordInput, actor: Pick<User, "r
 
 // ---------------------------------------------------------------- duplicate Qaimə
 
+function duplicateInvoiceFilter(no: string, excludeId?: number) {
+  const conds: SQL[] = [
+    eq(recordsTable.operationType, "invoice"),
+    ne(recordsTable.status, "cancelled"),
+    sql`lower(${recordsTable.documentNo}) = ${no.toLowerCase()}`,
+  ];
+  if (excludeId) conds.push(ne(recordsTable.id, excludeId));
+  return and(...conds);
+}
+
+// Check for an existing invoice before creating catalog entries. The check
+// under the transaction lock below is still authoritative for concurrent saves.
+async function prepareRecordCatalog(input: RecordInput, excludeId?: number) {
+  const catalog = formCatalogQuery(input);
+  const no = input.operationType === "invoice" && cleanName(input.documentNo);
+  if (!no) return runSnapshot(catalog);
+  const fields = { id: recordsTable.id };
+  const duplicate = selectedRows(fields, db.select(fields).from(recordsTable)
+    .where(duplicateInvoiceFilter(no, excludeId)).orderBy(desc(recordsTable.id)).limit(1));
+  const { known, dup } = await runSnapshot(combine([catalog, duplicate], (known, [dup]) => ({ known, dup })));
+  if (dup)
+    throw new HttpError(409, `Bu Qaimə nömrəsi artıq mövcuddur (qeyd №${dup.id})`, { existingRecordId: dup.id });
+  return known;
+}
+
 export async function findDuplicateInvoice(
   documentNo: string,
   excludeId?: number,
@@ -352,16 +378,10 @@ export async function findDuplicateInvoice(
 ): Promise<RecordRow | null> {
   const no = cleanName(documentNo);
   if (!no) return null;
-  const conds: SQL[] = [
-    eq(recordsTable.operationType, "invoice"),
-    ne(recordsTable.status, "cancelled"),
-    sql`lower(${recordsTable.documentNo}) = ${no.toLowerCase()}`,
-  ];
-  if (excludeId) conds.push(ne(recordsTable.id, excludeId));
   const [row] = await exec
     .select()
     .from(recordsTable)
-    .where(and(...conds))
+    .where(duplicateInvoiceFilter(no, excludeId))
     .orderBy(desc(recordsTable.id))
     .limit(1);
   return row ?? null;
@@ -409,32 +429,33 @@ export type RecordFormValues = Omit<
   "order1cNo" | "receiptNo" | "tareKg" | "grossKg" | "netKg" | "grossReadingId" | "tareReadingId"
 >;
 
+type NewLine = Omit<RecordLineRow, "id" | "recordId" | "unitText">;
+
 export async function buildRecordValues(
   input: RecordInput,
   actor: User,
   rules = FIELD_RULES[input.operationType],
-): Promise<{ record: RecordFormValues; lines: Omit<InsertRecordLine, "recordId">[]; vehicleId: number }> {
+  excludeId?: number,
+): Promise<{ record: RecordFormValues; lines: NewLine[]; vehicleId: number }> {
   const type = input.operationType;
   const direction = autoDirection(type, input.direction);
 
   // The operator may type the make when the vehicle card has none (or override it for this record).
   const typedMake = rules.vehicleMake === "absent" ? null : cleanName(input.vehicleMake);
-  const vehicle = await resolveVehicle(input.plateNumber, typedMake, actor.id);
-  const driver = await resolveDriver(
-    input.driverId,
-    input.driverName,
-    input.driverPhone,
-    actor.id,
-  );
-  const sender = await resolveCompany(input.senderCompanyId, input.senderCompanyName, actor.id);
-  const receiver = await resolveCompany(
-    input.receiverCompanyId,
-    input.receiverCompanyName,
-    actor.id,
-  );
-  const project = await resolveProject(input.projectId, input.projectName, actor.id);
+  const known = await prepareRecordCatalog(input, excludeId);
+  const phone = cleanName(input.driverPhone);
+  const [vehicle, driver, project] = await Promise.all([
+    known.vehicle && (!typedMake || known.vehicle.make)
+      ? known.vehicle : resolveVehicle(input.plateNumber, typedMake, actor.id),
+    known.driver && (!phone || phone === known.driver.phone)
+      ? known.driver : resolveDriver(input.driverId, input.driverName, input.driverPhone, actor.id),
+    known.project ?? resolveProject(input.projectId, input.projectName, actor.id),
+  ]);
+  // Preserve creation order if the same new company is typed on both sides.
+  const sender = known.sender ?? await resolveCompany(input.senderCompanyId, input.senderCompanyName, actor.id);
+  const receiver = known.receiver ?? await resolveCompany(input.receiverCompanyId, input.receiverCompanyName, actor.id);
 
-  const lines: Omit<InsertRecordLine, "recordId">[] = [];
+  const lines: NewLine[] = [];
   let lineDocWeight = 0;
   let anyLineDocWeight = false;
   for (let i = 0; i < input.lines.length; i++) {
@@ -446,7 +467,7 @@ export async function buildRecordValues(
       unit = "pcs";
       quantity = quantity ?? 1;
     }
-    const product = await resolveProduct(l.productId, l.productName, unit, actor.id);
+    const product = known.products[i] ?? await resolveProduct(l.productId, l.productName, unit, actor.id);
     const docW = rules.documentWeightKg === "absent" ? null : numOrNull(l.documentWeightKg);
     if (docW !== null) {
       lineDocWeight += docW;
@@ -527,7 +548,7 @@ export function linesToText(
     .join("; ");
 }
 
-export function snapshot(r: RecordRow, lines: RecordLineRow[]): Snapshot {
+export function snapshot(r: RecordRow, lines: Parameters<typeof linesToText>[0]): Snapshot {
   const first = lines[0];
   return {
     operationType: OPERATION_TYPE_LABELS[r.operationType],
@@ -583,7 +604,12 @@ export async function addVersion(
   at?: Date,
 ): Promise<void> {
   if (actor?.role === "super_admin") return; // never leaves a trace
-  await db.insert(recordVersionsTable).values({
+  await db.insert(recordVersionsTable).values(versionFields(recordId, version, changeType, actor, changes, reason, at));
+}
+
+function versionFields(recordId: number, version: number, changeType: ChangeType,
+  actor: User | null, changes: FieldChange[], reason: string | null, at?: Date) {
+  return {
     recordId,
     version,
     changeType,
@@ -592,7 +618,7 @@ export async function addVersion(
     reason,
     changes,
     ...(at ? { changedAt: at } : {}),
-  });
+  };
 }
 
 // ---------------------------------------------------------------- loading & serialization
@@ -721,6 +747,16 @@ export async function recordPage(where: SQL | undefined, order: SQL[], limit: nu
 }
 
 export function recordPageQuery(where: SQL | undefined, order: SQL[], limit: number, offset = 0) {
+  const query = recordRowsQuery(where, order, limit, offset);
+  return {
+    expression: query.expression,
+    decode: (value: unknown) => query.decode(value).map(row => row.record),
+    run: async () => (await query.run()).map(row => row.record),
+  };
+}
+
+/** Keep the import reference beside the serialized record, never in the public list. */
+export function recordRowsQuery(where: SQL | undefined, order: SQL[], limit: number, offset = 0) {
   const r = recordsTable;
   const line = recordLinesTable;
   const correction = correctionRequestsTable;
@@ -744,7 +780,8 @@ export function recordPageQuery(where: SQL | undefined, order: SQL[], limit: num
     const users = new Map<number, string>();
     if (record.createdById !== null && author !== null) users.set(record.createdById, author);
     if (record.cancelledById !== null && canceller !== null) users.set(record.cancelledById, canceller);
-    return serializeOne(record, lines ?? [], users, pending);
+    const { importRowId, importSessionId, importRowNo } = record;
+    return { record: serializeOne(record, lines ?? [], users, pending), sourceRef: { importRowId, importSessionId, importRowNo } };
   }));
 }
 
@@ -793,10 +830,8 @@ export async function getRecordRow(id: number): Promise<RecordRow | null> {
 }
 
 export async function serializeRecordById(id: number) {
-  const row = await getRecordRow(id);
-  if (!row) return null;
-  const [s] = await serializeRecords([row]);
-  return s ?? null;
+  const [record] = await recordPage(eq(recordsTable.id, id), [], 1);
+  return record ?? null;
 }
 
 export async function loadHistory(recordId: number) {
@@ -880,7 +915,7 @@ export async function createRecordWithCargo(
   actor: User,
   origin?: PostRecordOrigin,
   options: CreateRecordOptions = {},
-): Promise<{ created: RecordRow; cargo: CargoLinkOutcome | null }> {
+): Promise<{ created: RecordRow; cargo: CargoLinkOutcome | null; lineRows: RecordLineRow[] }> {
   const isScale = input.operationType === "scale";
   // Asked first: without the confirmation nothing can be weighed, whatever the form says.
   if (isScale && !origin?.skipConnectionCheck) await requireConfirmedConnection();
@@ -916,14 +951,6 @@ export async function createRecordWithCargo(
     await rejectStoredReadings(readings);
   }
 
-  if (input.operationType === "invoice" && input.documentNo) {
-    const dup = await findDuplicateInvoice(input.documentNo);
-    if (dup)
-      throw new HttpError(409, `Bu Qaimə nömrəsi artıq mövcuddur (qeyd №${dup.id})`, {
-        existingRecordId: dup.id,
-      });
-  }
-
   const { record, lines, vehicleId } = await buildRecordValues(input, actor, rules);
   // Use the resolved company names, including when the input only carries
   // a catalog ID. All roles allowed to create a record get automatic linking,
@@ -932,7 +959,7 @@ export async function createRecordWithCargo(
     const direction = automaticCargoDirection(record);
     if (direction) cargoChoice = { direction };
   }
-  const { created, stored, cargo } = await storingReadings(readings, () =>
+  return storingReadings(readings, () =>
     db.transaction(async (tx) => {
       if (input.operationType === "invoice" && input.documentNo) await assertInvoiceNoFree(tx, input.documentNo);
       // A truck that is still on site is not let in a second time. A trip delivered from a post computer is exempt:
@@ -949,58 +976,66 @@ export async function createRecordWithCargo(
           ...(origin ? { clientKey: origin.clientKey, createdAt: origin.at, receivedAt: origin.receivedAt } : {}),
         })
         .returning();
-      if (lines.length) {
-        await tx
-          .insert(recordLinesTable)
-          .values(lines.map((l) => ({ ...l, recordId: row!.id })));
-      }
       const cargo: CargoLinkOutcome | null = cargoChoice
         ? await linkRecordInTx(tx, row!.id, cargoChoice, actor, { lenient: options.lenientCargo, at: origin?.at })
         : cargoUnread
           ? { linked: false, reason: cargoUnread }
           : null;
-      if (!readings.length) return { created: row!, stored: [], cargo };
-      // Every reading is kept; the last one of each kind is the one calculated with.
-      const stored = await insertReadings(tx, row!.id, readings, actor);
-      const gross = lastOfKind(stored, "gross");
-      const tare = lastOfKind(stored, "tare");
-      const [weighed] = await tx
-        .update(recordsTable)
-        .set({
-          grossReadingId: gross?.id ?? null,
-          tareReadingId: tare?.id ?? null,
-          grossKg: gross?.kg ?? null,
-          tareKg: tare?.kg ?? null,
-          netKg: computeNet("scale", tare?.kg ?? null, gross?.kg ?? null),
-        })
-        .where(eq(recordsTable.id, row!.id))
-        .returning();
-      return { created: weighed!, stored, cargo };
+      let created = row!;
+      let stored: ScaleReadingRow[] = [];
+      if (readings.length) {
+        // Every reading is kept; the last one of each kind is the one calculated with.
+        stored = await insertReadings(tx, row!.id, readings, actor);
+        const gross = lastOfKind(stored, "gross");
+        const tare = lastOfKind(stored, "tare");
+        const [weighed] = await tx
+          .update(recordsTable)
+          .set({
+            grossReadingId: gross?.id ?? null,
+            tareReadingId: tare?.id ?? null,
+            grossKg: gross?.kg ?? null,
+            tareKg: tare?.kg ?? null,
+            netKg: computeNet("scale", tare?.kg ?? null, gross?.kg ?? null),
+          })
+          .where(eq(recordsTable.id, row!.id))
+          .returning();
+        created = weighed!;
+      }
+
+      // The initial version, the driver's vehicle association and the goods
+      // commit together with the record. No follow-up reads after commit.
+      const writes = [];
+      if (record.driverId && vehicleId) {
+        writes.push(tx.$with("driver_link").as(tx.update(vehiclesTable)
+          .set({ lastDriverId: record.driverId }).where(eq(vehiclesTable.id, vehicleId))
+          .returning({ id: vehiclesTable.id })));
+      }
+      if (actor.role !== "super_admin") {
+        const changes: FieldChange[] = [
+          ...Object.entries(snapshot(created, lines))
+            .filter(([, v]) => v !== null)
+            .map(([field, after]) => ({ field, before: null, after })),
+          ...readingChanges({ gross: null, tare: null }, finalPair(created, stored)),
+        ];
+        writes.push(tx.$with("first_version").as(tx.insert(recordVersionsTable)
+          .values(versionFields(created.id, 1, "create", actor, changes, null, origin?.at))
+          .returning({ id: recordVersionsTable.id })));
+      }
+      let lineRows: RecordLineRow[] = [];
+      if (lines.length) {
+        lineRows = await tx.with(...writes).insert(recordLinesTable)
+          .values(lines.map(l => ({ ...l, recordId: created.id }))).returning();
+        lineRows.sort((a, b) => a.sortOrder - b.sortOrder || a.id - b.id);
+      } else if (writes.length) {
+        await tx.with(...writes).select({ id: recordsTable.id }).from(recordsTable).where(eq(recordsTable.id, created.id));
+      }
+      return { created, cargo, lineRows };
     }),
   );
-  if (record.driverId && vehicleId) {
-    await db
-      .update(vehiclesTable)
-      .set({ lastDriverId: record.driverId })
-      .where(eq(vehiclesTable.id, vehicleId));
-  }
-  const lineRows = (await loadLines([created.id])).get(created.id) ?? [];
-  const snap = snapshot(created, lineRows);
-  await addVersion(
-    created.id,
-    1,
-    "create",
-    actor,
-    [
-      ...Object.entries(snap)
-        .filter(([, v]) => v !== null)
-        .map(([field, after]) => ({ field, before: null, after })),
-      ...readingChanges({ gross: null, tare: null }, finalPair(created, stored)),
-    ],
-    null,
-    origin?.at,
-  );
-  return { created, cargo };
+}
+
+export function serializeCreated(record: RecordRow, lines: RecordLineRow[], actor: User) {
+  return serializeOne(record, lines, new Map([[actor.id, actor.fullName]]), 0);
 }
 
 export type RecordUpdateInput = Partial<Omit<RecordInput, "lines" | "readings" | "cargo">> & {
@@ -1077,15 +1112,7 @@ export async function updateRecord(
       requireBothWeights(existing.grossKg, existing.tareKg);
   }
 
-  if (merged.operationType === "invoice" && merged.documentNo) {
-    const dup = await findDuplicateInvoice(merged.documentNo, id);
-    if (dup)
-      throw new HttpError(409, `Bu Qaimə nömrəsi artıq mövcuddur (qeyd №${dup.id})`, {
-        existingRecordId: dup.id,
-      });
-  }
-
-  const { record, lines } = await buildRecordValues(merged, actor);
+  const { record, lines } = await buildRecordValues(merged, actor, FIELD_RULES[merged.operationType], id);
   const newVersion = existing.version + 1;
   const updated = await db.transaction(async (tx) => {
     if (merged.operationType === "invoice" && merged.documentNo) await assertInvoiceNoFree(tx, merged.documentNo, id);
@@ -1149,7 +1176,7 @@ async function updateHistoricalRecord(
   const receiver = await resolveCompany(merged.receiverCompanyId, merged.receiverCompanyName, actor.id);
   const project = await resolveProject(merged.projectId, merged.projectName, actor.id);
 
-  const lines: Omit<InsertRecordLine, "recordId">[] = [];
+  const lines: Omit<RecordLineRow, "id" | "recordId">[] = [];
   for (let i = 0; i < merged.lines.length; i++) {
     const l = merged.lines[i]!;
     const name = cleanName(l.productName);

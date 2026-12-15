@@ -31,26 +31,35 @@ export async function serializeCorrectionRequests(rows: CorrectionRequestRow[]) 
   const rMap = new Map(records.map((r) => [r.id, r]));
   return rows.map((r) => {
     const rec = rMap.get(r.recordId);
-    return {
-      id: r.id,
-      recordId: r.recordId,
-      recordPlateNumber: rec?.plateNumber ?? "",
-      recordOperationType: rec?.operationType ?? "unassigned",
-      field: r.field,
-      fieldLabel: fieldLabel(r.field),
-      beforeValue: r.beforeValue,
-      afterValue: r.afterValue,
-      reason: r.reason,
-      status: r.status,
-      requestedById: r.requestedById,
-      requestedByName: users.get(r.requestedById) ?? "",
-      createdAt: r.createdAt,
-      reviewedById: r.reviewedById,
-      reviewedByName: r.reviewedById ? (users.get(r.reviewedById) ?? null) : null,
-      reviewedAt: r.reviewedAt,
-      reviewComment: r.reviewComment,
-    };
+    return formatCorrection(r, rec, users.get(r.requestedById), r.reviewedById ? users.get(r.reviewedById) : null);
   });
+}
+
+export function formatCorrection(
+  r: CorrectionRequestRow,
+  rec: { plateNumber: string; operationType: typeof recordsTable.$inferSelect.operationType } | undefined,
+  requestedBy: string | null | undefined,
+  reviewedBy: string | null | undefined,
+) {
+  return {
+    id: r.id,
+    recordId: r.recordId,
+    recordPlateNumber: rec?.plateNumber ?? "",
+    recordOperationType: rec?.operationType ?? "unassigned",
+    field: r.field,
+    fieldLabel: fieldLabel(r.field),
+    beforeValue: r.beforeValue,
+    afterValue: r.afterValue,
+    reason: r.reason,
+    status: r.status,
+    requestedById: r.requestedById,
+    requestedByName: requestedBy ?? "",
+    createdAt: r.createdAt,
+    reviewedById: r.reviewedById,
+    reviewedByName: reviewedBy ?? null,
+    reviewedAt: r.reviewedAt,
+    reviewComment: r.reviewComment,
+  };
 }
 
 function parseNumber(v: string | null): number | null {

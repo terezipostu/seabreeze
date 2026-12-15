@@ -53,8 +53,8 @@ const pageModules = {
   botArchive: () => import('@/pages/bot-archive'),
 };
 const RecordNew = routePage(pageModules.recordNew, '/records/new');
-const RecordDetailPage = routePage(pageModules.recordDetail);
-const Receipt = routePage(pageModules.receipt);
+const RecordDetailPage = routePage(pageModules.recordDetail, '/records/:id');
+const Receipt = routePage(pageModules.receipt, '/records/:id/receipt');
 const OnSite = routePage(pageModules.onSite, '/on-site');
 const Corrections = routePage(pageModules.corrections, '/corrections');
 const Vehicles = routePage(pageModules.vehicles, '/vehicles');

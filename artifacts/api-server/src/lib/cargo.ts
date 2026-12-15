@@ -408,7 +408,7 @@ export async function decideCargo(id: number, decision: CargoDecision, actor: Us
 
 // ---------------------------------------------------------------- linking a saved record (Tərəzi, Admin / Super Admin)
 
-function serializeRecordCargo(row: CargoRow) {
+export function serializeRecordCargo(row: Pick<CargoRow, "id" | "number" | "direction" | "origin" | "status">) {
   return {
     id: row.id,
     number: row.number,

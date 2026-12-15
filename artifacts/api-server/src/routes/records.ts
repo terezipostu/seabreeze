@@ -1,6 +1,6 @@
 import { Router, type IRouter, type Request, type Response } from "express";
 import { and, asc, desc, eq, sql, type SQL } from "drizzle-orm";
-import { db, recordsTable, correctionRequestsTable, type User } from "@workspace/db";
+import { db, recordsTable, type User } from "@workspace/db";
 import {
   ListRecordsQueryParams,
   ListRecordsResponse,
@@ -42,6 +42,7 @@ import {
   cancelRecord,
   restoreRecord,
   serializeRecords,
+  serializeCreated,
   recordPage,
   recordPageQuery,
   serializeRecordById,
@@ -56,10 +57,8 @@ import {
   selectFinalWeights,
   logReceiptPrint,
 } from "../lib/records";
-import { serializeReadings, loadReceiptPrints } from "../lib/readings";
+import { recordDetailQuery } from "../lib/record-detail";
 import { logCargoLink } from "../lib/cargo-links";
-import { recordCargo } from "../lib/cargo";
-import { serializeCorrectionRequests } from "../lib/corrections";
 import { streamRecordsXlsx } from "../lib/excel";
 import { loadRecordSource } from "../lib/imports";
 import { getSettings } from "../lib/settings";
@@ -138,7 +137,7 @@ router.post("/records", requirePermission("records.create.scale", "records.creat
     return;
   }
   try {
-    const { created, cargo } = await createRecordWithCargo(parsed.data, req.user!, undefined, { operatorForm: true });
+    const { created, cargo, lineRows } = await createRecordWithCargo(parsed.data, req.user!, undefined, { operatorForm: true });
     await logFromRequest(req, {
       action: "record.create",
       entityType: "record",
@@ -148,7 +147,7 @@ router.post("/records", requirePermission("records.create.scale", "records.creat
       details: { operationType: created.operationType, plateNumber: created.plateNumber, documentNo: created.documentNo },
     });
     if (cargo) await logCargoLink(req.user!, created.id, cargo);
-    res.status(201).json(CreateRecordResponse.parse(await serializeRecordById(created.id)));
+    res.status(201).json(CreateRecordResponse.parse(serializeCreated(created, lineRows, req.user!)));
   } catch (err) {
     if (!sendError(res, err)) throw err;
   }
@@ -240,29 +239,17 @@ router.get("/records/:id", requirePermission("records.view"), async (req, res): 
     res.status(400).json({ error: "Yanlış ID" });
     return;
   }
-  const record = await serializeRecordById(params.data.id);
-  // A record outside the operator's scope is reported as missing, not as forbidden.
-  if (!record || !canSeeRecord(req.user!, record)) {
+  const detail = res.locals.summary
+    ? res.locals.summary()
+    : await recordDetailQuery(params.data.id, recordScope(req.user!), p => sql`${can(req.user!, p)}`).run();
+  if (!detail || !canSeeRecord(req.user!, detail.record)) {
     res.status(404).json({ error: "Qeyd tapılmadı" });
     return;
   }
-  // Operators do not see the change history; they only see the record and its correction requests.
-  const history = can(req.user!, "records.history") ? await loadHistory(record.id) : [];
-  const requests = await db
-    .select()
-    .from(correctionRequestsTable)
-    .where(eq(correctionRequestsTable.recordId, record.id))
-    .orderBy(desc(correctionRequestsTable.id));
-  const correctionRequests = await serializeCorrectionRequests(requests);
-  // The raw indicator frame of a reading is for the roles that set the connection up.
-  const readings = await serializeReadings(record, can(req.user!, "scale.configure"));
-  const receiptPrints = await loadReceiptPrints(record.id);
-  // A historical record: the row of the file it was made from, as it was read.
-  const row = await getRecordRow(record.id);
-  const source = row ? await loadRecordSource(row) : null;
-  // Mərkəzi Anbar: the cargo this record belongs to, for the roles that see cargo in Tərəzi.
-  const cargo = can(req.user!, "cargo.view") ? await recordCargo(record.id) : null;
-  res.json(GetRecordResponse.parse({ ...record, source, readings, receiptPrints, history, correctionRequests, cargo }));
+  // Only an imported record needs the original spreadsheet row.
+  const { record, sourceRef, ...related } = detail;
+  const source = await loadRecordSource(sourceRef);
+  res.json(GetRecordResponse.parse({ ...record, source, ...related }));
 });
 
 router.patch("/records/:id", requirePermission("records.edit"), async (req, res): Promise<void> => {

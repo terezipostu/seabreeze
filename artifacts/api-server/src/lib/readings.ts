@@ -192,7 +192,14 @@ export async function serializeReadings(
   record: Pick<RecordRow, "id" | "grossReadingId" | "tareReadingId">,
   withRaw: boolean,
 ) {
-  const rows = await loadReadingRows(record.id);
+  return formatReadings(record, await loadReadingRows(record.id), withRaw);
+}
+
+export function formatReadings(
+  record: Pick<RecordRow, "grossReadingId" | "tareReadingId">,
+  rows: (Pick<ScaleReadingRow, "id" | "recordId" | "kind" | "kg" | "readAt" | "operatorName"> & { rawHex: string | null })[],
+  withRaw: boolean,
+) {
   const seenKinds = new Set<ReadingKind>();
   return rows.map((r) => {
     const isInitial = !seenKinds.has(r.kind);

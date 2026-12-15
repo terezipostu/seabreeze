@@ -387,8 +387,9 @@ class OfflineRuntime {
     void this.qc?.invalidateQueries({ queryKey: getGetMeQueryKey() });
   }
 
-  private serverChanged(): void {
+  private serverChanged(refetchType: "active" | "none" = "active"): void {
     void this.qc?.invalidateQueries({
+      refetchType,
       predicate: (q) => {
         const first = q.queryKey[0];
         return affected(first, ["scale"], q.queryKey[1]) || typeof first === "string" && TOUCHED.some((p) => first === p || first.startsWith(`${p}/`));
@@ -529,7 +530,9 @@ class OfflineRuntime {
               if (now.why === "account") void this.sessionInDoubt();
               return { kind: "kept", op: current, why: now.why === "offline" || now.why === "account" ? now.why : "later" };
             }
-            this.serverChanged();
+            // A successful entry navigates straight to its record. Let the
+            // destination load instead of reloading all outstanding form fields.
+            this.serverChanged(now.op.kind === "record" && now.op.state === "applied" && now.op.serverRecordId != null ? "none" : "active");
             return this.settled(now.op);
           }
 

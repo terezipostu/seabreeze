@@ -21,9 +21,21 @@ import { driversQuery, vehiclesQuery } from "./fleet";
 import { companiesQuery, productsQuery, projectsQuery } from "./catalogs";
 import { onSiteQuery } from "./records";
 import { matchReviewCountQuery } from "../lib/hauling/operations/reviews";
+import { recordDetailQuery } from "../lib/record-detail";
 import { recordScope } from "../lib/records";
 import { hasPermission, ROLE_PERMISSIONS, visibleOperationTypes } from "../lib/permissions";
 import { localize } from "../lib/i18n/response";
+
+function sessionRecordScope() {
+  // Unrestricted accounts share the first predicate. Reuse each restricted
+  // role's normal row scope, even if a new operator role is introduced.
+  const restricted = (Object.keys(ROLE_PERMISSIONS) as (keyof typeof ROLE_PERMISSIONS)[])
+    .filter(role => visibleOperationTypes(role)?.length);
+  return or(
+    sessionAccountMatches(u => visibleOperationTypes(u.role) === null),
+    ...restricted.map(role => and(sessionAccountMatches(u => u.role === role), recordScope({ role }))),
+  );
+}
 
 function shiftFor(dateFrom: string, dateTo: string) {
   return shiftQuery(sql`${sessionsTable.userId}`, bakuDayStart(dateFrom), bakuDayEnd(dateTo), `${dateFrom} — ${dateTo}`, true);
@@ -93,6 +105,13 @@ function firstDashboard(req: Request): SessionRead[] | undefined {
 // Invalid input and role-specific filters still go to the regular handlers.
 export function dashboardSnapshot(req: Request, sid: string): SessionRead | SessionRead[] | undefined {
   if ((process.env.SEABREEZE_QUERY_SNAPSHOT ?? process.env.SEABREEZE_LOCAL_POOL) !== "1") return;
+  const detail = /^\/api\/records\/([1-9]\d{0,9})$/.exec(req.path);
+  if (detail && Number(detail[1]) <= 2147483647) {
+    return {
+      permissions: ["records.view"],
+      query: recordDetailQuery(Number(detail[1]), sessionRecordScope(), p => sessionAccountMatches(u => hasPermission(u, p))),
+    };
+  }
   switch (req.path) {
     case "/api/auth/me": return firstDashboard(req);
     case "/api/vehicles":
@@ -113,15 +132,7 @@ export function dashboardSnapshot(req: Request, sid: string): SessionRead | Sess
       query: navigationQuery(sql`${sessionsTable.userId}`, p => sessionAccountMatches(u => hasPermission(u, p))),
     };
     case "/api/records/on-site": {
-      // Unrestricted accounts share the first predicate. Reuse each restricted
-      // role's normal row scope, even if a new operator role is introduced.
-      const restricted = (Object.keys(ROLE_PERMISSIONS) as (keyof typeof ROLE_PERMISSIONS)[])
-        .filter(role => visibleOperationTypes(role)?.length);
-      const scope = or(
-        sessionAccountMatches(u => visibleOperationTypes(u.role) === null),
-        ...restricted.map(role => and(sessionAccountMatches(u => u.role === role), recordScope({ role }))),
-      );
-      return { permissions: ["records.view"], query: onSiteQuery(scope) };
+      return { permissions: ["records.view"], query: onSiteQuery(sessionRecordScope()) };
     }
     case "/api/hauling/status":
       return isConfigured() ? { permissions: ["hauling.view"], query: sourceStateQuery() } : undefined;

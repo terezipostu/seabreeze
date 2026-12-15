@@ -61,6 +61,21 @@ function slowList(client: QueryClient, endpoint: string) {
   return { reads, key, unsubscribe };
 }
 
+test("saving invalidates lists without reloading the form that is closing", async () => {
+  const client = new QueryClient();
+  const active = [slowList(client, "/api/products"), slowList(client, "/api/records/duplicate-check")];
+  try {
+    await refreshScale(client, "none");
+    for (const item of active) {
+      assert.equal(item.reads.length, 0);
+      assert.equal(client.getQueryState(item.key)?.isInvalidated, true);
+    }
+  } finally {
+    for (const item of active) item.unsubscribe();
+    client.clear();
+  }
+});
+
 test("live bursts finish slow reads and queue just one fresh read per affected active list", async () => {
   const client = new QueryClient();
   const updates = createLiveRefresh(client);
