@@ -15,6 +15,7 @@ import { requestApiStop } from "./shutdown-utils.mjs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { parsePort, checkPort, resolvePnpm } from "./startup-utils.mjs";
+import { botSettings } from "./bot-gateway.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 // In a detached release the launcher's original working directory still
@@ -41,16 +42,24 @@ const env = { ...process.env, ...fromFile };
 for (const key of ["DATABASE_URL", "SESSION_SECRET"]) {
   if (!env[key]) { console.error(`.env faylında ${key} yazılmayıb.`); process.exit(1); }
 }
-let apiPort, panelPort;
+const mode = process.argv[2];
+let apiPort, panelPort, bot;
 try {
   apiPort = parsePort(env.API_PORT || "8080");
   panelPort = parsePort(env.PANEL_PORT || "5173");
   if (apiPort === panelPort) throw new Error("API_PORT və PANEL_PORT fərqli olmalıdır.");
+  if (mode === "built" || mode === "bot-check") bot = botSettings(env, apiPort, panelPort);
+  if (mode === "bot-check") {
+    if (!bot) throw new Error("Bot portu bağlıdır. .env faylında SEABREEZE_BOT_PORT təyin edin.");
+    console.log("Lokal bot parametrlərinin formatı uyğundur. Meta və baza ilə əlaqə yoxlanılmayıb.");
+    console.log("Tunel üçün http://127.0.0.1:" + bot.port);
+    console.log("Callback URL — " + bot.origin + "/api/bot/webhook");
+    process.exit(0);
+  }
 } catch (err) {
   console.error(err.message);
   process.exit(1);
 }
-const mode = process.argv[2];
 async function setupRegistrationGuard() {
   if (env.SEABREEZE_REGISTRATION_GUARD === "0") return;
   try {
@@ -99,6 +108,7 @@ if (mode !== "dev" && !built) {
 try {
   await checkPort(apiPort);
   await checkPort(panelPort);
+  if (bot) await checkPort(bot.port);
 } catch (err) {
   console.error(err.message);
   console.error("Əvvəlki server terminalını yoxlayın. Heç bir mövcud proses avtomatik dayandırılmadı.");
@@ -112,7 +122,7 @@ const apiEnv = {
   } : {}),
   PORT: String(apiPort),
   NODE_ENV: "development",
-  PUBLIC_APP_URL: env.PUBLIC_APP_URL || `http://localhost:${panelPort}`,
+  PUBLIC_APP_URL: bot?.origin || env.PUBLIC_APP_URL || `http://localhost:${panelPort}`,
   CORS_ALLOWED_ORIGINS: env.CORS_ALLOWED_ORIGINS || `http://localhost:${panelPort}`,
 };
 const panelEnv = { PORT: String(panelPort), BASE_PATH: "/", API_PROXY_TARGET: `http://127.0.0.1:${apiPort}` };
@@ -244,10 +254,12 @@ watch("API serveri", apiChild);
 const timings = built && env.SEABREEZE_LOCAL_TIMING === "1";
 panelChild = built
   ? spawn(process.execPath, [path.join(root, "local", "panel-built.mjs"),
-      path.join(root, "artifacts", "seabreeze-panel", "dist", "local-built"), String(panelPort), String(apiPort)], {
+      path.join(root, "artifacts", "seabreeze-panel", "dist", "local-built"), String(panelPort), String(apiPort),
+      ...(bot ? [String(bot.port), bot.origin] : [])], {
       cwd: root, stdio: ["ignore", "inherit", "inherit"], shell: false, windowsHide: true,
       // The static child has no need for the project's database or bot credentials.
-      env: { ...process.env, SEABREEZE_LOCAL_TIMING: timings ? "1" : "0" },
+      env: { ...Object.fromEntries(Object.entries(process.env).filter(([key]) =>
+        /^(SystemRoot|WINDIR|PATH|TEMP|TMP|LANG|TZ)$/i.test(key))), SEABREEZE_LOCAL_TIMING: timings ? "1" : "0" },
     })
   : spawn(process.execPath, [vite, "--config", "vite.config.ts", "--host", "0.0.0.0"], {
       cwd: panelDir, stdio: ["ignore", "inherit", "inherit"], shell: false,

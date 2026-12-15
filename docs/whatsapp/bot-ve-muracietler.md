@@ -66,6 +66,8 @@ Bu nömrəyə giriş/çıxış müraciəti menyusu açılmır. Qəbzin arxivə �
 
 ## Canlı bağlantının qurulması
 
+VS Code və Supabase ilə işləyirsinizsə, [kompüter üçün təlimatdan](komputer.md) istifadə edin. Aşağıdakı yerləşdirmə addımları Replit üçündür.
+
 Bu addımlar hesab sahibi ilə birlikdə əsas layihədə aparılır. Heç bir açar, token və ya yoxlama dəyəri söhbətə, ekran şəklinə və ya sənədə yazılmır.
 
 1. Hesab sahibi Meta-da WhatsApp Business hesabını və göndərən telefon nömrəsini hazırlayır. Görünən **SeaBreeze Construction** adını və rəsmi loqonu Meta-da təyin edir. Meta-nın təsdiqi proqram kodundan asılı deyil.
@@ -74,7 +76,7 @@ Bu addımlar hesab sahibi ilə birlikdə əsas layihədə aparılır. Heç bir a
    - `WHATSAPP_ACCESS_TOKEN` — lazımi mesajlaşma və media icazələri olan Meta giriş tokeni;
    - `WHATSAPP_APP_SECRET` — webhook imzasını yoxlamaq üçün Meta tətbiq sirri;
    - `WHATSAPP_VERIFY_TOKEN` — webhook qurularkən istifadə olunan təsadüfi yoxlama sirri.
-4. Adi server parametri `WHATSAPP_API_VERSION` istifadə edilən dəstəklənən Graph API versiyasına uyğunlaşdırıla bilər; başlanğıc dəyər `v23.0`-dır. Canlı quraşdırma zamanı Meta-nın həmin versiyanı dəstəklədiyi yoxlanılır. Telefonun göndəriş kimliyi imzalanmış bildirişin `metadata.phone_number_id` sahəsindən götürülür.
+4. `WHATSAPP_API_VERSION` dəstəklənən Graph API versiyasını seçir. `WHATSAPP_PHONE_NUMBER_ID` təyin ediləndə bot yalnız həmin nömrədən göndərir və imzalı bildirişdə başqa `metadata.phone_number_id` gələndə mesaja cavab vermir.
 5. Bot sənədləri üçün App Storage hazırlanır. `PRIVATE_OBJECT_DIR` serverə verilmiş olmalıdır. Fayl baytları bazada saxlanılmır. Yaddaş üçün bu iş zamanı real yazma, oxuma və silmə yoxlaması aparılıb.
 6. Yayınlanmış tətbiqin **faktiki ünvanı** müəyyən edilir. Ünvanı layihənin adından təxmin etmək olmaz. Meta webhook callback ünvanına həmin domenin `/api/bot/webhook` yolu verilir. Müvəqqəti önizləmə domeni canlı bot ünvanı kimi istifadə edilmir.
 7. Meta-da `messages` bildirişlərinə abunəlik açılır. Webhook təsdiqində `WHATSAPP_VERIFY_TOKEN` ilə eyni dəyər təhlükəsiz daxil edilir. GET yoxlaması uğurlu olduqdan sonra Meta POST-ları xam gövdə üzərində `X-Hub-Signature-256` imzası ilə göndərir.

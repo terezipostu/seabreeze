@@ -1,4 +1,5 @@
 import { localTimings } from "./timing.mjs";
+import { botRequestHeaders, botResponseHeaders, botRoute } from "./bot-gateway.mjs";
 import http from "node:http";
 import path from "node:path";
 import { createReadStream } from "node:fs";
@@ -28,16 +29,18 @@ function cleanHeaders(headers) {
 }
 
 // Only the fixed loopback API is a proxy target. No URL-controlled destination.
-function proxy(req, res, apiPort) {
-  const headers = cleanHeaders(req.headers);
-  for (const name of Object.keys(headers)) {
-    if (name === "forwarded" || name.startsWith("x-forwarded-")) delete headers[name];
+function proxy(req, res, apiPort, botOrigin) {
+  const headers = botOrigin ? botRequestHeaders(req.headers, botOrigin) : cleanHeaders(req.headers);
+  if (!botOrigin) {
+    for (const name of Object.keys(headers)) {
+      if (name === "forwarded" || name.startsWith("x-forwarded-")) delete headers[name];
+    }
   }
   // The API already trusts one proxy hop. Do not accept a client-supplied IP.
   if (req.socket.remoteAddress) headers["x-forwarded-for"] = req.socket.remoteAddress;
   const upstream = http.request({ hostname: "127.0.0.1", port: apiPort,
     path: req.url, method: req.method, headers }, (reply) => {
-    res.writeHead(reply.statusCode ?? 502, cleanHeaders(reply.headers));
+    res.writeHead(reply.statusCode ?? 502, botOrigin ? botResponseHeaders(reply.headers) : cleanHeaders(reply.headers));
     reply.on("error", () => res.destroy());
     reply.pipe(res);
   });
@@ -98,7 +101,7 @@ function representation(files, pathname, header) {
   return match;
 }
 
-export async function createBuiltPanel({ root, apiPort, measure }) {
+export async function createBuiltPanel({ root, apiPort, measure, botOrigin }) {
   const files = await fileMap(root);
   const index = files.get("/index.html");
   if (!index) throw new Error("Compiled panel index.html missing");
@@ -106,6 +109,23 @@ export async function createBuiltPanel({ root, apiPort, measure }) {
     const raw = req.url ?? "";
     if (!raw.startsWith("/") || raw.startsWith("//")) return end(res, 400, "Invalid path");
     const rawPath = raw.split("?", 1)[0];
+    if (botOrigin) {
+      res.setHeader("Referrer-Policy", "no-referrer");
+      res.setHeader("X-Robots-Tag", "noindex, nofollow");
+      res.setHeader("X-Content-Type-Options", "nosniff");
+      res.setHeader("X-Frame-Options", "DENY");
+      const route = botRoute(rawPath, req.method);
+      if (!route) return end(res, 404, "Not found");
+      if (route === "api") {
+        if (req.headers.origin && req.headers.origin !== botOrigin) return end(res, 403, "Forbidden");
+        if (req.method === "POST" && (req.headers["content-encoding"] ||
+            !/^application\/json(?:\s*;|$)/i.test(req.headers["content-type"] ?? ""))) {
+          return end(res, 415, "Expected JSON");
+        }
+        return proxy(req, res, apiPort, botOrigin);
+      }
+      if (route === "page") req.headers.accept = "text/html";
+    }
     if (rawPath === "/api" || rawPath.startsWith("/api/")) {
       measure?.(rawPath, res, req.method);
       return proxy(req, res, apiPort);
@@ -143,11 +163,17 @@ export async function createBuiltPanel({ root, apiPort, measure }) {
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  const [root, panelPort, apiPort] = process.argv.slice(2);
+  const [root, panelPort, apiPort, botPort, botOrigin] = process.argv.slice(2);
   try {
     const measure = process.env.SEABREEZE_LOCAL_TIMING === "1" ? localTimings() : undefined;
     const server = await createBuiltPanel({ root, apiPort: Number(apiPort), measure });
-    server.on("error", err => { console.error("Built panel failed:", err.code ?? "unknown"); process.exitCode = 1; });
+    if (botPort) {
+      if (!botOrigin || new URL(botOrigin).protocol !== "https:") throw new Error("Missing HTTPS origin");
+      const bot = await createBuiltPanel({ root, apiPort: Number(apiPort), botOrigin });
+      bot.on("error", err => { console.error("Bot portu açılmadı.", err.code); process.exit(1); });
+      bot.listen(Number(botPort), "127.0.0.1", () => console.log("WhatsApp üçün lokal port hazırdır — " + botPort));
+    }
+    server.on("error", err => { console.error("Built panel failed:", err.code ?? "unknown"); process.exit(1); });
     server.listen(Number(panelPort), "0.0.0.0", () => console.log("Compiled panel listening on " + panelPort));
   } catch { console.error("Compiled panel could not start"); process.exitCode = 1; }
 }

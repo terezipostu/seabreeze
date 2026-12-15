@@ -14,11 +14,13 @@ import './index.css';
 
 // Every request says which language the screen is in: the server words its errors and names in it.
 setLanguageGetter(getLang);
+// A signed form works without the panel session, offline cache or health probes.
+const botForm = location.pathname.startsWith(import.meta.env.BASE_URL + 'bot-form/');
 
 // The stand-in indicator port for automated screen checks: development build only.
 if (import.meta.env.DEV) void import('@/lib/scale-dev');
 // Preserve the existing production worker, but do not activate it in the initial local compiled-mode trial.
-if (import.meta.env.PROD && import.meta.env.VITE_SEABREEZE_LOCAL_BUILT !== '1') registerServiceWorker();
+if (!botForm && import.meta.env.PROD && import.meta.env.VITE_SEABREEZE_LOCAL_BUILT !== '1') registerServiceWorker();
 
 /** What this computer keeps is put back before the first screen, so a panel opened without connection starts signed in. A slow disk does not hold the page up for long. */
 const START_WAIT_MS = 3_000;
@@ -39,7 +41,7 @@ function render() {
 // Code preparation does not gate the first render or read any session data.
 const language = prepareLanguage();
 void language.then(prepareEntry).catch(() => undefined);
-void Promise.all([language, Promise.race([
+void Promise.all([language, botForm ? undefined : Promise.race([
   offline.start(queryClient).catch(() => undefined),
   new Promise((resolve) => setTimeout(resolve, START_WAIT_MS)),
 ])]).then(render).catch(() => {

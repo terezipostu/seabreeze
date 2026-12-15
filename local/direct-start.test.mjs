@@ -4,6 +4,7 @@ import { mkdtempSync, mkdirSync, cpSync, writeFileSync, rmSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { botSettings } from "./bot-gateway.mjs";
 
 // Simulate a Windows Explorer start without an npm/PowerShell profile.
 // No database, user .env, or package manager should be touched by these checks.
@@ -30,6 +31,37 @@ test("index setup does not look for pnpm or Vite", t => {
   const result = run("indexes");
   assert.equal(result.status, 0, result.stderr);
   assert.match(result.stdout, /indexes tested/);
+});
+
+test("the optional bot preflight checks local settings without starting the API or displaying secrets", t => {
+  const { write, run } = fixture(t);
+  const env = { SEABREEZE_BOT_PORT: "8787", SESSION_SECRET: "private-session".repeat(3),
+    DATABASE_URL: "private-database", WHATSAPP_PHONE_NUMBER_ID: "123456789012345",
+    WHATSAPP_VERIFY_TOKEN: "private-verify", WHATSAPP_APP_SECRET: "private-secret",
+    WHATSAPP_ACCESS_TOKEN: "private-access", PUBLIC_APP_URL: "https://bot.example.org/", LOCAL_STORAGE_DIR: "./local-data" };
+  const check = settings => botSettings(settings, 8080, 5173);
+  assert.equal(check({}), null);
+  assert.deepEqual(check(env), { port: 8787, origin: "https://bot.example.org" });
+  for (const url of ["http://bot.example.org", "https://user:pass@bot.example.org", "https://localhost",
+    "https://127.0.0.1", "https://bot.example.org/api/bot/webhook", "https://bot.example.org?token=a"]) {
+    assert.throws(() => check({ ...env, PUBLIC_APP_URL: url }), /PUBLIC_APP_URL/);
+  }
+  for (const port of ["8080", "5173", "0", "1.2"]) assert.throws(() => check({ ...env, SEABREEZE_BOT_PORT: port }));
+  assert.throws(() => check({ ...env, WHATSAPP_PHONE_NUMBER_ID: "+994000000000" }), /PHONE_NUMBER_ID/);
+  assert.throws(() => check({ ...env, PRIVATE_OBJECT_DIR: "unused" }), /PRIVATE_OBJECT_DIR/);
+  function probe(overrides) {
+    write(".env", Object.entries({ ...env, ...overrides }).map(([k, v]) => k + "=" + v).join("\n"));
+    const result = run("bot-check");
+    assert.doesNotMatch(result.stdout + result.stderr, /private-|123456789012345/);
+    return result;
+  }
+  const missing = probe({ WHATSAPP_VERIFY_TOKEN: "" });
+  assert.equal(missing.status, 1);
+  assert.match(missing.stderr, /WHATSAPP_VERIFY_TOKEN/);
+  const ready = probe({ PRIVATE_OBJECT_DIR: "" });
+  assert.equal(ready.status, 0, ready.stderr);
+  assert.ok(ready.stdout.includes("https://bot.example.org/api/bot/webhook"));
+  assert.ok(ready.stdout.includes("http://127.0.0.1:8787"));
 });
 
 test("a missing install is distinguished from an inaccessible pnpm command", t => {

@@ -5,7 +5,7 @@ Bu təlimat layihəni Windows kompüterdə, Supabase bazası ilə işə salmaq �
 ## Nə işləyir, nə işləmir
 
 - İşləyir: panel, giriş, çəki qeydləri, hesabatlar, Excel və başqa panel ekranları.
-- İşləmir: WhatsApp botu, 1C (daşınma) bağlantısı, botun şəkil və PDF saxlanması. Bunlar Replit-in açarlarına və fayl yaddaşına bağlıdır.
+- [WhatsApp botu və telefonda açılan sənədlər](docs/whatsapp/komputer.md) üçün ayrıca giriş və lokal yaddaş qurmaq mümkündür. 1C bağlantısı ayrıca sazlanır.
 - Verilənlər Replit-dən köçmür. Supabase bazası boş başlayır.
 
 ## 1. Bir dəfəlik hazırlıq

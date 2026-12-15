@@ -1,5 +1,5 @@
 /**
- * The ONE WhatsApp business number of the bot (+994 55 251 66 55). Its Meta id is kept in WHATSAPP_PHONE_NUMBER_ID.
+ * The active WhatsApp business number is selected by its Meta WHATSAPP_PHONE_NUMBER_ID.
  * When it is set: messages that arrive on any other business number are ignored, every message goes out from this number only,
  * and every stored contact is moved to it at start-up. In tests the id comes from WHATSAPP_TEST_MAIN_PHONE_ID (unset = not enforced).
  */

@@ -34,7 +34,8 @@ app.use(
         return {
           id: req.id,
           method: req.method,
-          url: req.url?.split("?")[0],
+          // A bot form or PDF URL contains a bearer capability in the path.
+          url: req.url?.split("?")[0]?.replace(/^(\/api\/bot\/(?:form|pdf))\/.*/i, "$1/[redacted]"),
         };
       },
       res(res) {
@@ -71,7 +72,12 @@ function unreadableBody(err: unknown): string | null {
 }
 
 const errorHandler: ErrorRequestHandler = (err, req, res, _next) => {
-  req.log?.error({ err }, "Unhandled error");
+  if (/^\/api\/bot\/(?:form|pdf|webhook)(?:[/?]|$)/i.test(req.originalUrl)) {
+    // JSON parser errors can contain the sender's entire request body.
+    req.log?.error({ event: "bot.http.error" }, "Bot request failed");
+  } else {
+    req.log?.error({ err }, "Unhandled error");
+  }
   if (res.headersSent) {
     res.end();
     return;
