@@ -40,9 +40,11 @@ import { validAmount } from "@/lib/record-lines";
 import { positiveInt } from "@/lib/url-state";
 import { dispatchProblem, type DispatchChoice } from "@/lib/record-dispatch";
 import { DispatchField, useDispatchLookup } from "@/components/sb/record-dispatch";
+import { requestAutofill, type FillResult } from "@/lib/request-autofill";
 import { RequestReference, useRegistrationReference } from "@/components/sb/request-reference";
 
 const lineSchema = z.object({
+  sourceTag: z.string().optional(),
   productName: z.string(),
   quantity: z.string(),
   unit: z.string(),
@@ -638,6 +640,30 @@ export default function RecordNew() {
 
   const unitOpts = meta.data?.units?.length ? meta.data.units : UNITS.map((u) => ({ key: u, label: L.unit(u) }));
 
+  function applyRequest(request: BotRequest): FillResult {
+    if (selectedAct && (selectedAct.cargoId !== request.dispatchCargoId ||
+        (dispatches.rows && !dispatches.rows.some(row => row.cargoId === selectedAct.cargoId)))) {
+      return { error: "wh.dispatch.closed" };
+    }
+    const plan = requestAutofill(request, form.getValues(), {
+      op, direction, units: unitOpts, available: k => show(k) && (!auto(k) || k === "unit"),
+    });
+    if ("error" in plan) return plan;
+    setFormError(null);
+    for (const [name, value] of Object.entries(plan.fields)) {
+      form.setValue(name as keyof typeof plan.fields, value, { shouldDirty: true, shouldValidate: true });
+      if (name === "plateNumber") setLookupPlate(value);
+    }
+    if (plan.rows) {
+      lines.replace(plan.rows);
+      form.clearErrors("lines");
+    }
+    return {
+      changed: !!plan.rows || Object.keys(plan.fields).length > 0,
+      checkUnits: plan.checkUnits, longNote: plan.longNote,
+    };
+  }
+
   return (
     <Page
       title={t("new.title")}
@@ -963,6 +989,8 @@ export default function RecordNew() {
               (source || selectedAct) && "lg:sticky lg:top-[62px] lg:self-start")}>
               {(source || selectedAct) && <RequestReference key={source ? "request-" + source.id : cargoId}
                 request={source ?? reference.data} compact={op === "scale"}
+                applyRequest={applyRequest} busy={saving || recovery?.kind === "previous"}
+                driverMissing={req("driverName") && !watch.driverName?.trim()}
                 failed={reference.isError || !online} onRetry={reference.refetch} />}
               {op === "scale" ? (
                 <section className="overflow-hidden rounded-lg border border-[#bad1ee] bg-[#f9fcff]" data-testid="panel-weight-console">

@@ -1,11 +1,12 @@
 import { warehouseCreatedActsScope, warehouseNumbering } from "./warehouse-acts";
 import { hasDeparture, openDispatches } from "./warehouse-dispatch";
-import { and, count, desc, eq, gte, ilike, inArray, lte, or, sql } from "drizzle-orm";
+import { and, count, desc, eq, gte, ilike, inArray, lte, notInArray, or, sql } from "drizzle-orm";
 import {
   db, botMediaTable, botNumbersTable, botOutboxTable, botRequestsTable, activityLogTable, warehouseCargoTable, type BotMediaRow, type BotOutboxRow, type BotRequestRow, type User,
 } from "@workspace/db";
 import { HttpError } from "./http-error";
 import { FIELD_ROLE_KIND, hasPermission } from "./permissions";
+import { isReleaseLike } from "./bot-document";
 import { botServices } from "./bot-intake";
 import { enqueueDecisionNotices, kickBotOutbox } from "./bot-outbox";
 import { bakuDayStart, bakuDayEnd, isValidDateString } from "./time";
@@ -13,6 +14,12 @@ import { bakuDayStart, bakuDayEnd, isValidDateString } from "./time";
 /** Leadership-facing lists present both release-act types as one ordinary act. */
 export function mergesLeadershipActs(role: User["role"] | undefined): boolean {
   return role === "manager" || role === "top_manager";
+}
+
+// Operators share a single label and filter, but keep the original request,
+// document and dispatch numbers. Only management uses the warehouse series.
+export function isRequestOperator(role: User["role"] | undefined): boolean {
+  return role === "op_1c" || role === "op_excel";
 }
 
 /** Apply the same scope to direct document and media access as to the list. */
@@ -88,10 +95,19 @@ function waitingForOf(row: BotRequestRow): "chief" | "leadership" | "final" | nu
   return open.length ? "leadership" : null;
 }
 function serializeRequest(row: BotRequestRow, media: Media[], notices: Notice[], actor?: User, viewNumber?: number) {
+  const { decidedByPhone: _phone, decidedByNumberId: _number, decidedByUserId: _user, ...rest } = row;
+  // Give both act types the same operator view. The stored note, internal
+  // approval sequence and notification history can disclose the workflow.
+  if (isRequestOperator(actor?.role) && isReleaseLike(row.requestType)) {
+    return {
+      ...rest, requestType: "release_act" as const, rawText: "", media: media.map(serializeBotMedia),
+      approvals: null, waitingFor: null, decidedByName: null, decidedAt: null, decidedVia: null,
+      managerNotice: null, requesterNotice: null,
+    };
+  }
   const privileged = actor?.role === "admin" || actor?.role === "super_admin";
   const restricted = row.centralRelated && !privileged;
   const privateDecision = restricted && (row.approvals ?? []).some(a => a.role === "central" && (a.step === 2 || a.hidden) && a.status !== "pending" && a.numberId === row.decidedByNumberId);
-  const { decidedByPhone: _phone, decidedByNumberId: _number, decidedByUserId: _user, ...rest } = row;
   return {
     // An internal approver (hidden) is never written to the panel: his decision lives only in the stored history.
     ...rest,
@@ -127,7 +143,7 @@ function registrationLink({ staffAct, cargoId, waiting }: Partial<RegistrationCo
 }
 
 /** Resolve the record form's read-only reference from either entry point. */
-export async function registrationRequest(input: { requestId: number } | { cargoId: number }) {
+export async function registrationRequest(input: { requestId: number } | { cargoId: number }, role: User["role"]) {
   const b = botRequestsTable, c = warehouseCargoTable;
   const [match] = await db.select({
     id: b.id, number: b.number, kind: b.kind, requestType: b.requestType, sourceKind: b.sourceKind,
@@ -143,6 +159,7 @@ export async function registrationRequest(input: { requestId: number } | { cargo
   const { cargoId, staffAct: _staffAct, waiting: _waiting, ...request } = match;
   return {
     ...request, ...(cargoId !== null ? { dispatchCargoId: cargoId } : {}),
+    requestType: isRequestOperator(role) && isReleaseLike(request.requestType) ? "release_act" as const : request.requestType,
     media: (await mediaOf([request.id])).map(serializeBotMedia),
     rawText: "", approvals: null, waitingFor: null, decidedAt: null, decidedByName: null,
     decidedVia: null, managerNotice: null, requesterNotice: null,
@@ -169,6 +186,7 @@ export async function listBotRequests(input: Filters & {
   const range = period(input), page = input.page ?? 1, pageSize = 20;
   const query = input.search ? pattern(input.search) : undefined;
   const mergeActs = mergesLeadershipActs(actor?.role);
+  const operator = isRequestOperator(actor?.role);
   const unifiedWarehouse = input.sourceKind === "warehouse" && mergeActs;
   const numbering = warehouseNumbering();
   // Document types are independent of their entry/exit direction and source.
@@ -184,7 +202,7 @@ export async function listBotRequests(input: Filters & {
         inArray(botRequestsTable.requestType, ["release_act", "leadership_act"]),
       ),
     )
-    : mergeActs && (input.requestType === "release_act" || input.requestType === "leadership_act")
+    : (mergeActs || operator) && (input.requestType === "release_act" || input.requestType === "leadership_act")
       ? inArray(botRequestsTable.requestType, ["release_act", "leadership_act"])
       : input.requestType ? eq(botRequestsTable.requestType, input.requestType)
       : input.sourceKind && input.kind ? eq(botRequestsTable.requestType, "regular") : undefined;
@@ -197,8 +215,10 @@ export async function listBotRequests(input: Filters & {
     range.from ? gte(botRequestsTable.createdAt, range.from) : undefined,
     range.to ? lte(botRequestsTable.createdAt, range.to) : undefined,
     query ? or(
-      // The note and every answer of the bot's questions are searchable on their own.
-      ilike(botRequestsTable.rawText, query), ilike(botRequestsTable.project, query), ilike(botRequestsTable.material, query),
+      // Exclude hidden notes from matches and totals as well as from the response.
+      and(operator ? notInArray(botRequestsTable.requestType, ["release_act", "leadership_act"]) : undefined,
+        ilike(botRequestsTable.rawText, query)),
+      ilike(botRequestsTable.project, query), ilike(botRequestsTable.material, query),
       ilike(botRequestsTable.plate, query), ilike(botRequestsTable.destination, query), ilike(botRequestsTable.purpose, query),
       ilike(sql`${botRequestsTable.sender}::text`, query),
       unifiedWarehouse ? ilike(sql`${numbering.viewNumber}::text`, query) : ilike(sql`${botRequestsTable.number}::text`, query),

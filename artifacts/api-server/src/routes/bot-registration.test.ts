@@ -16,6 +16,7 @@ process.env["SESSION_SECRET"] ??= randomBytes(24).toString("hex");
 const { db, pool, usersTable, botRequestsTable, botMediaTable, recordsTable,
   warehouseCargoTable, warehouseCargoRecordsTable } = await import("@workspace/db");
 const { openDispatches } = await import("../lib/warehouse-dispatch");
+const { renderDocumentPdf } = await import("../lib/bot-pdf");
 const { default: app } = await import("../app");
 
 const roles = ["op_excel", "op_1c", "admin", "manager", "chief_storekeeper"] as const;
@@ -37,6 +38,14 @@ const approved = {
   purpose: "Satış", destination: "Bakı",
 };
 const act = { ...approved, document, requestType: "release_act" as const, centralRelated: true };
+const leadership = {
+  ...act, requestType: "leadership_act" as const, rawText: "Rəhbərliyin buraxılış aktı",
+  decidedByName: "private leadership", decidedByNumberId: 9,
+  approvals: [
+    { role: "central" as const, step: 1, numberId: 8, name: "private approval", phone: "private", status: "approved" as const, decidedAt: null },
+    { role: "central" as const, step: 2, numberId: 9, name: "private leadership", phone: "private", status: "approved" as const, decidedAt: null, hidden: true },
+  ],
+};
 const ids = new Map<number, number>();
 const byRequest = (number: number) => `/${ids.get(number)}/registration`;
 let cargoId: number;
@@ -50,11 +59,11 @@ before(async () => {
     { ...approved, number: 201, kind: "entry" }, { ...approved, number: 202 },
     { ...approved, number: 203, kind: "entry", requestType: "declaration", document, documentNumber: 53 },
     { ...act, number: 204, documentNumber: 54 }, // An external sender merely naming the warehouse.
-    { ...act, number: 205, requestType: "leadership_act", documentNumber: 55, approvals: [
-      { role: "central", step: 1, numberId: 8, name: "private approval", phone: "private", status: "approved", decidedAt: null },
-    ] },
+    { ...leadership, number: 205, documentNumber: 55 },
     { ...approved, number: 206, status: "pending" }, { ...approved, number: 207, status: "cancelled" },
     { ...act, number: 208, approvalStage: "preliminary" },
+    { ...leadership, number: 210, documentNumber: 60, status: "pending" },
+    { ...leadership, number: 211, documentNumber: 61, status: "cancelled" },
   ]).returning();
   for (const row of rows) ids.set(row.number, row.id);
   await db.transaction(tx => openDispatches(tx));
@@ -120,6 +129,62 @@ test("both routes enforce creation permissions and reject missing, non-final and
   for (const id of ["no", "-1", "0", "2147483648"]) await call(`/${id}/registration`, "op_1c", 400);
 });
 
+test("operators see a single act filter and no internal text or decision trail, without changing numbers or admin views", async () => {
+  const plain = "?status=approved&requestType=release_act";
+  const special = "?status=approved&requestType=leadership_act";
+  const search = "?status=approved&search=" + encodeURIComponent("Rəhbərliyin");
+  for (const role of ["op_excel", "op_1c"] as const) {
+    const combined = await call(plain, role);
+    assert.equal(combined.total, 3);
+    assert.deepEqual(await call(special, role), combined);
+    assert.equal((await call(search, role)).total, 0);
+    assert.equal((await call("?status=approved&search=private", role)).total, 3); // Regular requests and declaration.
+    assert.equal((await call(plain + "&search=Armatur", role)).total, 3);
+    for (const query of [plain, "?status=approved&requestType=warehouse", "?status=pending&kind=exit", "?status=cancelled"]) {
+      const page = await call(query, role);
+      const acts = page.items.filter((r: { documentNumber: number | null }) => r.documentNumber !== null);
+      assert.ok(acts.length);
+      for (const r of acts) {
+        assert.equal(r.requestType, "release_act");
+        assert.equal(r.documentNumber, r.number - 150);
+        assert.equal(r.approvals, null);
+        assert.equal(r.waitingFor, null);
+        assert.equal(r.decidedByName, null);
+        assert.equal(r.rawText, "");
+        assert.doesNotMatch(JSON.stringify(r), /leadership|Rəhbərliyin|private/);
+      }
+    }
+    for (const path of [byRequest(205), byCargo()]) {
+      const r = await call(path, role);
+      assert.deepEqual([r.requestType, r.number, r.documentNumber, r.dispatchCargoId], ["release_act", 205, 55, cargoId]);
+    }
+  }
+  const admin = await call(special, "admin");
+  assert.equal(admin.total, 1);
+  assert.equal(admin.items[0].requestType, "leadership_act");
+  assert.equal(admin.items[0].approvals.length, 2);
+  assert.equal((await call(search, "admin")).total, 1);
+  assert.equal((await call(byCargo(), "admin")).requestType, "leadership_act");
+});
+
+test("both operator PDF routes use the ordinary rendering and original number", async () => {
+  const [row] = await db.select().from(botRequestsTable).where(eq(botRequestsTable.id, ids.get(205)!));
+  assert.equal(row!.requestType, "leadership_act");
+  const expected = await renderDocumentPdf(row!, "release_act", row!.document!, { hideInternalApproval: true });
+  const path = `/${row!.id}/pdf`;
+  for (const role of ["op_excel", "op_1c"] as const) {
+    const payload = await call(path + "-data", role);
+    assert.equal(payload.name, "Buraxilis-akti-55.pdf");
+    assert.equal(payload.base64, expected.toString("base64"));
+    const pdf = await fetch(`${base}/bot/requests${path}`, { headers: { cookie: cookies.get(role)! } });
+    assert.equal(pdf.status, 200);
+    assert.equal(pdf.headers.get("content-disposition"), 'attachment; filename="Buraxilis-akti-55.pdf"');
+    assert.deepEqual(Buffer.from(await pdf.arrayBuffer()), expected);
+    await call(path + "-data?scope=warehouse", role, 403);
+  }
+  assert.equal((await call(path + "-data", "admin")).name, "Rehberliyin-buraxilis-akti-55.pdf");
+});
+
 test("both links resolve one waiting dispatch, close across roles on departure and reopen on cancellation", async () => {
   const ref = await call(byRequest(205));
   assert.equal(ref.dispatchCargoId, cargoId);
@@ -134,6 +199,6 @@ test("both links resolve one waiting dispatch, close across roles on departure a
   assert.equal(closed.registrationBlocked, true);
   assert.equal(closed.dispatchCargoId, undefined);
   await db.update(recordsTable).set({ status: "cancelled" }).where(eq(recordsTable.id, record!.id));
-  assert.deepEqual(await call(byRequest(205), "admin"), ref);
+  assert.deepEqual(await call(byRequest(205), "admin"), { ...ref, requestType: "leadership_act" });
   assert.equal((await listed(205)).registrationBlocked, undefined);
 });
