@@ -1,4 +1,4 @@
-import { t } from "@/i18n";
+import { t, tk } from "@/i18n";
 export { fmtD, fmtDT, fmtTime, fromLocalInput, toLocalInput } from "./baku-time";
 
 export function fmtNum(n: number | null | undefined): string {
@@ -12,6 +12,15 @@ export function fmtKg(n: number | null | undefined): string {
   const [whole, frac] = (Math.round(n * 1000) / 1000).toString().split(".");
   const grouped = whole!.replace(/\B(?=(\d{3})+(?!\d))/g, "\u00a0");
   return frac ? `${grouped},${frac}` : grouped;
+}
+
+/** Only totals with the same unit are comparable. Keep source labels on imported lines. */
+export function fmtQuantities(quantities: Record<string, number>) {
+  return Object.entries(quantities).map(([key, value]) => {
+    const unit = key === "none" ? t("hl.noUnit") : key.startsWith("text:") ? key.slice(5) : tk("unit", key);
+    const amount = value > 0 && value < 0.001 ? "<0,001" : fmtKg(value);
+    return amount + "\u00a0" + unit;
+  }).join(" · ");
 }
 
 /** One kilogram is 0.001 t. Do not round a positive load down to a displayed zero. */

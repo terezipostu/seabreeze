@@ -84,5 +84,6 @@ export type ConstructionGroup = ConstructionFigures & {
   documents?: number;
   project: number;
   operation: string;
-  materials: (ConstructionWeights & { name: string })[];
+  // Keys are the stored units (pcs, m, m3, etc.). Never add different units.
+  materials: (ConstructionWeights & { name: string; quantities?: Record<string, number> })[];
 };

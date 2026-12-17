@@ -87,3 +87,31 @@ test("Armatur shows both document origins by default, with no duplication after 
     }
   }
 });
+
+test("Skyline retains quantity-only tickets, separate units and decimals without adding tons or trips", () => {
+  const ticket = { project: 15, operation: "invoice", entries: 1, exits: 0, documents: 1, onSite: 0, scaleKg: 0, documentKg: 0 };
+  const line = { name: "Şnek", scaleKg: 0, documentKg: 0 };
+  const data = [
+    { ...ticket, materials: [{ ...line, quantities: { m: 10 } }] },
+    { ...ticket, materials: [
+      { ...line, quantities: { pcs: 10, m: 1.25 } },
+      { ...line, name: "Beton", documentKg: 500, quantities: { m3: 2.5 } },
+    ], documentKg: 500 },
+  ];
+  const single = summarize(data.slice(0, 1), NO_FILTERS);
+  assert.equal(single.active[0]?.name, "Skyline");
+  assert.deepEqual(single.active[0]?.quantities, { m: 10 });
+  assert.equal(single.total.documentKg, 0);
+  const all = summarize(data, NO_FILTERS);
+  assert.deepEqual(all.active[0]?.quantities, { m: 11.25, pcs: 10, m3: 2.5 });
+  assert.equal(all.total.documentKg, 500);
+  assert.equal(all.total.entries, 2);
+  assert.equal(all.total.documents, 2);
+  const only = summarize(data, { ...NO_FILTERS, projects: ["15"], materials: ["Şnek"] });
+  assert.equal(only.total.documentKg, 0);
+  assert.deepEqual(only.total.quantities, { m: 11.25, pcs: 10 });
+  assert.deepEqual(only.materials[0]?.quantities, only.active[0]?.quantities);
+  assert.deepEqual(only.breakdown, all.breakdown);
+  assert.deepEqual(summarize(data, { ...NO_FILTERS, operations: ["scale"] }).total.quantities, {});
+  assert.deepEqual(summarize(data, { ...NO_FILTERS, projects: ["1"] }).total.quantities, {});
+});

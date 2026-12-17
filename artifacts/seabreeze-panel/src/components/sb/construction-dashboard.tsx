@@ -7,7 +7,7 @@ import { t } from "@/i18n";
 import { useDashboardEnabled } from "@/lib/auth";
 import { constructionQuery } from "@/lib/department-queries";
 import { NO_FILTERS, summarize, projects, toggleMaterial, weightOf, type Figures, type Project, type WeightKey, type Filters, type Material } from "@/lib/construction";
-import { fmtKg, fmtTon, fmtNum } from "@/lib/format";
+import { fmtKg, fmtTon, fmtNum, fmtQuantities } from "@/lib/format";
 import { liveInterval } from "@/lib/live-updates";
 import { OP_TYPES_SELECTABLE, useLabels } from "@/lib/meta";
 import { useDashboardFigures } from "@/lib/panel-performance";
@@ -102,6 +102,7 @@ function ProjectsTable({ data, badge, open, all, setAll, catalog, reset }: {
             }}>{label}<Icon size={12} aria-hidden /></button>
           </th>;
         })}
+        <th className="sc-amount">{t("rec.quantity")}</th>
         <th aria-hidden />
       </tr></thead>
       <tbody>{shown.map(p => <tr key={p.id} onClick={() => open(p.id)}>
@@ -111,6 +112,7 @@ function ProjectsTable({ data, badge, open, all, setAll, catalog, reset }: {
         <td><span className={p.onSite ? "sc-on" : "sc-off"}>{fmtNum(p.onSite)}</span></td>
         <td title={fmtKg(p.scaleKg)}><div><Track value={p.scaleKg} max={max} />{fmtTon(p.scaleKg)}</div></td>
         <td title={fmtKg(p.documentKg)}>{fmtTon(p.documentKg)}</td>
+        <td className="sc-amount" data-label={t("rec.quantity")}>{fmtQuantities(p.quantities) || "—"}</td>
         <td><ChevronRight size={13} aria-hidden /></td>
       </tr>)}</tbody>
     </table></div> : <div className="sc-empty">
@@ -160,13 +162,20 @@ function Materials({ items, total, badge, selected, select }: {
       <WeightSwitch value={key} onChange={k => { set(k); setPosition(0); }} />
     </Heading>
     <div className="sc-goods" style={{ "--count": shown.length } as React.CSSProperties}>
-      {shown.map(m => <button key={m.name} type="button" aria-pressed={selected.includes(m.name)} onClick={() => select(m.name)}>
-        <span><b>{m.name || t("construction.missing")}</b>
-          <em>{weightOf(total, key) ? fmtKg(Math.round(1000 * weightOf(m, key) / weightOf(total, key)) / 10) + "%" : "—"}</em></span>
-        <strong>{fmtTon(weightOf(m, key))} <small>{t("common.ton")}</small></strong>
-        <Track value={weightOf(m, key)} max={weightOf(total, key)} />
-        <small>{t("construction.trips", m)}</small>
-      </button>)}
+      {shown.map(m => {
+        const quantity = key === "total" ? fmtQuantities(m.quantities) : "";
+        const quantityOnly = !!quantity && !weightOf(m, key);
+        return <button key={m.name} type="button" aria-pressed={selected.includes(m.name)} onClick={() => select(m.name)}>
+          <span><b>{m.name || t("construction.missing")}</b>
+            {!quantityOnly && <em>{weightOf(total, key) ? fmtKg(Math.round(1000 * weightOf(m, key) / weightOf(total, key)) / 10) + "%" : "—"}</em>}</span>
+          {quantityOnly ? <strong>{quantity}</strong> : <>
+            <strong>{fmtTon(weightOf(m, key))} <small>{t("common.ton")}</small></strong>
+            <Track value={weightOf(m, key)} max={weightOf(total, key)} />
+            {quantity && <b className="text-sm">{quantity}</b>}
+          </>}
+          <small>{t("construction.trips", { entries: m.entries, exits: m.exits })}</small>
+        </button>;
+      })}
     </div>
     {(items.length > pageSize || remainder > 0.5) && <div className="sc-foot">
       <span>{remainder > 0.5 && `${t("construction.mixed")} · ${fmtTon(remainder)} ${t("common.ton")}`}</span>

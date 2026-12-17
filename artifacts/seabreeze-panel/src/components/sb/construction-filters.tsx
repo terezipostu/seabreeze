@@ -4,7 +4,7 @@ import { useMemo, useState } from "react";
 import { ChevronDown, ChevronLeft, ChevronRight } from "lucide-react";
 import type { ConstructionGroup } from "@workspace/scale";
 import { t } from "@/i18n";
-import { fmtNum, fmtTon } from "@/lib/format";
+import { fmtNum, fmtTon, fmtQuantities } from "@/lib/format";
 import { searchChoices, NO_FILTERS, projects, summarize, type Filters } from "@/lib/construction";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { SearchField } from "./search-field";
@@ -82,6 +82,7 @@ export function ProjectDialog({ view, rows, filters, period, onChange, onSelect 
   }
   const next = { ...(view.catalog ? NO_FILTERS : filters), projects: [String(view.id)] };
   const { total, materials, items } = summarize(rows, next);
+  const quantity = fmtQuantities(total.quantities);
   const labels = [t("shift.entries"), t("shift.exits"), t("dash.scaleTon"), t("dash.docTon")];
   const weights = [fmtNum(total.entries), fmtNum(total.exits), fmtTon(total.scaleKg), fmtTon(total.documentKg)];
   return <Modal open wide title={items[0]!.name} description={`SeaBreeze Construction · № ${view.id} · ${period} · ${t("construction.sum")} ${fmtTon(total.scaleKg + total.documentKg)} ${t("common.ton")} · ${t("construction.docs", { n: fmtNum(total.documents) })}`} onClose={close}>
@@ -92,10 +93,13 @@ export function ProjectDialog({ view, rows, filters, period, onChange, onSelect 
           <strong className="block text-xl">{weights[i]} {i > 1 && t("common.ton")}</strong>
         </div>)}
       </div>
+      {quantity && <div className="mt-2 break-words text-sm">{t("rec.quantity")} <b>{quantity}</b></div>}
       <h3 className="mb-1 mt-4 text-sm font-semibold">{t("construction.materials")}</h3>
       {materials.map(m => <div key={m.name} className="flex flex-wrap justify-between gap-2 border-b py-2 text-[13px]">
-        <b>{m.name || t("construction.missing")}</b>
-        <span>{t("construction.trips", m)} · {t("ws.scale")} {fmtTon(m.scaleKg)} {t("common.ton")} · {t("ws.document")} {fmtTon(m.documentKg)} {t("common.ton")}</span>
+        <b className="min-w-0 break-words">{m.name || t("construction.missing")}
+          <span className="ml-2 text-[#1264c8]">{fmtQuantities(m.quantities)}</span>
+        </b>
+        <span>{t("construction.trips", { entries: m.entries, exits: m.exits })} · {t("ws.scale")} {fmtTon(m.scaleKg)} {t("common.ton")} · {t("ws.document")} {fmtTon(m.documentKg)} {t("common.ton")}</span>
       </div>)}
       {!materials.length && <p className="py-2 text-sm">{t("construction.empty")}</p>}
     </div>

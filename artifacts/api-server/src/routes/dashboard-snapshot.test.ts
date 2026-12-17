@@ -495,9 +495,9 @@ test("construction dashboard scopes every figure and counts a mixed ticket only 
     { ...base, projectName: "CaspiMayr", origin: "historical_excel", exitAt: entryAt },
   ]).returning();
   await db.insert(recordLinesTable).values([
-    { recordId: mixed!.id, productName: "Beton", documentWeightKg: 300 },
-    { recordId: mixed!.id, productName: "Qum", documentWeightKg: 700 },
-    { recordId: mixed!.id, productName: "Qum", documentWeightKg: 100 },
+    { recordId: mixed!.id, productName: "Beton", documentWeightKg: 300, quantity: 1.25, unit: "m3" },
+    { recordId: mixed!.id, productName: "Qum", documentWeightKg: 700, quantity: 7, unit: "sack" },
+    { recordId: mixed!.id, productName: "Qum", documentWeightKg: 100, quantity: 1, unit: "sack" },
     { recordId: linked!.id, productName: "A" },
     { recordId: linked!.id, productName: "B" },
   ]);
@@ -512,12 +512,39 @@ test("construction dashboard scopes every figure and counts a mixed ticket only 
     [63, 1, 0, 1, 900, 0],
   ]);
   assert.deepEqual(data.rows[2]!.materials.map(m => [m.name, m.documentKg]), [["Beton", 300], ["Qum", 800]]);
+  assert.deepEqual(data.rows[2]!.materials.map(m => m.quantities), [{ m3: 1.25 }, { sack: 8 }]);
   assert.deepEqual(data.rows[4]!.materials.map(m => m.scaleKg), [0, 0]);
   assert.equal((await get(path, "")).status, 401);
   for (const account of ["root", "first", "store"] as const) {
     assert.equal((await get(path, cookies.get(account)!)).status, 403);
   }
   assert.equal((await get("/dashboard/construction?dateFrom=2025-03-09&dateTo=2025-03-08", cookies.get("boss")!)).status, 400);
+});
+
+test("both leadership views preserve Skyline units without multiplying visits or counting earlier loads", async () => {
+  const day = "2025-03-10";
+  const when = new Date(day + "T09:00:00+04:00");
+  const ticket = { operationType: "invoice" as const, projectName: "Skyline", createdById: ids.get("excel")!,
+    plateNumber: "QTY", entryAt: when, exitAt: when };
+  const [current, cancelled, previous] = await db.insert(recordsTable).values([
+    ticket, { ...ticket, status: "cancelled" }, { ...ticket, entryAt: new Date("2025-03-09T23:58:00+04:00") },
+  ]).returning();
+  const line = { productName: "Şnek", recordId: current!.id };
+  await db.insert(recordLinesTable).values([
+    { ...line, quantity: 6, unit: "pcs" }, { ...line, quantity: 4, unit: "pcs" },
+    { ...line, quantity: 2.5, unit: "m" },
+    { ...line, recordId: cancelled!.id, quantity: 90, unit: "pcs" },
+    { ...line, recordId: previous!.id, quantity: 80, unit: "m" },
+  ]);
+  const path = "/dashboard/construction?dateFrom=" + day + "&dateTo=" + day;
+  for (const account of ["boss", "director"] as const) {
+    const result = await compare(path, account) as { rows: import("@workspace/scale").ConstructionGroup[] };
+    const groups = result.rows.filter(row => row.project === 15);
+    assert.equal(groups.length, 1);
+    const row = groups[0]!;
+    assert.deepEqual([row.entries, row.exits, row.documents, row.scaleKg, row.documentKg], [1, 2, 1, 0, 0]);
+    assert.deepEqual(row.materials, [{ name: "Şnek", scaleKg: 0, documentKg: 0, quantities: { pcs: 10, m: 2.5 } }]);
+  }
 });
 
 test("leadership home resolves old spellings once while both scale reports include every project", async () => {
@@ -599,6 +626,7 @@ test("operator posts a short project name and both leadership accounts read the 
       rows: import("@workspace/scale").ConstructionGroup[];
     };
     assert.deepEqual(rows.filter(g => g.entries).map(g => [g.project, g.entries]), [[2, 2], [33, 1]]);
+    assert.deepEqual(rows.filter(g => g.entries).map(g => g.materials[0]?.quantities), [{ m: 600 }, { m: 300 }]);
     const report = await get("/reports/scale?kind=project&operationType=invoice&" + dates, cookies.get(account)!);
     const byProject = GetScaleReportResponse.parse(report.body);
     assert.equal(byProject.totals.records, 4);

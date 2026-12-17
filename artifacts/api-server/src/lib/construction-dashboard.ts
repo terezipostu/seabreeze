@@ -51,6 +51,17 @@ export function constructionQuery(dateFrom: string, dateTo: string) {
       select *, array_agg(material) over (partition by ticket order by material
         rows between unbounded preceding and unbounded following) as labels
       from goods
+    ), per_unit as (
+      -- One loads row per ticket and material. Aggregate the original lines
+      -- separately so mixed units never multiply entries or ticket weights.
+      select l.project, l.operation, l.labels, l.material, a.unit_key, sum(a.quantity::numeric) as amount
+      from allocated a
+      join loads l on l.ticket = a.ticket and l.material = coalesce(a.name, '')
+      where a.in_period and a.quantity >= 0 and a.quantity < 'Infinity'::float8
+      group by l.project, l.operation, l.labels, l.material, a.unit_key
+    ), amounts as (
+      select project, operation, labels, material, json_object_agg(unit_key, amount order by unit_key) as quantities
+      from per_unit group by project, operation, labels, material
     ), parts as (
       select project, operation, labels, material,
         count(*) filter (where entered) as entries, count(*) filter (where exited) as exits,
@@ -62,9 +73,11 @@ export function constructionQuery(dateFrom: string, dateTo: string) {
     )
     select project, operation, max(entries)::int as entries, max(exits)::int as exits,
       max(onsite)::int as "onSite", max(documents)::int as documents, max(whole_scale)::float as "scaleKg", max(whole_document)::float as "documentKg",
-      json_agg(json_build_object('name', material, 'scaleKg', part_scale, 'documentKg', part_document)
+      json_agg(json_build_object('name', material, 'scaleKg', part_scale, 'documentKg', part_document,
+        'quantities', coalesce(quantities, '{}'::json))
         order by material) as materials
-    from parts group by project, operation, labels order by project, operation, labels
+    from parts left join amounts using (project, operation, labels, material)
+    group by project, operation, labels order by project, operation, labels
   `);
   return combine([groups], rows => ({ rows }));
 }

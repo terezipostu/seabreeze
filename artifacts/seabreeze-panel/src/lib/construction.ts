@@ -7,8 +7,15 @@ export const NO_FILTERS: Filters = { projects: [], materials: [], operations: []
 export const projects = CONSTRUCTION_PROJECTS.map((name, i) => ({ name, id: i + 1 }));
 export type Project = typeof projects[number] & Figures;
 export type Material = Figures & { name: string };
-export type Figures = ConstructionFigures & { documents: number };
-const zero = (): Figures => ({ documents: 0, entries: 0, exits: 0, onSite: 0, scaleKg: 0, documentKg: 0 });
+export type Figures = ConstructionFigures & { documents: number; quantities: Record<string, number> };
+const zero = (): Figures => ({ documents: 0, entries: 0, exits: 0, onSite: 0, scaleKg: 0, documentKg: 0, quantities: {} });
+
+function addQuantities(target: Figures, quantities?: Figures["quantities"]) {
+  if (!quantities) return;
+  for (const [unit, value] of Object.entries(quantities)) {
+    target.quantities[unit] = (target.quantities[unit] ?? 0) + value;
+  }
+}
 
 export function toggleMaterial(selected: string[], name: string) {
   return selected.includes(name) ? selected.filter(item => item !== name) : [...selected, name];
@@ -44,8 +51,12 @@ export function summarize(rows: ConstructionGroup[], filters: Filters) {
     for (const part of group.materials) {
       const item = byMaterial.get(part.name) ?? { name: part.name, ...zero() };
       add(item, { ...group, ...part });
+      addQuantities(item, part.quantities);
+      addQuantities(materialTotal, part.quantities);
       byMaterial.set(part.name, item);
       if (materials.size && !materials.has(part.name)) continue;
+      addQuantities(project, part.quantities);
+      addQuantities(total, part.quantities);
       matched++;
       figures.scaleKg += part.scaleKg;
       figures.documentKg += part.documentKg;
@@ -57,7 +68,7 @@ export function summarize(rows: ConstructionGroup[], filters: Filters) {
     add(project, values);
   }
   const items = byProject.filter(visible);
-  const active = items.filter(p => p.entries || p.exits || p.onSite || p.scaleKg || p.documentKg);
+  const active = items.filter(p => p.entries || p.exits || p.onSite || p.scaleKg || p.documentKg || Object.keys(p.quantities).length);
   const cards = [...byMaterial.values()];
   return {
     total, items, active,
