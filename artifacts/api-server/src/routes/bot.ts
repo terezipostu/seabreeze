@@ -14,7 +14,7 @@ import { hasPermission } from "../lib/permissions";
 import { renderDocumentPdf } from "../lib/bot-pdf";
 import { requireAuth, requirePermission } from "../lib/auth";
 import { listBotNumbers, saveBotNumber } from "../lib/bot-registry";
-import { countBotRequests, decideBotRequest, listBotArchive, listBotRequests, listMyRequests, loadBotMedia, mergesLeadershipActs, isWarehouseCreatedAct, warehouseViewNumber } from "../lib/bot-records";
+import { countBotRequests, decideBotRequest, listBotArchive, listBotRequests, listMyRequests, loadBotMedia, mergesLeadershipActs, isWarehouseCreatedAct, registrationRequest, warehouseViewNumber } from "../lib/bot-records";
 import { botServices } from "../lib/bot-intake";
 import { HttpError } from "../lib/http-error";
 
@@ -50,6 +50,24 @@ router.get("/bot/requests", requirePermission("bot.requests.view"), async (req, 
 router.get("/bot/requests/count", requirePermission("bot.requests.view"), async (_req, res): Promise<void> => {
   res.json(CountBotRequestsResponse.parse(await countBotRequests()));
 });
+router.get(
+  ["/bot/requests/:id/registration", "/bot/requests/by-cargo/:cargoId/registration"],
+  requirePermission("bot.requests.view"), requirePermission("cargo.view"),
+  requirePermission("records.create.other", "records.create.scale"),
+  async (req, res): Promise<void> => {
+    res.setHeader("Cache-Control", "private, no-store");
+    const { id, cargoId } = req.params;
+    const params = GetBotRequestPdfParams.safeParse({ id: cargoId ?? id });
+    if (!params.success || params.data.id <= 0 || params.data.id > 2147483647) {
+      res.status(400).json({ error: "Müraciət düzgün deyil" });
+      return;
+    }
+    try {
+      const source = cargoId !== undefined ? { cargoId: params.data.id } : { requestId: params.data.id };
+      res.json(ListBotRequestsResponse.shape.items.element.parse(await registrationRequest(source)));
+    } catch (err) { sendError(res, err); }
+  },
+);
 router.get("/my/requests", requirePermission("myrequests.view"), async (req, res): Promise<void> => {
   const query = ListMyRequestsQueryParams.safeParse(req.query);
   if (!query.success) { res.status(400).json({ error: "Süzgəc düzgün deyil" }); return; }

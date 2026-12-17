@@ -39,11 +39,6 @@ export const hasDeparture = sql<boolean>`exists (
   where l.cargo_id = warehouse_cargo.id and r.status <> 'cancelled' and r.direction = 'out'
 )`;
 
-export function waitingDispatchId() {
-  return sql<number | null>`(select warehouse_cargo.id from warehouse_cargo
-    where dispatch_request_id = bot_requests.id and not ${hasDeparture})`;
-}
-
 export const actPlate = sql<string | null>`coalesce(nullif(btrim(${b.document}->>'plate'), ''), nullif(btrim(${b.plate}), ''))`;
 export const actItems = sql<BotDocument["items"] | null>`${b.document}->'items'`;
 

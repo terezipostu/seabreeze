@@ -3452,6 +3452,8 @@ export interface BotNotice {
 export interface BotRequest {
   /** Waiting outgoing cargo for a staff act that the caller can register */
   dispatchCargoId?: number;
+  /** Staff release act without an open outgoing cargo */
+  registrationBlocked?: boolean;
   id: number;
   number: number;
   /** The direction: Əraziyə giriş / Ərazidən çıxış (also for the two document types) */

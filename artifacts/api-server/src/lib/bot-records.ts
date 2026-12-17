@@ -1,8 +1,8 @@
 import { warehouseCreatedActsScope, warehouseNumbering } from "./warehouse-acts";
-import { openDispatches, waitingDispatchId } from "./warehouse-dispatch";
+import { hasDeparture, openDispatches } from "./warehouse-dispatch";
 import { and, count, desc, eq, gte, ilike, inArray, lte, or, sql } from "drizzle-orm";
 import {
-  db, botMediaTable, botNumbersTable, botOutboxTable, botRequestsTable, activityLogTable, type BotMediaRow, type BotOutboxRow, type BotRequestRow, type User,
+  db, botMediaTable, botNumbersTable, botOutboxTable, botRequestsTable, activityLogTable, warehouseCargoTable, type BotMediaRow, type BotOutboxRow, type BotRequestRow, type User,
 } from "@workspace/db";
 import { HttpError } from "./http-error";
 import { FIELD_ROLE_KIND, hasPermission } from "./permissions";
@@ -112,6 +112,43 @@ const noticesOf = async (ids: number[]): Promise<Notice[]> => ids.length
 const mediaOf = async (ids: number[]): Promise<Media[]> => ids.length
   ? db.select(mediaFields).from(botMediaTable).where(inArray(botMediaTable.requestId, ids)).orderBy(botMediaTable.id)
   : [];
+
+// Keep the cargo join even for a direct request ID. Neither a departed act
+// nor a staff act missing its required link may become an ordinary request.
+const registrationColumns = {
+  staffAct: sql<boolean>`coalesce(${warehouseCreatedActsScope()}, false)`,
+  cargoId: warehouseCargoTable.id,
+  waiting: sql<boolean>`coalesce(${warehouseCargoTable.direction} = 'outgoing' and not ${hasDeparture}, false)`,
+};
+type RegistrationColumns = { staffAct: boolean; cargoId: number | null; waiting: boolean };
+function registrationLink({ staffAct, cargoId, waiting }: Partial<RegistrationColumns>): { dispatchCargoId?: number; registrationBlocked?: true } {
+  if (!staffAct && cargoId == null) return {};
+  return staffAct && cargoId != null && waiting ? { dispatchCargoId: cargoId } : { registrationBlocked: true };
+}
+
+/** Resolve the record form's read-only reference from either entry point. */
+export async function registrationRequest(input: { requestId: number } | { cargoId: number }) {
+  const b = botRequestsTable, c = warehouseCargoTable;
+  const [match] = await db.select({
+    id: b.id, number: b.number, kind: b.kind, requestType: b.requestType, sourceKind: b.sourceKind,
+    status: b.status, approvalStage: b.approvalStage, createdAt: b.createdAt, sender: b.sender,
+    project: b.project, material: b.material, destination: b.destination, purpose: b.purpose,
+    plate: b.plate, document: b.document, documentNumber: b.documentNumber,
+    ...registrationColumns,
+  }).from(b).leftJoin(c, eq(c.dispatchRequestId, b.id)).where(and(
+    "cargoId" in input ? eq(c.id, input.cargoId) : eq(b.id, input.requestId),
+    eq(b.approvalStage, "final"), eq(b.status, "approved"),
+  )).limit(1);
+  if (!match || registrationLink(match).registrationBlocked) throw new HttpError(404, "Qeyd üçün uyğun müraciət tapılmadı");
+  const { cargoId, staffAct: _staffAct, waiting: _waiting, ...request } = match;
+  return {
+    ...request, ...(cargoId !== null ? { dispatchCargoId: cargoId } : {}),
+    media: (await mediaOf([request.id])).map(serializeBotMedia),
+    rawText: "", approvals: null, waitingFor: null, decidedAt: null, decidedByName: null,
+    decidedVia: null, managerNotice: null, requesterNotice: null,
+  };
+}
+
 type Filters = { search?: string; dateFrom?: string; dateTo?: string; page?: number };
 function period(input: Filters) {
   for (const date of [input.dateFrom, input.dateTo]) {
@@ -170,13 +207,17 @@ export async function listBotRequests(input: Filters & {
   );
   // Two bounded read waves: page + total, then media + notices for that page.
   // Do not change the visibility predicates, numbering or serialization.
-  const showDispatch = input.status === "approved" && actor &&
+  const showDispatch = input.status === "approved" && actor && hasPermission(actor, "cargo.view") &&
     (hasPermission(actor, "records.create.other") || hasPermission(actor, "records.create.scale"));
-  const loadPage = async (): Promise<{ row: BotRequestRow; viewNumber?: number; dispatchCargoId?: number | null }[]> => unifiedWarehouse
+  const loadPage = async (): Promise<({ row: BotRequestRow; viewNumber?: number } & Partial<RegistrationColumns>)[]> => unifiedWarehouse
     ? await db.select({ row: botRequestsTable, viewNumber: numbering.viewNumber }).from(botRequestsTable)
         .innerJoin(numbering, eq(numbering.requestId, botRequestsTable.id)).where(where)
         .orderBy(desc(numbering.viewNumber)).limit(pageSize).offset((page - 1) * pageSize)
-    : await db.select({ row: botRequestsTable, ...(showDispatch ? { dispatchCargoId: waitingDispatchId() } : {}) })
+    : showDispatch
+    ? await db.select({ row: botRequestsTable, ...registrationColumns }).from(botRequestsTable)
+        .leftJoin(warehouseCargoTable, eq(warehouseCargoTable.dispatchRequestId, botRequestsTable.id)).where(where)
+        .orderBy(desc(botRequestsTable.createdAt), desc(botRequestsTable.id)).limit(pageSize).offset((page - 1) * pageSize)
+    : await db.select({ row: botRequestsTable })
         .from(botRequestsTable).where(where)
         .orderBy(desc(botRequestsTable.createdAt), desc(botRequestsTable.id)).limit(pageSize).offset((page - 1) * pageSize);
   const [[total], rows] = await Promise.all([
@@ -188,9 +229,9 @@ export async function listBotRequests(input: Filters & {
   ]);
   const ids = rows.map(({ row }) => row.id);
   const [media, notices] = await Promise.all([mediaOf(ids).then(byRequest), noticesOf(ids).then(byRequest)]);
-  const items = rows.map(({ row, viewNumber, dispatchCargoId }) => ({
+  const items = rows.map(({ row, viewNumber, ...registration }) => ({
     ...serializeRequest(row, media.get(row.id) ?? [], notices.get(row.id) ?? [], actor, viewNumber),
-    ...(dispatchCargoId != null ? { dispatchCargoId } : {}),
+    ...registrationLink(registration),
   }));
   return { items, total: total!.n, page, pageSize };
 }

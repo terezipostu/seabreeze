@@ -7494,6 +7494,7 @@ components:
       required: [id, number, kind, requestType, sourceKind, status, sender, project, material, destination, purpose, plate, document, rawText, createdAt, decidedAt, decidedByName, decidedVia, managerNotice, requesterNotice, media, approvalStage, approvals, documentNumber, waitingFor]
       properties:
         dispatchCargoId: { type: integer, description: Waiting outgoing cargo for a staff act that the caller can register }
+        registrationBlocked: { type: boolean, description: Staff release act without an open outgoing cargo }
         id: { type: integer }
         number: { type: integer }
         kind: { type: string, enum: [entry, exit], description: "The direction: Əraziyə giriş / Ərazidən çıxış (also for the two document types)" }

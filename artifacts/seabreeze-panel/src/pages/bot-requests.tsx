@@ -23,6 +23,7 @@ import { CargoBoard, invalidateCargo } from "@/components/sb/cargo";
 import { cn } from "@/lib/utils";
 import { Btn, EmptyState, ErrorState, FormError, LinkBtn, Modal, ModalFooter, Page, Pager, Pill, SkeletonRows, Tabs } from "@/components/sb/ui";
 import { DocumentDetail } from "@/components/sb/bot-document";
+import { registrationLink } from "@/lib/record-dispatch";
 import { DOCUMENT_SHORT_NAME, isDocumentType } from "@/lib/bot-document";
 import { FilterBar, Info, MediaTile, dash, filterParams, requestStatusKey, senderName, type DateFilter } from "@/components/sb/bot";
 
@@ -51,7 +52,6 @@ export default function BotRequests() {
   const canDecide = can("bot.requests.decide");
   const canRequests = canAny("bot.requests.view", "bot.requests.decide");
   const canCargo = can("cargo.view");
-  const registerType = can("records.create.other") ? "release_act" : can("records.create.scale") ? "scale" : null;
   const search = useSearch();
   // A record card of Tərəzi links here with `?cargo=ID`: the cargo list opens with that card.
   const [type, setType] = useViewState<TypeKey>("type", () => ((new URLSearchParams(search).get("cargo") && canCargo) || !canRequests ? "cargo" : "entry"));
@@ -105,6 +105,8 @@ export default function BotRequests() {
 
   const items = q.data?.items ?? [];
   const current = items.find((r) => r.id === openId) ?? null;
+  const registration = current && canCargo && can("bot.requests.view")
+    ? registrationLink(current, can("records.create.other"), can("records.create.scale")) : null;
   const pending = count.data?.pending ?? 0;
   const tabs: { key: Status; label: ReactNode }[] = [
     { key: "pending", label: <>{t("bot.req.tab.pending")}{pending > 0 && <span className="rounded bg-[#fff0cf] px-1.5 py-0.5 text-[11.5px] font-semibold leading-none text-[#9b6b14]" data-testid="badge-tab-pending">{pending}</span>}</> },
@@ -239,9 +241,9 @@ export default function BotRequests() {
                 <div className="flex flex-wrap gap-2">{current.media.map((m) => <MediaTile key={m.id} media={m} />)}</div>
               ) : <div className="text-[12.5px] text-[#8a99aa]">{t("bot.req.noMedia")}</div>}
             </div>
-            {registerType && canCargo && current.status === "approved" && current.dispatchCargoId != null && (
+            {registration && (
               <ModalFooter>
-                <LinkBtn variant="primary" href={`/records/new?type=${registerType}&dispatch=${current.dispatchCargoId}`} testId="create-dispatch-record">
+                <LinkBtn variant="primary" href={registration} testId={current.dispatchCargoId != null ? "create-dispatch-record" : "create-request-record"}>
                   {t("wh.dispatch.create")}
                 </LinkBtn>
               </ModalFooter>

@@ -1,5 +1,17 @@
+import type { BotRequest } from "@workspace/api-client-react";
+import { isReleaseLike } from "./bot-document";
 import type { TKey } from "../i18n";
 import { normalizePlate } from "./offline/local-trip";
+
+type RegistrationTarget = Pick<BotRequest, "id" | "status" | "approvalStage" | "requestType" | "registrationBlocked" | "dispatchCargoId">;
+
+export function registrationLink(r: RegistrationTarget, other: boolean, scale: boolean) {
+  if (r.status !== "approved" || r.approvalStage !== "final" || r.registrationBlocked || (!other && !scale)) return null;
+  const type = !other ? "scale" : r.requestType === "declaration" ? "entry_decl" :
+    isReleaseLike(r.requestType) ? "release_act" : "invoice";
+  const source = r.dispatchCargoId != null ? "dispatch=" + r.dispatchCargoId : "request=" + r.id;
+  return `/records/new?type=${type}&${source}`;
+}
 
 export type Dispatch = {
   cargoId: number;

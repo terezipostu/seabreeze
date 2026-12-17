@@ -5555,6 +5555,7 @@ export const ListBotRequestsQueryParams = zod.object({
 export const ListBotRequestsResponse = zod.object({
   "items": zod.array(zod.object({
   "dispatchCargoId": zod.int().optional().describe('Waiting outgoing cargo for a staff act that the caller can register'),
+  "registrationBlocked": zod.boolean().optional().describe('Staff release act without an open outgoing cargo'),
   "id": zod.int(),
   "number": zod.int(),
   "kind": zod.enum(['entry', 'exit']).describe('The direction: Əraziyə giriş / Ərazidən çıxış (also for the two document types)'),
@@ -5689,6 +5690,7 @@ export const ListMyRequestsResponse = zod.object({
 }),
   "items": zod.array(zod.object({
   "dispatchCargoId": zod.int().optional().describe('Waiting outgoing cargo for a staff act that the caller can register'),
+  "registrationBlocked": zod.boolean().optional().describe('Staff release act without an open outgoing cargo'),
   "id": zod.int(),
   "number": zod.int(),
   "kind": zod.enum(['entry', 'exit']).describe('The direction: Əraziyə giriş / Ərazidən çıxış (also for the two document types)'),
@@ -5821,6 +5823,7 @@ export const DecideBotRequestBody = zod.object({
 
 export const DecideBotRequestResponse = zod.object({
   "dispatchCargoId": zod.int().optional().describe('Waiting outgoing cargo for a staff act that the caller can register'),
+  "registrationBlocked": zod.boolean().optional().describe('Staff release act without an open outgoing cargo'),
   "id": zod.int(),
   "number": zod.int(),
   "kind": zod.enum(['entry', 'exit']).describe('The direction: Əraziyə giriş / Ərazidən çıxış (also for the two document types)'),
@@ -5946,6 +5949,7 @@ export const ListWarehouseRequestsQueryParams = zod.object({
 export const ListWarehouseRequestsResponse = zod.object({
   "items": zod.array(zod.object({
   "dispatchCargoId": zod.int().optional().describe('Waiting outgoing cargo for a staff act that the caller can register'),
+  "registrationBlocked": zod.boolean().optional().describe('Staff release act without an open outgoing cargo'),
   "id": zod.int(),
   "number": zod.int(),
   "kind": zod.enum(['entry', 'exit']).describe('The direction: Əraziyə giriş / Ərazidən çıxış (also for the two document types)'),

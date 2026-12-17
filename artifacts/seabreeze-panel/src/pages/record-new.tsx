@@ -12,7 +12,7 @@ import {
   getCheckDuplicateDocumentQueryKey, getListBotRequestsQueryKey, getListCompaniesQueryKey,
   getListDriversQueryKey, getListOnSiteVehiclesQueryKey, getListProductsQueryKey, getListProjectsQueryKey,
   getLookupVehicleQueryKey, getListVehicleMakesQueryKey, useListVehicleMakes, useCheckDuplicateDocument, useCreateRecord, useListDrivers, useListOnSiteVehicles, useListProducts,
-  useListProjects, useLookupVehicle, type Direction, type OperationType, type RecordInput, type TripRecord, type Unit,
+  useListProjects, useLookupVehicle, type BotRequest, type Direction, type OperationType, type RecordInput, type TripRecord, type Unit,
 } from "@workspace/api-client-react";
 import { Form } from "@/components/ui/form";
 import { useToast } from "@/hooks/use-toast";
@@ -40,6 +40,7 @@ import { validAmount } from "@/lib/record-lines";
 import { positiveInt } from "@/lib/url-state";
 import { dispatchProblem, type DispatchChoice } from "@/lib/record-dispatch";
 import { DispatchField, useDispatchLookup } from "@/components/sb/record-dispatch";
+import { RequestReference, useRegistrationReference } from "@/components/sb/request-reference";
 
 const lineSchema = z.object({
   productName: z.string(),
@@ -68,7 +69,7 @@ type Values = z.infer<typeof schema>;
 type FieldName = Exclude<keyof Values, "lines">;
 
 type SaveAction = "view" | "next" | "print";
-type Draft = { values: Values; readings: TakenReading[]; dispatch: DispatchChoice };
+type Draft = { values: Values; readings: TakenReading[]; dispatch: DispatchChoice; source: BotRequest | undefined };
 type Recovery =
   | { kind: "previous"; draft: Draft; message: string; duplicate?: number }
   | { kind: "next"; draft: Draft };
@@ -111,6 +112,8 @@ export default function RecordNew() {
   );
   const params = new URLSearchParams(search);
   const [dispatchStart, setDispatchStart] = useState(() => positiveInt(params.get("dispatch") ?? ""));
+  const [requestStart, setRequestStart] = useState(() => dispatchStart ? undefined : positiveInt(params.get("request") ?? ""));
+  const [source, setSource] = useState<BotRequest>();
   const [dispatch, setDispatch] = useState<DispatchChoice>(null);
   const selectedAct = dispatch && "act" in dispatch ? dispatch.act : null;
   const preset = dispatchStart ? (can("records.create.other") ? "release_act" : "scale") : params.get("type");
@@ -258,10 +261,35 @@ export default function RecordNew() {
     : null, [op, onSite.data, onSite.dataUpdatedAt, trips]);
   const knownOnSite = !openRecord && typedPlate.length >= 2 && plates?.has(typedPlate);
 
-  // Coming from an approved request always targets its cargo ID. A plate
-  // lookup on a blank outbound form only offers choices to the operator.
-  const dispatchPlate = direction === "out" && can("cargo.view") ? typedPlate : "";
-  const dispatches = useDispatchLookup(dispatchStart ?? selectedAct?.cargoId, dispatchPlate, online);
+  // A specific request must never pick up another act for the same truck.
+  const cargoId = dispatchStart ?? selectedAct?.cargoId;
+  const reference = useRegistrationReference(requestStart, cargoId, online);
+  const dispatchPlate = !source && !requestStart && direction === "out" && can("cargo.view") ? typedPlate : "";
+  const dispatches = useDispatchLookup(cargoId, dispatchPlate, online);
+  useEffect(() => {
+    const r = reference.data;
+    if (!requestStart || !r || r.id !== requestStart) return;
+    setRequestStart(undefined);
+    // Direct links to warehouse requests still go through the dispatch check.
+    if (r.dispatchCargoId != null) {
+      setDispatchStart(r.dispatchCargoId);
+      setOp(can("records.create.other") ? "release_act" : "scale");
+      return;
+    }
+    setSource(r);
+    form.setValue("direction", r.kind === "exit" ? "out" : "in");
+    const plate = r.document?.plate || r.plate;
+    if (plate) {
+      form.setValue("plateNumber", plate);
+      setLookupPlate(plate);
+    }
+    if (r.document?.driverName) form.setValue("driverName", r.document.driverName);
+    if (r.document?.driverPhone) form.setValue("driverPhone", r.document.driverPhone);
+    if ((op === "entry_decl" || op === "release_act") && r.documentNumber != null) {
+      form.setValue("documentNo", String(r.documentNumber));
+    }
+    go(`/records/new?type=${op}`, { replace: true });
+  }, [requestStart, reference.data, form, op, can, go]);
   useEffect(() => {
     if (!dispatchStart) return;
     const act = dispatches.rows?.find(item => item.cargoId === dispatchStart);
@@ -342,6 +370,7 @@ export default function RecordNew() {
     if (op === "machinery") initial.lines = [{ ...emptyLine, quantity: "1", unit: "pcs" }];
     form.reset(draft?.values ?? initial);
     setDispatch(draft?.dispatch ?? null);
+    setSource(draft?.source);
     driverBefore.current = draft?.values.driverName ?? "";
     setReadings(draft?.readings ?? []);
     setWeightError(null);
@@ -356,7 +385,7 @@ export default function RecordNew() {
 
   const correctPrevious = () => {
     if (recovery?.kind !== "previous") return;
-    setRecovery({ kind: "next", draft: { values: structuredClone(form.getValues()), readings, dispatch } });
+    setRecovery({ kind: "next", draft: { values: structuredClone(form.getValues()), readings, dispatch, source } });
     reset(undefined, recovery.draft);
     setServerDupId(recovery.duplicate ?? null);
     setFormError(recovery.message);
@@ -446,7 +475,7 @@ export default function RecordNew() {
     // One request at a time. While it is in flight the operator can type
     // the next trip. Keep a separate snapshot until the server answers.
     const advance = after === "next" && !recovery;
-    const submitted = advance ? { values: structuredClone(v), readings, dispatch } : null;
+    const submitted = advance ? { values: structuredClone(v), readings, dispatch, source } : null;
     if (advance) {
       nextEdited.current = false;
       setPendingPlate(data.plateNumber);
@@ -542,6 +571,8 @@ export default function RecordNew() {
   };
 
   const onKeyDown = (e: KeyboardEvent<HTMLFormElement>) => {
+    // Photo/PDF dialogs render in a portal. Escape closes the viewer only.
+    if (e.defaultPrevented || !e.currentTarget.contains(e.target as Node)) return;
     if (e.nativeEvent.isComposing || e.keyCode === 229) return;
     if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) {
       e.preventDefault();
@@ -574,7 +605,16 @@ export default function RecordNew() {
       </Page>
     );
   }
-  if (meta.isLoading || dispatchStart) {
+  if (requestStart && (!online || reference.isError)) {
+    return (
+      <Page title={t("new.title")} actions={<Link href="/requests">{t("nav.botRequests")}</Link>}>
+        {!online ? <EmptyState title={t("off.ph.title")} /> :
+          reference.error && "status" in reference.error && reference.error.status === 404
+            ? <EmptyState title={t("bot.req.empty")} /> : <ErrorState onRetry={() => reference.refetch()} />}
+      </Page>
+    );
+  }
+  if (meta.isLoading || dispatchStart || requestStart) {
     return (
       <Page title={t("new.title")} sub={t("new.sub")}>
         <SkeletonBlock className="mb-3 h-12 w-full" />
@@ -661,8 +701,9 @@ export default function RecordNew() {
             ))}
           </div>
 
-          <div className="grid grid-cols-1 gap-3 lg:grid-cols-[1fr_300px]">
-            <div className="space-y-3">
+          <div className={cn("grid grid-cols-1 gap-3 lg:grid-cols-[minmax(0,1fr)_300px]",
+            (source || selectedAct) && "xl:grid-cols-[minmax(0,1fr)_340px]")}>
+            <div className="min-w-0 space-y-3">
               <FormGroup number="01" title={t("new.g1")}>
                 <div className="grid grid-cols-2 gap-x-3 gap-y-2 md:grid-cols-4">
                   {show("direction") && (
@@ -918,7 +959,11 @@ export default function RecordNew() {
               )}
             </div>
 
-            <div className="flex flex-col gap-3">
+            <div className={cn("contents lg:flex lg:min-w-0 lg:flex-col lg:gap-3",
+              (source || selectedAct) && "lg:sticky lg:top-[62px] lg:self-start")}>
+              {(source || selectedAct) && <RequestReference key={source ? "request-" + source.id : cargoId}
+                request={source ?? reference.data} compact={op === "scale"}
+                failed={reference.isError || !online} onRetry={reference.refetch} />}
               {op === "scale" ? (
                 <section className="overflow-hidden rounded-lg border border-[#bad1ee] bg-[#f9fcff]" data-testid="panel-weight-console">
                   <div className="border-b border-[#d8e5f4] bg-[#e9f2fe] px-4 py-3">
