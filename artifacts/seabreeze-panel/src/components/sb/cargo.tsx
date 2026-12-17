@@ -37,14 +37,14 @@ import { Info, MediaTile, dash, senderName } from "@/components/sb/bot";
  * status and opens the linked record, Mərkəzi Anbar exports the list.
  */
 
-export const CARGO_LISTS = ["pending", "in_review", "cancelled", "panel"] as const satisfies readonly CargoList[];
+export const CARGO_LISTS = ["pending", "in_review", "cancelled", "panel", "dispatch"] as const satisfies readonly CargoList[];
 export const CARGO_DIRECTIONS = ["incoming", "outgoing"] as const satisfies readonly CargoDirection[];
 
 /** The address of the cargo list in Tərəzi — a type of the one «Müraciətlər» section; `?cargo=ID` opens that cargo's card. */
 export const CARGO_REQUESTS_PATH = "/requests";
 export const cargoCardHref = (id: number) => `${CARGO_REQUESTS_PATH}?cargo=${id}`;
 
-const LIST_TONE: Record<CargoList, string> = { pending: "pending", in_review: "onsite", cancelled: "rejected", panel: "archive_import" };
+const LIST_TONE: Record<CargoList, string> = { pending: "pending", in_review: "onsite", cancelled: "rejected", panel: "archive_import", dispatch: "onsite" };
 
 /** Everything the server was asked about cargo — the lists, the counts, the choices of a form, an open card — is asked again. */
 export function invalidateCargo(qc: QueryClient) {
@@ -56,8 +56,19 @@ export const cargoTitle = (c: { number: number }) => t("wh.cargo.title", { n: c.
 export const cargoStatusText = (list: CargoList) => tk("wh.status", list);
 export const cargoDirectionText = (d: CargoDirection | null | undefined) => (d ? tk("wh.dir", d) : t("wh.dir.none"));
 
-export function CargoStatusPill({ list, testId }: { list: CargoList; testId?: string }) {
+// The number of visible records depends on the reader's permissions. Use the
+// server's status even when the operator's record is not visible to this role.
+export function CargoStatusPill({ list, dispatch, testId }: Pick<Cargo, "list" | "dispatch"> & { testId?: string }) {
+  if (dispatch) {
+    return <Pill tone={dispatch.status === "departed" ? "approved" : "pending"} testId={testId}>
+      <span className="whitespace-normal leading-tight">{tk("wh.dispatch", dispatch.status)}</span>
+    </Pill>;
+  }
   return <Pill tone={LIST_TONE[list]} testId={testId}>{cargoStatusText(list)}</Pill>;
+}
+
+function DispatchRequest({ dispatch }: Pick<Cargo, "dispatch">) {
+  return dispatch ? <div className="mt-1 text-[12px] font-medium text-[#60758e]">{t("bot.req.title", { n: dispatch.requestNumber })}</div> : null;
 }
 
 export function CargoDirectionTag({ direction, testId }: { direction: CargoDirection | null | undefined; testId?: string }) {
@@ -160,10 +171,7 @@ type OverviewRecord = {
   recordId: number; plateNumber: string; products: string[];
   weightKg: number | null; weightKind: "net" | "document" | null;
 };
-type OverviewRow = {
-  id: number; number: number; direction: CargoDirection | null;
-  createdAt: string; list: CargoList; records: OverviewRecord[];
-};
+type OverviewRow = Pick<Cargo, "id" | "number" | "direction" | "createdAt" | "list" | "dispatch"> & { records: OverviewRecord[] };
 type WarehouseOverview = {
   summary: { total: number; incoming: number; outgoing: number };
   total: number; page: number; pageSize: number; items: OverviewRow[];
@@ -189,7 +197,10 @@ function WarehouseOverviewContent({ direction, onDirection, period, query, onPag
     { key: "incoming", label: t("wh.overview.incomingTab") },
     { key: "outgoing", label: t("wh.overview.outgoingTab") },
   ];
-  const unique = (values: string[]) => [...new Set(values.filter(Boolean))].join(", ") || "—";
+  const showStatus = direction === "outgoing" || data?.items.some(c => c.list !== "panel");
+  const columns: TKey[] = ["wh.col.number", "wh.overview.date", "wh.overview.vehicle", "wh.overview.product", "wh.col.direction", "wh.overview.weight"];
+  if (showStatus) columns.splice(1, 0, "common.status");
+  const unique = (values: string[]) => [...new Set(values.filter(Boolean))].join(", ");
   const weight = (r: OverviewRecord) => r.weightKg == null ? "—" : fmtKg(r.weightKg) + " " + t("common.kg");
   return (
     <>
@@ -208,20 +219,25 @@ function WarehouseOverviewContent({ direction, onDirection, period, query, onPag
         <div className="overflow-x-auto">
           <table className="sb-table w-full min-w-[640px]">
             <thead><tr>
-              {(["wh.col.number", "wh.overview.date", "wh.overview.vehicle", "wh.overview.product", "wh.col.direction", "wh.overview.weight"] as TKey[]).map((h, i) =>
-                <th key={h} className={cn("px-4 py-2.5", i === 5 && "text-right")}>{t(h)}</th>
+              {columns.map(h =>
+                <th key={h} className={cn("px-4 py-2.5", h === "wh.overview.weight" && "text-right")}>{t(h)}</th>
               )}
             </tr></thead>
-            <WindowedRows columns={6} items={data?.items ?? []}>
+            <WindowedRows columns={columns.length} items={data?.items ?? []}>
               {c => (
                 <tr key={c.id} className="sb-click" onClick={() => onOpen(c.id)} data-testid={`row-cargo-${c.id}`}>
                   <td className="px-4 py-2.5">
                     <button type="button" className="font-bold text-[#1763c5] hover:underline" onClick={e => { e.stopPropagation(); onOpen(c.id); }} data-testid={`text-cargo-number-${c.id}`}>{c.number}</button>
-                    {c.list !== "panel" && <div className="mt-1"><CargoStatusPill list={c.list} /></div>}
+                    <DispatchRequest dispatch={c.dispatch} />
                   </td>
+                  {showStatus && <td className="min-w-[175px] px-4 py-2.5">
+                    {c.list === "panel" ? "—" : <CargoStatusPill list={c.list} dispatch={c.dispatch} testId={`pill-cargo-status-${c.id}`} />}
+                  </td>}
                   <td className="whitespace-nowrap px-4 py-2.5">{fmtDT(c.createdAt)}</td>
-                  <td className="px-4 py-2.5 font-semibold">{unique(c.records.map(r => r.plateNumber))}</td>
-                  <td className="max-w-[340px] px-4 py-2.5 break-words">{unique(c.records.flatMap(r => r.products))}</td>
+                  <td className="px-4 py-2.5 font-semibold">{unique(c.records.map(r => r.plateNumber)) || dash(c.dispatch?.plateNumber)}</td>
+                  <td className="px-4 py-2.5"><div className="min-w-28 max-w-[340px] whitespace-normal break-words">
+                    {unique(c.records.flatMap(r => r.products)) || unique(c.dispatch?.products ?? []) || "—"}
+                  </div></td>
                   <td className="px-4 py-2.5"><CargoDirectionTag direction={c.direction} /></td>
                   <td className="whitespace-nowrap px-4 py-2.5 text-right font-semibold tabular-nums">
                     {c.records.length ? c.records.map(r => (
@@ -332,17 +348,22 @@ export function CargoBoard({ variant, title, sub, canDecide = false, canExport =
   const row = (warehouse ? overview.data?.items : items)?.find((c) => c.id === openId) ?? null;
   const current = detail.data ?? null;
   const pending = count.data?.pending ?? 0;
+  const dispatchCount = count.data?.dispatch ?? 0;
   const tabs: { key: CargoList; label: ReactNode }[] = CARGO_LISTS.map((key) => ({
     key,
     label: key === "pending"
       ? <>{t("wh.tab.pending")}{pending > 0 && <span className="rounded bg-[#fff0cf] px-1.5 py-0.5 text-[11.5px] font-semibold leading-none text-[#9b6b14]" data-testid="badge-tab-pending">{pending}</span>}</>
-      : tk("wh.tab", key),
+      : key === "dispatch" && dispatchCount > 0
+        ? <>{t("wh.tab.dispatch")} <span className="text-[12px] tabular-nums">({fmtNum(dispatchCount)})</span></>
+        : tk("wh.tab", key),
   }));
   const panel = list === "panel";
+  const dispatch = list === "dispatch";
+  const showPages = !panel && !dispatch;
   const decided = list === "in_review" || list === "cancelled";
   const recordsLabel = t(variant === "scale" ? "wh.col.records" : "wh.col.documents");
   const exportHref = `${apiBase}/cargo/export?${warehouse ? warehouseExportQuery : new URLSearchParams({ list, ...narrowed }).toString()}`;
-  const steps: CargoDecisionInputAction[] = !canDecide || !current || current.origin !== "bot" ? [] : current.status === "pending" ? ["cancel", "review"] : current.status === "in_review" ? ["cancel"] : [];
+  const steps: CargoDecisionInputAction[] = !canDecide || !current || current.origin !== "bot" || current.list === "dispatch" ? [] : current.status === "pending" ? ["cancel", "review"] : current.status === "in_review" ? ["cancel"] : [];
 
   return (
     <BoardFrame
@@ -374,23 +395,29 @@ export function CargoBoard({ variant, title, sub, canDecide = false, canExport =
                 <table className="sb-table w-full">
                   <thead><tr>
                     <th className="px-4 py-2">{t("wh.col.number")}</th>
+                    {dispatch && <th className="px-4 py-2">{t("common.status")}</th>}
                     <th className="px-4 py-2">{t("wh.col.direction")}</th>
                     <th className="px-4 py-2">{t("wh.col.createdAt")}</th>
                     <th className="px-4 py-2">{t(panel ? "wh.col.openedBy" : "wh.col.sender")}</th>
                     {decided && <th className="px-4 py-2">{t("wh.col.statusAt")}</th>}
-                    {!panel && <th className="px-4 py-2 text-right">{t("wh.col.pages")}</th>}
+                    {dispatch && <th className="px-4 py-2">{t("wh.overview.vehicle")}</th>}
+                    {showPages && <th className="px-4 py-2 text-right">{t("wh.col.pages")}</th>}
                     <th className="px-4 py-2 text-right">{recordsLabel}</th>
                     <th className="px-4 py-2" />
                   </tr></thead>
-                  <WindowedRows columns={6 + Number(decided) + Number(!panel)} items={items}>
+                  <WindowedRows columns={6 + Number(decided) + Number(showPages) + (dispatch ? 2 : 0)} items={items}>
                     {(c) => (
                       <tr key={c.id} className="sb-click" onClick={() => setOpenId(c.id)} data-testid={`row-cargo-${c.id}`}>
-                        <td className="px-4 py-2.5 font-bold" data-testid={`text-cargo-number-${c.id}`}>{c.number}</td>
+                        <td className="px-4 py-2.5 font-bold" data-testid={`text-cargo-number-${c.id}`}>
+                          {c.number}<DispatchRequest dispatch={c.dispatch} />
+                        </td>
+                        {dispatch && <td className="px-4 py-2.5"><CargoStatusPill list={c.list} dispatch={c.dispatch} testId={`pill-cargo-status-${c.id}`} /></td>}
                         <td className="px-4 py-2.5"><CargoDirectionTag direction={c.direction} /></td>
                         <td className="px-4 py-2.5">{fmtDT(c.createdAt)}</td>
                         <td className="px-4 py-2.5"><CargoFrom cargo={c} /></td>
                         {decided && <td className="px-4 py-2.5">{fmtDT(c.statusAt)}</td>}
-                        {!panel && <td className="px-4 py-2.5 text-right tabular-nums">{c.pageCount}</td>}
+                        {dispatch && <td className="px-4 py-2.5 font-semibold">{dash(c.dispatch?.plateNumber)}</td>}
+                        {showPages && <td className="px-4 py-2.5 text-right tabular-nums">{c.pageCount}</td>}
                         <td className="px-4 py-2.5 text-right font-semibold tabular-nums" data-testid={`text-cargo-records-${c.id}`}>{c.recordCount}</td>
                         <td className="px-4 py-2.5 text-[#8a99aa]"><ChevronRight size={14} /></td>
                       </tr>
@@ -406,10 +433,15 @@ export function CargoBoard({ variant, title, sub, canDecide = false, canExport =
                       <span className="text-[14.5px] font-bold">{cargoTitle(c)}</span>
                       <span className="text-[12.5px]"><CargoDirectionTag direction={c.direction} /></span>
                     </div>
+                    {c.dispatch && <div className="mt-1 flex flex-wrap items-center gap-2">
+                      <DispatchRequest dispatch={c.dispatch} />
+                      <CargoStatusPill list={c.list} dispatch={c.dispatch} testId={`pill-cargo-status-${c.id}`} />
+                    </div>}
                     <div className="mt-1 text-[12.5px]"><CargoFrom cargo={c} /></div>
                     <div className="mt-1 flex flex-wrap gap-x-3 gap-y-0.5 text-[12px] text-[#60758e]">
                       <span>{fmtDT(c.createdAt)}</span>
-                      {!panel && <span>{t("wh.col.pages")}: <b className="text-[#0b1f3a]">{c.pageCount}</b></span>}
+                      {dispatch && <b>{dash(c.dispatch?.plateNumber)}</b>}
+                      {showPages && <span>{t("wh.col.pages")}: <b className="text-[#0b1f3a]">{c.pageCount}</b></span>}
                       <span>{recordsLabel}: <b className="text-[#0b1f3a]">{c.recordCount}</b></span>
                     </div>
                   </button>
@@ -469,11 +501,13 @@ export function CargoBoard({ variant, title, sub, canDecide = false, canExport =
 /** One cargo: who sent it, the invoice pages, the Tərəzi records linked to it with their weights, and what happened to it. */
 function CargoCard({ cargo, variant }: { cargo: CargoDetail; variant: Variant }) {
   const bot = cargo.origin === "bot";
+  const { dispatch } = cargo;
   return (
     <>
       <div className="mb-3 flex flex-wrap items-center gap-x-3 gap-y-2">
-        <CargoStatusPill list={cargo.list} testId="pill-cargo-status" />
+        <CargoStatusPill list={cargo.list} dispatch={dispatch} testId="pill-cargo-status" />
         <span className="text-[13px]"><CargoDirectionTag direction={cargo.direction} testId="text-cargo-direction" /></span>
+        {dispatch && <b className="text-[13px]">{t("bot.req.title", { n: dispatch.requestNumber })}</b>}
         <span className="text-[12px] text-[#788da7]">{t(bot ? "wh.card.origin.bot" : "wh.card.origin.panel")}</span>
       </div>
       <div className="grid grid-cols-1 gap-x-5 gap-y-3 sm:grid-cols-2">
@@ -488,15 +522,19 @@ function CargoCard({ cargo, variant }: { cargo: CargoDetail; variant: Variant })
           <Info label={t("wh.col.openedBy")} testId="text-cargo-opened-by">{dash(cargo.openedByName)}</Info>
         )}
         <Info label={t("wh.col.createdAt")}>{fmtDT(cargo.createdAt)}</Info>
-        {bot && <Info label={t("wh.col.statusAt")}>{fmtDT(cargo.statusAt)}</Info>}
+        {bot && !dispatch && <Info label={t("wh.col.statusAt")}>{fmtDT(cargo.statusAt)}</Info>}
+        {dispatch && <>
+          <Info label={t("bot.req.plate")}>{dash(dispatch.plateNumber)}</Info>
+          <Info label={t("wh.overview.product")} className="sm:col-span-2">{dash(dispatch.products.join(", "))}</Info>
+        </>}
       </div>
 
-      <div className="mt-3 border-t border-[#e7edf4] pt-3" data-testid="section-cargo-pages">
-        <div className="sb-label mb-2 text-[11.5px]">{t("wh.card.pages")} · {cargo.media.length}</div>
+      {(!dispatch || cargo.media.length > 0) && <div className="mt-3 border-t border-[#e7edf4] pt-3" data-testid="section-cargo-pages">
+        <div className="sb-label mb-2 text-[11.5px]">{t(dispatch ? "bot.req.media" : "wh.card.pages")} · {cargo.media.length}</div>
         {cargo.media.length ? (
           <div className="flex flex-wrap gap-2.5">{cargo.media.map((m, i) => <MediaTile key={m.id} media={m} label={t("wh.card.page", { n: i + 1 })} />)}</div>
         ) : <div className="text-[12.5px] text-[#8a99aa]">{t(bot ? "wh.card.noPages" : "wh.card.noPagesPanel")}</div>}
-      </div>
+      </div>}
 
       <div className="mt-3 border-t border-[#e7edf4] pt-3" data-testid="section-cargo-records">
         <div className="sb-label mb-2 text-[11.5px]">{t(variant === "scale" ? "wh.col.records" : "wh.col.documents")} · {cargo.records.length}</div>

@@ -1,5 +1,5 @@
 import { createServer } from "node:http";
-import { pool } from "@workspace/db";
+import { db, pool } from "@workspace/db";
 import app from "./app";
 import { localConnection } from "./lib/first-connection";
 import { shutdownWork } from "./lib/shutdown-work";
@@ -19,6 +19,7 @@ import { startHaulingOperations } from "./lib/hauling/operations/resolve";
 import { botServices } from "./lib/bot-intake";
 import { startBotOutbox, stopBotOutbox } from "./lib/bot-outbox";
 import { startBotExpiry, stopBotExpiry } from "./lib/bot-expiry";
+import { openDispatches } from "./lib/warehouse-dispatch";
 import { backfillRequestCreators } from "./lib/bot-backfill";
 
 const rawPort = process.env["PORT"];
@@ -51,6 +52,7 @@ shutdownWork.track(seedIfEmpty()
   // The owner's orders of 27.11.2026: Ağahüseyn Hüseynov and Şakir Quliyev go back to their earlier states. Safe to repeat; remove after Publish.
   .then(() => restoreTemporaryAuthority(["Ağahüseyn Hüseynov", "Şakir Quliyev"]))
   .then(() => moveContactsToMainNumber())
+  .then(() => db.transaction(tx => openDispatches(tx)))
   .catch((err) => logger.error({ err }, "Seed or account roster failed")));
 startHaulingScheduler();
 

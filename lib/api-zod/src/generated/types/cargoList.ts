@@ -7,7 +7,7 @@
  */
 
 /**
- * The one list a cargo sits in — its request status, or panel=«Paneldə açılan yüklər» (a cargo opened in the panel has no request status)
+ * The cargo list — legacy request status, panel-created cargo or approved warehouse dispatch
  */
 export type CargoList = typeof CargoList[keyof typeof CargoList];
 
@@ -17,4 +17,5 @@ export const CargoList = {
   in_review: 'in_review',
   cancelled: 'cancelled',
   panel: 'panel',
+  dispatch: 'dispatch',
 } as const;

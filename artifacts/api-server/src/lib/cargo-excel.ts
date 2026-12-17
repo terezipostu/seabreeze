@@ -22,6 +22,7 @@ export const CARGO_LIST_LABELS: Record<CargoList, string> = {
   in_review: "Təsdiqdə olan müraciətlər",
   cancelled: "Ləğv edilmiş müraciətlər",
   panel: "Paneldə açılan yüklər",
+  dispatch: "Anbar buraxılış aktları",
 };
 export const CARGO_ALL_LISTS_LABEL = "Bütün yüklər";
 export const CARGO_NO_FILTERS = "Süzgəc tətbiq edilməyib";
@@ -63,11 +64,15 @@ export const CARGO_RECORD_COLUMNS = [
   "Vaxt",
 ] as const;
 
-const CARGO_WIDTHS = [10, 22, 28, 18, 18, 26, 24, 28, 18, 24, 16, 16];
-const RECORD_WIDTHS = [10, 28, 10, 22, 18, 14, 18, 14, 14, 14, 14, 18, 18];
+const CARGO_WIDTHS = [10, 22, 34, 18, 18, 26, 24, 28, 18, 24, 16, 16];
+const RECORD_WIDTHS = [10, 34, 10, 22, 18, 14, 18, 14, 14, 14, 14, 18, 18];
 
-export function cargoStatusText(cargo: Pick<CargoRow, "origin" | "status">): string {
+const departure = (records: RecordRow[]) => records.find(r => r.status !== "cancelled" && r.direction === "out");
+
+export function cargoStatusText(cargo: Pick<CargoRow, "origin" | "status" | "dispatchRequestId">, records: RecordRow[] = []): string {
   const list = cargoListOf(cargo);
+  if (list === "dispatch") return departure(records)
+    ? "Çıxış edib" : "Təsdiq edilib, çıxış gözlənir";
   return list === "panel" ? CARGO_PANEL_LABEL : CARGO_STATUS_LABELS[list];
 }
 
@@ -110,13 +115,14 @@ export async function streamCargoXlsx(
     headerBlock(cargoSheet, CARGO_SHEET, CARGO_COLUMNS);
     for (const { cargo, pageCount, records } of rows) {
       const sender = cargo.sender;
+      const statusAt = (cargo.dispatchRequestId ? departure(records)?.createdAt : null) ?? cargo.statusAt;
       cargoSheet
         .addRow([
           cargo.number,
           cargo.direction ? CARGO_DIRECTION_LABELS[cargo.direction] : CARGO_NO_DIRECTION_LABEL,
-          cargoStatusText(cargo),
+          cargoStatusText(cargo, records),
           formatBakuDateTime(cargo.createdAt),
-          cargo.statusAt ? formatBakuDateTime(cargo.statusAt) : "",
+          statusAt ? formatBakuDateTime(statusAt) : "",
           sender ? `${sender.firstName} ${sender.lastName}` : "",
           sender?.position ?? "",
           sender?.company ?? "",
@@ -139,7 +145,7 @@ export async function streamCargoXlsx(
         recordSheet
           .addRow([
             cargo.number,
-            cargoStatusText(cargo),
+            cargoStatusText(cargo, records),
             r.id,
             OPERATION_TYPE_LABELS[r.operationType],
             STATUS_LABELS[r.status],

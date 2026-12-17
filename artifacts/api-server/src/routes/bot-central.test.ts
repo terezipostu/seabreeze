@@ -15,7 +15,7 @@ process.env["DATABASE_URL"] = await prepareTestDatabase({ label: "botcentral" })
 process.env["NODE_ENV"] = "test";
 process.env["LOG_LEVEL"] = "silent";
 process.env["SESSION_SECRET"] ??= randomBytes(24).toString("hex");
-const { db, pool, botNumbersTable, botDraftsTable, botRequestsTable, botOutboxTable, usersTable, activityLogTable } = await import("@workspace/db");
+const { db, pool, warehouseCargoTable, botNumbersTable, botDraftsTable, botRequestsTable, botOutboxTable, usersTable, activityLogTable } = await import("@workspace/db");
 const { eq, and } = await import("drizzle-orm");
 const { botServices } = await import("../lib/bot-intake");
 const { dispatchBotOutbox } = await import("../lib/bot-outbox");
@@ -51,6 +51,7 @@ const FORM = {
   purposes: ["sale"], purposeOther: "", returnDeclarationNo: "", items: [{ name: "Qum", quantity: "2,5", unit: "ton", note: "" }],
   chief: { name: "Kimsə Başqa", organization: "SeaBreeze", phone: "+994 50 000 00 00" }, handover: { name: "Kimsə Başqa", organization: "", phone: "" },
 };
+const dispatchOf = (id: number) => db.select().from(warehouseCargoTable).where(eq(warehouseCargoTable.dispatchRequestId, id));
 const rowOf = async (id: number) => (await db.select().from(botRequestsTable).where(eq(botRequestsTable.id, id)))[0]!;
 const all = () => db.select().from(botRequestsTable).orderBy(botRequestsTable.id);
 
@@ -193,6 +194,7 @@ test("one of the seven, Buraxılış aktı: area, chief and handover fixed; only
   // Somebody else cannot decide it.
   await press(sent.id, "approved", OTHER);
   assert.equal(bodyOf(to(OTHER).at(-1)), APPROVER_NOT_YOURS);
+  assert.deepEqual(await dispatchOf(sent.id), []);
   const beforePress = to(BEHMEN).length;
   await press(sent.id, "approved", BEHMEN);
   const afterPress = fake.replies.length;
@@ -200,6 +202,15 @@ test("one of the seven, Buraxılış aktı: area, chief and handover fixed; only
   assert.equal(to(BEHMEN).length, beforePress);
   assert.equal(fake.replies.length, afterPress);
   const done = await rowOf(sent.id);
+  const dispatch = await dispatchOf(sent.id);
+  assert.equal(dispatch.length, 1);
+  assert.equal(dispatch[0]?.direction, "outgoing");
+  assert.deepEqual(dispatch[0]?.createdAt, done.decidedAt);
+  const overview = (await call(whCookie, "/cargo/overview?direction=outgoing")).json;
+  const dispatchItem = overview.items.find((c: any) => c.id === dispatch[0]?.id);
+  assert.equal(dispatchItem.dispatch.status, "waiting");
+  assert.equal(dispatchItem.dispatch.requestNumber, sent.number);
+  assert.deepEqual(dispatchItem.dispatch.products, ["Qum"]);
   assert.deepEqual([done.status, done.approvalStage, done.decidedByName, done.decidedVia], ["approved", "final", "Bəhmən Əliyev", "whatsapp"]);
   for (const who of [M, T]) assert.equal(finalAsked(who, sent.id).length, 0, "Texniki Admin / Departament Müdiri are never asked");
   // The creator is told once, without a name, with the link of the approved PDF.
@@ -230,6 +241,7 @@ test("Buraxılış aktı cancelled by Bəhmən: no stamp, creator told without a
   const sent = await sendAct(ZAUR, "release_act");
   const unstamped = imagesIn(await pdfOf(sent.id));
   await press(sent.id, "cancelled", BEHMEN);
+  assert.deepEqual(await dispatchOf(sent.id), []);
   const done = await rowOf(sent.id);
   assert.deepEqual([done.status, done.approvalStage], ["cancelled", "final"]);
   const notices = to(ZAUR).filter((r) => bodyOf(r) === centralCancelledText(done.number));
@@ -256,6 +268,7 @@ test("one of the seven, Rəhbərliyin act: Bəhmən first, only after his approv
   assert.equal(asked(MIRZEYEV, sent.id).length, 1, "now he is asked");
   assert.deepEqual([(await rowOf(sent.id)).status, (await rowOf(sent.id)).approvalStage], ["pending", "preliminary"]);
   assert.equal((await call(whCookie, "/warehouse/requests?status=pending")).json.items.find((i: any) => i.id === sent.id).waitingFor, "leadership");
+  assert.deepEqual(await dispatchOf(sent.id), []);
   const chiefSigned = imagesIn(await pdfOf(sent.id));
   assert.ok(chiefSigned > beforeChief, "the chief stamps the first step");
   const finalMessage = asked(MIRZEYEV, sent.id)[0]!;
@@ -264,6 +277,7 @@ test("one of the seven, Rəhbərliyin act: Bəhmən first, only after his approv
   assert.equal(to(ZAUR).filter((r) => bodyOf(r).startsWith(centralApprovedText(sent.number))).length, 0, "not told before the final decision");
   await press(sent.id, "approved", MIRZEYEV);
   const done = await rowOf(sent.id);
+  assert.equal((await dispatchOf(sent.id)).length, 1);
   assert.deepEqual([done.status, done.approvalStage, done.decidedByName], ["approved", "final", null]);
   for (const who of [M, T]) assert.equal(finalAsked(who, sent.id).length, 0);
   const notices = to(ZAUR).filter((r) => bodyOf(r).startsWith(centralApprovedText(done.number)));
@@ -321,6 +335,7 @@ test("any other creator: area «Mərkəzi Anbar» → Bəhmən's preliminary app
   assert.equal((await rowOf(central.id)).approvalStage, "final");
   await decideFinal(central.id, "approved", M);
   assert.equal((await rowOf(central.id)).status, "approved");
+  assert.deepEqual(await dispatchOf(central.id), []);
   assert.ok(!(await call(whCookie, "/warehouse/requests?status=approved")).json.items.some((i: any) => i.id === central.id));
   assert.equal(to(OTHER).filter((r) => bodyOf(r) === centralApprovedText(central.number)).length, 1);
   const direct = await sendAct(OTHER, "release_act", { area: "Başqa yer" });

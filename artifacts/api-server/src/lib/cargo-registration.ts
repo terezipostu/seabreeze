@@ -1,4 +1,5 @@
 import type { CargoDirection, Direction } from "@workspace/db";
+import { normalizePlate } from "./text";
 
 type RegistrationParties = {
   senderCompanyName?: string | null;
@@ -22,5 +23,22 @@ export function automaticCargoDirection(record: RegistrationParties): CargoDirec
     return record.direction === "out" ? "outgoing" : "incoming";
   }
   if (isCentralWarehouseCompany(record.senderCompanyName)) return "outgoing";
+  return null;
+}
+
+/** The act is selected by ID. Plate and direction only validate that explicit
+ * choice, since two separate acts may name the very same vehicle. */
+export function dispatchRegistrationProblem(match: {
+  direction: Direction | null;
+  plateNumber: string;
+  actPlate: string | null;
+  occupied: boolean;
+} | undefined): string | null {
+  if (!match) return "Seçilmiş buraxılış aktı üzrə çıxış qeydiyyatı mümkün deyil";
+  if (match.occupied) return "Bu buraxılış aktı üzrə çıxış artıq qeydə alınıb";
+  if (match.direction !== "out") return "Buraxılış aktına yalnız çıxış qeydi bağlana bilər";
+  const expected = normalizePlate(match.actPlate ?? "");
+  if (expected && expected !== normalizePlate(match.plateNumber))
+    return "Nəqliyyat vasitəsinin nömrəsi buraxılış aktındakı nömrə ilə uyğun gəlmir";
   return null;
 }

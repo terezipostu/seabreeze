@@ -1009,7 +1009,7 @@ export const CargoStatus = {
 } as const;
 
 /**
- * The one list a cargo sits in — its request status, or panel=«Paneldə açılan yüklər» (a cargo opened in the panel has no request status)
+ * The cargo list — legacy request status, panel-created cargo or approved warehouse dispatch
  */
 export type CargoList = typeof CargoList[keyof typeof CargoList];
 
@@ -1019,6 +1019,7 @@ export const CargoList = {
   in_review: 'in_review',
   cancelled: 'cancelled',
   panel: 'panel',
+  dispatch: 'dispatch',
 } as const;
 
 export interface RecordCargo {
@@ -3449,6 +3450,8 @@ export interface BotNotice {
 }
 
 export interface BotRequest {
+  /** Waiting outgoing cargo for a staff act that the caller can register */
+  dispatchCargoId?: number;
   id: number;
   number: number;
   /** The direction: Əraziyə giriş / Ərazidən çıxış (also for the two document types) */
@@ -3550,7 +3553,24 @@ export interface BotArchivePage {
   pageSize: number;
 }
 
+export type CargoDispatchStatus = typeof CargoDispatchStatus[keyof typeof CargoDispatchStatus];
+
+
+export const CargoDispatchStatus = {
+  waiting: 'waiting',
+  departed: 'departed',
+} as const;
+
+export interface CargoDispatch {
+  requestNumber: number;
+  /** @nullable */
+  plateNumber: string | null;
+  products: string[];
+  status: CargoDispatchStatus;
+}
+
 export interface Cargo {
+  dispatch?: CargoDispatch;
   id: number;
   /** The number both departments show */
   number: number;
@@ -3658,6 +3678,7 @@ export interface CargoCounts {
   inReview: number;
   cancelled: number;
   panel: number;
+  dispatch?: number;
 }
 
 /**

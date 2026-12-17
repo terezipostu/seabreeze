@@ -75,7 +75,7 @@ type KeepKey = keyof typeof KEEP_LABELS;
 type Counts = Record<RemoveKey | KeepKey, number>;
 
 /** The requests of ordinary numbers. A `warehouse` request is also Mərkəzi Anbar's, so it stays. */
-const STANDARD_REQUESTS = sql.raw(`source_kind = 'standard'`);
+const STANDARD_REQUESTS = sql.raw(`source_kind = 'standard' and not exists (select 1 from warehouse_cargo wc where wc.dispatch_request_id = bot_requests.id)`);
 
 async function loadCounts(ex: typeof db | Tx): Promise<Counts> {
   const res = await ex.execute<Counts>(sql`

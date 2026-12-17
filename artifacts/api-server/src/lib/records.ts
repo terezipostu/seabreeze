@@ -52,7 +52,7 @@ import { bakuDateString, formatBakuDateTime } from "./time";
 import { hasPermission, visibleOperationTypes } from "./permissions";
 import { HttpError } from "./http-error";
 import { FIELD_MAX, phoneProblem, timeProblem, tooLong } from "./field-limits";
-import { linkRecordInTx, newCargoWrites, numberedCargoWrites, readCargoChoice, type CargoChoice, type CargoLinkOutcome } from "./cargo-links";
+import { checkLinkedDispatch, linkRecordInTx, newCargoWrites, numberedCargoWrites, readCargoChoice, type CargoChoice, type CargoLinkOutcome } from "./cargo-links";
 import { automaticCargoDirection } from "./cargo-registration";
 import {
   type ReadingInput,
@@ -997,7 +997,8 @@ export async function createRecordWithCargo(
   const dateProblem = options.operatorForm ? registrationDateProblem(input, actor) : null;
   if (dateProblem) throw new HttpError(400, dateProblem);
 
-  // Preserve the permission check for legacy explicit choices (including old offline queues).
+  // A selected WhatsApp act already has a cargo ID. Resolve that choice
+  // before company rules so the same registration cannot open a second load.
   let cargoChoice: CargoChoice | null = null;
   let cargoUnread: string | null = null;
   try {
@@ -1300,6 +1301,8 @@ export async function updateRecord(
       .where(and(eq(recordsTable.id, id), eq(recordsTable.version, existing.version)))
       .returning();
     if (!row) throw new HttpError(409, VERSION_CONFLICT);
+    if (row.status !== "cancelled" && (row.direction !== existing.direction || row.plateNumber !== existing.plateNumber))
+      await checkLinkedDispatch(tx, id);
     if (patch.lines) {
       await tx.delete(recordLinesTable).where(eq(recordLinesTable.recordId, id));
       if (lines.length)
@@ -1404,6 +1407,8 @@ async function updateHistoricalRecord(
       .where(and(eq(recordsTable.id, id), eq(recordsTable.version, existing.version)))
       .returning();
     if (!row) throw new HttpError(409, VERSION_CONFLICT);
+    if (row.status !== "cancelled" && (row.direction !== existing.direction || row.plateNumber !== existing.plateNumber))
+      await checkLinkedDispatch(tx, id);
     if (patch.lines) {
       await tx.delete(recordLinesTable).where(eq(recordLinesTable.recordId, id));
       if (lines.length) await tx.insert(recordLinesTable).values(lines.map((l) => ({ ...l, recordId: id })));
@@ -1608,19 +1613,23 @@ export async function restoreRecord(id: number, actor: User) {
       : [];
     if (!source?.processedAt) restoredStatus = "archive_import";
   }
-  const [updated] = await db
-    .update(recordsTable)
-    .set({
-      status: restoredStatus,
-      cancelReason: null,
-      cancelledAt: null,
-      cancelledById: null,
-      version: existing.version + 1,
-    })
-    .where(eq(recordsTable.id, id))
-    .returning();
-  await addVersion(id, updated!.version, "restore", actor, [
+  const updated = await db.transaction(async tx => {
+    const [row] = await tx.update(recordsTable)
+      .set({
+        status: restoredStatus,
+        cancelReason: null,
+        cancelledAt: null,
+        cancelledById: null,
+        version: existing.version + 1,
+      })
+      .where(and(eq(recordsTable.id, id), eq(recordsTable.status, "cancelled"), eq(recordsTable.version, existing.version)))
+      .returning();
+    if (!row) throw new HttpError(409, VERSION_CONFLICT);
+    await checkLinkedDispatch(tx, id);
+    return row;
+  });
+  await addVersion(id, updated.version, "restore", actor, [
     { field: "status", before: "cancelled", after: restoredStatus },
   ]);
-  return updated!;
+  return updated;
 }

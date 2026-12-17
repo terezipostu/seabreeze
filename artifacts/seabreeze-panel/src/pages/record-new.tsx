@@ -9,7 +9,7 @@ import { z } from "zod";
 import { useQueryClient } from "@tanstack/react-query";
 import { ArrowLeft, Check, CheckCircle2, AlertTriangle, CloudOff, LayoutGrid, Plus, Printer, Scale, FileText, Trash2, LogOut as ExitIcon } from "lucide-react";
 import {
-  getCheckDuplicateDocumentQueryKey, getListCompaniesQueryKey,
+  getCheckDuplicateDocumentQueryKey, getListBotRequestsQueryKey, getListCompaniesQueryKey,
   getListDriversQueryKey, getListOnSiteVehiclesQueryKey, getListProductsQueryKey, getListProjectsQueryKey,
   getLookupVehicleQueryKey, getListVehicleMakesQueryKey, useListVehicleMakes, useCheckDuplicateDocument, useCreateRecord, useListDrivers, useListOnSiteVehicles, useListProducts,
   useListProjects, useLookupVehicle, type Direction, type OperationType, type RecordInput, type TripRecord, type Unit,
@@ -37,6 +37,9 @@ import { preloadRoute } from "@/lib/route-page";
 import { refreshNavigation } from "@/lib/scale-navigation";
 import { refreshScale } from "@/lib/live-updates";
 import { validAmount } from "@/lib/record-lines";
+import { positiveInt } from "@/lib/url-state";
+import { dispatchProblem, type DispatchChoice } from "@/lib/record-dispatch";
+import { DispatchField, useDispatchLookup } from "@/components/sb/record-dispatch";
 
 const lineSchema = z.object({
   productName: z.string(),
@@ -65,7 +68,7 @@ type Values = z.infer<typeof schema>;
 type FieldName = Exclude<keyof Values, "lines">;
 
 type SaveAction = "view" | "next" | "print";
-type Draft = { values: Values; readings: TakenReading[] };
+type Draft = { values: Values; readings: TakenReading[]; dispatch: DispatchChoice };
 type Recovery =
   | { kind: "previous"; draft: Draft; message: string; duplicate?: number }
   | { kind: "next"; draft: Draft };
@@ -106,7 +109,11 @@ export default function RecordNew() {
     () => OP_TYPES_SELECTABLE.filter(o => o === "scale" ? can("records.create.scale") : o === "scale_receipt" ? registrationOperator && can("records.create.other") : can("records.create.other")),
     [can, registrationOperator],
   );
-  const preset = new URLSearchParams(search).get("type");
+  const params = new URLSearchParams(search);
+  const [dispatchStart, setDispatchStart] = useState(() => positiveInt(params.get("dispatch") ?? ""));
+  const [dispatch, setDispatch] = useState<DispatchChoice>(null);
+  const selectedAct = dispatch && "act" in dispatch ? dispatch.act : null;
+  const preset = dispatchStart ? (can("records.create.other") ? "release_act" : "scale") : params.get("type");
   const [op, setOp] = useState<OperationType>(() => (allowed.includes(preset as never) ? (preset as OperationType) : allowed[0] ?? "scale"));
 
   const form = useForm<Values>({ resolver: zodResolver(schema), defaultValues: blank() });
@@ -251,6 +258,29 @@ export default function RecordNew() {
     : null, [op, onSite.data, onSite.dataUpdatedAt, trips]);
   const knownOnSite = !openRecord && typedPlate.length >= 2 && plates?.has(typedPlate);
 
+  // Coming from an approved request always targets its cargo ID. A plate
+  // lookup on a blank outbound form only offers choices to the operator.
+  const dispatchPlate = direction === "out" && can("cargo.view") ? typedPlate : "";
+  const dispatches = useDispatchLookup(dispatchStart ?? selectedAct?.cargoId, dispatchPlate, online);
+  useEffect(() => {
+    if (!dispatchStart) return;
+    const act = dispatches.rows?.find(item => item.cargoId === dispatchStart);
+    if (!act) return;
+    form.setValue("direction", "out");
+    form.setValue("senderCompany", "Mərkəzi Anbar");
+    if (act.plateNumber) {
+      form.setValue("plateNumber", act.plateNumber);
+      setLookupPlate(act.plateNumber);
+    }
+    if (op === "release_act" && act.documentNumber != null) form.setValue("documentNo", String(act.documentNumber));
+    setDispatch({ act });
+    setDispatchStart(undefined);
+    go(`/records/new?type=${op}`, { replace: true });
+  }, [dispatchStart, dispatches.rows, form, op, go]);
+  useEffect(() => {
+    if (dispatch && "skipPlate" in dispatch && dispatch.skipPlate !== dispatchPlate) setDispatch(null);
+  }, [dispatch, dispatchPlate]);
+
   // ---------- duplicate doc ----------
   const [dupDoc, setDupDoc] = useState("");
   const dup = useCheckDuplicateDocument({ documentNo: dupDoc }, { query: { enabled: op === "invoice" && dupDoc.length > 0, queryKey: getCheckDuplicateDocumentQueryKey({ documentNo: dupDoc }) } });
@@ -311,6 +341,7 @@ export default function RecordNew() {
     }
     if (op === "machinery") initial.lines = [{ ...emptyLine, quantity: "1", unit: "pcs" }];
     form.reset(draft?.values ?? initial);
+    setDispatch(draft?.dispatch ?? null);
     driverBefore.current = draft?.values.driverName ?? "";
     setReadings(draft?.readings ?? []);
     setWeightError(null);
@@ -325,7 +356,7 @@ export default function RecordNew() {
 
   const correctPrevious = () => {
     if (recovery?.kind !== "previous") return;
-    setRecovery({ kind: "next", draft: { values: structuredClone(form.getValues()), readings } });
+    setRecovery({ kind: "next", draft: { values: structuredClone(form.getValues()), readings, dispatch } });
     reset(undefined, recovery.draft);
     setServerDupId(recovery.duplicate ?? null);
     setFormError(recovery.message);
@@ -369,6 +400,8 @@ export default function RecordNew() {
       setFormError(t("rec.massError")); bad = true;
     }
     if (dupId) { setFormError(t("new.dupDoc")); bad = true; }
+    const problem = dispatchProblem(dispatch, dispatchPlate, dispatches, online);
+    if (problem) { setFormError(t(problem)); bad = true; }
     if (bad) return;
 
     const dir = (op === "entry_decl" ? "in" : op === "release_act" ? "out" : v.direction) as Direction;
@@ -391,6 +424,7 @@ export default function RecordNew() {
           }))
         : [],
     };
+    if (selectedAct) data.cargo = { cargoId: selectedAct.cargoId };
     if (show("direction")) data.direction = dir;
     if (show("entryAt") && !auto("entryAt")) data.entryAt = fromLocalInput(v.entryAt);
     if (show("entryAt") && auto("entryAt") && v.entryAt) data.entryAt = fromLocalInput(v.entryAt);
@@ -412,7 +446,7 @@ export default function RecordNew() {
     // One request at a time. While it is in flight the operator can type
     // the next trip. Keep a separate snapshot until the server answers.
     const advance = after === "next" && !recovery;
-    const submitted = advance ? { values: structuredClone(v), readings } : null;
+    const submitted = advance ? { values: structuredClone(v), readings, dispatch } : null;
     if (advance) {
       nextEdited.current = false;
       setPendingPlate(data.plateNumber);
@@ -439,6 +473,7 @@ export default function RecordNew() {
       if (!activeForm.current) return;
       // Never refetch the duplicate check for the number just saved.
       void refreshScale(qc, "none");
+      if (data.cargo) void qc.invalidateQueries({ queryKey: [getListBotRequestsQueryKey()[0]] });
       if (after !== "next") void prepareRecord(qc, id, detail?.createdById === session.user.id ? detail : undefined);
       refreshNavigation(qc);
       for (const k of [getListCompaniesQueryKey(), getListProjectsQueryKey(), getListProductsQueryKey(), getListDriversQueryKey()]) {
@@ -531,7 +566,15 @@ export default function RecordNew() {
   if (!allowed.length) {
     return <Page title={t("new.title")}><div className="sb-card"><EmptyState title={t("new.noTypes")} /></div></Page>;
   }
-  if (meta.isLoading) {
+  if (dispatchStart && (!online || dispatches.error || (dispatches.rows && !dispatches.rows.some(act => act.cargoId === dispatchStart)))) {
+    return (
+      <Page title={t("new.title")} actions={<Link href="/requests">{t("nav.botRequests")}</Link>}>
+        {!online ? <EmptyState title={t("wh.link.offline")} /> :
+          dispatches.error ? <ErrorState onRetry={() => dispatches.retry()} /> : <EmptyState title={t("wh.dispatch.closed")} />}
+      </Page>
+    );
+  }
+  if (meta.isLoading || dispatchStart) {
     return (
       <Page title={t("new.title")} sub={t("new.sub")}>
         <SkeletonBlock className="mb-3 h-12 w-full" />
@@ -609,7 +652,7 @@ export default function RecordNew() {
                   }
                   setOp(o); form.clearErrors(); setFormError(null);
                 }}
-                disabled={saving || !!recovery}
+                disabled={saving || !!recovery || !!selectedAct}
                 data-testid={`button-type-${o}`}
                 className={cn("rounded-md px-2.5 py-2 text-[12px] transition-colors", op === o ? "bg-[#1e6fd9] font-semibold text-[#f6faff]" : "bg-[#f0f3f7] text-[#4f6680] hover:bg-[#e3ecf7]")}
               >
@@ -624,7 +667,7 @@ export default function RecordNew() {
                 <div className="grid grid-cols-2 gap-x-3 gap-y-2 md:grid-cols-4">
                   {show("direction") && (
                     <Field label={label("direction")} required={req("direction")}>
-                      <select {...form.register("direction")} disabled={auto("direction") || op === "entry_decl" || op === "release_act"} className="sb-input" data-testid="select-direction">
+                      <select {...form.register("direction")} disabled={!!selectedAct || auto("direction") || op === "entry_decl" || op === "release_act"} className="sb-input" data-testid="select-direction">
                         {(["in", "out", "internal"] as const).map((d) => (
                           <option key={d} value={d}>{L.dir(d)}</option>
                         ))}
@@ -724,6 +767,8 @@ export default function RecordNew() {
                     </Field>
                   )}
                 </div>
+                <DispatchField choice={dispatch} plate={dispatchPlate} online={online} lookup={dispatches}
+                  onChange={next => { setDispatch(next); setFormError(null); }} />
                 {lookupPlate.length >= 2 && lookup.data && (
                   <p className={cn("mt-2 flex items-center gap-1 text-[11.5px]", lookup.data.vehicle ? "text-[#28856a]" : "text-[#6f8298]")} data-testid="text-vehicle-lookup">
                     <Check size={11} />

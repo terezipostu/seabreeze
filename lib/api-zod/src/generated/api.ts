@@ -1553,7 +1553,7 @@ export const GetRecordResponse = zod.object({
   "direction": zod.union([zod.enum(['incoming', 'outgoing']).describe('incoming=Anbara gələn yük, outgoing=Anbardan gedən yük'),zod.null()]),
   "origin": zod.enum(['bot', 'panel']).describe('bot=the warehouse manager sent the invoice to the bot, panel=opened in Tərəzi when a record was linked'),
   "status": zod.union([zod.enum(['pending', 'in_review', 'cancelled']).describe('pending=Gözləmədə olan müraciət, in_review=Təsdiqdə olan müraciət, cancelled=Ləğv edilmiş müraciət'),zod.null()]),
-  "list": zod.enum(['pending', 'in_review', 'cancelled', 'panel']).describe('The one list a cargo sits in — its request status, or panel=«Paneldə açılan yüklər» (a cargo opened in the panel has no request status)')
+  "list": zod.enum(['pending', 'in_review', 'cancelled', 'panel', 'dispatch']).describe('The cargo list — legacy request status, panel-created cargo or approved warehouse dispatch')
 }),zod.null()]).describe('The Mərkəzi Anbar cargo the record is linked to, if any'),
   "source": zod.union([zod.object({
   "sessionId": zod.int(),
@@ -5554,6 +5554,7 @@ export const ListBotRequestsQueryParams = zod.object({
 
 export const ListBotRequestsResponse = zod.object({
   "items": zod.array(zod.object({
+  "dispatchCargoId": zod.int().optional().describe('Waiting outgoing cargo for a staff act that the caller can register'),
   "id": zod.int(),
   "number": zod.int(),
   "kind": zod.enum(['entry', 'exit']).describe('The direction: Əraziyə giriş / Ərazidən çıxış (also for the two document types)'),
@@ -5687,6 +5688,7 @@ export const ListMyRequestsResponse = zod.object({
   "releaseAct": zod.int()
 }),
   "items": zod.array(zod.object({
+  "dispatchCargoId": zod.int().optional().describe('Waiting outgoing cargo for a staff act that the caller can register'),
   "id": zod.int(),
   "number": zod.int(),
   "kind": zod.enum(['entry', 'exit']).describe('The direction: Əraziyə giriş / Ərazidən çıxış (also for the two document types)'),
@@ -5818,6 +5820,7 @@ export const DecideBotRequestBody = zod.object({
 })
 
 export const DecideBotRequestResponse = zod.object({
+  "dispatchCargoId": zod.int().optional().describe('Waiting outgoing cargo for a staff act that the caller can register'),
   "id": zod.int(),
   "number": zod.int(),
   "kind": zod.enum(['entry', 'exit']).describe('The direction: Əraziyə giriş / Ərazidən çıxış (also for the two document types)'),
@@ -5942,6 +5945,7 @@ export const ListWarehouseRequestsQueryParams = zod.object({
 
 export const ListWarehouseRequestsResponse = zod.object({
   "items": zod.array(zod.object({
+  "dispatchCargoId": zod.int().optional().describe('Waiting outgoing cargo for a staff act that the caller can register'),
   "id": zod.int(),
   "number": zod.int(),
   "kind": zod.enum(['entry', 'exit']).describe('The direction: Əraziyə giriş / Ərazidən çıxış (also for the two document types)'),
@@ -6114,7 +6118,7 @@ export const listCargoQueryPageDefault = 1;
 
 
 export const ListCargoQueryParams = zod.object({
-  "list": zod.enum(['pending', 'in_review', 'cancelled', 'panel']).optional().describe('pending when left out'),
+  "list": zod.enum(['pending', 'in_review', 'cancelled', 'panel', 'dispatch']).optional().describe('pending when left out'),
   "direction": zod.enum(['incoming', 'outgoing']).optional(),
   "search": zod.coerce.string().max(listCargoQuerySearchMax).optional().describe('The cargo number or a part of it'),
   "dateFrom": zod.coerce.string().optional().describe('Inclusive, YYYY-MM-DD (Baku day) — the day the cargo was opened'),
@@ -6124,12 +6128,18 @@ export const ListCargoQueryParams = zod.object({
 
 export const ListCargoResponse = zod.object({
   "items": zod.array(zod.object({
+  "dispatch": zod.object({
+  "requestNumber": zod.int(),
+  "plateNumber": zod.string().nullable(),
+  "products": zod.array(zod.string()),
+  "status": zod.enum(['waiting', 'departed'])
+}).optional(),
   "id": zod.int(),
   "number": zod.int().describe('The number both departments show'),
   "direction": zod.union([zod.enum(['incoming', 'outgoing']).describe('incoming=Anbara gələn yük, outgoing=Anbardan gedən yük'),zod.null()]).describe('Empty while a cargo from the bot waits for the manager\'s choice'),
   "origin": zod.enum(['bot', 'panel']).describe('bot=the warehouse manager sent the invoice to the bot, panel=opened in Tərəzi when a record was linked'),
   "status": zod.union([zod.enum(['pending', 'in_review', 'cancelled']).describe('pending=Gözləmədə olan müraciət, in_review=Təsdiqdə olan müraciət, cancelled=Ləğv edilmiş müraciət'),zod.null()]).describe('Empty for a cargo opened in the panel'),
-  "list": zod.enum(['pending', 'in_review', 'cancelled', 'panel']).describe('The one list a cargo sits in — its request status, or panel=«Paneldə açılan yüklər» (a cargo opened in the panel has no request status)'),
+  "list": zod.enum(['pending', 'in_review', 'cancelled', 'panel', 'dispatch']).describe('The cargo list — legacy request status, panel-created cargo or approved warehouse dispatch'),
   "sender": zod.union([zod.object({
   "phone": zod.string(),
   "firstName": zod.string(),
@@ -6156,7 +6166,8 @@ export const CountCargoResponse = zod.object({
   "pending": zod.int(),
   "inReview": zod.int(),
   "cancelled": zod.int(),
-  "panel": zod.int()
+  "panel": zod.int(),
+  "dispatch": zod.int().optional()
 })
 
 
@@ -6172,12 +6183,18 @@ export const ListCargoOptionsQueryParams = zod.object({
 })
 
 export const ListCargoOptionsResponseItem = zod.object({
+  "dispatch": zod.object({
+  "requestNumber": zod.int(),
+  "plateNumber": zod.string().nullable(),
+  "products": zod.array(zod.string()),
+  "status": zod.enum(['waiting', 'departed'])
+}).optional(),
   "id": zod.int(),
   "number": zod.int().describe('The number both departments show'),
   "direction": zod.union([zod.enum(['incoming', 'outgoing']).describe('incoming=Anbara gələn yük, outgoing=Anbardan gedən yük'),zod.null()]).describe('Empty while a cargo from the bot waits for the manager\'s choice'),
   "origin": zod.enum(['bot', 'panel']).describe('bot=the warehouse manager sent the invoice to the bot, panel=opened in Tərəzi when a record was linked'),
   "status": zod.union([zod.enum(['pending', 'in_review', 'cancelled']).describe('pending=Gözləmədə olan müraciət, in_review=Təsdiqdə olan müraciət, cancelled=Ləğv edilmiş müraciət'),zod.null()]).describe('Empty for a cargo opened in the panel'),
-  "list": zod.enum(['pending', 'in_review', 'cancelled', 'panel']).describe('The one list a cargo sits in — its request status, or panel=«Paneldə açılan yüklər» (a cargo opened in the panel has no request status)'),
+  "list": zod.enum(['pending', 'in_review', 'cancelled', 'panel', 'dispatch']).describe('The cargo list — legacy request status, panel-created cargo or approved warehouse dispatch'),
   "sender": zod.union([zod.object({
   "phone": zod.string(),
   "firstName": zod.string(),
@@ -6202,7 +6219,7 @@ export const exportCargoQuerySearchMax = 20;
 
 
 export const ExportCargoQueryParams = zod.object({
-  "list": zod.enum(['pending', 'in_review', 'cancelled', 'panel']).optional(),
+  "list": zod.enum(['pending', 'in_review', 'cancelled', 'panel', 'dispatch']).optional(),
   "direction": zod.enum(['incoming', 'outgoing']).optional(),
   "search": zod.coerce.string().max(exportCargoQuerySearchMax).optional(),
   "dateFrom": zod.coerce.string().optional(),
@@ -6220,12 +6237,18 @@ export const GetCargoParams = zod.object({
 })
 
 export const GetCargoResponse = zod.object({
+  "dispatch": zod.object({
+  "requestNumber": zod.int(),
+  "plateNumber": zod.string().nullable(),
+  "products": zod.array(zod.string()),
+  "status": zod.enum(['waiting', 'departed'])
+}).optional(),
   "id": zod.int(),
   "number": zod.int().describe('The number both departments show'),
   "direction": zod.union([zod.enum(['incoming', 'outgoing']).describe('incoming=Anbara gələn yük, outgoing=Anbardan gedən yük'),zod.null()]).describe('Empty while a cargo from the bot waits for the manager\'s choice'),
   "origin": zod.enum(['bot', 'panel']).describe('bot=the warehouse manager sent the invoice to the bot, panel=opened in Tərəzi when a record was linked'),
   "status": zod.union([zod.enum(['pending', 'in_review', 'cancelled']).describe('pending=Gözləmədə olan müraciət, in_review=Təsdiqdə olan müraciət, cancelled=Ləğv edilmiş müraciət'),zod.null()]).describe('Empty for a cargo opened in the panel'),
-  "list": zod.enum(['pending', 'in_review', 'cancelled', 'panel']).describe('The one list a cargo sits in — its request status, or panel=«Paneldə açılan yüklər» (a cargo opened in the panel has no request status)'),
+  "list": zod.enum(['pending', 'in_review', 'cancelled', 'panel', 'dispatch']).describe('The cargo list — legacy request status, panel-created cargo or approved warehouse dispatch'),
   "sender": zod.union([zod.object({
   "phone": zod.string(),
   "firstName": zod.string(),
@@ -6285,12 +6308,18 @@ export const DecideCargoBody = zod.object({
 })
 
 export const DecideCargoResponse = zod.object({
+  "dispatch": zod.object({
+  "requestNumber": zod.int(),
+  "plateNumber": zod.string().nullable(),
+  "products": zod.array(zod.string()),
+  "status": zod.enum(['waiting', 'departed'])
+}).optional(),
   "id": zod.int(),
   "number": zod.int().describe('The number both departments show'),
   "direction": zod.union([zod.enum(['incoming', 'outgoing']).describe('incoming=Anbara gələn yük, outgoing=Anbardan gedən yük'),zod.null()]).describe('Empty while a cargo from the bot waits for the manager\'s choice'),
   "origin": zod.enum(['bot', 'panel']).describe('bot=the warehouse manager sent the invoice to the bot, panel=opened in Tərəzi when a record was linked'),
   "status": zod.union([zod.enum(['pending', 'in_review', 'cancelled']).describe('pending=Gözləmədə olan müraciət, in_review=Təsdiqdə olan müraciət, cancelled=Ləğv edilmiş müraciət'),zod.null()]).describe('Empty for a cargo opened in the panel'),
-  "list": zod.enum(['pending', 'in_review', 'cancelled', 'panel']).describe('The one list a cargo sits in — its request status, or panel=«Paneldə açılan yüklər» (a cargo opened in the panel has no request status)'),
+  "list": zod.enum(['pending', 'in_review', 'cancelled', 'panel', 'dispatch']).describe('The cargo list — legacy request status, panel-created cargo or approved warehouse dispatch'),
   "sender": zod.union([zod.object({
   "phone": zod.string(),
   "firstName": zod.string(),
@@ -6356,7 +6385,7 @@ export const LinkRecordCargoResponse = zod.object({
   "direction": zod.union([zod.enum(['incoming', 'outgoing']).describe('incoming=Anbara gələn yük, outgoing=Anbardan gedən yük'),zod.null()]),
   "origin": zod.enum(['bot', 'panel']).describe('bot=the warehouse manager sent the invoice to the bot, panel=opened in Tərəzi when a record was linked'),
   "status": zod.union([zod.enum(['pending', 'in_review', 'cancelled']).describe('pending=Gözləmədə olan müraciət, in_review=Təsdiqdə olan müraciət, cancelled=Ləğv edilmiş müraciət'),zod.null()]),
-  "list": zod.enum(['pending', 'in_review', 'cancelled', 'panel']).describe('The one list a cargo sits in — its request status, or panel=«Paneldə açılan yüklər» (a cargo opened in the panel has no request status)')
+  "list": zod.enum(['pending', 'in_review', 'cancelled', 'panel', 'dispatch']).describe('The cargo list — legacy request status, panel-created cargo or approved warehouse dispatch')
 })
 
 

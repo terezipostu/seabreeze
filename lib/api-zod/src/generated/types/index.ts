@@ -50,6 +50,8 @@ export * from './cargoDecisionInput';
 export * from './cargoDecisionInputAction';
 export * from './cargoDetail';
 export * from './cargoDirection';
+export * from './cargoDispatch';
+export * from './cargoDispatchStatus';
 export * from './cargoHistoryEntry';
 export * from './cargoHistoryEntryAction';
 export * from './cargoList';

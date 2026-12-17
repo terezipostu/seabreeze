@@ -11,4 +11,5 @@ export interface CargoCounts {
   inReview: number;
   cancelled: number;
   panel: number;
+  dispatch?: number;
 }

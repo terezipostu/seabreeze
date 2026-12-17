@@ -1,5 +1,5 @@
 import { useBreakpoint } from "@/hooks/use-breakpoint";
-import { refreshNavigation, removePendingRequest } from "@/lib/scale-navigation";
+import { removePendingRequest } from "@/lib/scale-navigation";
 import { useViewState } from "@/lib/view-memory";
 import { liveInterval } from "@/lib/live-updates";
 import { useState, type ReactNode } from "react";
@@ -19,9 +19,9 @@ import { useAuth } from "@/lib/auth";
 import { apiErrorMessage, fmtDT } from "@/lib/format";
 import { usePagedFilter } from "@/lib/debounced-filter";
 import { t, tk, type TKey } from "@/i18n";
-import { CargoBoard } from "@/components/sb/cargo";
+import { CargoBoard, invalidateCargo } from "@/components/sb/cargo";
 import { cn } from "@/lib/utils";
-import { Btn, EmptyState, ErrorState, FormError, Modal, ModalFooter, Page, Pager, Pill, SkeletonRows, Tabs } from "@/components/sb/ui";
+import { Btn, EmptyState, ErrorState, FormError, LinkBtn, Modal, ModalFooter, Page, Pager, Pill, SkeletonRows, Tabs } from "@/components/sb/ui";
 import { DocumentDetail } from "@/components/sb/bot-document";
 import { DOCUMENT_SHORT_NAME, isDocumentType } from "@/lib/bot-document";
 import { FilterBar, Info, MediaTile, dash, filterParams, requestStatusKey, senderName, type DateFilter } from "@/components/sb/bot";
@@ -51,6 +51,7 @@ export default function BotRequests() {
   const canDecide = can("bot.requests.decide");
   const canRequests = canAny("bot.requests.view", "bot.requests.decide");
   const canCargo = can("cargo.view");
+  const registerType = can("records.create.other") ? "release_act" : can("records.create.scale") ? "scale" : null;
   const search = useSearch();
   // A record card of Tərəzi links here with `?cargo=ID`: the cargo list opens with that card.
   const [type, setType] = useViewState<TypeKey>("type", () => ((new URLSearchParams(search).get("cargo") && canCargo) || !canRequests ? "cargo" : "entry"));
@@ -66,7 +67,7 @@ export default function BotRequests() {
 
   const refresh = () => {
     qc.invalidateQueries({ queryKey: [getListBotRequestsQueryKey()[0]] });
-    refreshNavigation(qc);
+    void invalidateCargo(qc);
     qc.invalidateQueries({ queryKey: getCountBotRequestsQueryKey() });
   };
 
@@ -238,6 +239,13 @@ export default function BotRequests() {
                 <div className="flex flex-wrap gap-2">{current.media.map((m) => <MediaTile key={m.id} media={m} />)}</div>
               ) : <div className="text-[12.5px] text-[#8a99aa]">{t("bot.req.noMedia")}</div>}
             </div>
+            {registerType && canCargo && current.status === "approved" && current.dispatchCargoId != null && (
+              <ModalFooter>
+                <LinkBtn variant="primary" href={`/records/new?type=${registerType}&dispatch=${current.dispatchCargoId}`} testId="create-dispatch-record">
+                  {t("wh.dispatch.create")}
+                </LinkBtn>
+              </ModalFooter>
+            )}
             {canDecide && current.status === "pending" && (
               <ModalFooter>
                 <Btn variant="danger" onClick={() => { setErr(null); setAsk({ req: current, decision: "cancelled" }); }} testId="button-request-cancel">{t("bot.req.cancel")}</Btn>

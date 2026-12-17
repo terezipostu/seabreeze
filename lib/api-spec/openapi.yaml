@@ -7493,6 +7493,7 @@ components:
       type: object
       required: [id, number, kind, requestType, sourceKind, status, sender, project, material, destination, purpose, plate, document, rawText, createdAt, decidedAt, decidedByName, decidedVia, managerNotice, requesterNotice, media, approvalStage, approvals, documentNumber, waitingFor]
       properties:
+        dispatchCargoId: { type: integer, description: Waiting outgoing cargo for a staff act that the caller can register }
         id: { type: integer }
         number: { type: integer }
         kind: { type: string, enum: [entry, exit], description: "The direction: Əraziyə giriş / Ərazidən çıxış (also for the two document types)" }
@@ -7676,12 +7677,23 @@ components:
       enum: [pending, in_review, cancelled]
     CargoList:
       type: string
-      description: The one list a cargo sits in — its request status, or panel=«Paneldə açılan yüklər» (a cargo opened in the panel has no request status)
-      enum: [pending, in_review, cancelled, panel]
+      description: The cargo list — legacy request status, panel-created cargo or approved warehouse dispatch
+      enum: [pending, in_review, cancelled, panel, dispatch]
+    CargoDispatch:
+      type: object
+      required: [requestNumber, plateNumber, products, status]
+      properties:
+        requestNumber: { type: integer }
+        plateNumber: { type: [string, "null"] }
+        products:
+          type: array
+          items: { type: string }
+        status: { type: string, enum: [waiting, departed] }
     Cargo:
       type: object
       required: [id, number, direction, origin, status, list, sender, openedByName, createdAt, statusAt, pageCount, recordCount]
       properties:
+        dispatch: { $ref: "#/components/schemas/CargoDispatch" }
         id: { type: integer }
         number:
           type: integer
@@ -7793,6 +7805,7 @@ components:
         inReview: { type: integer }
         cancelled: { type: integer }
         panel: { type: integer }
+        dispatch: { type: integer }
     CargoDecisionInput:
       type: object
       required: [action]

@@ -209,3 +209,21 @@ test("Tərəzi Anbar filter includes both central act types and legacy warehouse
     await db.delete(botRequestsTable).where(eq(botRequestsTable.id, preliminary!.id));
   }
 });
+
+test("startup projects just the two finalized staff acts once for every warehouse reader", async () => {
+  const { openDispatches } = await import("../lib/warehouse-dispatch");
+  await Promise.all([db.transaction(tx => openDispatches(tx)), db.transaction(tx => openDispatches(tx))]);
+  for (const role of roles) {
+    const overview = await call(role, "/cargo/overview?direction=outgoing&dateFrom=2026-01-15&dateTo=2026-01-15");
+    assert.deepEqual(overview.summary, { total: 2, incoming: 0, outgoing: 2 }, role);
+    const numbers = overview.items.map((r: any) => r.dispatch.requestNumber);
+    assert.deepEqual(numbers, role === "manager" || role === "top_manager" ? [5, 3] : [10011, 10007]);
+    for (const row of overview.items) {
+      assert.equal(row.dispatch.status, "waiting");
+      const detail = await call(role, "/cargo/" + row.id);
+      assert.deepEqual(detail.dispatch, row.dispatch);
+      assert.equal(detail.history.length, 1);
+      assert.equal(detail.records.length, 0);
+    }
+  }
+});

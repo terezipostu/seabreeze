@@ -1,8 +1,10 @@
+import { actItems, actPlate, dispatchInfo, dispatchesFor, dispatchNumbers, hasDeparture } from "./warehouse-dispatch";
 import { documentKg, measuredKg } from "./record-weights";
 import { combine, runDashboard, selectedRows } from "./summary-query";
-import { and, asc, count, desc, eq, gte, inArray, lt, ne, or, isNull, sql, type SQL } from "drizzle-orm";
+import { and, asc, count, desc, eq, gte, inArray, lt, ne, or, isNull, isNotNull, sql, type SQL } from "drizzle-orm";
 import {
   db,
+  botRequestsTable,
   activityLogTable,
   botMediaTable,
   recordsTable,
@@ -19,7 +21,7 @@ import {
 import { HttpError } from "./http-error";
 import { hasPermission } from "./permissions";
 import { recordScope } from "./records";
-import { serializeBotMedia } from "./bot-records";
+import { mergesLeadershipActs, serializeBotMedia } from "./bot-records";
 import { notifyBotSender } from "./bot-notify";
 import { cargoApprovedText, cargoCancelledText } from "./bot-messages";
 import { uniqueViolation } from "./readings";
@@ -40,21 +42,22 @@ import { logActivity } from "./activity";
  * Tərəzi («Anbar müraciətləri») and the Mərkəzi Anbar department are answered
  * by the same functions from the same rows, so the number, the invoice, the
  * linked records and the current status cannot differ between them. A cargo
- * sits in exactly one list: its request status, or «Paneldə açılan yüklər»
- * when it was opened in the panel and has no request status.
+ * belongs to one list (legacy invoice status, panel cargo or staff dispatch).
  */
 
-export type CargoList = CargoStatus | "panel";
+export type CargoList = CargoStatus | "panel" | "dispatch";
 export const CARGO_PAGE_SIZE = 20;
 
-export function cargoListOf(row: Pick<CargoRow, "origin" | "status">): CargoList {
+export function cargoListOf(row: Pick<CargoRow, "origin" | "status" | "dispatchRequestId">): CargoList {
+  if (row.dispatchRequestId != null) return "dispatch";
   return row.origin === "panel" || row.status === null ? "panel" : row.status;
 }
 
 function listCondition(list: CargoList): SQL {
+  if (list === "dispatch") return isNotNull(warehouseCargoTable.dispatchRequestId);
   return list === "panel"
-    ? or(eq(warehouseCargoTable.origin, "panel"), isNull(warehouseCargoTable.status))!
-    : and(eq(warehouseCargoTable.origin, "bot"), eq(warehouseCargoTable.status, list))!;
+    ? and(isNull(warehouseCargoTable.dispatchRequestId), or(eq(warehouseCargoTable.origin, "panel"), isNull(warehouseCargoTable.status)))!
+    : and(isNull(warehouseCargoTable.dispatchRequestId), eq(warehouseCargoTable.origin, "bot"), eq(warehouseCargoTable.status, list))!;
 }
 
 export type CargoFilters = {
@@ -119,8 +122,9 @@ async function countsFor(ids: number[], reader: Pick<User, "role" | "botNumberId
   return { pages, records };
 }
 
-function serializeCargo(row: CargoRow, pageCount: number, recordCount: number) {
+function serializeCargo(row: CargoRow, pageCount: number, recordCount: number, dispatch?: ReturnType<typeof dispatchInfo>) {
   return {
+    ...(dispatch ? { dispatch } : {}),
     id: row.id,
     number: row.number,
     direction: row.direction,
@@ -137,11 +141,11 @@ function serializeCargo(row: CargoRow, pageCount: number, recordCount: number) {
 }
 
 async function serializeCargoRows(rows: CargoRow[], reader: Pick<User, "role" | "botNumberId">) {
-  const { pages, records } = await countsFor(
-    rows.map((r) => r.id),
-    reader,
-  );
-  return rows.map((r) => serializeCargo(r, pages.get(r.id) ?? 0, records.get(r.id) ?? 0));
+  const [{ pages, records }, dispatches] = await Promise.all([
+    countsFor(rows.map(r => r.id), reader),
+    dispatchesFor(rows.filter(r => r.dispatchRequestId != null).map(r => r.id), mergesLeadershipActs(reader.role)),
+  ]);
+  return rows.map((r) => serializeCargo(r, pages.get(r.id) ?? 0, records.get(r.id) ?? 0, dispatches.get(r.id)));
 }
 
 export async function listCargo(input: CargoFilters & { page?: number }, reader: Pick<User, "role" | "botNumberId">) {
@@ -166,8 +170,8 @@ export async function listCargo(input: CargoFilters & { page?: number }, reader:
  */
 export async function listWarehouseCargoOverview(input: Omit<CargoFilters, "list"> & { page?: number }, reader: Pick<User, "role" | "botNumberId">) {
   if (!hasPermission(reader, "warehouse.view")) throw new HttpError(403, "Bu əməliyyat üçün icazəniz yoxdur");
-  if ((input.page ?? 1) === 1) return runDashboard(warehouseQuery(input));
-  const { grouped, readPage } = warehouseParts(input);
+  if ((input.page ?? 1) === 1) return runDashboard(warehouseQuery(input, mergesLeadershipActs(reader.role)));
+  const { grouped, readPage } = warehouseParts(input, mergesLeadershipActs(reader.role));
   const counts = warehouseCounts(input, await grouped.run());
   const rows = await readPage(counts.page).run();
   return warehouseResult(counts, rows);
@@ -177,7 +181,8 @@ type OverviewInput = Omit<CargoFilters, "list"> & { page?: number };
 
 // Only the authorized warehouse overview has unrestricted linked records.
 // Other cargo lists continue to apply the caller's recordScope.
-function warehouseParts(input: OverviewInput) {
+function warehouseParts(input: OverviewInput, merged: boolean | SQL) {
+  const series = dispatchNumbers(merged);
   const filters = { search: input.search, dateFrom: input.dateFrom, dateTo: input.dateTo };
   const readPage = (page: number) => {
     const c = warehouseCargoTable;
@@ -186,15 +191,19 @@ function warehouseParts(input: OverviewInput) {
     // Limit cargo before expanding links. A cargo without a visible record
     // and a record without a product must both survive the outer joins.
     const visible = db.select({
-      id: c.id, number: c.number, direction: c.direction, createdAt: c.createdAt, origin: c.origin, status: c.status,
+      id: c.id, number: c.number, direction: c.direction, createdAt: c.createdAt, origin: c.origin, status: c.status, dispatchRequestId: c.dispatchRequestId,
     }).from(c).where(cargoConditions({ ...filters, direction: input.direction }))
       .orderBy(...newestFirst).limit(CARGO_PAGE_SIZE).offset((page - 1) * CARGO_PAGE_SIZE).as("visible");
     const columns = {
       id: visible.id, number: visible.number, direction: visible.direction, createdAt: visible.createdAt,
+      dispatchRequestId: visible.dispatchRequestId, requestNumber: series.number,
+      actPlate, actItems, recordDirection: r.direction,
       origin: visible.origin, status: visible.status, recordId: r.id, plateNumber: r.plateNumber,
       netKg: sql<number | null>`(${measuredKg})::float`, documentWeightKg: sql<number | null>`(${documentKg})::float`, product: recordLinesTable.productName,
     };
     const query = db.select(columns).from(visible)
+      .leftJoin(botRequestsTable, eq(botRequestsTable.id, visible.dispatchRequestId))
+      .leftJoin(series.numbering, series.on)
       .leftJoin(l, eq(l.cargoId, visible.id))
       .leftJoin(r, and(eq(r.id, l.recordId), ne(r.status, "cancelled")))
       .leftJoin(recordLinesTable, eq(recordLinesTable.recordId, r.id))
@@ -212,8 +221,8 @@ type WarehouseParts = ReturnType<typeof warehouseParts>;
 type WarehouseRows = Awaited<ReturnType<ReturnType<WarehouseParts["readPage"]>["run"]>>;
 
 // Only the first page is independent of the count. Later pages are clamped.
-export function warehouseQuery(input: OverviewInput) {
-  const { grouped, readPage } = warehouseParts(input);
+export function warehouseQuery(input: OverviewInput, merged: boolean | SQL = false) {
+  const { grouped, readPage } = warehouseParts(input, merged);
   return combine([grouped, readPage(1)], (groups, rows) => warehouseResult(warehouseCounts(input, groups), rows));
 }
 
@@ -235,16 +244,18 @@ function warehouseResult({ summary, total, page }: ReturnType<typeof warehouseCo
     weightKg: number | null; weightKind: "net" | "document" | null;
   };
   type Row = (typeof rows)[number];
-  type Item = Pick<Row, "id" | "number" | "direction" | "createdAt"> & { list: CargoList; records: ItemRecord[] };
+  type Item = Pick<Row, "id" | "number" | "direction" | "createdAt"> & { list: CargoList; dispatch?: ReturnType<typeof dispatchInfo>; records: ItemRecord[] };
   const items = new Map<number, Item>();
   for (const row of rows) {
     const { id, number, direction, createdAt, recordId } = row;
     let item = items.get(id);
     if (!item) {
       item = { id, number, direction, createdAt, list: cargoListOf(row), records: [] };
+      if (row.requestNumber != null) item.dispatch = dispatchInfo(row.requestNumber, row.actPlate, row.actItems, false);
       items.set(id, item);
     }
     if (recordId === null || row.plateNumber === null) continue;
+    if (item.dispatch && row.recordDirection === "out") item.dispatch.status = "departed";
     // A unique link precedes all of its ordered product rows. Count its
     // weight once, preferring the actual Netto over a document value.
     let record = item.records.at(-1);
@@ -266,20 +277,22 @@ export function pendingCargoQuery() {
 }
 
 export async function countCargo() {
-  const rows = await db
-    .select({ origin: warehouseCargoTable.origin, status: warehouseCargoTable.status, n: count() })
-    .from(warehouseCargoTable)
-    .groupBy(warehouseCargoTable.origin, warehouseCargoTable.status);
+  const c = warehouseCargoTable;
+  const isDispatch = isNotNull(c.dispatchRequestId);
+  const rows = await db.select({ origin: c.origin, status: c.status, isDispatch, n: count() })
+    .from(c).groupBy(c.origin, c.status, isDispatch);
   const counts = { pending: 0, inReview: 0, cancelled: 0, panel: 0 };
+  let dispatch = 0;
   for (const r of rows) {
-    const list = cargoListOf(r);
-    if (list === "in_review") counts.inReview += r.n;
-    else counts[list] += r.n;
+    if (r.isDispatch) dispatch += r.n;
+    else if (r.origin === "panel" || r.status == null) counts.panel += r.n;
+    else if (r.status === "in_review") counts.inReview += r.n;
+    else counts[r.status] += r.n;
   }
-  return counts;
+  return { ...counts, ...(dispatch ? { dispatch } : {}) };
 }
 
-/** Cargo a Tərəzi record can be linked to: every cargo but a cancelled request, newest first. */
+/** Cargo a Tərəzi record can be linked to: exclude cancelled requests and occupied acts. */
 export async function listCargoOptions(search: string | undefined, reader: Pick<User, "role" | "botNumberId">) {
   const digits = search?.replace(/\D/g, "") ?? "";
   const rows = await db
@@ -288,6 +301,7 @@ export async function listCargoOptions(search: string | undefined, reader: Pick<
     .where(
       and(
         or(isNull(warehouseCargoTable.status), ne(warehouseCargoTable.status, "cancelled")),
+        or(isNull(warehouseCargoTable.dispatchRequestId), sql`not ${hasDeparture}`),
         digits ? sql`${warehouseCargoTable.number}::text like ${`%${digits}%`}` : undefined,
       ),
     )
@@ -334,7 +348,7 @@ async function linkedRecords(cargoIds: number[], reader: Pick<User, "role" | "bo
 export async function getCargo(id: number, reader: Pick<User, "role" | "botNumberId">) {
   const [row] = await db.select().from(warehouseCargoTable).where(eq(warehouseCargoTable.id, id));
   if (!row) throw new HttpError(404, CARGO_NOT_FOUND);
-  const [media, records, history] = await Promise.all([
+  const [media, records, history, dispatches] = await Promise.all([
     db.select().from(botMediaTable).where(eq(botMediaTable.cargoId, id)).orderBy(asc(botMediaTable.id)),
     linkedRecords([id], reader),
     db
@@ -342,9 +356,10 @@ export async function getCargo(id: number, reader: Pick<User, "role" | "botNumbe
       .from(warehouseCargoHistoryTable)
       .where(eq(warehouseCargoHistoryTable.cargoId, id))
       .orderBy(asc(warehouseCargoHistoryTable.id)),
+    dispatchesFor(row.dispatchRequestId != null ? [row.id] : [], mergesLeadershipActs(reader.role)),
   ]);
   return {
-    ...serializeCargo(row, media.length, records.length),
+    ...serializeCargo(row, media.length, records.length, dispatches.get(id)),
     media: media.map(serializeBotMedia),
     records: records.map((r) => serializeLinkedRecord(r.record, r.linkedAt)),
     history: history.map((h) => ({
@@ -373,6 +388,7 @@ export async function decideCargo(id: number, decision: CargoDecision, actor: Us
   const decided = await db.transaction(async (tx) => {
     const [current] = await tx.select().from(warehouseCargoTable).where(eq(warehouseCargoTable.id, id)).for("update");
     if (!current) throw new HttpError(404, CARGO_NOT_FOUND);
+    if (current.dispatchRequestId != null) throw new HttpError(409, "Buraxılış aktının yekun qərarı yük kartından dəyişdirilmir");
     if (current.origin !== "bot" || current.status === null)
       throw new HttpError(409, "Paneldə açılan yükün müraciət statusu yoxdur");
     if (current.status === "cancelled") throw new HttpError(409, "Bu müraciət artıq ləğv edilib");
@@ -408,7 +424,7 @@ export async function decideCargo(id: number, decision: CargoDecision, actor: Us
 
 // ---------------------------------------------------------------- linking a saved record (Tərəzi, Admin / Super Admin)
 
-export function serializeRecordCargo(row: Pick<CargoRow, "id" | "number" | "direction" | "origin" | "status">) {
+export function serializeRecordCargo(row: Pick<CargoRow, "id" | "number" | "direction" | "origin" | "status" | "dispatchRequestId">) {
   return {
     id: row.id,
     number: row.number,

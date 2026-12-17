@@ -1,6 +1,8 @@
+import { warehouseCreatedActsScope, warehouseNumbering } from "./warehouse-acts";
+import { openDispatches, waitingDispatchId } from "./warehouse-dispatch";
 import { and, count, desc, eq, gte, ilike, inArray, lte, or, sql } from "drizzle-orm";
 import {
-  db, botMediaTable, botNumbersTable, botOutboxTable, botRequestsTable, centralStaffTable, activityLogTable, type BotMediaRow, type BotOutboxRow, type BotRequestRow, type User,
+  db, botMediaTable, botNumbersTable, botOutboxTable, botRequestsTable, activityLogTable, type BotMediaRow, type BotOutboxRow, type BotRequestRow, type User,
 } from "@workspace/db";
 import { HttpError } from "./http-error";
 import { FIELD_ROLE_KIND, hasPermission } from "./permissions";
@@ -13,50 +15,11 @@ export function mergesLeadershipActs(role: User["role"] | undefined): boolean {
   return role === "manager" || role === "top_manager";
 }
 
-/**
- * Mərkəzi Anbar lists only release acts CREATED by its staff, not an
- * outsider's act merely naming Mərkəzi Anbar as the area. A recorded step-1
- * central approval identifies a staff-created act even after a temporary
- * staff assignment is restored. Legacy warehouse-number rows and older
- * central staff acts without approval history retain their visibility.
- */
-function warehouseCreatedActsScope() {
-  return and(
-    inArray(botRequestsTable.requestType, ["release_act", "leadership_act"]),
-    eq(botRequestsTable.kind, "exit"),
-    or(
-      eq(botRequestsTable.sourceKind, "warehouse"),
-      and(
-        eq(botRequestsTable.centralRelated, true),
-        or(
-          sql`exists (select 1 from jsonb_array_elements(coalesce(${botRequestsTable.approvals}, '[]'::jsonb)) as approval(value) where approval.value->>'role' = 'central' and approval.value->>'step' = '1')`,
-          and(
-            inArray(botRequestsTable.createdByNumberId, db.select({ id: centralStaffTable.botNumberId }).from(centralStaffTable)),
-            sql`coalesce(jsonb_array_length(${botRequestsTable.approvals}), 0) = 0`,
-          ),
-        ),
-      ),
-    ),
-  );
-}
-
 /** Apply the same scope to direct document and media access as to the list. */
 export async function isWarehouseCreatedAct(id: number): Promise<boolean> {
   const [row] = await db.select({ id: botRequestsTable.id }).from(botRequestsTable)
     .where(and(eq(botRequestsTable.id, id), warehouseCreatedActsScope())).limit(1);
   return !!row;
-}
-
-/**
- * A single display series for the merged management warehouse register.
- * Rank by the globally unique submission number BEFORE any status, date,
- * search or pagination filter. No stored request/document numbers are changed.
- */
-function warehouseNumbering() {
-  return db.select({
-    requestId: botRequestsTable.id,
-    viewNumber: sql<number>`(row_number() over (order by ${botRequestsTable.number}, ${botRequestsTable.id}))::int`.as("view_number"),
-  }).from(botRequestsTable).where(warehouseCreatedActsScope()).as("warehouse_numbering");
 }
 
 export async function warehouseViewNumber(id: number): Promise<number | undefined> {
@@ -207,13 +170,15 @@ export async function listBotRequests(input: Filters & {
   );
   // Two bounded read waves: page + total, then media + notices for that page.
   // Do not change the visibility predicates, numbering or serialization.
-  const loadPage = async (): Promise<{ row: BotRequestRow; viewNumber?: number }[]> => unifiedWarehouse
+  const showDispatch = input.status === "approved" && actor &&
+    (hasPermission(actor, "records.create.other") || hasPermission(actor, "records.create.scale"));
+  const loadPage = async (): Promise<{ row: BotRequestRow; viewNumber?: number; dispatchCargoId?: number | null }[]> => unifiedWarehouse
     ? await db.select({ row: botRequestsTable, viewNumber: numbering.viewNumber }).from(botRequestsTable)
         .innerJoin(numbering, eq(numbering.requestId, botRequestsTable.id)).where(where)
         .orderBy(desc(numbering.viewNumber)).limit(pageSize).offset((page - 1) * pageSize)
-    : (await db.select().from(botRequestsTable).where(where)
-        .orderBy(desc(botRequestsTable.createdAt), desc(botRequestsTable.id)).limit(pageSize).offset((page - 1) * pageSize))
-        .map(row => ({ row }));
+    : await db.select({ row: botRequestsTable, ...(showDispatch ? { dispatchCargoId: waitingDispatchId() } : {}) })
+        .from(botRequestsTable).where(where)
+        .orderBy(desc(botRequestsTable.createdAt), desc(botRequestsTable.id)).limit(pageSize).offset((page - 1) * pageSize);
   const [[total], rows] = await Promise.all([
     unifiedWarehouse
       ? db.select({ n: count() }).from(botRequestsTable)
@@ -223,8 +188,10 @@ export async function listBotRequests(input: Filters & {
   ]);
   const ids = rows.map(({ row }) => row.id);
   const [media, notices] = await Promise.all([mediaOf(ids).then(byRequest), noticesOf(ids).then(byRequest)]);
-  const items = rows.map(({ row, viewNumber }) =>
-    serializeRequest(row, media.get(row.id) ?? [], notices.get(row.id) ?? [], actor, viewNumber));
+  const items = rows.map(({ row, viewNumber, dispatchCargoId }) => ({
+    ...serializeRequest(row, media.get(row.id) ?? [], notices.get(row.id) ?? [], actor, viewNumber),
+    ...(dispatchCargoId != null ? { dispatchCargoId } : {}),
+  }));
   return { items, total: total!.n, page, pageSize };
 }
 export type MyRequestType = "entry" | "exit" | "declaration" | "release_act";
@@ -297,6 +264,7 @@ export async function decideBotRequest(id: number, status: "approved" | "cancell
         summary: `Müraciət №${current.number} ${status === "approved" ? "təsdiqləndi" : "ləğv edildi"}`, details: {},
       });
     }
+    if (status === "approved") await openDispatches(tx, updated!);
     // Written with the decision: a refused (already decided) click never reaches this line, so one decision, one notice.
     return { row: updated!, notices: await enqueueDecisionNotices(tx, updated!, null) };
   });

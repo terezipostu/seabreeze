@@ -1,3 +1,5 @@
+import { waitingDispatches } from "../lib/warehouse-dispatch";
+import { normalizePlate } from "../lib/text";
 import { readSummary } from "../lib/shared-read";
 import { Router, type IRouter, type Response } from "express";
 import {
@@ -96,6 +98,18 @@ router.get("/cargo/overview", requirePermission("warehouse.view"), async (req, r
 
 router.get("/cargo/count", requirePermission(...READ), async (_req, res): Promise<void> => {
   res.json(CountCargoResponse.parse(await countCargo()));
+});
+
+router.get("/cargo/dispatches", requirePermission("records.create.other", "records.create.scale"), async (req, res): Promise<void> => {
+  res.setHeader("Cache-Control", "private, no-store");
+  const { cargoId, plate } = req.query;
+  if (typeof cargoId === "string" && /^\d{1,10}$/.test(cargoId) && +cargoId > 0 && +cargoId <= 2147483647 && plate == null) {
+    res.json(await waitingDispatches({ cargoId: +cargoId }));
+  } else if (typeof plate === "string" && plate.length <= 50 && normalizePlate(plate).length >= 2 && cargoId == null) {
+    res.json(await waitingDispatches({ plate }));
+  } else {
+    res.status(400).json({ error: "Yük və ya avtomobil nömrəsi düzgün deyil" });
+  }
 });
 
 router.get("/cargo/options", requirePermission("cargo.view"), async (req, res): Promise<void> => {

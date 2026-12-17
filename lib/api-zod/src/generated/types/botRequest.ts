@@ -19,6 +19,8 @@ import type { BotRequestWaitingFor } from './botRequestWaitingFor';
 import type { BotSender } from './botSender';
 
 export interface BotRequest {
+  /** Waiting outgoing cargo for a staff act that the caller can register */
+  dispatchCargoId?: number;
   id: number;
   number: number;
   /** The direction: Əraziyə giriş / Ərazidən çıxış (also for the two document types) */

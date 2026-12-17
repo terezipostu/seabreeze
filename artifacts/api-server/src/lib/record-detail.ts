@@ -52,7 +52,7 @@ export function recordDetailQuery(id: number, scope: SQL | undefined, allowed: (
     .where(eq(reading.recordId, id)).orderBy(asc(reading.id)));
   const slips = { id: print.id, printedAt: print.printedAt, printedByName: print.printedByName };
   const prints = selectedRows(slips, db.select(slips).from(print).where(eq(print.recordId, id)).orderBy(asc(print.id)));
-  const loads = { id: cargo.id, number: cargo.number, direction: cargo.direction, origin: cargo.origin, status: cargo.status };
+  const loads = { id: cargo.id, number: cargo.number, direction: cargo.direction, origin: cargo.origin, status: cargo.status, dispatchRequestId: cargo.dispatchRequestId };
   const linked = selectedRows(loads, db.select(loads).from(link).innerJoin(cargo, eq(cargo.id, link.cargoId))
     .where(and(eq(link.recordId, id), allowed("cargo.view"))).limit(1));
   const parts = combine([record, history, requests, readings, prints, linked],

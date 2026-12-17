@@ -7,11 +7,13 @@
  */
 import type { BotSender } from './botSender';
 import type { CargoDirection } from './cargoDirection';
+import type { CargoDispatch } from './cargoDispatch';
 import type { CargoList } from './cargoList';
 import type { CargoOrigin } from './cargoOrigin';
 import type { CargoStatus } from './cargoStatus';
 
 export interface Cargo {
+  dispatch?: CargoDispatch;
   id: number;
   /** The number both departments show */
   number: number;

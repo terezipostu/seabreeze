@@ -1,6 +1,6 @@
-import { pgTable, serial, text, integer, timestamp, jsonb, index, uniqueIndex } from "drizzle-orm/pg-core";
+import { pgTable, serial, text, integer, timestamp, jsonb, index, uniqueIndex, type AnyPgColumn } from "drizzle-orm/pg-core";
 import { recordsTable } from "./records";
-import type { BotSender } from "./bot";
+import { botRequestsTable, type BotSender } from "./bot";
 
 /**
  * Mərkəzi Anbar (v2.6). A cargo — «yük» — is one row that both the Tərəzi and
@@ -11,7 +11,7 @@ import type { BotSender } from "./bot";
  * Text discriminators, as in the bot tables: a later kind needs no enum change.
  */
 export type CargoDirection = "incoming" | "outgoing";
-/** `bot` — opened by an invoice the warehouse manager sent to the bot; `panel` — opened in Tərəzi when a record was linked. */
+/** `bot` — opened by an invoice or a finally approved warehouse act; `panel` — opened in Tərəzi when a record was linked. */
 export type CargoOrigin = "bot" | "panel";
 /** The request status of a cargo that came from the bot. A cargo opened in the panel has none. */
 export type CargoStatus = "pending" | "in_review" | "cancelled";
@@ -28,6 +28,8 @@ export const warehouseCargoTable = pgTable("warehouse_cargo", {
   id: serial("id").primaryKey(),
   /** The number both departments show; given once, in order, and never reused. */
   number: integer("number").notNull().unique(),
+  /** One finally approved staff exit act opens exactly one outgoing cargo. */
+  dispatchRequestId: integer("dispatch_request_id").references((): AnyPgColumn => botRequestsTable.id),
   /** Empty only while a cargo from the bot waits for the manager's choice. */
   direction: text("direction").$type<CargoDirection>(),
   origin: text("origin").$type<CargoOrigin>().notNull(),
@@ -42,6 +44,7 @@ export const warehouseCargoTable = pgTable("warehouse_cargo", {
   lastPageAt: timestamp("last_page_at", { withTimezone: true }),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 }, (t) => [
+  uniqueIndex("warehouse_cargo_dispatch_request_uq").on(t.dispatchRequestId),
   index("warehouse_cargo_date_number_idx").on(t.createdAt, t.number),
   index("warehouse_cargo_status_date_idx").on(t.status, t.createdAt),
   index("warehouse_cargo_origin_date_idx").on(t.origin, t.createdAt),

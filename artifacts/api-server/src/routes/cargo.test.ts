@@ -384,7 +384,7 @@ test("Armatur: document, operator quantities and warehouse links reconcile", asy
   for (const role of ["manager", "top"]) {
     const g = await home(role);
     assert.deepEqual([g.entries, g.documentKg, g.documents, g.scaleKg], [2, 19000, 2, 0]);
-    assert.deepEqual(g.materials, [{ name: "Armatur", scaleKg: 0, documentKg: 19000 }]);
+    assert.deepEqual(g.materials, [{ name: "Armatur", scaleKg: 0, documentKg: 19000, quantities: { ton: 19 } }]);
     for (const kind of ["period", "project", "operator", "material"]) {
       const r = await report(kind, role);
       assert.deepEqual([r.totals.records, r.totals.documentKg], [2, 19000], kind);
@@ -440,9 +440,49 @@ test("two completed scale receipts reconcile gross, tare and net without adding 
   for (const role of ["manager", "top"]) {
     const [g] = (await ok("/dashboard/construction?" + range, role)).rows;
     assert.deepEqual([g.entries, g.exits, g.scaleKg, g.documentKg], [2, 2, 19000, 0]);
-    assert.deepEqual(g.materials, [{ name: "Armatur", scaleKg: 19000, documentKg: 0 }]);
+    assert.deepEqual(g.materials, [{ name: "Armatur", scaleKg: 19000, documentKg: 0, quantities: {} }]);
     const report = await ok("/reports/scale?kind=material&" + range, role);
     assert.deepEqual([report.totals.records, report.totals.scaleKg, report.totals.documentKg], [2, 19000, 0]);
+  }
+});
+
+test("an operator registers a specific approved dispatch once, including via the snapshot API", async () => {
+  const { botRequestsTable } = await import("@workspace/db");
+  const { openDispatches } = await import("../lib/warehouse-dispatch");
+  const [act] = await db.insert(botRequestsTable).values({
+    number: 7101, requestType: "leadership_act", sourceKind: "warehouse", status: "approved",
+    sender: { firstName: "Test", lastName: "User", company: "Test", phone: "", position: "Anbardar" },
+    kind: "exit", rawText: "", plate: "10-AA-802", documentNumber: 812,
+    decidedAt: baku("21.03.2026 00:15"), createdAt: baku("20.03.2026 23:59"),
+  }).returning();
+  await db.transaction(tx => openDispatches(tx, act!));
+  const url = "/cargo/overview?dateFrom=2026-03-21&dateTo=2026-03-21&direction=outgoing";
+  const request = async () => (await ok("/bot/requests?status=approved&kind=exit", "doc")).items.find((r: any) => r.id === act!.id);
+  const cargoId = (await request()).dispatchCargoId;
+  assert.ok(cargoId);
+  assert.equal((await ok("/cargo/dispatches?plate=10aa802", "doc"))[0].cargoId, cargoId);
+  assert.equal((await ok("/cargo/dispatches?cargoId=" + cargoId, "scale"))[0].documentNumber, 812);
+  assert.equal((await api("/cargo/dispatches?cargoId=" + cargoId, "manager")).status, 403);
+  assert.equal((await ok("/cargo/count", "warehouse")).dispatch, 1);
+  assert.equal((await ok("/cargo?list=dispatch", "warehouse")).items[0].dispatch.status, "waiting");
+  const item = (await ok(url, "manager")).items[0];
+  assert.deepEqual([item.id, item.dispatch.status], [cargoId, "waiting"]);
+  const body = { operationType: "release_act", direction: "out", exitAt: new Date().toISOString(),
+    plateNumber: "10AA802", senderCompanyName: "Mərkəzi Anbar", documentNo: "812", driverName: "Test",
+    cargo: { cargoId }, lines: [{ productName: "Qum" }] };
+  const record = await ok("/records", "doc", body, "POST", 201);
+  assert.equal((await request()).dispatchCargoId, undefined);
+  assert.deepEqual(await ok("/cargo/dispatches?cargoId=" + cargoId, "doc"), []);
+  assert.equal((await api("/records", "doc", body)).status, 409);
+  for (const role of ["manager", "top", "admin", "root", "warehouse", "scale", "doc"]) {
+    const detail = await ok("/cargo/" + cargoId, role);
+    assert.equal(detail.dispatch.status, "departed");
+    if (role === "doc" || role === "scale") continue;
+    const result = await ok(url, role);
+    assert.equal(result.summary.outgoing, 1);
+    assert.equal(result.items[0].id, cargoId);
+    assert.equal(result.items[0].records[0].recordId, record.id);
+    assert.deepEqual(result.items[0].dispatch, detail.dispatch);
   }
 });
 

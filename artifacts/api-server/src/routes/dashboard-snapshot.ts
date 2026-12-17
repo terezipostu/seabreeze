@@ -14,6 +14,7 @@ import { periodOf } from "../lib/record-measures";
 import { bakuDayEnd, bakuDayStart, bakuDateString, dateProblem } from "../lib/time";
 import { isConfigured, sourceStateQuery } from "../lib/hauling/sync";
 import { haulingQuery, pointShiftActivityQuery, pointShiftReceiptsQuery } from "../lib/hauling/queries";
+import { mergesLeadershipActs } from "../lib/bot-records";
 import { warehouseQuery } from "../lib/cargo";
 import { navigationQuery, scaleQuery, shiftQuery } from "./dashboard";
 import { haulingPeriod, mayReadPointReceipts, pointReceiptParams } from "./hauling";
@@ -81,7 +82,7 @@ function firstDashboard(req: Request): SessionRead[] | undefined {
     query: combine([haulingQuery(leadership ? period : day)], data => GetHaulingDashboardResponse.parse(data)),
   }));
   const warehouse = () => [view("warehouse", {
-    permissions: ["warehouse.view"], query: warehouseQuery({ ...period, page: 1 }),
+    permissions: ["warehouse.view"], query: warehouseQuery({ ...period, page: 1 }, sessionAccountMatches(u => mergesLeadershipActs(u.role))),
   })];
 
   // A local first visit may include the other default views in the same
@@ -191,7 +192,7 @@ export function dashboardSnapshot(req: Request, sid: string): SessionRead | Sess
       if (preparingTopic(sid, "cargo")) return;
       const q = ListCargoQueryParams.safeParse(req.query);
       if (!q.success || q.data.page !== 1 || q.data.search || dateProblem(q.data)) return;
-      return { permissions: ["warehouse.view"], query: warehouseQuery(q.data) };
+      return { permissions: ["warehouse.view"], query: warehouseQuery(q.data, sessionAccountMatches(u => mergesLeadershipActs(u.role))) };
     }
     default: return;
   }

@@ -1,7 +1,9 @@
-import { eq, getTableColumns, sql, type SQL } from "drizzle-orm";
+import { and, eq, exists, getTableColumns, isNotNull, ne, sql, type SQL } from "drizzle-orm";
 import {
   db,
   activityLogTable,
+  botRequestsTable,
+  recordsTable,
   warehouseCargoTable,
   warehouseCargoRecordsTable,
   warehouseCargoHistoryTable,
@@ -14,6 +16,9 @@ import {
 import { selectedRows } from "./summary-query";
 import { HttpError } from "./http-error";
 import { logActivity } from "./activity";
+import { dispatchRegistrationProblem } from "./cargo-registration";
+import { approvedWarehouseActScope } from "./warehouse-acts";
+import { actPlate } from "./warehouse-dispatch";
 
 /**
  * Mərkəzi Anbar (v2.6) — the link between a Tərəzi record and a cargo.
@@ -168,6 +173,36 @@ export function numberedCargoWrites(numberQuery: SQL<number>, recordId: number |
   };
 }
 
+/** Run after taking the cargo lock, in a fresh statement. Two operators can
+ * submit concurrently, but only one active record may consume the act. */
+async function dispatchLinkProblem(tx: Tx, cargoId: number, requestId: number, recordId: number) {
+  const other = tx.select({ id: recordsTable.id }).from(warehouseCargoRecordsTable)
+    .innerJoin(recordsTable, eq(recordsTable.id, warehouseCargoRecordsTable.recordId))
+    .where(and(eq(warehouseCargoRecordsTable.cargoId, cargoId), ne(recordsTable.id, recordId),
+      ne(recordsTable.status, "cancelled")));
+  const [match] = await tx.select({
+    direction: recordsTable.direction, plateNumber: recordsTable.plateNumber,
+    actPlate,
+    occupied: exists(other).mapWith(Boolean),
+  }).from(recordsTable).innerJoin(botRequestsTable, eq(botRequestsTable.id, requestId))
+    .where(and(eq(recordsTable.id, recordId), ne(recordsTable.status, "cancelled"), approvedWarehouseActScope()));
+  return dispatchRegistrationProblem(match);
+}
+
+/** A cancelled record keeps its link for history. Revalidate on restore in
+ * case a replacement was registered, and on edits to the direction/plate. */
+export async function checkLinkedDispatch(tx: Tx, recordId: number) {
+  const [cargo] = await tx.select({
+    id: warehouseCargoTable.id, requestId: warehouseCargoTable.dispatchRequestId,
+  }).from(warehouseCargoRecordsTable)
+    .innerJoin(warehouseCargoTable, eq(warehouseCargoTable.id, warehouseCargoRecordsTable.cargoId))
+    .where(and(eq(warehouseCargoRecordsTable.recordId, recordId), isNotNull(warehouseCargoTable.dispatchRequestId)))
+    .for("update", { of: warehouseCargoTable });
+  if (cargo?.requestId == null) return;
+  const problem = await dispatchLinkProblem(tx, cargo.id, cargo.requestId, recordId);
+  if (problem) throw new HttpError(409, problem);
+}
+
 /**
  * Links a record to a cargo inside the caller's transaction.
  *
@@ -195,11 +230,15 @@ export async function linkRecordInTx(
     .from(warehouseCargoTable)
     .where(eq(warehouseCargoTable.id, choice.cargoId))
     .for("update");
-  const refusal = !found
+  let refusal = !found
     ? { status: 404, reason: CARGO_NOT_FOUND }
     : found.status === "cancelled"
       ? { status: 409, reason: `${cargoName(found)} ləğv edilmiş müraciətdir — ona qeyd bağlanmır` }
       : null;
+  if (!refusal && found?.dispatchRequestId != null) {
+    const reason = await dispatchLinkProblem(tx, found.id, found.dispatchRequestId, recordId);
+    if (reason) refusal = { status: 409, reason };
+  }
   if (refusal) {
     if (options.lenient) return { linked: false, reason: refusal.reason };
     throw new HttpError(refusal.status, refusal.reason);

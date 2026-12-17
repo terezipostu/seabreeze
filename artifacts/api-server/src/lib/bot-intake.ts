@@ -1,3 +1,4 @@
+import { openDispatches } from "./warehouse-dispatch";
 import { sendBotReply } from "./bot-send";
 import { DOCUMENT_ID_LABEL, botDocumentConfirm, documentColumns, documentDirection, isCompleteDocument, isDocumentType, type DocumentType } from "./bot-document";
 import { createHash } from "node:crypto";
@@ -222,6 +223,7 @@ async function applyManagerMessage(tx: Tx, msg: Incoming, manager: BotNumberRow,
     summary: `Müraciət №${current.number} ${press.decision === "approved" ? "təsdiqləndi" : "ləğv edildi"} (${BOT_KIND_NAMES[manager.kind] ?? manager.kind}, WhatsApp)`,
     details: { botNumberId: manager.id },
   });
+  if (press.decision === "approved") await openDispatches(tx, decided!);
   outbox.push(...await enqueueDecisionNotices(tx, decided!, manager.phone));
   return null;
 }
@@ -292,6 +294,7 @@ async function applyApproverMessage(tx: Tx, msg: Incoming, person: BotNumberRow,
         eq(botOutboxTable.requestId, current.id), eq(botOutboxTable.kind, "approver_request"), inArray(botOutboxTable.status, ["pending", "waiting"]),
       ));
     }
+    await openDispatches(tx, decided!);
     outbox.push(...await enqueueDecisionNotices(tx, decided!, person.phone));
     return null;
   }
