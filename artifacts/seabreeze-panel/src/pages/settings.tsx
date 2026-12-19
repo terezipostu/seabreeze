@@ -2,13 +2,11 @@ import { writing } from "@/components/sb/writing-assist";
 import logo from "@/assets/seabreeze-logo-alpha.png";
 import { useEffect, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { KeyRound } from "lucide-react";
 import { getGetMeQueryKey, getGetSettingsQueryKey, useGetSettings, useUpdateSettings, type SettingsUpdate } from "@workspace/api-client-react";
 import { useToast } from "@/hooks/use-toast";
 import { apiErrorMessage, fmtDT } from "@/lib/format";
 import { t } from "@/i18n";
 import { Btn, ErrorState, Field, FormError, Input, Page, Section, SkeletonBlock } from "@/components/sb/ui";
-import { ChangePasswordDialog } from "@/components/sb/change-password";
 
 export default function SettingsPage() {
   const qc = useQueryClient();
@@ -19,7 +17,6 @@ export default function SettingsPage() {
   const [checkpoint, setCheckpoint] = useState("");
   const [footer, setFooter] = useState("");
   const [err, setErr] = useState<string | null>(null);
-  const [pwOpen, setPwOpen] = useState(false);
   const init = useRef(false);
 
   useEffect(() => {
@@ -38,7 +35,7 @@ export default function SettingsPage() {
     });
 
   return (
-    <Page title={t("set.title")} sub={t("set.sub")} actions={<Btn onClick={() => setPwOpen(true)} testId="button-open-change-password"><KeyRound size={13} />{t("nav.changePassword")}</Btn>}>
+    <Page title={t("set.title")} sub={t("set.sub")}>
       {q.isLoading ? <SkeletonBlock className="h-[320px]" /> : q.isError || !q.data ? <div className="sb-card"><ErrorState onRetry={() => q.refetch()} /></div> : (
         <div className="grid grid-cols-1 gap-3 lg:grid-cols-[1fr_360px]">
           <div className="space-y-3">
@@ -71,7 +68,6 @@ export default function SettingsPage() {
           </Section>
         </div>
       )}
-      <ChangePasswordDialog open={pwOpen} onClose={() => setPwOpen(false)} />
     </Page>
   );
 }

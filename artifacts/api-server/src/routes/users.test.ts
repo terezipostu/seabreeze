@@ -265,6 +265,20 @@ describe("who may read and change profiles", () => {
     }
   });
 
+  test("profile password changes are closed and only administrators manage users", async () => {
+    for (const [role, list] of Object.entries(ROLE_PERMISSIONS)) {
+      assert.equal(list.includes("users.manage"), role === "admin" || role === "super_admin", role);
+    }
+    for (const { key } of FIXTURE) {
+      const result = await call("POST", "/api/auth/password", { as: key, body: {} });
+      assert.equal(result.status, 403, key);
+    }
+    for (const key of ["op", "boss"] as const) {
+      const result = await call("PATCH", `/api/users/${users[key].id}`, { as: key, body: { password: randomBytes(12).toString("hex") } });
+      assert.equal(result.status, 403, key);
+    }
+  });
+
   test("nothing is served without a session", async () => {
     const id = users.op.id;
     for (const [method, path] of [

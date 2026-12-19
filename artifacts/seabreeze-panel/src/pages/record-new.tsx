@@ -340,7 +340,7 @@ export default function RecordNew() {
   const saving = create.isPending || keeping;
 
   // ---------- weights ----------
-  // All repeats of the permitted reading are kept for the active trip.
+  // One reading per permitted weight on the active trip.
   const [readings, setReadings] = useState<TakenReading[]>([]);
   const [weightError, setWeightError] = useState<string | null>(null);
   const { unconfirmed } = useScaleReady();
@@ -354,7 +354,7 @@ export default function RecordNew() {
   const readingTrip = trip.current;
   const onRead = (r: TakenReading) => {
     if (readingTrip !== trip.current || sending.current || (firstWeight && r.kind !== firstWeight)) return;
-    setReadings(all => [...all, r]);
+    setReadings(all => all.some(sample => sample.kind === r.kind) ? all : [...all, r]);
     setWeightError(null);
   };
 
@@ -1038,7 +1038,6 @@ export default function RecordNew() {
                         label={label("grossKg")}
                         value={grossKg}
                         reading={grossReading}
-                        taken={readings.filter((r) => r.kind === "gross").length}
                         onRead={onRead}
                         disabled={unconfirmed || saving || recovery?.kind === "previous"}
                         testId="input-grossKg"
@@ -1051,7 +1050,6 @@ export default function RecordNew() {
                         label={label("tareKg")}
                         value={tareKg}
                         reading={tareReading}
-                        taken={readings.filter((r) => r.kind === "tare").length}
                         onRead={onRead}
                         disabled={unconfirmed || saving || recovery?.kind === "previous"}
                         testId="input-tareKg"

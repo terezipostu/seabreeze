@@ -114,7 +114,6 @@ export const part1 = {
   "nav.settings": "Настройки",
   "nav.groupAdmin": "Управление",
   "nav.menu": "Меню",
-  "nav.changePassword": "Сменить пароль",
   "nav.logout": "Выйти",
   "nav.departments": "Отделы",
 

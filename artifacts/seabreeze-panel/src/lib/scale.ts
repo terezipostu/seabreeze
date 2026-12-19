@@ -7,11 +7,11 @@
  * and from then on the panel opens the port by itself with the settings kept
  * on the server.
  *
- * A weight enters a record only through `take()`: the latest line of the port
+ * A weight enters a record only through `takeNow()`: the latest line of the port
  * has to be an official weight of this very moment (recognised, stable, gross,
  * above zero, and the same as the line before it). Nothing is typed and
  * nothing is invented — when the port is closed, silent or still moving,
- * `take()` fails and says why.
+ * `takeNow()` refuses the reading.
  *
  * One link per browser tab: the port stays open while the operator moves
  * between screens.
@@ -27,6 +27,7 @@ import {
   parseFrame,
   requestBytes,
   sameConnection,
+  type LiveDecision,
   type LiveReject,
   type ParsedFrame,
   type ScaleConnection,
@@ -63,6 +64,8 @@ export type LinkSnapshot = {
   status: LinkStatus;
   /** The latest line of the port while it is fresh; `null` when nothing is arriving. */
   frame: ParsedFrame | null;
+  /** The last two frames agree, are official and are both still fresh. */
+  canRead: boolean;
   /** What the browser said when the port failed to open. */
   detail: string | null;
 };
@@ -238,7 +241,7 @@ export class ScaleLink {
   private requestTimer: ReturnType<typeof setInterval> | null = null;
   private lineWaiters: (() => void)[] = [];
 
-  private snapshot: LinkSnapshot = { status: "searching", frame: null, detail: null };
+  private snapshot: LinkSnapshot = { status: "searching", frame: null, canRead: false, detail: null };
   private signature = "";
   private listeners = new Set<() => void>();
 
@@ -269,12 +272,21 @@ export class ScaleLink {
   getLines = (): RawLine[] => this.lines;
 
   private publish(): void {
-    const fresh = this.last && performance.now() - this.last.at <= FRESH_MS ? this.last.frame : null;
-    const frame = this.status === "open" ? fresh : null;
-    const signature = `${this.status}|${this.detail ?? ""}|${frameSignature(frame)}`;
+    const now = performance.now();
+    const frame = this.status === "open" && this.last && now - this.last.at <= FRESH_MS ? this.last.frame : null;
+    const canRead = !!frame && decideLive(this.last, this.previous, now).ok;
+    // The earlier line may expire before the displayed one. Disable capture
+    // then, and remove the weight itself when the last line expires.
+    if (this.silenceTimer) clearTimeout(this.silenceTimer);
+    const expires = frame ? (canRead ? this.previous : this.last) : null;
+    this.silenceTimer = expires
+      ? setTimeout(() => this.publish(), Math.max(1, Math.ceil(expires.at + FRESH_MS - now) + 1))
+      : null;
+    // Two identical lines have the same frame signature but only the second enables capture.
+    const signature = `${this.status}|${this.detail ?? ""}|${frameSignature(frame)}|${canRead}`;
     if (signature === this.signature) return;
     this.signature = signature;
-    this.snapshot = { status: this.status, frame, detail: this.detail };
+    this.snapshot = { status: this.status, frame, canRead, detail: this.detail };
     for (const l of this.listeners) l();
   }
 
@@ -401,25 +413,36 @@ export class ScaleLink {
     }
   }
 
-  /**
-   * Takes the weight the indicator shows right now. Waits a moment for the
-   * second identical line when the first has only just arrived; refuses in
-   * every other case.
-   */
+  private reading(kind: WeighingKind, decision: Extract<LiveDecision, { ok: true }>): TakenReading {
+    return {
+      kind,
+      rawHex: decision.hex,
+      weightKg: decision.weightKg,
+      readAt: new Date().toISOString(),
+      clientKey: newClientKey(),
+    };
+  }
+
+  /** A form click captures only the stable weight on screen, never a later frame. */
+  takeNow(kind: WeighingKind, shown: LinkSnapshot): TakenReading {
+    if (this.status !== "open") throw new ScaleReadError(this.status);
+    const decision = decideLive(this.last, this.previous, performance.now());
+    if (!decision.ok) {
+      // Timer callbacks may be delayed by a background tab or busy main thread.
+      this.publish();
+      throw new ScaleReadError(decision.reason);
+    }
+    if (!shown.canRead || shown !== this.snapshot) throw new ScaleReadError("settling");
+    return this.reading(kind, decision);
+  }
+
+  /** The connection diagnostic can wait briefly for the next matching frame. */
   async take(kind: WeighingKind): Promise<TakenReading> {
     if (this.status !== "open") throw new ScaleReadError(this.status);
     const deadline = performance.now() + SETTLE_WAIT_MS;
     for (;;) {
       const decision = decideLive(this.last, this.previous, performance.now());
-      if (decision.ok) {
-        return {
-          kind,
-          rawHex: decision.hex,
-          weightKg: decision.weightKg,
-          readAt: new Date().toISOString(),
-          clientKey: newClientKey(),
-        };
-      }
+      if (decision.ok) return this.reading(kind, decision);
       const mayStillCome = decision.reason === "settling" || decision.reason === "no_data";
       const left = deadline - performance.now();
       if (!mayStillCome || left <= 0) throw new ScaleReadError(decision.reason);
@@ -434,9 +457,10 @@ export class ScaleLink {
     this.attempt++;
     this.stopTimers();
     const driver = this.driver;
-    if (driver && (this.status === "open" || this.status === "opening")) await driver.close();
     this.openWith = null;
     this.forgetFrames();
+    this.publish();
+    if (driver && (this.status === "open" || this.status === "opening")) await driver.close();
   }
 
   private async open(): Promise<void> {
@@ -520,9 +544,6 @@ export class ScaleLink {
     this.previous = this.last;
     this.last = { at: performance.now(), frame, hex: frameToHex(body) };
     this.addRawLine({ text: bytesToPrintable(body), hex: bytesToHex(body), frame, portError: null });
-    if (this.silenceTimer) clearTimeout(this.silenceTimer);
-    // When lines stop coming the weight on screen must not stay as if it were current.
-    this.silenceTimer = setTimeout(() => this.publish(), FRESH_MS + 50);
     this.publish();
     this.wakeWaiters();
   }

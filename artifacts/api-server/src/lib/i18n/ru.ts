@@ -520,6 +520,7 @@ export const RU: Record<string, string> = {
   "İstifadəçi adı tələb olunur": "Требуется имя пользователя",
   "Koordinatlar düzgün deyil": "Неверные координаты",
   "Bu cihazdan gözləyən sorğu yoxdur": "С этого устройства нет ожидающего запроса",
+  "Şifrəni yalnız administrator dəyişə bilər": "Изменить пароль может только администратор",
   "Yeni şifrə ən azı 6 simvol olmalıdır": "Новый пароль должен содержать не менее 6 символов",
   "Cari şifrə yanlışdır": "Неверный текущий пароль",
 

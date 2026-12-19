@@ -6,7 +6,6 @@ import {
   LoginBody,
   LoginResponse,
   GetMeResponse,
-  ChangePasswordBody,
   SetLanguageBody,
   GetDeviceStatusQueryParams,
   GetDeviceStatusResponse,
@@ -176,29 +175,10 @@ router.get("/auth/me", requireAuth, async (req, res): Promise<void> => {
   prepareEntry(req.user!, req.sessionId, req.get("X-SB-Start"));
 });
 
-router.post("/auth/password", requireAuth, async (req, res): Promise<void> => {
-  const parsed = ChangePasswordBody.safeParse(req.body);
-  if (!parsed.success) {
-    res.status(400).json({ error: "Yeni şifrə ən azı 6 simvol olmalıdır" });
-    return;
-  }
-  const ok = await bcrypt.compare(parsed.data.currentPassword, req.user!.passwordHash);
-  if (!ok) {
-    res.status(400).json({ error: "Cari şifrə yanlışdır" });
-    return;
-  }
-  const passwordHash = await bcrypt.hash(parsed.data.newPassword, 10);
-  await db
-    .update(usersTable)
-    .set({ passwordHash })
-    .where(eq(usersTable.id, req.user!.id));
-  await logFromRequest(req, {
-    action: "auth.password_change",
-    entityType: "user",
-    entityId: req.user!.id,
-    summary: `${req.user!.fullName} öz şifrəsini dəyişdi`,
-  });
-  res.sendStatus(204);
+// Older tabs may still show the retired form. Password resets belong only
+// to the administrator's user-management route, including for admins themselves.
+router.post("/auth/password", requireAuth, (_req, res): void => {
+  res.status(403).json({ error: "Şifrəni yalnız administrator dəyişə bilər" });
 });
 
 /**

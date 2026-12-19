@@ -189,6 +189,11 @@ router.patch("/users/:id", requirePermission("users.manage"), async (req, res): 
     res.status(400).json({ error: "Yanlış sorğu" });
     return;
   }
+  // Keep resets restricted even if another role later gains general user management.
+  if (parsed.data.password !== undefined && req.user!.role !== "admin" && !isSuperAdmin(req.user)) {
+    res.status(403).json({ error: "Şifrəni yalnız administrator dəyişə bilər" });
+    return;
+  }
   const target = await visibleUser(req, params.data.id);
   if (!target) {
     res.status(404).json({ error: NOT_FOUND });

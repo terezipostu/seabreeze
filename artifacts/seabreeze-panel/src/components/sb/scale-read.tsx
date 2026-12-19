@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Link } from "wouter";
 import { AlertTriangle, Cable, RefreshCw, Scale } from "lucide-react";
 import { checkOfficial } from "@workspace/scale";
@@ -16,7 +16,9 @@ export function describeLive(link: LinkSnapshot): { kg: number | null; state: st
   if (!frame) return { kg: null, state: t("scale.state.no_data"), tone: "off" };
   const check = checkOfficial(frame);
   const kg = frame.type === "weight" ? frame.weightKg : null;
-  if (check.ok) return { kg, state: t("scale.state.stable"), tone: "ok" };
+  if (check.ok) return link.canRead
+    ? { kg, state: t("scale.state.stable"), tone: "ok" }
+    : { kg, state: t("scale.state.unstable"), tone: "warn" };
   return { kg, state: tk("scale.state", check.reason), tone: "warn" };
 }
 
@@ -95,8 +97,6 @@ type Props = {
   value: number | null;
   /** The latest reading of this kind taken in this form. */
   reading: TakenReading | null;
-  /** How many readings of this kind were taken in this form — every one of them is kept. */
-  taken: number;
   onRead: (r: TakenReading) => void;
   disabled?: boolean;
   /** Display the first weighing without offering another read. */
@@ -112,25 +112,28 @@ type Props = {
  * indicator shows at that moment; when it cannot, the reason is shown and the
  * field keeps what it had.
  */
-export function ScaleReadField({ kind, label, required, value, reading, taken, onRead, disabled, locked, error, hint, testId }: Props) {
-  const [busy, setBusy] = useState(false);
+export function ScaleReadField({ kind, label, required, value, reading, onRead, disabled, locked, error, hint, testId }: Props) {
+  const link = useScaleLink();
+  const captured = useRef(false);
   const [refusal, setRefusal] = useState<string | null>(null);
+  const blocked = !!disabled || !!locked || value != null || reading != null || !link.canRead;
 
-  const read = async () => {
-    setBusy(true);
-    setRefusal(null);
+  const read = () => {
+    // Keep the guard synchronous even if two click events precede React's next render.
+    if (blocked || captured.current) return;
     try {
-      onRead(await scaleLink.take(kind));
+      const sample = scaleLink.takeNow(kind, link);
+      captured.current = true;
+      onRead(sample);
     } catch (e) {
+      captured.current = false;
       setRefusal(tk("scale.refuse", e instanceof ScaleReadError ? e.reason : "no_data"));
-    } finally {
-      setBusy(false);
     }
   };
 
-  const message = error ?? refusal;
+  const message = error ?? (reading || link.canRead ? null : refusal);
   const caption = t(kind === "gross" ? "rd.kind.gross" : "rd.kind.tare");
-  const action = value == null ? t("scale.read") : t("scale.reread");
+  const action = value == null ? t("scale.read") : caption;
   return (
     <div data-testid={`${testId}-field`}>
       <div className="sb-label mb-1 block !text-[11px]">
@@ -153,15 +156,14 @@ export function ScaleReadField({ kind, label, required, value, reading, taken, o
             type="button"
             onClick={read}
             title={action}
-            aria-busy={busy}
-            disabled={busy || disabled}
+            disabled={blocked}
             className={cn(
-              "flex h-[46px] shrink-0 items-center gap-1.5 rounded-md px-3 text-[11px] font-semibold transition-colors disabled:opacity-60",
-              value == null ? "bg-[#1e6fd9] text-[#f6faff] hover:bg-[#185fbd]" : "border border-[#c6daf3] bg-white text-[#1763c5] hover:bg-[#eef5fe]",
+              "flex h-[46px] shrink-0 items-center gap-1.5 rounded-md px-3 text-[11px] font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-50",
+              value == null ? "bg-[#1e6fd9] text-[#f6faff] enabled:hover:bg-[#185fbd]" : "border border-[#c6daf3] bg-white text-[#1763c5] hover:bg-[#eef5fe]",
             )}
             data-testid={`${testId}-read`}
           >
-            {busy ? <RefreshCw size={14} className="animate-spin" /> : <Scale size={14} />}
+            <Scale size={14} />
             {caption}
           </button>
         )}
@@ -171,7 +173,6 @@ export function ScaleReadField({ kind, label, required, value, reading, taken, o
       ) : reading ? (
         <span className="mt-1 block text-[10px] text-[#6e86a3]" data-testid={`${testId}-meta`}>
           {t("scale.readAt", { time: fmtTime(reading.readAt) })}
-          {taken > 1 && <span className="ml-1.5">· {t("scale.readNo", { n: taken })}</span>}
         </span>
       ) : (
         <span className="mt-1 block text-[10px] text-[#8a99aa]">{hint ?? t("scale.notRead")}</span>

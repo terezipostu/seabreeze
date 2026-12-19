@@ -136,21 +136,6 @@ export const GetMeResponse = zod.object({
 
 
 /**
- * @summary Change own password
- */
-export const changePasswordBodyNewPasswordMin = 6;
-
-
-
-export const ChangePasswordBody = zod.object({
-  "currentPassword": zod.string(),
-  "newPassword": zod.string().min(changePasswordBodyNewPasswordMin)
-})
-
-export const ChangePasswordResponse = zod.void()
-
-
-/**
  * @summary Save the interface language on the signed-in account
  */
 export const SetLanguageBody = zod.object({

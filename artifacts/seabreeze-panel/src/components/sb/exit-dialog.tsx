@@ -1,7 +1,7 @@
 import { operatorExitReading } from "@workspace/scale";
 import { useAuth } from "@/lib/auth";
 import { writing } from "@/components/sb/writing-assist";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { useLocation } from "wouter";
 import { useQueryClient } from "@tanstack/react-query";
 import {
@@ -92,18 +92,16 @@ function ScaleExit({ record, onClose }: { record: TripRecord; onClose: () => voi
   const { toast } = useToast();
   const [, go] = useLocation();
 
-  useEffect(() => {
-    setReadings([]);
-    setReadErr(undefined);
-  }, [record.id]);
-
+  // ScaleExit is keyed by trip. A pending record receiving its server ID
+  // must not clear the weight already captured for the same trip.
   const requiredKind = operatorExitReading(exit.role, record);
   const grossRead = lastReading(readings, "gross");
   const tareRead = lastReading(readings, "tare");
   const { gross, tare, net } = weightsAfter(record, readings);
   const onRead = (r: TakenReading) => {
-    if (requiredKind && r.kind !== requiredKind) return;
-    setReadings((all) => [...all, r]);
+    if (busy || exit.pending || (requiredKind && r.kind !== requiredKind)) return;
+    if ((r.kind === "gross" ? record.grossKg : record.tareKg) != null) return;
+    setReadings(all => all.some(sample => sample.kind === r.kind) ? all : [...all, r]);
     setReadErr(undefined);
   };
 
@@ -152,10 +150,9 @@ function ScaleExit({ record, onClose }: { record: TripRecord; onClose: () => voi
             label={t("rec.gross")}
             value={gross}
             reading={grossRead}
-            taken={readings.filter((r) => r.kind === "gross").length}
             onRead={onRead}
             disabled={unconfirmed || busy || exit.pending}
-            locked={requiredKind === "tare"}
+            locked={record.grossKg != null || requiredKind === "tare"}
             hint={record.grossKg != null ? t("detail.exitAtEntry") : undefined}
             testId="input-exit-gross"
           />
@@ -164,10 +161,9 @@ function ScaleExit({ record, onClose }: { record: TripRecord; onClose: () => voi
             label={t("rec.tare")}
             value={tare}
             reading={tareRead}
-            taken={readings.filter((r) => r.kind === "tare").length}
             onRead={onRead}
             disabled={unconfirmed || busy || exit.pending}
-            locked={requiredKind === "gross"}
+            locked={record.tareKg != null || requiredKind === "gross"}
             hint={record.tareKg != null ? t("detail.exitAtEntry") : undefined}
             testId="input-exit-tare"
           />
