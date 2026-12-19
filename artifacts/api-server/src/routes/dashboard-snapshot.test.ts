@@ -460,7 +460,7 @@ test("fleet and catalog lists keep scope, filters, inactive rows, dates and usag
     ["/products", "Qum"], ["/projects", "Project"],
   ] as const) {
     await compare(path, "root");
-    const matches = await compare(path + "?q=" + filter, "first") as Record<string, unknown>[];
+    const matches = await compare(path + "?q=" + filter, path === "/vehicles" ? "admin" : "first") as Record<string, unknown>[];
     assert.equal(matches.length, 1, path);
     if (path === "/drivers" || path === "/vehicles") {
       assert.equal(matches[0]!.tripCount, 1);
@@ -473,6 +473,16 @@ test("fleet and catalog lists keep scope, filters, inactive rows, dates and usag
     assert.deepEqual(await compare(path + "?q=no-match-123456", "root"), []);
     assert.equal((await get(path, cookies.get("store")!)).status, 403);
     assert.equal((await get(path, "")).status, 401);
+  }
+  for (const account of ["first", "excel"] as const) {
+    const cookie = cookies.get(account)!;
+    await compare("/drivers?q=111", account);
+    for (const enabled of [true, false]) {
+      for (const path of ["/vehicles", "/vehicles/1", "/drivers/1", "/bot/archive"]) {
+        assert.equal((await get(path, cookie, enabled)).status, 403, account + " " + path);
+      }
+      assert.equal((await get("/vehicles/lookup?plate=90XX123", cookie, enabled)).status, 200);
+    }
   }
 });
 

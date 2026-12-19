@@ -330,7 +330,8 @@ test("receipt number archives PDF and images, no request menu, no scale record o
   await send(image, "994500000002");
   await send(text("Salam"), "994500000002");
   assert.equal(fake.lastText(), "Tərəzi qəbzinin şəklini və ya PDF sənədini göndərin.");
-  const archive = await api("/bot/archive", "operator");
+  assert.equal((await api("/bot/archive", "operator")).status, 403);
+  const archive = await api("/bot/archive", "admin");
   assert.equal(archive.json.total, 2);
   const pdf = archive.json.items.find((x: any) => x.media.mimeType === "application/pdf");
   assert.equal(pdf.media.caption, "Qəbz mətni");
@@ -540,7 +541,7 @@ test("missing connection and storage do not stop the panel", async () => {
   assert.equal((await api("/bot/status", "admin")).json.storageReady, false);
   const payload = envelope(image, "994500000002");
   assert.equal((await fake.notify(`${base}/api/bot/webhook`, payload)).status, 503);
-  assert.equal((await api("/bot/archive", "operator")).status, 200);
+  assert.equal((await api("/bot/archive", "admin")).status, 200);
   botServices.storage = storage;
   assert.equal((await fake.notify(`${base}/api/bot/webhook`, payload)).status, 200);
 });

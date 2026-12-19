@@ -27,6 +27,7 @@ import {
   DeleteVehicleParams,
 } from "@workspace/api-zod";
 import { requirePermission } from "../lib/auth";
+import { FLEET_LOOKUP } from "../lib/permissions";
 import { logFromRequest } from "../lib/activity";
 import { cleanName, normalizePlate, resolveCompany } from "../lib/catalogs";
 import { FIELD_MAX, phoneProblem, tooLong } from "../lib/field-limits";
@@ -68,7 +69,7 @@ export function driversQuery(input: unknown) {
   return listDrivers(where);
 }
 
-router.get("/drivers", requirePermission("vehicles.view"), async (req, res): Promise<void> => {
+router.get("/drivers", requirePermission(...FLEET_LOOKUP), async (req, res): Promise<void> => {
   const query = driversQuery(req.query);
   if (!query) {
     res.status(400).json({ error: "Yanlış sorğu parametrləri" });
@@ -288,7 +289,7 @@ router.post("/vehicles", requirePermission("catalogs.add", "vehicles.manage"), a
   res.status(201).json(CreateVehicleResponse.parse(s));
 });
 
-router.get("/vehicles/lookup", requirePermission("vehicles.view"), async (req, res): Promise<void> => {
+router.get("/vehicles/lookup", requirePermission(...FLEET_LOOKUP), async (req, res): Promise<void> => {
   const q = LookupVehicleQueryParams.safeParse(req.query);
   if (!q.success) {
     res.status(400).json({ error: "plate tələb olunur" });

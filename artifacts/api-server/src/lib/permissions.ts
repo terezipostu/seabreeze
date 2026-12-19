@@ -19,6 +19,7 @@ export const PERMISSION_KEYS = [
   "catalogs.add",
   "catalogs.delete",
   "catalogs.manage",
+  "vehicles.lookup",
   "vehicles.view",
   "vehicles.manage",
   "users.manage",
@@ -73,6 +74,9 @@ export type Permission = (typeof PERMISSION_KEYS)[number];
  * Anbar with its invoice, its linked records and its history.
  */
 const READ_ALL: Permission[] = ["records.view", "catalogs.lookup", "profiles.view", "bot.requests.view", "bot.archive.view", "cargo.view"];
+
+/** Driver suggestions and single-plate lookup also serve registration and offline prefetch. */
+export const FLEET_LOOKUP: Permission[] = ["vehicles.view", "vehicles.lookup"];
 
 /**
  * Mərkəzi Anbar (v2.6). «Anbar müdiri» has nothing but this department: it
@@ -132,13 +136,10 @@ export function visibleOperationTypes(role: Role): OperationType[] | null {
  * for those records, so that role has no "register exit" action.
  */
 const OPERATOR_COMMON: Permission[] = [
-  ...READ_ALL,
-  "vehicles.view",
-  "catalogs.view",
+  ...READ_ALL.filter(p => p !== "bot.archive.view"),
+  "vehicles.lookup",
   "records.export.own7d",
   "corrections.create",
-  "catalogs.add",
-  "catalogs.delete",
   "dashboard.shift",
 ];
 

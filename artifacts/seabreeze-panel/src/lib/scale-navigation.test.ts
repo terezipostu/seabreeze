@@ -1,7 +1,22 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { QueryClient } from "@tanstack/react-query";
-import { canOpenCorrections, navigationKey, refreshNavigation, removePendingRequest } from "./scale-navigation";
+import { canOpenCorrections, navigationKey, panelPermissions, refreshNavigation, removePendingRequest } from "./scale-navigation";
+
+test("both operator menus, record links and guards ignore retired grants from stored sessions", () => {
+  const retired = ["bot.archive.view", "vehicles.view", "catalogs.view", "catalogs.add", "catalogs.delete"];
+  const shared = ["records.view", "catalogs.lookup", "corrections.create", "bot.requests.view", "cargo.view"];
+  for (const role of ["op_1c", "op_excel"]) {
+    const keep = [...shared, ...(role === "op_1c" ? ["records.create.scale", "records.exit"] : ["records.create.other"])];
+    const cached = Object.freeze([...keep, ...retired]);
+    assert.deepEqual([...panelPermissions(role, cached)], keep);
+    assert.deepEqual([...panelPermissions(role, [...keep, "vehicles.lookup"])], [...keep, "vehicles.lookup"]);
+  }
+  for (const role of ["admin", "super_admin", "manager", "top_manager", "site_storekeeper"]) {
+    assert.deepEqual([...panelPermissions(role, retired)], retired);
+    assert.equal(panelPermissions(role, []).size, 0);
+  }
+});
 
 test("seeing the dashboard count does not grant access to the corrections queue", () => {
   const manager = ["records.view", "records.history", "dashboard.full", "bot.requests.view"];
