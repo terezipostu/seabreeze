@@ -1,6 +1,5 @@
 import { dateParams } from "../period-selection";
 import { useQueryClient } from "@tanstack/react-query";
-import { useDashboardFigures } from "@/lib/panel-performance";
 import { Link } from "wouter";
 import { ArrowRight, Boxes, Clock3, Container, Truck } from "lucide-react";
 import { getGetHaulingDashboardQueryKey, getGetHaulingDashboardQueryOptions, useGetHaulingDashboard } from "@workspace/api-client-react";
@@ -40,7 +39,6 @@ export default function Dashboard() {
   const enabled = useDashboardEnabled(queryKey);
   const q = useGetHaulingDashboard(params, { query: { queryKey, enabled, refetchInterval: HAULING_REFRESH_MS } });
   const d = q.isError ? undefined : q.data;
-  useDashboardFigures("hauling", !!d && !q.isPlaceholderData);
   const openShifts = leadership ? d?.currentOpenShifts ?? 0 : d?.points.filter((p) => p.openShiftNo !== null).length ?? 0;
   const pointCount = leadership ? d?.currentPointCount ?? 0 : d?.points.length ?? 0;
   const pointFiltersActive = leadership && dashboardPointFiltersActive(period.key, filters.params);

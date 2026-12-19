@@ -10,7 +10,6 @@ import { NO_FILTERS, summarize, projects, toggleMaterial, weightOf, type Figures
 import { fmtKg, fmtTon, fmtNum, fmtQuantities } from "@/lib/format";
 import { liveInterval } from "@/lib/live-updates";
 import { OP_TYPES_SELECTABLE, useLabels } from "@/lib/meta";
-import { useDashboardFigures } from "@/lib/panel-performance";
 import { useViewState } from "@/lib/view-memory";
 import paper from "@/assets/paper.svg";
 import scale from "@/assets/scale.svg";
@@ -192,7 +191,6 @@ export function ConstructionDashboard({ picker, period }: {
   const query = constructionQuery(period);
   const enabled = useDashboardEnabled(query.queryKey);
   const q = useQuery({ ...query, enabled, refetchInterval: liveInterval(30_000) });
-  useDashboardFigures("scale", !!q.data && !q.isPlaceholderData);
   const rows = q.data?.rows ?? empty;
   const [filters, setFilters] = useViewState<Filters>("construction.filters", NO_FILTERS);
   const [all, setAll] = useState(false);

@@ -119,7 +119,7 @@ export function useDepartmentPick() {
       }
       choose(d, ready, () => {
         if (saved || (d === "scale" ? outsideScale : !location.startsWith(target))) go(target);
-      }, target.split("?")[0] === departmentPath(d));
+      });
     },
     [choose, location, go, department, resume, client, role, can],
   );

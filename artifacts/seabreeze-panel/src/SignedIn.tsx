@@ -9,7 +9,6 @@ import { isLeadershipHiddenSection } from '@/lib/leadership';
 import { useQueryClient } from '@tanstack/react-query';
 import { retainShellReads } from '@/lib/shell-reads';
 import { useDepartment } from '@/lib/department';
-import { observePanel } from '@/lib/panel-performance';
 import { useLiveUpdates } from '@/lib/live-updates';
 import { useOnline } from '@/lib/offline/hooks';
 import { newerVersionReady } from '@/lib/offline/sw-register';
@@ -311,17 +310,13 @@ export default function SignedIn() {
 function AuthenticatedRoutes() {
   useEntryReady();
   const [location] = useLocation();
-  const { can, session } = useAuth();
+  const { can } = useAuth();
   const { department } = useDepartment();
   // The full-screen route has no shell, but still belongs to a single department.
   const tvScope = location === TV_PATH && (
     (department === 'scale' && can('dashboard.full')) || (department === 'hauling' && can('hauling.view'))
   ) ? department : null;
-  const monitor = !tvScope;
-  useLiveUpdates(monitor);
-  useEffect(() => {
-    return monitor ? observePanel(import.meta.env.BASE_URL) : undefined;
-  }, [monitor, session.user.id]);
+  useLiveUpdates(!tvScope);
   if (tvScope) {
     return (
       <RoutedErrorBoundary>
