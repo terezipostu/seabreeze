@@ -2,9 +2,9 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { ignorePlateKey, registrationPlate } from "./registration-plate";
 
-test("Backspace and space leave the plate alone, Delete and navigation still work", () => {
-  for (const key of ["Backspace", " "]) assert.equal(ignorePlateKey(key), true);
-  for (const key of ["Delete", "ArrowLeft", "ArrowRight", "Tab", "Enter", "5", "-"]) {
+test("only the space key is blocked, Backspace and Delete can edit a plate", () => {
+  assert.equal(ignorePlateKey(" "), true);
+  for (const key of ["Backspace", "Delete", "ArrowLeft", "ArrowRight", "Tab", "Enter", "5", "-"]) {
     assert.equal(ignorePlateKey(key), false);
   }
 });

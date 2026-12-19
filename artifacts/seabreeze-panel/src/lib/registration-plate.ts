@@ -4,5 +4,5 @@ export function registrationPlate(value: string): string {
 }
 
 export function ignorePlateKey(key: string): boolean {
-  return key === "Backspace" || key === " ";
+  return key === " ";
 }
