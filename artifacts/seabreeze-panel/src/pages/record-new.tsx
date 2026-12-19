@@ -1,5 +1,7 @@
 import { useCompanyNames } from "@/lib/writing/scale-companies";
 import { isWritingChange, writing } from "@/components/sb/writing-assist";
+import { operatorFirstReading } from "@workspace/scale";
+import { ignorePlateKey, registrationPlate } from "@/lib/registration-plate";
 import { DateTimeField } from "@/components/sb/date-time-field";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { Link, useLocation, useSearch } from "wouter";
@@ -18,7 +20,7 @@ import { Form } from "@/components/ui/form";
 import { useToast } from "@/hooks/use-toast";
 import { useAuth } from "@/lib/auth";
 import { OP_TYPES_SELECTABLE, UNITS, useLabels, useMeta } from "@/lib/meta";
-import { apiErrorMessage, fromLocalInput, toLocalInput, fmtKg } from "@/lib/format";
+import { apiErrorMessage, fromLocalInput, toLocalInput, fmtKg, recordDisplayNo } from "@/lib/format";
 import { t } from "@/i18n";
 import { cn } from "@/lib/utils";
 import { Btn, EmptyState, ErrorState, Field, FormError, FormGroup, Page, SkeletonBlock } from "@/components/sb/ui";
@@ -126,7 +128,7 @@ export default function RecordNew() {
   const watch = useWatch({ control: form.control });
   const [formError, setFormError] = useState<string | null>(null);
   const [action, setAction] = useState<SaveAction>("view");
-  const [lastSaved, setLastSaved] = useState<number | null>(null);
+  const [lastSaved, setLastSaved] = useState<{ id: number; display: number } | null>(null);
   const [waiting, setWaiting] = useState<{ key: string; receipt: string } | null>(null);
   const [pendingPlate, setPendingPlate] = useState<string | null>(null);
   const [recovery, setRecovery] = useState<Recovery | null>(null);
@@ -176,13 +178,16 @@ export default function RecordNew() {
   // ---------- rules ----------
   const direction = op === "entry_decl" ? "in" : op === "release_act" ? "out" : watch.direction ?? "in";
   const lockRegistrationDate = registrationOperator && op !== "scale";
-  const receiptWithoutQuantity = registrationOperator && op === "scale_receipt";
+  const scaleOperator = session.user.role === "op_1c" && op === "scale";
+  const firstWeight = op === "scale" ? operatorFirstReading(session.user.role, direction) : null;
+  const hideAmounts = scaleOperator || (registrationOperator && op === "scale_receipt");
   const rules = meta.data?.fieldRules?.[op] ?? (op === "scale_receipt" ? meta.data?.fieldRules?.invoice : undefined) ?? {};
   const rule = (k: string) => {
+    if (hideAmounts && (k === "quantity" || k === "unit")) return "absent";
+    if (scaleOperator && k === "exitAt") return "absent";
     if (operatorTemplates && ["senderCompany", "receiverCompany", "project"].includes(k)) return "optional";
     if (lockRegistrationDate) {
       if (k === "documentNo" && op === "invoice") return "optional";
-      if (receiptWithoutQuantity && (k === "quantity" || k === "unit")) return "absent";
       if (k === "documentWeightKg") return op === "scale_receipt" ? "optional" : "absent";
       if (k === "entryAt") return direction === "out" ? "absent" : "required";
       if (k === "exitAt") return direction === "out" ? "required" : "absent";
@@ -206,12 +211,12 @@ export default function RecordNew() {
 
   const [registrationDate, setRegistrationDate] = useState(() => toLocalInput(new Date()).slice(0, 10));
   useEffect(() => {
-    if (!registrationOperator) return;
+    if (!registrationOperator && !scaleOperator) return;
     const update = () => setRegistrationDate(toLocalInput(new Date()).slice(0, 10));
     update();
     const timer = setInterval(update, 1000);
     return () => clearInterval(timer);
-  }, [registrationOperator]);
+  }, [registrationOperator, scaleOperator]);
   useEffect(() => {
     if (lockRegistrationDate) {
       const active = direction === "out" ? "exitAt" : "entryAt";
@@ -280,7 +285,7 @@ export default function RecordNew() {
     }
     setSource(r);
     form.setValue("direction", r.kind === "exit" ? "out" : "in");
-    const plate = r.document?.plate || r.plate;
+    const plate = registrationPlate(r.document?.plate || r.plate || "");
     if (plate) {
       form.setValue("plateNumber", plate);
       setLookupPlate(plate);
@@ -299,8 +304,9 @@ export default function RecordNew() {
     form.setValue("direction", "out");
     form.setValue("senderCompany", "Mərkəzi Anbar");
     if (act.plateNumber) {
-      form.setValue("plateNumber", act.plateNumber);
-      setLookupPlate(act.plateNumber);
+      const plate = registrationPlate(act.plateNumber);
+      form.setValue("plateNumber", plate);
+      setLookupPlate(plate);
     }
     if (op === "release_act" && act.documentNumber != null) form.setValue("documentNo", String(act.documentNumber));
     setDispatch({ act });
@@ -334,10 +340,7 @@ export default function RecordNew() {
   const saving = create.isPending || keeping;
 
   // ---------- weights ----------
-  // Scale records: Brutto and Tara each have their own «Tərəzidən oxu» button, at entry and
-  // again at exit. A weight comes from the indicator only; every reading taken here is sent
-  // and kept, the latest of each kind is the one used. At least one is needed at entry;
-  // Netto is shown as soon as both are known.
+  // All repeats of the permitted reading are kept for the active trip.
   const [readings, setReadings] = useState<TakenReading[]>([]);
   const [weightError, setWeightError] = useState<string | null>(null);
   const { unconfirmed } = useScaleReady();
@@ -350,7 +353,7 @@ export default function RecordNew() {
   const trip = useRef(0);
   const readingTrip = trip.current;
   const onRead = (r: TakenReading) => {
-    if (readingTrip !== trip.current || sending.current) return;
+    if (readingTrip !== trip.current || sending.current || (firstWeight && r.kind !== firstWeight)) return;
     setReadings(all => [...all, r]);
     setWeightError(null);
   };
@@ -376,7 +379,7 @@ export default function RecordNew() {
     driverBefore.current = draft?.values.driverName ?? "";
     setReadings(draft?.readings ?? []);
     setWeightError(null);
-    const plate = draft?.values.plateNumber.trim().toUpperCase() ?? "";
+    const plate = registrationPlate(draft?.values.plateNumber ?? "");
     setLookupPlate(plate);
     appliedFor.current = plate;
     setDupDoc("");
@@ -396,7 +399,11 @@ export default function RecordNew() {
   const submit = (v: Values, after: SaveAction) => {
     if (saving || sending.current || docOffline || recovery?.kind === "previous") return;
     if (recovery) after = "next";
-    if (lockRegistrationDate) {
+    if (scaleOperator) {
+      // Capture the computer clock once, before offline queuing or network work.
+      // An outbound load also starts a trip. The exit is recorded at the second weighing.
+      v = { ...v, entryAt: new Date().toISOString(), exitAt: "" };
+    } else if (lockRegistrationDate) {
       // Use today's Baku date again at submission, including across midnight.
       // Do not create a second timestamp for the hidden direction.
       const today = toLocalInput(new Date()).slice(0, 10);
@@ -415,7 +422,10 @@ export default function RecordNew() {
       ["documentWeightKg", "documentWeightKg"], ["receivedBy", "receivedBy"], ["note", "note"],
     ];
     for (const [rk, fk] of fieldMap) if (req(rk)) need(fk, String(v[fk]).trim() !== "");
-    if (op === "scale" && !readings.length) { setWeightError(t("new.weightRequired")); bad = true; }
+    if (firstWeight && (!readings.length || readings.some(r => r.kind !== firstWeight))) {
+      setWeightError(t(firstWeight === "gross" ? "new.readGross" : "new.readTare"));
+      bad = true;
+    } else if (op === "scale" && !readings.length) { setWeightError(t("new.weightRequired")); bad = true; }
     // A record written with its exit time is a finished trip: both weights have to be read.
     else if (op === "scale" && v.exitAt && (grossKg == null || tareKg == null)) { setWeightError(t(tareKg == null ? "new.exitNeedsTare" : "new.exitNeedsGross")); bad = true; }
     if (op === "scale" && netKg != null && netKg < 0) { setWeightError(t("new.netNegative")); bad = true; }
@@ -443,7 +453,7 @@ export default function RecordNew() {
 
     const data: RecordInput = {
       operationType: op,
-      plateNumber: v.plateNumber.trim().toUpperCase(),
+      plateNumber: registrationPlate(v.plateNumber),
       lines: show("productName")
         ? v.lines.filter((l) => l.productName.trim()).map((l) => ({
             productName: l.productName.trim(),
@@ -457,8 +467,8 @@ export default function RecordNew() {
     };
     if (selectedAct) data.cargo = { cargoId: selectedAct.cargoId };
     if (show("direction")) data.direction = dir;
-    if (show("entryAt") && !auto("entryAt")) data.entryAt = fromLocalInput(v.entryAt);
-    if (show("entryAt") && auto("entryAt") && v.entryAt) data.entryAt = fromLocalInput(v.entryAt);
+    if (scaleOperator) data.entryAt = v.entryAt;
+    else if (show("entryAt") && (!auto("entryAt") || v.entryAt)) data.entryAt = fromLocalInput(v.entryAt);
     if (show("exitAt")) data.exitAt = fromLocalInput(v.exitAt);
     if (show("vehicleMake")) data.vehicleMake = str(v.vehicleMake);
     if (show("driverName")) { data.driverName = str(v.driverName); if (driverId) data.driverId = driverId; }
@@ -510,10 +520,11 @@ export default function RecordNew() {
       for (const k of [getListCompaniesQueryKey(), getListProjectsQueryKey(), getListProductsQueryKey(), getListDriversQueryKey()]) {
         void qc.invalidateQueries({ queryKey: [k[0]], refetchType: "none" });
       }
-      toast({ title: t("new.saved", { id }) });
+      const display = recordDisplayNo(detail ?? { id }, session.user.role);
+      toast({ title: t("new.saved", { id: display }) });
       if (after === "next") {
         setWaiting(null);
-        setLastSaved(id);
+        setLastSaved({ id, display });
         nextReady();
         return;
       }
@@ -587,6 +598,10 @@ export default function RecordNew() {
       return;
     }
     const tgt = e.target as HTMLElement;
+    if (tgt.id === "f-plateNumber" && ignorePlateKey(e.key)) {
+      e.preventDefault();
+      return;
+    }
     if (e.key === "Enter" && (tgt.tagName === "INPUT" || tgt.tagName === "SELECT")) {
       e.preventDefault();
       const els = Array.from(e.currentTarget.querySelectorAll<HTMLElement>("input:not([readonly]):not([disabled]), select:not([disabled]), textarea"));
@@ -638,6 +653,13 @@ export default function RecordNew() {
   const err = form.formState.errors;
   const inputCls = (bad?: unknown) => cn("sb-input", !!bad && "sb-err");
 
+  const plateField = form.register("plateNumber", {
+    onChange: e => form.setValue("plateNumber", registrationPlate(e.target.value)),
+    onBlur: e => {
+      const plate = registrationPlate(e.target.value);
+      if (plate !== lookupPlate) { appliedFor.current = ""; setLookupPlate(plate); }
+    },
+  });
   const unitOpts = meta.data?.units?.length ? meta.data.units : UNITS.map((u) => ({ key: u, label: L.unit(u) }));
 
   function applyRequest(request: BotRequest): FillResult {
@@ -650,7 +672,8 @@ export default function RecordNew() {
     });
     if ("error" in plan) return plan;
     setFormError(null);
-    for (const [name, value] of Object.entries(plan.fields)) {
+    for (const [name, raw] of Object.entries(plan.fields)) {
+      const value = name === "plateNumber" ? registrationPlate(raw) : raw;
       form.setValue(name as keyof typeof plan.fields, value, { shouldDirty: true, shouldValidate: true });
       if (name === "plateNumber") setLookupPlate(value);
     }
@@ -684,8 +707,8 @@ export default function RecordNew() {
               {t("off.new.kept", { no: waiting.receipt })} ↗
             </Link>}
             {lastSaved !== null && !pendingPlate && !recovery && (
-              <Link href={`/records/${lastSaved}`} className="text-xs font-semibold text-[#1763c5] hover:underline" data-testid="last-saved-record">
-                {t("new.saved", { id: lastSaved })} ↗
+              <Link href={`/records/${lastSaved.id}`} className="text-xs font-semibold text-[#1763c5] hover:underline" data-testid="last-saved-record">
+                {t("new.saved", { id: lastSaved.display })} ↗
               </Link>
             )}
             <span className="text-[11.5px] text-[#718baa]">{L.op(op)}</span>
@@ -734,14 +757,27 @@ export default function RecordNew() {
                 <div className="grid grid-cols-2 gap-x-3 gap-y-2 md:grid-cols-4">
                   {show("direction") && (
                     <Field label={label("direction")} required={req("direction")}>
-                      <select {...form.register("direction")} disabled={!!selectedAct || auto("direction") || op === "entry_decl" || op === "release_act"} className="sb-input" data-testid="select-direction">
+                      <select {...form.register("direction", {
+                        onChange: () => {
+                          if (!scaleOperator) return;
+                          // A pending read from the old direction must not populate this trip.
+                          trip.current++;
+                          setReadings([]);
+                          setWeightError(null);
+                        },
+                      })} disabled={!!selectedAct || auto("direction") || op === "entry_decl" || op === "release_act"} className="sb-input" data-testid="select-direction">
                         {(["in", "out", "internal"] as const).map((d) => (
                           <option key={d} value={d}>{L.dir(d)}</option>
                         ))}
                       </select>
                     </Field>
                   )}
-                  {lockRegistrationDate ? (
+                  {scaleOperator ? (
+                    <Field label={t("receipt.date")}>
+                      <input type="text" readOnly tabIndex={-1} className={cn(inputCls(), "bg-[#f1f5f9] text-[#526982]")}
+                        value={registrationDate.split("-").reverse().join(".")} data-testid="input-entry-date" />
+                    </Field>
+                  ) : lockRegistrationDate ? (
                     <>
                       <Field label={t(direction === "out" ? "new.exitDate" : "new.entryDate")} required>
                         <input type="text" value={registrationDate.split("-").reverse().join(".")} readOnly tabIndex={-1} className={cn(inputCls(), "bg-[#f1f5f9] text-[#526982]")} data-testid={direction === "out" ? "input-exit-date" : "input-entry-date"} />
@@ -773,11 +809,9 @@ export default function RecordNew() {
                       <RegistrationTemplateField
                         kind="plates" index={indexes.plates} value={watch.plateNumber ?? ""}
                         id="f-plateNumber" autoFocus
-                        inputProps={form.register("plateNumber", {
-                          onChange: e => form.setValue("plateNumber", String(e.target.value).toUpperCase()),
-                          onBlur: e => { const p = String(e.target.value).trim().toUpperCase(); if (p !== lookupPlate) { appliedFor.current = ""; setLookupPlate(p); } },
-                        })}
-                        onPick={p => {
+                        inputProps={plateField}
+                        onPick={raw => {
+                          const p = registrationPlate(raw);
                           form.setValue("plateNumber", p, { shouldDirty: true, shouldValidate: true });
                           if (p !== lookupPlate) { appliedFor.current = ""; setLookupPlate(p); }
                         }}
@@ -788,10 +822,7 @@ export default function RecordNew() {
                     <input
                       id="f-plateNumber"
                       autoFocus
-                      {...form.register("plateNumber", {
-                        onChange: (e) => form.setValue("plateNumber", String(e.target.value).toUpperCase()),
-                        onBlur: (e) => { const p = String(e.target.value).trim().toUpperCase(); if (p !== lookupPlate) { appliedFor.current = ""; setLookupPlate(p); } },
-                      })}
+                      {...plateField}
                       className={cn(inputCls(err.plateNumber), "sb-search-lookup font-semibold tracking-[.4px]")}
                       placeholder="10-AB-123"
                       data-writing-off="" data-testid="input-plateNumber"
@@ -854,7 +885,7 @@ export default function RecordNew() {
                   <div className="mt-2 flex flex-wrap items-center justify-between gap-2 rounded-md border border-[#f0dfb8] bg-[#fff8e8] px-3 py-2 text-[12.5px] text-[#8a5f12]" data-testid="notice-onsite">
                     <span className="flex items-center gap-2"><AlertTriangle size={13} />{t("new.onSiteNotice")}</span>
                     <Link href={`/records/${openRecord.id}`} className="inline-flex items-center gap-1 font-semibold text-[#1e6fd9]" data-testid="link-open-record">
-                      <ExitIcon size={12} />{t("new.openRecord", { id: openRecord.id })}
+                      <ExitIcon size={12} />{t("new.openRecord", { id: recordDisplayNo(openRecord, session.user.role) })}
                     </Link>
                   </div>
                 )}
@@ -890,7 +921,7 @@ export default function RecordNew() {
                   <>
                     <div className="space-y-2">
                       {lines.fields.map((f, i) => (
-                        <div key={f.id} className={cn("grid items-start gap-2", receiptWithoutQuantity ? "grid-cols-[minmax(0,1fr)_24px]" : "grid-cols-[1fr_72px_86px_24px] md:grid-cols-[1fr_84px_96px_24px]")}>
+                        <div key={f.id} className={cn("grid items-start gap-2", hideAmounts ? "grid-cols-[minmax(0,1fr)_24px]" : "grid-cols-[1fr_72px_86px_24px] md:grid-cols-[1fr_84px_96px_24px]")}>
                           <Field label={label("productName")} required={req("productName")} error={err.lines?.[i]?.productName?.message}>
                             {operatorTemplates ? (
                               <RegistrationTemplateField
@@ -928,7 +959,7 @@ export default function RecordNew() {
                             <Field label={label("quantity")} required={req("quantity")} error={err.lines?.[i]?.quantity?.message}>
                               <input inputMode="decimal" {...form.register(`lines.${i}.quantity`)} readOnly={auto("quantity")} className={cn(inputCls(err.lines?.[i]?.quantity), "text-right")} placeholder="—" data-testid={`input-line-qty-${i}`} />
                             </Field>
-                          ) : receiptWithoutQuantity ? null : <span />}
+                          ) : hideAmounts ? null : <span />}
                           {show("unit") ? (
                             <Field label={label("unit")} required={req("unit")}>
                               <select {...form.register(`lines.${i}.unit`)} disabled={op === "machinery" || auto("unit")} className="sb-input" data-testid={`select-line-unit-${i}`}>
@@ -936,7 +967,7 @@ export default function RecordNew() {
                                 {unitOpts.map((u) => <option key={u.key} value={u.key}>{u.label}</option>)}
                               </select>
                             </Field>
-                          ) : receiptWithoutQuantity ? null : <span />}
+                          ) : hideAmounts ? null : <span />}
                           <div className="pt-[22px]">
                             {i > 0 && (
                               <button type="button" aria-label={t("new.removeLine")} onClick={() => lines.remove(i)} className="flex h-8 w-6 items-center justify-center text-[#b45b58] hover:text-[#8e3b36]" data-testid={`button-remove-line-${i}`}>
@@ -973,7 +1004,7 @@ export default function RecordNew() {
                 {dupId && (
                   <div className="mt-2 flex flex-wrap items-center justify-between gap-2 rounded-md border border-[#f0d6d3] bg-[#fdf3f2] px-3 py-2 text-[12.5px] text-[#a4413a]" data-testid="notice-duplicate">
                     <span className="flex items-center gap-2"><AlertTriangle size={13} />{t("new.dupDoc")}</span>
-                    <Link href={`/records/${dupId}`} className="font-semibold text-[#1e6fd9]" data-testid="link-duplicate-record">{t("new.dupDocLink", { id: dupId })}</Link>
+                    <Link href={`/records/${dupId}`} className="font-semibold text-[#1e6fd9]" data-testid="link-duplicate-record">{t("new.dupDocLink", { id: dup.data?.record?.id === dupId ? recordDisplayNo(dup.data.record, session.user.role) : dupId })}</Link>
                   </div>
                 )}
               </FormGroup>
@@ -996,32 +1027,36 @@ export default function RecordNew() {
                 <section className="overflow-hidden rounded-lg border border-[#bad1ee] bg-[#f9fcff]" data-testid="panel-weight-console">
                   <div className="border-b border-[#d8e5f4] bg-[#e9f2fe] px-4 py-3">
                     <h2 className="flex items-center gap-2 text-[13.5px] font-bold"><Scale size={16} />{t("new.scaleConsole")}</h2>
-                    <p className="mt-1 text-[11.5px] text-[#7189a5]">{t("new.scaleSub")}</p>
+                    <p className="mt-1 text-[11.5px] text-[#7189a5]">{t(firstWeight === "gross" ? "new.readGross" : firstWeight === "tare" ? "new.readTare" : "new.scaleSub")}</p>
                   </div>
                   <div className="flex flex-col gap-3 p-3">
                     {unconfirmed ? <UnconfirmedNotice /> : <LiveIndicator />}
-                    <ScaleReadField
-                      key={`gross-${readingTrip}`}
-                      kind="gross"
-                      label={label("grossKg")}
-                      value={grossKg}
-                      reading={grossReading}
-                      taken={readings.filter((r) => r.kind === "gross").length}
-                      onRead={onRead}
-                      disabled={unconfirmed || saving || recovery?.kind === "previous"}
-                      testId="input-grossKg"
-                    />
-                    <ScaleReadField
-                      key={`tare-${readingTrip}`}
-                      kind="tare"
-                      label={label("tareKg")}
-                      value={tareKg}
-                      reading={tareReading}
-                      taken={readings.filter((r) => r.kind === "tare").length}
-                      onRead={onRead}
-                      disabled={unconfirmed || saving || recovery?.kind === "previous"}
-                      testId="input-tareKg"
-                    />
+                    {firstWeight !== "tare" && (
+                      <ScaleReadField
+                        key={`gross-${readingTrip}`}
+                        kind="gross"
+                        label={label("grossKg")}
+                        value={grossKg}
+                        reading={grossReading}
+                        taken={readings.filter((r) => r.kind === "gross").length}
+                        onRead={onRead}
+                        disabled={unconfirmed || saving || recovery?.kind === "previous"}
+                        testId="input-grossKg"
+                      />
+                    )}
+                    {firstWeight !== "gross" && (
+                      <ScaleReadField
+                        key={`tare-${readingTrip}`}
+                        kind="tare"
+                        label={label("tareKg")}
+                        value={tareKg}
+                        reading={tareReading}
+                        taken={readings.filter((r) => r.kind === "tare").length}
+                        onRead={onRead}
+                        disabled={unconfirmed || saving || recovery?.kind === "previous"}
+                        testId="input-tareKg"
+                      />
+                    )}
                     {weightError && <p className="text-[12px] font-semibold text-[#b6463f]" data-testid="text-weight-error">{weightError}</p>}
                     <div className="rounded-md border border-[#c0d7f6] bg-[#e2efff] p-3">
                       <div className="flex items-center justify-between">

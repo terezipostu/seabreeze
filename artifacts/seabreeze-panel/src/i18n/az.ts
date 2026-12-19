@@ -499,6 +499,8 @@ export const az = {
   "new.dupDoc": "Bu sənəd nömrəsi artıq qeydə alınıb",
   "new.dupDocLink": "Mövcud qeyd #{id}",
   "new.scaleConsole": "Tərəzi göstəricisi",
+  "new.readGross": "Tərəzidən Brutto çəkisini oxuyun.",
+  "new.readTare": "Tərəzidən Tara çəkisini oxuyun.",
   "new.scaleSub": "Çəkilər yalnız tərəzidən oxunur — girişdə ən azı biri, çıxışda hər ikisi",
   "new.netFormula": "Brutto − Tara",
   "new.netWhenBoth": "Brutto və Tara hər ikisi oxunanda hesablanır",

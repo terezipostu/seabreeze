@@ -1,3 +1,5 @@
+import { operatorExitReading } from "@workspace/scale";
+import { useAuth } from "@/lib/auth";
 import { writing } from "@/components/sb/writing-assist";
 import { useEffect, useState } from "react";
 import { useLocation } from "wouter";
@@ -7,7 +9,7 @@ import {
 } from "@workspace/api-client-react";
 import { refreshScale } from "@/lib/live-updates";
 import { useToast } from "@/hooks/use-toast";
-import { apiErrorMessage, fmtKg, fromLocalInput, toLocalInput } from "@/lib/format";
+import { apiErrorMessage, fmtKg, fromLocalInput, toLocalInput, recordDisplayNo } from "@/lib/format";
 import { type TakenReading } from "@/lib/scale";
 import { exitProblem, weightsAfter } from "@/lib/exit-rule";
 import { useOffline } from "@/lib/offline/hooks";
@@ -18,12 +20,13 @@ import { LiveIndicator, ScaleReadField, UnconfirmedNotice, lastReading, useScale
 
 export function ExitDialog({ record, onClose }: { record: TripRecord | null; onClose: () => void }) {
   if (!record) return null;
-  return record.operationType === "scale" ? <ScaleExit record={record} onClose={onClose} /> : <PlainExit record={record} onClose={onClose} />;
+  return record.operationType === "scale" ? <ScaleExit key={record.clientKey ?? record.id} record={record} onClose={onClose} /> : <PlainExit record={record} onClose={onClose} />;
 }
 
 type ExitData = { exitAt: string; note: string | null; readings?: TakenReading[] };
 
 function useExit(record: TripRecord, onClose: () => void) {
+  const { session } = useAuth();
   const qc = useQueryClient();
   const { toast } = useToast();
   const m = useRegisterExit();
@@ -38,7 +41,8 @@ function useExit(record: TripRecord, onClose: () => void) {
     setErr(null);
     m.mutate({ id: record.id, data }, { onSuccess: done, onError: (e) => setErr(apiErrorMessage(e)) });
   };
-  return { send, done, err, setErr, pending: m.isPending };
+  const role = session.user.role;
+  return { send, done, err, setErr, pending: m.isPending, role, displayNo: recordDisplayNo(record, role) };
 }
 
 /** Closes an open trip of a document record: a time and a note. */
@@ -53,7 +57,7 @@ function PlainExit({ record, onClose }: { record: TripRecord; onClose: () => voi
     exit.send({ exitAt, note: note.trim() || null });
   };
   return (
-    <Modal open onClose={onClose} title={t("detail.exitTitle")} description={`${record.plateNumber} · #${record.id}`}>
+    <Modal open onClose={onClose} title={t("detail.exitTitle")} description={`${record.plateNumber} · #${exit.displayNo}`}>
       <form onSubmit={(e) => { e.preventDefault(); submit(); }} className="space-y-3">
         <Field label={t("detail.exitTime")} required><Input type="datetime-local" value={at} onChange={(e) => setAt(e.target.value)} data-testid="input-exit-at" /></Field>
         <Field label={t("rec.note")}><Input value={note} onChange={(e) => setNote(e.target.value)} {...writing("text")} data-testid="input-exit-note" /></Field>
@@ -69,17 +73,16 @@ function PlainExit({ record, onClose }: { record: TripRecord; onClose: () => voi
 
 /**
  * Closes an open weighbridge trip. The truck is weighed again on the way out:
- * Brutto and Tara each have their own button, the weight taken at entry is
- * shown and may be read again. Every reading taken here is sent and kept; the
- * latest of each kind is the one used. An exit needs both weights — a weight
- * read at entry counts, so a record that has both needs no new reading.
+ * The operator keeps the original weighing and reads its missing counterpart.
+ * Both weights are required before the trip can be closed.
  *
  * The exit is written to this computer first and then sent, so it is not lost
  * when the server cannot be reached: it stays under «Gözləyən qeydlər» with
  * its receipt and goes out when the connection is back.
  */
 function ScaleExit({ record, onClose }: { record: TripRecord; onClose: () => void }) {
-  const [at, setAt] = useState(() => toLocalInput(new Date()));
+  const [openedAt] = useState(() => new Date());
+  const [at, setAt] = useState(() => toLocalInput(openedAt));
   const [note, setNote] = useState("");
   const [readings, setReadings] = useState<TakenReading[]>([]);
   const [readErr, setReadErr] = useState<string | undefined>(undefined);
@@ -94,13 +97,25 @@ function ScaleExit({ record, onClose }: { record: TripRecord; onClose: () => voi
     setReadErr(undefined);
   }, [record.id]);
 
+  const requiredKind = operatorExitReading(exit.role, record);
   const grossRead = lastReading(readings, "gross");
   const tareRead = lastReading(readings, "tare");
   const { gross, tare, net } = weightsAfter(record, readings);
-  const onRead = (r: TakenReading) => { setReadings((all) => [...all, r]); setReadErr(undefined); };
+  const onRead = (r: TakenReading) => {
+    if (requiredKind && r.kind !== requiredKind) return;
+    setReadings((all) => [...all, r]);
+    setReadErr(undefined);
+  };
 
   const submit = async () => {
-    const exitAt = fromLocalInput(at);
+    // Keep seconds when entry and exit are in the same displayed minute,
+    // even if the dialog was open long enough for that minute to pass.
+    const now = new Date();
+    let exitAt = fromLocalInput(at);
+    if (exit.role === "op_1c") {
+      if (at === toLocalInput(now)) exitAt = now.toISOString();
+      else if (at === toLocalInput(openedAt)) exitAt = openedAt.toISOString();
+    }
     if (!exitAt) return exit.setErr(t("common.required"));
     const problem = exitProblem({ gross, tare });
     if (problem) return setReadErr(t(problem === "needBoth" ? "detail.exitNeedBoth" : "new.netNegative"));
@@ -127,7 +142,7 @@ function ScaleExit({ record, onClose }: { record: TripRecord; onClose: () => voi
   };
 
   return (
-    <Modal open onClose={onClose} title={t("detail.exitTitle")} description={record.id > 0 ? `${record.plateNumber} · #${record.id}` : record.plateNumber}>
+    <Modal open onClose={onClose} title={t("detail.exitTitle")} description={record.id > 0 ? `${record.plateNumber} · #${exit.displayNo}` : record.plateNumber}>
       <form onSubmit={(e) => { e.preventDefault(); void submit(); }} className="space-y-3">
         <Field label={t("detail.exitTime")} required><Input type="datetime-local" value={at} onChange={(e) => setAt(e.target.value)} data-testid="input-exit-at" /></Field>
         <div className="space-y-3 rounded-md border border-[#c6daf3] bg-[#f5f9fe] p-3">
@@ -139,7 +154,8 @@ function ScaleExit({ record, onClose }: { record: TripRecord; onClose: () => voi
             reading={grossRead}
             taken={readings.filter((r) => r.kind === "gross").length}
             onRead={onRead}
-            disabled={unconfirmed}
+            disabled={unconfirmed || busy || exit.pending}
+            locked={requiredKind === "tare"}
             hint={record.grossKg != null ? t("detail.exitAtEntry") : undefined}
             testId="input-exit-gross"
           />
@@ -150,7 +166,8 @@ function ScaleExit({ record, onClose }: { record: TripRecord; onClose: () => voi
             reading={tareRead}
             taken={readings.filter((r) => r.kind === "tare").length}
             onRead={onRead}
-            disabled={unconfirmed}
+            disabled={unconfirmed || busy || exit.pending}
+            locked={requiredKind === "gross"}
             hint={record.tareKg != null ? t("detail.exitAtEntry") : undefined}
             testId="input-exit-tare"
           />
@@ -159,7 +176,7 @@ function ScaleExit({ record, onClose }: { record: TripRecord; onClose: () => voi
             <span className="text-[12.5px] font-semibold text-[#315b8e]">{t("rec.net")}</span>
             <span className={net != null && net < 0 ? "text-[22.5px] font-bold text-[#b6463f]" : "text-[22.5px] font-bold text-[#1763c5]"} data-testid="text-exit-net">{net == null ? "—" : fmtKg(net)}</span>
           </div>
-          <p className="text-[11.5px] text-[#6e86a3]">{t("detail.exitWeightHint")}</p>
+          <p className="text-[11.5px] text-[#6e86a3]">{t(requiredKind === "tare" ? "new.readTare" : requiredKind === "gross" ? "new.readGross" : "detail.exitWeightHint")}</p>
         </div>
         <Field label={t("rec.note")}><Input value={note} onChange={(e) => setNote(e.target.value)} {...writing("text")} data-testid="input-exit-note" /></Field>
         <FormError message={exit.err} />

@@ -1,3 +1,4 @@
+import { operatorExitReading } from "@workspace/scale";
 import { combine, rawRows, runSnapshot, selectedRows, type SummaryQuery } from "./summary-query";
 import { getTableColumns, and, asc, desc, eq, inArray, ne, sql, type SQL } from "drizzle-orm";
 import {
@@ -707,34 +708,38 @@ export async function loadUserNames(ids: (number | null)[]): Promise<Map<number,
   return map;
 }
 
-async function loadPendingCounts(recordIds: number[]): Promise<Map<number, number>> {
-  const map = new Map<number, number>();
+// A display rank only. Entry time, a later exit, filters and page boundaries
+// never change which earlier records this creator registered. An imported row
+// has no panel author sequence. Explicit outer names avoid SQL alias shadowing.
+function registrationRank(author: SQL, id: SQL) {
+  return sql<number>`(select count(*)::int + 1 from records prior
+    where prior.created_by_id = ${author} and prior.origin = 'panel' and prior.id < ${id})`;
+}
+
+const operatorNo = sql<number | null>`case when records.origin = 'panel' and records.created_by_id is not null
+  then ${registrationRank(sql`records.created_by_id`, sql`records.id`)} end`;
+
+async function loadRecordInfo(recordIds: number[]) {
+  const map = new Map<number, { count: number; operatorNo: number | null }>();
   if (recordIds.length === 0) return map;
-  const rows = await db
-    .select({
-      recordId: correctionRequestsTable.recordId,
-      count: sql<number>`count(*)::int`,
-    })
-    .from(correctionRequestsTable)
-    .where(
-      and(
-        inArray(correctionRequestsTable.recordId, recordIds),
-        eq(correctionRequestsTable.status, "pending"),
-      ),
-    )
-    .groupBy(correctionRequestsTable.recordId);
-  for (const r of rows) map.set(r.recordId, r.count);
+  const c = correctionRequestsTable;
+  const pending = db.select({ n: sql`count(*)::int` }).from(c)
+    .where(and(eq(c.recordId, recordsTable.id), eq(c.status, "pending")));
+  const rows = await db.select({ id: recordsTable.id, operatorNo, count: sql<number>`(${pending})` })
+    .from(recordsTable).where(inArray(recordsTable.id, recordIds));
+  for (const r of rows) map.set(r.id, r);
   return map;
 }
 
 function serializeOne(
-  r: RecordRow,
+  r: RecordRow & { operatorNo?: number | null },
   lines: RecordLineRow[],
   users: Map<number, string>,
   pending: number,
 ) {
   return {
     id: r.id,
+    ...(r.operatorNo != null ? { operatorNo: r.operatorNo } : {}),
     operationType: r.operationType,
     direction: r.direction,
     status: r.status,
@@ -828,7 +833,7 @@ export function recordRowsQuery(where: SQL | undefined, order: SQL[], limit: num
   const pending = db.select({ n: sql`count(*)::int` }).from(correction)
     .where(and(eq(correction.recordId, r.id), eq(correction.status, "pending")));
   const fields = {
-    ...getTableColumns(r), lines: sql<RecordLineRow[] | null>`(${lines})`,
+    ...getTableColumns(r), operatorNo, lines: sql<RecordLineRow[] | null>`(${lines})`,
     author: name(r.createdById), canceller: name(r.cancelledById), pending: sql<number>`(${pending})`,
   };
   const query = db.select(fields).from(r).where(where).orderBy(...order).limit(limit).offset(offset);
@@ -843,14 +848,15 @@ export function recordRowsQuery(where: SQL | undefined, order: SQL[], limit: num
 
 export async function serializeRecords(rows: RecordRow[]) {
   const ids = rows.map((r) => r.id);
-  const [lines, users, pending] = await Promise.all([
+  const [lines, users, info] = await Promise.all([
     loadLines(ids),
     loadUserNames(rows.flatMap((r) => [r.createdById, r.cancelledById])),
-    loadPendingCounts(ids),
+    loadRecordInfo(ids),
   ]);
-  return rows.map((r) =>
-    serializeOne(r, lines.get(r.id) ?? [], users, pending.get(r.id) ?? 0),
-  );
+  return rows.map((r) => {
+    const extra = info.get(r.id);
+    return serializeOne({ ...r, operatorNo: extra?.operatorNo ?? null }, lines.get(r.id) ?? [], users, extra?.count ?? 0);
+  });
 }
 
 /**
@@ -1194,10 +1200,13 @@ async function insertRegistration(
   const duplicate = invoice ? sql<number | null>`(${invoiceCheck(invoice)})` : sql<null>`null`;
   const [result] = await exec.with(...writes).select({
     rows: fields.expression, lineRows: goods, cargo: opening?.result ?? sql<null>`null`,
+    // The INSERT is invisible to a sibling SELECT. Count only earlier IDs.
+    operatorNo: registrationRank(sql`${actor.id}`, savedId),
     frames, history, duplicate,
   }).from(saved);
   if (result!.duplicate != null) rejectDuplicate(result!.duplicate);
-  return { created: fields.decode(result!.rows)[0]!, lineRows: result!.lineRows, cargo: result!.cargo,
+  return { created: { ...fields.decode(result!.rows)[0]!, operatorNo: result!.operatorNo },
+    lineRows: result!.lineRows, cargo: result!.cargo,
     frames: result!.frames, history: result!.history };
 }
 
@@ -1450,6 +1459,11 @@ export async function registerExit(
     lastOfKind(readings, "gross")?.kg ?? existing.grossKg,
     lastOfKind(readings, "tare")?.kg ?? existing.tareKg,
   );
+  const requiredKind = operatorExitReading(actor.role, existing);
+  if (requiredKind && readings.some(r => r.kind !== requiredKind)) {
+    const forbidden = requiredKind === "tare" ? "grossKg" : "tareKg";
+    throw new HttpError(400, `${RECORD_FIELD_LABELS[forbidden]} bu əməliyyat növündə doldurulmur`);
+  }
   if (gross < tare) throw new HttpError(400, "Brutto Taradan kiçik ola bilməz");
   await rejectStoredReadings(readings);
 
