@@ -626,6 +626,7 @@ export const az = {
   "new.noTypes": "Qeyd yaratmaq üçün icazəniz yoxdur",
   "new.makePh": "Yazın və ya siyahıdan seçin",
   "new.makeList": "Markaların siyahısı",
+  "new.useClock": "Tarix və saatı yenidən kompüterdən götür",
   "new.entryDate": "Giriş tarixi",
   "new.entryTime": "Giriş saatı",
   "new.exitDate": "Çıxış tarixi",

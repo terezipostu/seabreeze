@@ -49,7 +49,7 @@ import {
   cleanName,
   normalizePlate,
 } from "./catalogs";
-import { bakuDateString, formatBakuDateTime } from "./time";
+import { formatBakuDateTime } from "./time";
 import { hasPermission, visibleOperationTypes } from "./permissions";
 import { HttpError } from "./http-error";
 import { FIELD_MAX, phoneProblem, timeProblem, tooLong } from "./field-limits";
@@ -341,15 +341,6 @@ export function validateRecordInput(input: RecordInput, kept?: Partial<Pick<Reco
     });
   }
   return errors;
-}
-
-/** The current Baku day is enforced at the server for new document
- * registrations; this is not applied to scale trips or historical imports. */
-export function registrationDateProblem(input: RecordInput, actor: Pick<User, "role">, now = new Date()): string | null {
-  if (actor.role !== "op_excel" || input.operationType === "scale") return null;
-  const date = autoDirection(input.operationType, input.direction) === "out" ? input.exitAt : input.entryAt;
-  return date && Number.isFinite(date.getTime()) && bakuDateString(date) !== bakuDateString(now)
-    ? "Qeydiyyat tarixi cari Bakı tarixi olmalıdır" : null;
 }
 
 // ---------------------------------------------------------------- duplicate Qaimə
@@ -1000,8 +991,6 @@ export async function createRecordWithCargo(
   const rules = options.operatorForm ? operatorRegistrationRules(input.operationType, actor.role, autoDirection(input.operationType, input.direction)) : FIELD_RULES[input.operationType];
   const errors = validateRecordInput(input, undefined, rules);
   if (errors.length) throw new HttpError(400, errors.join(". "));
-  const dateProblem = options.operatorForm ? registrationDateProblem(input, actor) : null;
-  if (dateProblem) throw new HttpError(400, dateProblem);
 
   // A selected WhatsApp act already has a cargo ID. Resolve that choice
   // before company rules so the same registration cannot open a second load.

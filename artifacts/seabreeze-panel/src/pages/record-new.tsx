@@ -2,6 +2,7 @@ import { useCompanyNames } from "@/lib/writing/scale-companies";
 import { isWritingChange, writing } from "@/components/sb/writing-assist";
 import { operatorFirstReading } from "@workspace/scale";
 import { ignorePlateKey, registrationPlate } from "@/lib/registration-plate";
+import { registrationClock, registrationInstant, registrationTimeField, type RegistrationTime } from "@/lib/registration-time";
 import { DateTimeField } from "@/components/sb/date-time-field";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { Link, useLocation, useSearch } from "wouter";
@@ -73,7 +74,7 @@ type Values = z.infer<typeof schema>;
 type FieldName = Exclude<keyof Values, "lines">;
 
 type SaveAction = "view" | "next" | "print";
-type Draft = { values: Values; readings: TakenReading[]; dispatch: DispatchChoice; source: BotRequest | undefined };
+type Draft = { values: Values; editedTime: RegistrationTime | null; readings: TakenReading[]; dispatch: DispatchChoice; source: BotRequest | undefined };
 type Recovery =
   | { kind: "previous"; draft: Draft; message: string; duplicate?: number }
   | { kind: "next"; draft: Draft };
@@ -177,8 +178,11 @@ export default function RecordNew() {
 
   // ---------- rules ----------
   const direction = op === "entry_decl" ? "in" : op === "release_act" ? "out" : watch.direction ?? "in";
-  const lockRegistrationDate = registrationOperator && op !== "scale";
+  const documentOperator = registrationOperator && op !== "scale";
   const scaleOperator = session.user.role === "op_1c" && op === "scale";
+  const operatorTime = scaleOperator || documentOperator;
+  const timeField = registrationTimeField(op, direction);
+  const atExit = timeField === "exitAt";
   const firstWeight = op === "scale" ? operatorFirstReading(session.user.role, direction) : null;
   const hideAmounts = scaleOperator || (registrationOperator && op === "scale_receipt");
   const rules = meta.data?.fieldRules?.[op] ?? (op === "scale_receipt" ? meta.data?.fieldRules?.invoice : undefined) ?? {};
@@ -186,7 +190,7 @@ export default function RecordNew() {
     if (hideAmounts && (k === "quantity" || k === "unit")) return "absent";
     if (scaleOperator && k === "exitAt") return "absent";
     if (operatorTemplates && ["senderCompany", "receiverCompany", "project"].includes(k)) return "optional";
-    if (lockRegistrationDate) {
+    if (documentOperator) {
       if (k === "documentNo" && op === "invoice") return "optional";
       if (k === "documentWeightKg") return op === "scale_receipt" ? "optional" : "absent";
       if (k === "entryAt") return direction === "out" ? "absent" : "required";
@@ -209,28 +213,36 @@ export default function RecordNew() {
     }
   }, [op, form]);
 
-  const [registrationDate, setRegistrationDate] = useState(() => toLocalInput(new Date()).slice(0, 10));
+  const [editedTime, setEditedTime] = useState<RegistrationTime | null>(null);
+  const [clock, setClock] = useState(() => registrationClock(new Date()));
+  const shownTime = editedTime ?? clock;
   useEffect(() => {
-    if (!registrationOperator && !scaleOperator) return;
-    const update = () => setRegistrationDate(toLocalInput(new Date()).slice(0, 10));
-    update();
-    const timer = setInterval(update, 1000);
-    return () => clearInterval(timer);
-  }, [registrationOperator, scaleOperator]);
+    if (!operatorTime || editedTime) return;
+    let timer: ReturnType<typeof setTimeout>;
+    const tick = () => {
+      clearTimeout(timer);
+      const now = new Date();
+      setClock(registrationClock(now));
+      timer = setTimeout(tick, 60_000 - now.getTime() % 60_000);
+    };
+    tick();
+    document.addEventListener("visibilitychange", tick);
+    return () => {
+      clearTimeout(timer);
+      document.removeEventListener("visibilitychange", tick);
+    };
+  }, [operatorTime, editedTime]);
+  const editTime = (next: RegistrationTime | null) => {
+    setEditedTime(next);
+    if (!next) setClock(registrationClock(new Date()));
+    form.clearErrors(["entryAt", "exitAt"]);
+  };
   useEffect(() => {
-    if (lockRegistrationDate) {
-      const active = direction === "out" ? "exitAt" : "entryAt";
-      const inactive = active === "entryAt" ? "exitAt" : "entryAt";
-      const previous = form.getValues(active);
-      const time = previous ? previous.slice(11, 16) : toLocalInput(new Date()).slice(11, 16);
-      form.setValue(active, registrationDate + "T" + time);
-      form.setValue(inactive, "");
-      return;
-    }
+    if (operatorTime) return;
     if (direction === "out" && op !== "scale") {
       if (!form.getValues("exitAt")) form.setValue("exitAt", toLocalInput(new Date()));
     } else if (!form.getValues("entryAt")) form.setValue("entryAt", toLocalInput(new Date()));
-  }, [direction, op, form, lockRegistrationDate, registrationDate]);
+  }, [direction, op, form, operatorTime]);
 
   // ---------- plate lookup ----------
   const [lookupPlate, setLookupPlate] = useState("");
@@ -368,12 +380,14 @@ export default function RecordNew() {
     trip.current++;
     const initial = blank();
     initial.direction = op === "release_act" ? "out" : nextDirection ?? "in";
-    if (initial.direction === "out" && (lockRegistrationDate || op !== "scale")) {
+    if (initial.direction === "out" && op !== "scale") {
       initial.entryAt = "";
       initial.exitAt = toLocalInput(new Date());
     }
     if (op === "machinery") initial.lines = [{ ...emptyLine, quantity: "1", unit: "pcs" }];
     form.reset(draft?.values ?? initial);
+    setEditedTime(draft?.editedTime ?? null);
+    if (operatorTime) setClock(registrationClock(new Date()));
     setDispatch(draft?.dispatch ?? null);
     setSource(draft?.source);
     driverBefore.current = draft?.values.driverName ?? "";
@@ -390,7 +404,7 @@ export default function RecordNew() {
 
   const correctPrevious = () => {
     if (recovery?.kind !== "previous") return;
-    setRecovery({ kind: "next", draft: { values: structuredClone(form.getValues()), readings, dispatch, source } });
+    setRecovery({ kind: "next", draft: { values: structuredClone(form.getValues()), editedTime, readings, dispatch, source } });
     reset(undefined, recovery.draft);
     setServerDupId(recovery.duplicate ?? null);
     setFormError(recovery.message);
@@ -399,19 +413,15 @@ export default function RecordNew() {
   const submit = (v: Values, after: SaveAction) => {
     if (saving || sending.current || docOffline || recovery?.kind === "previous") return;
     if (recovery) after = "next";
-    if (scaleOperator) {
-      // Capture the computer clock once, before offline queuing or network work.
-      // An outbound load also starts a trip. The exit is recorded at the second weighing.
-      v = { ...v, entryAt: new Date().toISOString(), exitAt: "" };
-    } else if (lockRegistrationDate) {
-      // Use today's Baku date again at submission, including across midnight.
-      // Do not create a second timestamp for the hidden direction.
-      const today = toLocalInput(new Date()).slice(0, 10);
-      const active = direction === "out" ? "exitAt" : "entryAt";
-      const inactive = active === "entryAt" ? "exitAt" : "entryAt";
-      v = { ...v, [active]: v[active] ? today + "T" + v[active].slice(11, 16) : "", [inactive]: "" };
-    }
     setFormError(null);
+    if (operatorTime) {
+      const instant = registrationInstant(editedTime, new Date());
+      if (!instant) {
+        form.setError(timeField, { message: t("common.required") });
+        return;
+      }
+      v = { ...v, entryAt: atExit ? "" : instant, exitAt: atExit ? instant : "" };
+    }
     let bad = false;
     const need = (k: FieldName, ok: boolean) => {
       if (!ok) { form.setError(k, { message: t("common.required") }); bad = true; }
@@ -467,9 +477,12 @@ export default function RecordNew() {
     };
     if (selectedAct) data.cargo = { cargoId: selectedAct.cargoId };
     if (show("direction")) data.direction = dir;
-    if (scaleOperator) data.entryAt = v.entryAt;
-    else if (show("entryAt") && (!auto("entryAt") || v.entryAt)) data.entryAt = fromLocalInput(v.entryAt);
-    if (show("exitAt")) data.exitAt = fromLocalInput(v.exitAt);
+    if (operatorTime) {
+      data[timeField] = v[timeField];
+    } else {
+      if (show("entryAt") && (!auto("entryAt") || v.entryAt)) data.entryAt = fromLocalInput(v.entryAt);
+      if (show("exitAt")) data.exitAt = fromLocalInput(v.exitAt);
+    }
     if (show("vehicleMake")) data.vehicleMake = str(v.vehicleMake);
     if (show("driverName")) { data.driverName = str(v.driverName); if (driverId) data.driverId = driverId; }
     if (show("driverPhone")) data.driverPhone = str(v.driverPhone);
@@ -487,7 +500,7 @@ export default function RecordNew() {
     // One request at a time. While it is in flight the operator can type
     // the next trip. Keep a separate snapshot until the server answers.
     const advance = after === "next" && !recovery;
-    const submitted = advance ? { values: structuredClone(v), readings, dispatch, source } : null;
+    const submitted = advance ? { values: structuredClone(v), editedTime, readings, dispatch, source } : null;
     if (advance) {
       nextEdited.current = false;
       setPendingPlate(data.plateNumber);
@@ -772,23 +785,29 @@ export default function RecordNew() {
                       </select>
                     </Field>
                   )}
-                  {scaleOperator ? (
-                    <Field label={t("receipt.date")}>
-                      <input type="text" readOnly tabIndex={-1} className={cn(inputCls(), "bg-[#f1f5f9] text-[#526982]")}
-                        value={registrationDate.split("-").reverse().join(".")} data-testid="input-entry-date" />
-                    </Field>
-                  ) : lockRegistrationDate ? (
+                  {operatorTime ? (
                     <>
-                      <Field label={t(direction === "out" ? "new.exitDate" : "new.entryDate")} required>
-                        <input type="text" value={registrationDate.split("-").reverse().join(".")} readOnly tabIndex={-1} className={cn(inputCls(), "bg-[#f1f5f9] text-[#526982]")} data-testid={direction === "out" ? "input-exit-date" : "input-entry-date"} />
+                      <Field label={t(atExit ? "new.exitDate" : "new.entryDate")} required
+                        error={!shownTime.date ? err[timeField]?.message : undefined}>
+                        <DateTimeField type="date" clearable={false} value={shownTime.date}
+                          onChange={e => editTime({ ...shownTime, date: e.target.value })}
+                          className={inputCls(!shownTime.date && err[timeField])}
+                          data-testid={atExit ? "input-exit-date" : "input-entry-date"} />
                       </Field>
-                      <Field label={t(direction === "out" ? "new.exitTime" : "new.entryTime")} required error={(direction === "out" ? err.exitAt : err.entryAt)?.message}>
-                        <DateTimeField type="time" step={60}
-                          value={(direction === "out" ? watch.exitAt : watch.entryAt)?.slice(11, 16) ?? ""}
-                          onChange={e => form.setValue(direction === "out" ? "exitAt" : "entryAt", e.target.value ? registrationDate + "T" + e.target.value : "", { shouldDirty: true, shouldValidate: true })}
-                          className={inputCls(direction === "out" ? err.exitAt : err.entryAt)}
-                          data-testid={direction === "out" ? "input-exit-time" : "input-entry-time"} />
-                      </Field>
+                      <div className="relative min-w-0">
+                        <Field label={t(atExit ? "new.exitTime" : "new.entryTime")} required
+                          error={shownTime.date ? err[timeField]?.message : undefined}>
+                          <DateTimeField type="time" step={60} clearable={false} value={shownTime.time}
+                            onChange={e => editTime({ ...shownTime, time: e.target.value })}
+                            className={inputCls(shownTime.date && err[timeField])}
+                            data-testid={atExit ? "input-exit-time" : "input-entry-time"} />
+                        </Field>
+                        {editedTime && (
+                          <button type="button" className="absolute right-0 top-0 text-xs font-semibold text-[#1763c5] hover:underline"
+                            title={t("new.useClock")} aria-label={t("new.useClock")} data-testid="button-registration-now"
+                            onClick={() => editTime(null)}>{t("picker.now")}</button>
+                        )}
+                      </div>
                     </>
                   ) : (
                     <>

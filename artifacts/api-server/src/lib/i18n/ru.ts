@@ -296,7 +296,6 @@ export const RU: Record<string, string> = {
   "Üst Rəhbər": "Высший руководитель",
   "Tərəzi çəkisi": "Взвешивание",
   "Tərəzi qəbzi": "Весовая квитанция",
-  "Qeydiyyat tarixi cari Bakı tarixi olmalıdır": "Дата регистрации должна совпадать с текущей датой в Баку",
   "Qaimə": "Накладная",
   "Gömrük bəyannaməsi": "Таможенная декларация",
   "Giriş deklarasiyası": "Въездная декларация",

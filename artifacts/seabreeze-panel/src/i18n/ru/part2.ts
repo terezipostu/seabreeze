@@ -286,6 +286,7 @@ export const part2 = {
   "new.noTypes": "У вас нет права создавать записи",
   "new.makePh": "Введите или выберите из списка",
   "new.makeList": "Список марок",
+  "new.useClock": "Снова использовать дату и время компьютера",
   "new.entryDate": "Дата въезда",
   "new.entryTime": "Время въезда",
   "new.exitDate": "Дата выезда",

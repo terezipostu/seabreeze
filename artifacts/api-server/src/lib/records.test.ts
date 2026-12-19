@@ -290,9 +290,10 @@ describe("Məcburi sahə matrisi (meta.ts)", () => {
     assert.equal(rules("invoice", "op_excel", "in").unit, "optional");
     assert.equal(rules("scale", "op_1c", "in").unit, "auto");
     assert.equal(rules("scale_receipt", "admin", "in").quantity, "optional");
-    assert.equal(records.registrationDateProblem(out, { role: "op_excel" }, new Date("2026-03-16T20:00:00Z")), null);
-    assert.ok(records.registrationDateProblem(out, { role: "op_excel" }, new Date("2026-03-17T20:00:00Z")));
-    assert.equal(records.registrationDateProblem(scale, { role: "op_1c" }, new Date("2026-12-11T00:00:00Z")), null);
+    for (const invalid of [new Date(NaN), new Date("1999-12-20T09:00:00Z"), new Date(Date.now() + 48 * 3600_000)]) {
+      assert.ok(records.validateRecordInput({ ...out, exitAt: invalid }, undefined, rules("invoice", "op_excel", "out")).some(e => e.includes("Çıxış vaxtı")));
+      assert.ok(records.validateRecordInput({ ...scale, entryAt: invalid }, undefined, rules("scale", "op_1c", "in")).some(e => e.includes("Giriş vaxtı")));
+    }
     assert.equal(rules("invoice", "admin", "in").documentNo, "required");
     assert.equal(rules("scale", "admin", "in").senderCompany, "required");
   });
@@ -1647,4 +1648,26 @@ describe("Səfər yalnız iki çəki ilə bağlanır", () => {
     assert.equal(records.isOnSite(await record(w3)), true);
     assert.equal((await getSettings()).receiptCounter, 12);
   });
+});
+
+test("both operator forms keep corrected trip times across Baku midnight", async () => {
+  const entryAt = baku("15.03.2026 23:58");
+  const exitAt = baku("16.03.2026 00:02");
+  const cases: [User, RecordInput][] = [
+    [users.opx, { ...BASE.invoice, entryAt, documentNo: "DATE-IN" }],
+    [users.opx, { ...live("R11"), exitAt, documentNo: "DATE-OUT" }],
+    [users.op1c, { ...BASE.scale, entryAt, plateNumber: "10-ZZ-904",
+      readings: [reading("DATE", "gross", 24500, "16.03.2026 00:05")] }],
+    [users.op1c, { ...live("R2"), entryAt, plateNumber: "10-ZZ-905",
+      readings: [reading("DATE", "tare", 11000, "16.03.2026 00:06")] }],
+  ];
+  for (const [operator, input] of cases) {
+    const created = await records.createRecord(input, operator, undefined, { operatorForm: true });
+    const saved = await record(created.id);
+    assert.deepEqual([saved.entryAt, saved.exitAt], [input.entryAt ?? null, input.exitAt ?? null]);
+    if (input.readings?.length) {
+      const rows = await readingsLib.loadReadingRows(created.id);
+      assert.deepEqual(rows.map(r => r.readAt), input.readings.map(r => r.readAt));
+    }
+  }
 });
