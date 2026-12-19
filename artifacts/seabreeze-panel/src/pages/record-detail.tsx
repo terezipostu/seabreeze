@@ -15,7 +15,7 @@ import { useToast } from "@/hooks/use-toast";
 import { useAuth } from "@/lib/auth";
 import { useLabels } from "@/lib/meta";
 import { ticketMass } from "@workspace/scale";
-import { apiBase, apiErrorMessage, apiStatus, elapsed, fmtD, fmtDT, fmtKg, fmtNum, fromLocalInput, toLocalInput } from "@/lib/format";
+import { apiBase, apiErrorMessage, apiStatus, elapsed, fmtD, fmtDT, fmtKg, fmtNum, fromLocalInput, recordDisplayNo, toLocalInput } from "@/lib/format";
 import { applyNameCapitals } from "@/lib/person-name";
 import { validAmount, emptyEditLine, linesPayload, toEditLines, type EditLine } from "@/lib/record-lines";
 import { t, tk } from "@/i18n";
@@ -76,6 +76,7 @@ export default function RecordDetailPage() {
   }
 
   const r = q.data;
+  const displayNo = recordDisplayNo(r, session.user.role);
   const mass = ticketMass(r, r.lines);
   const fromQuantity = mass.documentKg != null && r.documentWeightKg == null;
   const history = r.history;
@@ -89,7 +90,7 @@ export default function RecordDetailPage() {
 
   return (
     <Page
-      title={<span className="flex flex-wrap items-center gap-3">{t("detail.title", { id: r.id })}<span className="text-[20.5px] font-semibold tracking-[.3px] text-[#30465f]">{r.plateNumber}</span></span>}
+      title={<span className="flex flex-wrap items-center gap-3">{t("detail.title", { id: displayNo })}<span className="text-[20.5px] font-semibold tracking-[.3px] text-[#30465f]">{r.plateNumber}</span></span>}
       sub={
         <span className="flex flex-wrap items-center gap-2">
           <Link href="/records" className="inline-flex items-center gap-1 text-[#647b96]" data-testid="link-back-records"><ArrowLeft size={12} />{t("nav.records")}</Link>
@@ -118,7 +119,7 @@ export default function RecordDetailPage() {
     >
       {showCreated && (
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[#bedfd2] bg-[#e8f7ef] px-4 py-3 text-[#227856]" data-testid="banner-created">
-          <span className="flex items-center gap-2 text-[13.5px] font-semibold"><CheckCircle2 size={16} />{t("new.saved", { id: r.id })}</span>
+          <span className="flex items-center gap-2 text-[13.5px] font-semibold"><CheckCircle2 size={16} />{t("new.saved", { id: displayNo })}</span>
           <div className="flex items-center gap-2">
             {can("records.print") && <LinkBtn href={`/records/${r.id}/receipt`} testId="link-created-print"><Printer size={13} />{t("detail.print")}</LinkBtn>}
             {canAny("records.create.scale", "records.create.other") && <LinkBtn href={`/records/new?type=${r.operationType}`} variant="primary" testId="link-created-new"><Plus size={13} />{t("nav.newRecord")}</LinkBtn>}
@@ -328,7 +329,7 @@ export default function RecordDetailPage() {
       {exitOpen && <ExitDialog record={r} onClose={() => setExitOpen(false)} />}
       <CancelDialog open={cancelOpen} onClose={() => setCancelOpen(false)} id={r.id} onDone={refresh} logged={!isSuper} />
       <DeleteDialog open={deleteOpen} onClose={() => setDeleteOpen(false)} id={r.id} onDone={() => { refresh(); go("/records"); }} />
-      <CorrectionDialog open={corrOpen} onClose={() => setCorrOpen(false)} record={r} onDone={refresh} />
+      <CorrectionDialog open={corrOpen} onClose={() => setCorrOpen(false)} record={r} displayNo={displayNo} onDone={refresh} />
       {editOpen && <EditDialog record={r} onClose={() => setEditOpen(false)} onDone={refresh} logged={!isSuper} />}
     </Page>
   );
@@ -465,7 +466,7 @@ function currentValue(r: TripRecord, field: string): string {
   return String(v);
 }
 
-function CorrectionDialog({ open, onClose, record, onDone }: { open: boolean; onClose: () => void; record: RecordDetail; onDone: () => void }) {
+function CorrectionDialog({ open, onClose, record, displayNo, onDone }: { open: boolean; onClose: () => void; record: RecordDetail; displayNo: number; onDone: () => void }) {
   const L = useLabels();
   const { toast } = useToast();
   const fields = L.meta?.correctableFields ?? [];
@@ -487,7 +488,7 @@ function CorrectionDialog({ open, onClose, record, onDone }: { open: boolean; on
     });
   };
   return (
-    <Modal open={open} onClose={onClose} title={t("detail.corrTitle")} description={`#${record.id} · ${record.plateNumber}`}>
+    <Modal open={open} onClose={onClose} title={t("detail.corrTitle")} description={`#${displayNo} · ${record.plateNumber}`}>
       <div className="space-y-3">
         <Field label={t("detail.corrField")} required>
           <select value={field} onChange={(e) => { setField(e.target.value); setVal(""); }} className="sb-input" data-testid="select-corr-field">

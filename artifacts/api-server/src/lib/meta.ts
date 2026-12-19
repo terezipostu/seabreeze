@@ -1,3 +1,4 @@
+import { operatorFirstReading } from "@workspace/scale";
 import type {
   Role,
   OperationType,
@@ -179,9 +180,8 @@ const X: FieldRule = "absent";
 // for document records and the machinery quantity is editable.
 // Feedback round 5 (02.11.2026, weighbridge operator): the make is typed by
 // hand for scale records too and the document № is gone from the scale form.
-// Feedback round 6 (02.11.2026): both Brutto and Tara can be read from the
-// scale at entry and again at exit — at least one at entry, both known after
-// exit; the direction no longer decides which weight comes first.
+// The base rules support historical and admin records. Only the operator's
+// new scale form chooses the first reading by direction (see below).
 // v2.6: a weight is never typed — tareKg / grossKg stand for "an indicator
 // reading of that kind"; the order number is not a field any more.
 const MATRIX: Record<RecordFieldKey, FieldRule[]> = {
@@ -237,6 +237,11 @@ export function operatorRegistrationRules(type: OperationType, role: Role, direc
   const base = FIELD_RULES[type];
   if (role !== "op_1c" && role !== "op_excel") return base;
   const rules = { ...base, senderCompany: O, receiverCompany: O, project: O };
+  const first = type === "scale" ? operatorFirstReading(role, direction) : null;
+  if (first) {
+    rules.grossKg = first === "gross" ? M : X;
+    rules.tareKg = first === "tare" ? M : X;
+  }
   if (role === "op_excel" && type !== "scale") {
     if (type === "invoice") rules.documentNo = O;
     rules.documentWeightKg = type === "scale_receipt" ? O : X;

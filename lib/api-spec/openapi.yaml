@@ -4424,6 +4424,9 @@ components:
           type: ["string", "null"]
         version:
           type: integer
+        operatorNo:
+          type: integer
+          description: Display order within the creator's panel registrations, independent of list filters
         createdById:
           type: ["integer", "null"]
         createdByName:

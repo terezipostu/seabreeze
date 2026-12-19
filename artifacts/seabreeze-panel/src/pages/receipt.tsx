@@ -9,7 +9,8 @@ import {
   getGetRecordQueryKey, getGetSettingsQueryKey, useGetSettings, useLogReceiptPrint,
   type ReceiptPrint, type RecordDetail, type Settings, type TripRecord,
 } from "@workspace/api-client-react";
-import { apiErrorMessage, fmtD, fmtDT, fmtKg, fmtNum } from "@/lib/format";
+import { apiErrorMessage, fmtD, fmtDT, fmtKg, fmtNum, recordDisplayNo } from "@/lib/format";
+import { useAuth } from "@/lib/auth";
 import { t } from "@/i18n";
 import { tAz, tkAz } from "@/i18n/printed";
 import { cn } from "@/lib/utils";
@@ -21,6 +22,7 @@ import { Btn, ErrorState, FormError, SkeletonBlock } from "@/components/sb/ui";
  * from the Azerbaijani dictionary, never from the interface language.
  */
 function Copy({ r, s }: { r: TripRecord; s: Settings | undefined }) {
+  const { session } = useAuth();
   const mass = ticketMass(r, r.lines);
   const row = (k: string, v: string | null | undefined) => (
     <div className="flex justify-between gap-3 border-b border-dotted border-[#c9d4e1] py-[3px]">
@@ -44,7 +46,7 @@ function Copy({ r, s }: { r: TripRecord; s: Settings | undefined }) {
           {r.origin === "historical_excel" && <div className="text-[10px] font-bold">{tAz("hist.origin.historical_excel")}</div>}
           {/* On screen only. A record made without connection has no record number until it reaches the server,
               so the paper never carries it: a receipt printed again later is the same sheet as the first one. */}
-          {r.receiptNo && r.id > 0 && <div className="no-print text-[9.5px] text-[#5a6d83]" data-testid="text-receipt-record">{t("receipt.record", { id: r.id })}</div>}
+          {r.receiptNo && r.id > 0 && <div className="no-print text-[9.5px] text-[#5a6d83]" data-testid="text-receipt-record">{t("receipt.record", { id: recordDisplayNo(r, session.user.role) })}</div>}
         </div>
         <div className="text-[10.5px]"><span className="text-[#5a6d83]">{tAz("receipt.date")}:</span> <b>{r.origin === "historical_excel" && !r.entryAt && !r.exitAt ? fmtD(r.operationDate) : fmtDT(r.entryAt ?? r.exitAt ?? r.createdAt)}</b></div>
       </div>
@@ -179,9 +181,11 @@ export function ReceiptView({ back, record, settings, prints, onPrint, busy, err
 }
 
 export default function Receipt() {
+  const { session } = useAuth();
   const params = useParams<{ id: string }>();
   const id = Number(params.id);
   const q = useOpenedRecord(id);
+  const displayNo = recordDisplayNo(q.data ?? { id }, session.user.role);
   const s = useGetSettings({ query: { queryKey: getGetSettingsQueryKey(), staleTime: 60_000 } });
   const qc = useQueryClient();
   const log = useLogReceiptPrint();
@@ -210,7 +214,7 @@ export default function Receipt() {
 
   return (
     <ReceiptView
-      back={<Link href={`/records/${id}`} className="inline-flex items-center gap-1 text-[12.5px] text-[#647b96]" data-testid="link-back-record"><ArrowLeft size={12} />{t("detail.title", { id })}</Link>}
+      back={<Link href={`/records/${id}`} className="inline-flex items-center gap-1 text-[12.5px] text-[#647b96]" data-testid="link-back-record"><ArrowLeft size={12} />{t("detail.title", { id: displayNo })}</Link>}
       record={q.data ?? null}
       settings={s.data}
       prints={q.data?.receiptPrints ?? []}

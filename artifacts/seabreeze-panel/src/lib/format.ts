@@ -1,6 +1,11 @@
 import { t, tk } from "@/i18n";
 export { fmtD, fmtDT, fmtTime, fromLocalInput, toLocalInput } from "./baku-time";
 
+/** Only for display. Navigation, mutations and receipts retain their original identifiers. */
+export function recordDisplayNo(record: { id: number; operatorNo?: number }, role: string): number {
+  return role === "op_1c" || role === "op_excel" ? record.operatorNo ?? record.id : record.id;
+}
+
 export function fmtNum(n: number | null | undefined): string {
   if (n === null || n === undefined || !Number.isFinite(n)) return "—";
   return Math.round(n).toString().replace(/\B(?=(\d{3})+(?!\d))/g, "\u00a0");

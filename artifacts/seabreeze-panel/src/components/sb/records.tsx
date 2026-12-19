@@ -8,7 +8,7 @@ import { prepareRecord } from "@/lib/open-record";
 import type { TripRecord } from "@workspace/api-client-react";
 import { useLabels } from "@/lib/meta";
 import { useAuth } from "@/lib/auth";
-import { fmtD, fmtDT, fmtKg } from "@/lib/format";
+import { fmtD, fmtDT, fmtKg, recordDisplayNo } from "@/lib/format";
 import { t } from "@/i18n";
 import { Pill } from "./ui";
 
@@ -75,7 +75,8 @@ function useOpenRecord() {
 
 export const RecordsTable = memo(function RecordsTable({ items, extra = false }: { items: TripRecord[]; extra?: boolean }) {
   const L = useLabels();
-  const { tracksTrips } = useAuth();
+  const { tracksTrips, session: { user } } = useAuth();
+  const operator = user.role === "op_1c" || user.role === "op_excel";
   const open = useOpenRecord();
   // The status column (on site / completed) is meaningless for a user who only registers documents.
   const cols = [t("rec.number"), t("rec.entryAt"), t("rec.plate"), t("rec.type"), t("rec.sender"), t("rec.product"), t("rec.direction"), t("rec.net")];
@@ -102,7 +103,12 @@ export const RecordsTable = memo(function RecordsTable({ items, extra = false }:
               onClick={() => open(r.id)}
               onKeyDown={(e) => e.key === "Enter" && open(r.id)}
             >
-              <td className="px-3 py-[8px] text-[11.5px] text-[#8292a8]">#{r.id}</td>
+              <td className="px-3 py-[8px] text-[11.5px] text-[#8292a8]">
+                #{recordDisplayNo(r, user.role)}
+                {operator && r.operatorNo != null && r.createdById !== user.id && r.createdByName && (
+                  <span className="block max-w-[115px] truncate" title={r.createdByName}>{r.createdByName}</span>
+                )}
+              </td>
               <td className="px-3 text-[#657990]">{r.entryAt || r.exitAt ? fmtDT(r.entryAt ?? r.exitAt) : fmtD(r.operationDate)}</td>
               <td className="px-3 font-semibold tracking-[.3px]">
                 {r.plateNumber}
@@ -129,6 +135,7 @@ export const RecordsTable = memo(function RecordsTable({ items, extra = false }:
 });
 
 export function RecordsCards({ items }: { items: TripRecord[] }) {
+  const { session: { user } } = useAuth();
   const L = useLabels();
   const open = useOpenRecord();
   return (
@@ -136,6 +143,9 @@ export function RecordsCards({ items }: { items: TripRecord[] }) {
       {items.map((r) => (
         <button key={r.id} data-panel-route="/records/:id" onClick={() => open(r.id)} data-testid={`card-record-${r.id}`} className="flex w-full justify-between border-t border-[#e7edf4] py-3 text-left">
           <div className="min-w-0 space-y-1">
+            {(user.role === "op_1c" || user.role === "op_excel") && (
+              <span className="mr-2 text-xs text-[#657990]">#{recordDisplayNo(r, user.role)}</span>
+            )}
             <b className="tracking-[.3px]">{r.plateNumber}</b>
             <p className="truncate text-[11.5px] text-[#74869e]">{lineSummary(r)} · {r.entryAt || r.exitAt ? fmtDT(r.entryAt ?? r.exitAt) : fmtD(r.operationDate)}</p>
             {r.origin === "historical_excel" && <p className="text-[10px] text-[#74869e]">{t("hist.origin.historical_excel")}</p>}

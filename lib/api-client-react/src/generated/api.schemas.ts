@@ -666,6 +666,8 @@ export interface TripRecord {
   /** @nullable */
   cancelledByName: string | null;
   version: number;
+  /** Display order within the creator's panel registrations, independent of list filters */
+  operatorNo?: number;
   /** @nullable */
   createdById: number | null;
   /** @nullable */

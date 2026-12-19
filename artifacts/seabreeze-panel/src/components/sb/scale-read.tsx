@@ -99,6 +99,8 @@ type Props = {
   taken: number;
   onRead: (r: TakenReading) => void;
   disabled?: boolean;
+  /** Display the first weighing without offering another read. */
+  locked?: boolean;
   error?: string;
   /** Shown under the field while nothing has been read in this form (e.g. "read at entry"). */
   hint?: string;
@@ -110,7 +112,7 @@ type Props = {
  * indicator shows at that moment; when it cannot, the reason is shown and the
  * field keeps what it had.
  */
-export function ScaleReadField({ kind, label, required, value, reading, taken, onRead, disabled, error, hint, testId }: Props) {
+export function ScaleReadField({ kind, label, required, value, reading, taken, onRead, disabled, locked, error, hint, testId }: Props) {
   const [busy, setBusy] = useState(false);
   const [refusal, setRefusal] = useState<string | null>(null);
 
@@ -127,6 +129,8 @@ export function ScaleReadField({ kind, label, required, value, reading, taken, o
   };
 
   const message = error ?? refusal;
+  const caption = t(kind === "gross" ? "rd.kind.gross" : "rd.kind.tare");
+  const action = value == null ? t("scale.read") : t("scale.reread");
   return (
     <div data-testid={`${testId}-field`}>
       <div className="sb-label mb-1 block !text-[11px]">
@@ -144,19 +148,23 @@ export function ScaleReadField({ kind, label, required, value, reading, taken, o
         >
           {value == null ? "—" : fmtKg(value)}
         </div>
-        <button
-          type="button"
-          onClick={read}
-          disabled={busy || disabled}
-          className={cn(
-            "flex h-[46px] shrink-0 items-center gap-1.5 rounded-md px-3 text-[11px] font-semibold transition-colors disabled:opacity-60",
-            value == null ? "bg-[#1e6fd9] text-[#f6faff] hover:bg-[#185fbd]" : "border border-[#c6daf3] bg-white text-[#1763c5] hover:bg-[#eef5fe]",
-          )}
-          data-testid={`${testId}-read`}
-        >
-          {busy ? <RefreshCw size={14} className="animate-spin" /> : <Scale size={14} />}
-          {busy ? t("scale.reading") : value == null ? t("scale.read") : t("scale.reread")}
-        </button>
+        {!locked && (
+          <button
+            type="button"
+            onClick={read}
+            title={action}
+            aria-busy={busy}
+            disabled={busy || disabled}
+            className={cn(
+              "flex h-[46px] shrink-0 items-center gap-1.5 rounded-md px-3 text-[11px] font-semibold transition-colors disabled:opacity-60",
+              value == null ? "bg-[#1e6fd9] text-[#f6faff] hover:bg-[#185fbd]" : "border border-[#c6daf3] bg-white text-[#1763c5] hover:bg-[#eef5fe]",
+            )}
+            data-testid={`${testId}-read`}
+          >
+            {busy ? <RefreshCw size={14} className="animate-spin" /> : <Scale size={14} />}
+            {caption}
+          </button>
+        )}
       </div>
       {message ? (
         <span className="mt-1 block text-[10.5px] text-[#b6463f]" data-testid={`${testId}-error`}>{message}</span>
