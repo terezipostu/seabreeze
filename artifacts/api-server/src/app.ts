@@ -47,6 +47,21 @@ app.use(
   }),
 );
 app.use(cors(corsOptions()));
+// Only the isolated stage bootstrap sets this flag, after verifying its DB.
+// Reserve HTTP 401 for the proxy's Basic challenge. An app session rejection
+// must not invalidate the browser's credentials for the entire staging site.
+app.use("/api", (_req, res, next) => {
+  if (Reflect.get(globalThis, Symbol.for("sbstage-entry-1")) === true) {
+    const status = res.status.bind(res);
+    res.status = (code) => {
+      if (code !== 401) return status(code);
+      res.setHeader("X-SB-Panel-Status", "401");
+      return status(403);
+    };
+  }
+  next();
+});
+
 app.use(botWebhookRouter);
 app.use(express.json({ limit: "2mb" }));
 app.use(express.urlencoded({ extended: true }));

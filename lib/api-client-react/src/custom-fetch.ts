@@ -385,8 +385,18 @@ export async function customFetch<T = unknown>(
   const response = await fetch(input, { ...init, method, headers });
 
   if (!response.ok) {
-    const errorData = await parseErrorBody(response, method);
-    throw new ApiError(response, errorData, requestInfo);
+    // The Basic-protected stage transports panel 401s as marked 403s.
+    // Ordinary permission and device-approval errors must remain 403.
+    const failure =
+      response.status === 403 && response.headers.get("X-SB-Panel-Status") === "401"
+        ? new Response(response.body, {
+            status: 401,
+            statusText: "Unauthorized",
+            headers: response.headers,
+          })
+        : response;
+    const errorData = await parseErrorBody(failure, method);
+    throw new ApiError(failure, errorData, requestInfo);
   }
 
   return (await parseSuccessBody(response, responseType, requestInfo)) as T;
