@@ -1,5 +1,4 @@
 import { useBreakpoint } from "@/hooks/use-breakpoint";
-import { useDashboardFigures } from "@/lib/panel-performance";
 import { refreshNavigation } from "@/lib/scale-navigation";
 import { overviewQuery } from "@/lib/department-queries";
 import { WindowedRows } from "@/components/sb/windowed-body";
@@ -186,7 +185,6 @@ function WarehouseOverviewContent({ direction, onDirection, period, query, onPag
   onPage: (page: number) => void; onOpen: (id: number) => void;
 }) {
   const data = query.data;
-  useDashboardFigures("warehouse", !!data && !query.isPlaceholderData);
   const metrics = [
     { key: "total", label: "wh.overview.total", Icon: Package, color: "#1763c5" },
     { key: "incoming", label: "wh.overview.incoming", Icon: ArrowDownToLine, color: "#26775e" },

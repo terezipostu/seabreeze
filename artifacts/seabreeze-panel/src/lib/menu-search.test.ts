@@ -31,3 +31,17 @@ test("exact and prefix matches remain reachable even after eight partial matches
     ["/10", "/9", "/0", "/1", "/2", "/3", "/4", "/5"]);
   assert.deepEqual(menuMatches(items, " ", "az"), []);
 });
+
+test("menu ranking matches a full stable search across mixed labels without leaking old permissions", () => {
+  const labels = ["Gündəlik hesabat", "HESABAT", "Hesabatlar", "Hesabat", "Sənədlər", "Мои отчёты", "Отчёт"];
+  const items = Array.from({ length: 210 }, (_, i) => ({ href: "/" + i, label: labels[i % labels.length]! }));
+  for (const [locale, query] of [["az", " hesabat "], ["ru", "отчет"], ["az", "Gu\u0308n"], ["az", "sened"]] as const) {
+    const rank = (s: string[]) => s[0] ? 2 : s[2] ? 1 : 0;
+    const expected = items.flatMap(item => {
+      const parts = matchLabel(item.label, query, locale);
+      return parts ? [{ ...item, parts }] : [];
+    }).sort((a, b) => rank(a.parts) - rank(b.parts)).slice(0, 8);
+    assert.deepEqual(menuMatches(items, query, locale), expected);
+    assert.deepEqual(menuMatches([], query, locale), []);
+  }
+});

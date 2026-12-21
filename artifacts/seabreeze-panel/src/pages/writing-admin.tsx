@@ -4,6 +4,7 @@ import { customFetch } from "@workspace/api-client-react";
 import { Check, Plus, RefreshCw, Settings2 } from "lucide-react";
 import { Btn, Modal, ModalFooter, Page, Pager, SkeletonRows } from "@/components/sb/ui";
 import { getLang } from "@/i18n";
+import { localShare } from "@/lib/writing/metrics";
 
 const kinds = ["project", "company", "material", "make", "unit", "place", "option"] as const;
 type Kind = (typeof kinds)[number];
@@ -27,6 +28,8 @@ type Snapshot = {
   status: string;
   cost: number;
   resetAt: string;
+  pausedUntil: string | null;
+  reservationSize: number;
   approved: number;
   pending: number;
   today: Metrics;
@@ -88,7 +91,7 @@ export default function WritingAdmin() {
   const status: Record<string, string> = {
     available: L("Xarici AI aktivdir", "Внешний ИИ активен"),
     local: L("Lokal rejim", "Локальный режим"),
-    limited: L("Limit bitib · Lokal rejim", "Лимит исчерпан · Локально"),
+    limited: L("Limit məhdudiyyəti · Lokal rejim", "Ограничение по лимиту · Локально"),
     off: L("AI söndürülüb", "ИИ отключён"),
     unavailable: L("Xidmət əlçatan deyil · Lokal rejim", "Сервис недоступен · Локально"),
   };
@@ -178,8 +181,19 @@ export default function WritingAdmin() {
         {result.isError ? error : <SkeletonRows />}
       </Page>
     );
-  const pct = (m: Metrics) =>
-    m.total ? fmt(Math.round((1000 * (m.local + m.learned)) / m.total) / 10) + "%" : "—";
+  const share = (m: Metrics) => {
+    const data = localShare(m);
+    if (!data) return <span className="text-xs font-normal">{L("Məlumat yoxdur", "Нет данных")}</span>;
+    return (
+      <div className="tabular-nums">
+        <span>{fmt(data.percent)}%</span>
+        <span className="block whitespace-nowrap text-xs font-normal text-slate-600">{fmt(data.count)} / {fmt(data.total)}</span>
+        {data.smallSample && (
+          <span className="block text-xs font-normal text-amber-800">{L("100-dən az düzəliş", "Меньше 100 исправлений")}</span>
+        )}
+      </div>
+    );
+  };
   const cancel = L("İmtina", "Отмена");
   const approved = L("Təsdiqlənib", "Подтверждено");
   const pending = L("Təsdiq gözləyir", "На проверке");
@@ -217,8 +231,8 @@ export default function WritingAdmin() {
         {(result.isError || msg) && !settings && !rule && error}
         <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
           {[
-            [L("Bu gün", "Сегодня"), fmt(d.today.total)],
-            [L("Bu ay", "За месяц"), fmt(d.month.total)],
+            [L("Bu gün tətbiq edilən düzəlişlər", "Исправления за сегодня"), fmt(d.today.total)],
+            [L("Bu ay tətbiq edilən düzəlişlər", "Исправления за месяц"), fmt(d.month.total)],
             [L("Təsdiqlənmiş yazılışlar", "Записи словаря"), fmt(d.approved)],
             [pending, fmt(d.pending)],
           ].map(([k, v]) => (
@@ -279,6 +293,19 @@ export default function WritingAdmin() {
               <span>{L("Yenilənməyə qalıb", "До сброса")}</span>
               <ResetTime at={d.resetAt} />
             </div>
+            {(d.status === "limited" || d.status === "unavailable") && (
+              <p className="text-xs text-amber-800">
+                {d.remaining < d.reservationSize
+                  ? L(
+                    `Yeni sorğu üçün ən azı ${fmt(d.reservationSize)} Neurons qalmalıdır.`,
+                    `Для нового запроса нужно не менее ${fmt(d.reservationSize)} Neurons.`,
+                  )
+                  : d.pausedUntil && L(
+                    `Xarici sorğulara fasilə Bakı vaxtı ilə ${date(d.pausedUntil)} tarixində başa çatır.`,
+                    `Внешние запросы приостановлены до ${date(d.pausedUntil)} по времени Баку.`,
+                  )}
+              </p>
+            )}
             <div className="flex justify-between">
               <span>{L("API xərci · Pulsuz plan", "Расходы API · Бесплатный план")}</span>
               <b>{fmt(d.cost)} USD</b>
@@ -302,7 +329,9 @@ export default function WritingAdmin() {
               <tbody>
                 {(["local", "learned", "external", "undo", "requests"] as const).map((k) => (
                   <tr key={k}>
-                    <td>{k === "external" ? L("Xarici AI ilə tətbiq edilən düzəlişlər", "Применённые исправления внешнего ИИ") : labels[k]}</td>
+                    <td>{k === "external" ? L("Xarici AI ilə tətbiq edilən düzəlişlər", "Применённые исправления внешнего ИИ")
+                      : k === "learned" ? L("Təsdiqlənmiş lüğətlə", "По утверждённому словарю")
+                      : k === "local" ? L("Lokal qaydalarla", "По локальным правилам") : labels[k]}</td>
                     <td>{fmt(d.today[k])}</td>
                     <td>{fmt(d.month[k])}</td>
                   </tr>
@@ -316,12 +345,21 @@ export default function WritingAdmin() {
                   </tr>
                 ))}
                 <tr className="font-semibold text-[#115f9f]">
-                  <td>{L("Lokal və lüğət üzrə pay", "Доля локальных и словаря")}</td>
-                  <td>{pct(d.today)}</td>
-                  <td>{pct(d.month)}</td>
+                  <td>
+                    {L("Lokal qaydaların və lüğətin payı", "Доля локальных правил и словаря")}
+                    <span className="block text-xs font-normal">{L("Hədəf 95–99%", "Цель 95–99%")}</span>
+                  </td>
+                  <td>{share(d.today)}</td>
+                  <td>{share(d.month)}</td>
                 </tr>
               </tbody>
             </table>
+            <p className="border-t border-slate-200 px-3 py-2 text-xs text-slate-600">
+              {L(
+                "Pay bütün tətbiq edilmiş düzəlişlər üzrə hesablanır. Dəqiqlik ayrıca yoxlanmalıdır. Geri qaytarılan düzəlişlər də cəmə daxildir.",
+                "Доля рассчитана по всем применённым исправлениям, включая отменённые. Точность нужно проверять отдельно.",
+              )}
+            </p>
           </div>
         </div>
         <div className="flex flex-wrap items-center gap-2">

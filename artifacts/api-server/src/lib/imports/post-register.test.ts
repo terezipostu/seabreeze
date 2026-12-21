@@ -1,11 +1,24 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { buildPlan, classifyRow } from "./parse";
-import { POST_REGISTER_COUNT, registerSettings, registerType } from "./post-register";
+import { POST_REGISTER_COUNT, registerSettings, registerType, verifiedPreview } from "./post-register";
 
 const headers = Array.from({ length: 20 }, (_, i) => "col" + i);
 headers[2] = "Tarix";
 headers[15] = "Netto (kq)";
+test("a verified retry accounts for committed rows exactly once without hiding errors", () => {
+  const remaining = POST_REGISTER_COUNT - 500;
+  const preview = {
+    rows: remaining, records: remaining, errors: 0, review: 0, duplicates: 0, totals: 0, notes: 0,
+    periodTotals: 0, byType: {}, reasons: [], warnings: [],
+  };
+  assert.equal(verifiedPreview(preview, 500), true);
+  assert.equal(verifiedPreview(preview, 0), false);
+  assert.equal(verifiedPreview(preview, 501), false);
+  assert.equal(verifiedPreview({ ...preview, errors: 1 }, 500), false);
+  assert.equal(verifiedPreview({ ...preview, records: remaining - 1 }, 500), false);
+  assert.equal(verifiedPreview(null, 500), false);
+});
 test("post archive refuses partial uploads and keeps receipts distinct from scale readings", () => {
   assert.throws(() => registerSettings(headers, POST_REGISTER_COUNT - 1, 3, []));
   assert.throws(() => registerSettings(headers, POST_REGISTER_COUNT, 2, []));

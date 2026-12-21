@@ -134,7 +134,7 @@ export function visibleOperationTypes(role: Role): OperationType[] | null {
  * for those records, so that role has no "register exit" action.
  */
 const OPERATOR_COMMON: Permission[] = [
-  ...READ_ALL,
+  ...READ_ALL.filter(p => p !== "bot.archive.view"),
   "vehicles.lookup",
   "records.export.own7d",
   "corrections.create",

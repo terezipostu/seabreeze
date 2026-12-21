@@ -159,10 +159,17 @@ export class WritingSession {
     const result = this.request<Advice>("suggest", { kind, original }).then(response => {
       if (this.closed || this.revision !== revision || !response || !Array.isArray(response.suggestions)) return;
       const choices = response.suggestions.filter(s => typeof s === "string" && s !== original && compatible(kind, original, s));
+      // A temporary pause is returned as an empty local response. Only a
+      // completed ranking (including no match) or a useful suggestion earns
+      // the longer cache interval. Never extend a newer request's deadline.
+      const active = this.requests.get(key);
+      if (active?.result === result && (response.source === "external" || choices.length)) {
+        active.until = Date.now() + 300_000;
+      }
       if (!choices.length) return;
       return { source: response.source, suggestions: [...new Set(choices)].slice(0, 3) };
     });
-    this.requests.set(key, { until: Date.now() + 300_000, result });
+    this.requests.set(key, { until: Date.now() + 60_000, result });
     return result;
   }
 

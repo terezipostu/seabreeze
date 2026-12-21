@@ -55,6 +55,8 @@ test("isolated writing store, authorization, usage limits and provider outage", 
     await api(400, "admin", "entries", "POST", { original:"a",replacement:"b",kind:"person",approved:true });
     const state = await api(200, "super_admin", "admin");
     assert.equal(state.used, 0);
+    assert.equal(state.pausedUntil, null);
+    assert.equal(state.reservationSize, 24);
     assert.equal(state.external, false);
     assert.equal(state.status, "local");
   });
@@ -108,11 +110,15 @@ test("isolated writing store, authorization, usage limits and provider outage", 
     await suggest("material", "qazbton", fake);
     await suggest("material", "gipss", fake);
     assert.equal(requests, 2);
-    assert.equal((await adminSnapshot()).used, 26);
+    const limited = await adminSnapshot();
+    assert.equal(limited.used, 26);
+    assert.ok(limited.pausedUntil && limited.pausedUntil <= limited.resetAt);
     await pool.query("UPDATE sb_writing.quota SET day=day-1");
     reply = { state:"ok",suggestions:["Gips"],cost:1,seconds:0 };
     assert.deepEqual((await suggest("material", "gipss", fake)).suggestions, ["Gips"]);
-    assert.equal((await adminSnapshot()).used, 1);
+    const recovered = await adminSnapshot();
+    assert.equal(recovered.used, 1);
+    assert.equal(recovered.pausedUntil, null);
     const failure = { present:async () => true, rank:async () => { throw Error("timeout"); } };
     assert.deepEqual((await suggest("material","qazbton",failure)).suggestions, []);
     const snapshot = await adminSnapshot();
@@ -142,8 +148,28 @@ test("isolated writing store, authorization, usage limits and provider outage", 
     assert.deepEqual([state.used,state.estimated,state.unconfirmed,state.remaining], [56.346,5.173,51.173,43.654]);
     assert.equal(state.today.requests, legacy.today.requests + 3);
     assert.equal(state.today.external, legacy.today.external);
+    assert.equal(state.pausedUntil, null);
     assert.deepEqual(state.today.outcomes, { suggested:3,noMatch:1,unavailable:1,invalid:1,limited:1,unknown:1 });
     assert.deepEqual(state.month.outcomes, state.today.outcomes);
     assert.equal(JSON.stringify(state).includes("Mayami Rezdens"), false);
+  });
+
+  await t.test("a late short outage preserves the longer in-flight limit and recovers automatically", async () => {
+    await setSettings({ dailyLimit: 300 });
+    const fake = { present: async () => true, rank: async (): Promise<Answer> => {
+      // Another response reached the server while this call was pending.
+      await pool.query("UPDATE sb_writing.quota SET reason='limited',retry_at=now()+interval '24 hours'");
+      return { state:"unavailable", suggestions:[], cost:null, seconds:60 };
+    } };
+    await suggest("project","Skay Layn",fake);
+    const paused = await adminSnapshot();
+    assert.deepEqual(paused.pausedUntil, paused.resetAt);
+    const reason = await pool.query("SELECT reason FROM sb_writing.quota ORDER BY day DESC LIMIT 1");
+    assert.equal(reason.rows[0].reason, "limited");
+    await pool.query("UPDATE sb_writing.quota SET retry_at=now()-interval '1 second'");
+    const ready = { present: async () => true, rank: async (): Promise<Answer> =>
+      ({ state:"ok",suggestions:["Skyline"],cost:1,seconds:0 }) };
+    assert.deepEqual((await suggest("project","Skay Layn",ready)).suggestions, ["Skyline"]);
+    assert.equal((await adminSnapshot()).pausedUntil, null);
   });
 });

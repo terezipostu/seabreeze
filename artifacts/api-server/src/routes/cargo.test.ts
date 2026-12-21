@@ -137,7 +137,7 @@ test("the new role is denied by default across every registered route", async ()
   assert.deepEqual(ROLE_PERMISSIONS.chief_storekeeper, ["warehouse.view", "warehouse.export"]);
   const exceptions = new Map([
     ["get /live/changes", 406], ["get /healthz", 200], ["post /auth/login", 400], ["get /auth/device-status", 400],
-    ["post /auth/device-location", 400], ["get /auth/me", 200], ["post /auth/password", 400],
+    ["post /auth/device-location", 400], ["get /auth/me", 200],
     ["get /meta", 200], ["get /notices/current", 200], ["put /auth/language", 400],
     ["get /bot/media/:id", 404], ["get /bot/media/:id/download", 404], ["get /bot/form/:token", 404], ["get /bot/form/:token/people", 404], ["get /bot/form/:token/suggest/:field", 404], ["post /bot/form/:token", 404], ["get /bot/pdf/:token", 404],
     ["get /cargo", 200], ["get /cargo/count", 200], ["get /cargo/overview", 200], ["get /cargo/:id", 404],
@@ -157,7 +157,8 @@ test("the new role is denied by default across every registered route", async ()
         const response = await api(path.replace(/:[A-Za-z]+/g, "999999"), "warehouse",
           ["get", "head"].includes(method) ? undefined : {}, method.toUpperCase());
         assert.equal(response.status, expected, `${method} ${path}: ${JSON.stringify(response.json)}`);
-        if (expected === 403) assert.equal(response.json.error, "Bu əməliyyat üçün icazəniz yoxdur");
+        if (expected === 403) assert.equal(response.json.error, path === "/auth/password"
+          ? "Şifrəni yalnız administrator dəyişə bilər" : "Bu əməliyyat üçün icazəniz yoxdur");
         checked++;
       }
     }

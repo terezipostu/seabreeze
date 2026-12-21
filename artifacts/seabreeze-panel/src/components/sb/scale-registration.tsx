@@ -153,6 +153,11 @@ type AlertProps = {
 export function ScaleReminder({ plate, reading, ready, save, nextOnly }: AlertProps) {
   const [open, setOpen] = useState(false);
   const [departed, setDeparted] = useState(false);
+  // A delayed timer may fire as the Baku day rolls over. A new period of
+  // readiness starts its own countdown. Keep departure warnings independent.
+  useEffect(() => {
+    if (!ready && !departed) setOpen(false);
+  }, [ready, departed]);
   useEffect(() => {
     if (!ready) return;
     const stop = startReminders(cue => {

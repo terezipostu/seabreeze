@@ -273,12 +273,6 @@ export interface LoginInput {
   password: string;
 }
 
-export interface PasswordChange {
-  currentPassword: string;
-  /** @minLength 6 */
-  newPassword: string;
-}
-
 export interface User {
   id: number;
   /**

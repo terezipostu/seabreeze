@@ -108,6 +108,34 @@ test("late responses after logout are ignored, failed provider calls do not bloc
   failed.close();
 });
 
+test("a failed request is retried after a short pause, completed replies stay deduplicated", async t => {
+  t.mock.timers.enable({ apis: ["Date"], now: 1700000000000 });
+  let calls = 0;
+  const session = new WritingSession(async <T>(path: string) => {
+    if (path.endsWith("/dictionary")) return { enabled: true, external: true, entries: [] } as T;
+    calls++;
+    if (calls === 1) throw new Error("temporary outage");
+    if (calls === 2) return { source: "local", suggestions: [] } as T;
+    return { source: "external", suggestions: ["Rixos Hotel"] } as T;
+  }, () => true);
+  await session.refresh();
+  const query = () => session.suggest("project", "Riksos Hotl");
+  for (const expected of [1, 2]) {
+    const first = query();
+    assert.equal(await first, undefined);
+    t.mock.timers.tick(59000);
+    assert.equal(query(), first);
+    assert.equal(calls, expected);
+    t.mock.timers.tick(1000);
+  }
+  const success = query();
+  assert.deepEqual(await success, { source: "external", suggestions: ["Rixos Hotel"] });
+  t.mock.timers.tick(90000);
+  assert.equal(query(), success);
+  assert.equal(calls, 3);
+  session.close();
+});
+
 test("batched counters never exceed 20 events per request", async () => {
   const { session, calls } = panel();
   await session.refresh();

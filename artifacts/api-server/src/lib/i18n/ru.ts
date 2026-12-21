@@ -24,6 +24,8 @@ export const RU: Record<string, string> = {
   "{0} — mənbədə şübhəli dəyər, yoxlayın": "{~0} — проверьте подозрительное значение в исходном файле",
   "Yalnız sınaq bazası üçün": "Только для тестовой базы данных",
   "Sınaq bazası təsdiqlənmədi": "Не удалось подтвердить подключение к тестовой базе данных",
+  "Sınaq bazasında tərəzi qəbzi növü hazır deyil.": "В тестовой базе ещё недоступен тип «Весовая квитанция».",
+  "Faylın ilkin sütun və növ ayarlarını yoxlayın.": "Проверьте исходные настройки столбцов и типов в файле.",
   "Bu düymə yalnız yoxlanılmış orijinal Tərəzi postu hesabatı üçündür.": "Эта кнопка предназначена только для проверенного исходного файла отчёта весовой.",
   "İdxal sessiyasını yoxlayın": "Проверьте сеанс импорта",
   "Sətir yoxlaması tamamlanmadı. İdxal siyahısında nəticəyə baxın.": "Проверка строк не завершена. Посмотрите результат в списке импортов.",
@@ -543,8 +545,7 @@ export const RU: Record<string, string> = {
   "İstifadəçi adı tələb olunur": "Требуется имя пользователя",
   "Koordinatlar düzgün deyil": "Неверные координаты",
   "Bu cihazdan gözləyən sorğu yoxdur": "С этого устройства нет ожидающего запроса",
-  "Yeni şifrə ən azı 6 simvol olmalıdır": "Новый пароль должен содержать не менее 6 символов",
-  "Cari şifrə yanlışdır": "Неверный текущий пароль",
+  "Şifrəni yalnız administrator dəyişə bilər": "Изменить пароль может только администратор",
 
   // ---- routes/bot.ts
   "Nömrə və şəxsin məlumatlarını düzgün doldurun": "Правильно заполните номер и данные человека",

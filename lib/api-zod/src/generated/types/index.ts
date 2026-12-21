@@ -283,7 +283,6 @@ export * from './offlineOperationOnConflict';
 export * from './offlineOperationResult';
 export * from './offlineOperationResultState';
 export * from './operationType';
-export * from './passwordChange';
 export * from './product';
 export * from './productInput';
 export * from './productUpdate';

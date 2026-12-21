@@ -1,8 +1,8 @@
-import { lazy, Suspense, useState, type MouseEvent } from "react";
-import { Activity, BadgeCheck, ChevronDown, KeyRound, LogOut, Phone, X } from "lucide-react";
+import { useState, type MouseEvent } from "react";
+import { BadgeCheck, ChevronDown, LogOut, Phone, X } from "lucide-react";
 import { getGetUserProfileQueryKey, useGetUserProfile, type Role } from "@workspace/api-client-react";
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useAuth } from "@/lib/auth";
 import { useLabels } from "@/lib/meta";
@@ -10,9 +10,6 @@ import { apiBase } from "@/lib/format";
 import { t, tk } from "@/i18n";
 import { cn } from "@/lib/utils";
 import { btnClass } from "./ui";
-import { ChangePasswordDialog } from "./change-password";
-
-const PerformanceDialog = lazy(() => import("./performance-dialog"));
 
 /** The part of an account every signed-in user may see (`GET /users/{id}/profile`). */
 export type ProfileSeed = {
@@ -248,8 +245,6 @@ export function OwnProfileBlock({ withMenu = true, large = false, className }: {
   // record field rules just to show a role in every department's sidebar.
   const u = session.user;
   const [cardOpen, setCardOpen] = useState(false);
-  const [pwOpen, setPwOpen] = useState(false);
-  const [metrics, setMetrics] = useState(false);
 
   return (
     <div className={cn("flex min-w-0 items-center gap-1", className)} data-testid="block-profile">
@@ -278,15 +273,6 @@ export function OwnProfileBlock({ withMenu = true, large = false, className }: {
             </button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end" side="bottom" className="w-[190px] border-[#dce5ef] bg-[#fcfdff] text-[13.5px]">
-            <DropdownMenuItem onClick={() => setMetrics(true)} data-testid="menu-performance">
-              <Activity size={14} className="mr-2" />
-              {t("perf.title")}
-            </DropdownMenuItem>
-            <DropdownMenuItem onClick={() => setPwOpen(true)} data-testid="menu-change-password">
-              <KeyRound size={14} className="mr-2" />
-              {t("nav.changePassword")}
-            </DropdownMenuItem>
-            <DropdownMenuSeparator />
             <DropdownMenuItem onClick={logout} className="text-[#b0463f]" data-testid="menu-logout">
               <LogOut size={14} className="mr-2" />
               {t("nav.logout")}
@@ -302,8 +288,6 @@ export function OwnProfileBlock({ withMenu = true, large = false, className }: {
           onClose={() => setCardOpen(false)}
         />
       )}
-      {metrics && <Suspense fallback={null}><PerformanceDialog onClose={() => setMetrics(false)} /></Suspense>}
-      {withMenu && <ChangePasswordDialog open={pwOpen} onClose={() => setPwOpen(false)} />}
     </div>
   );
 }

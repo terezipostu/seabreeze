@@ -45,7 +45,8 @@ function invalidateAccounts(qc: ReturnType<typeof useQueryClient>) {
 
 export default function Users() {
   const L = useLabels();
-  const { session } = useAuth();
+  const { session, can } = useAuth();
+  const canResetPassword = can("users.manage") && (session.user.role === "admin" || session.user.role === "super_admin");
   const qc = useQueryClient();
   const { toast } = useToast();
   const q = useListUsers({ query: { queryKey: getListUsersQueryKey() } });
@@ -100,7 +101,7 @@ export default function Users() {
                     <td className="px-4 text-right">
                       <div className="flex justify-end gap-1">
                         <Btn variant="ghost" className="h-7 px-2" title={t("common.edit")} onClick={() => setEdit(u)} testId={`button-edit-user-${u.id}`}><Pencil size={12} /></Btn>
-                        <Btn variant="ghost" className="h-7 px-2" title={t("usr.resetPw")} onClick={() => setPw(u)} testId={`button-reset-pw-${u.id}`}><KeyRound size={12} /></Btn>
+                        {canResetPassword && <Btn variant="ghost" className="h-7 px-2" title={t("usr.resetPw")} onClick={() => setPw(u)} testId={`button-reset-pw-${u.id}`}><KeyRound size={12} /></Btn>}
                         {u.id !== session.user.id && <Btn variant="ghost" className="h-7 px-2" title={u.isActive ? t("common.deactivate") : t("common.activate")} onClick={() => toggle(u)} testId={`button-toggle-user-${u.id}`}><Power size={12} /></Btn>}
                       </div>
                     </td>
@@ -112,7 +113,7 @@ export default function Users() {
         )}
       </section>
       {edit && <UserDialog user={edit === "new" ? null : edit} onClose={() => setEdit(null)} />}
-      {pw && <ResetDialog user={pw} onClose={() => setPw(null)} />}
+      {canResetPassword && pw && <ResetDialog user={pw} onClose={() => setPw(null)} />}
     </Page>
   );
 }

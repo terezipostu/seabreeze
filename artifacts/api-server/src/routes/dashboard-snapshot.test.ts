@@ -465,8 +465,10 @@ test("fleet and catalog lists keep scope, filters, inactive rows, dates and usag
     assert.equal(matches.length, 1, path);
     if (fleet) {
       for (const operator of ["first", "excel"] as const) {
-        assert.equal((await get(path, cookies.get(operator)!)).status, path === "/drivers" ? 200 : 403);
-        assert.equal((await get(path + "/" + matches[0]!.id, cookies.get(operator)!)).status, 403);
+        for (const enabled of [true, false]) {
+          assert.equal((await get(path, cookies.get(operator)!, enabled)).status, path === "/drivers" ? 200 : 403);
+          assert.equal((await get(path + "/" + matches[0]!.id, cookies.get(operator)!, enabled)).status, 403);
+        }
       }
       assert.equal(matches[0]!.tripCount, 1);
       assert.ok(matches[0]!.lastTripAt);
@@ -478,6 +480,14 @@ test("fleet and catalog lists keep scope, filters, inactive rows, dates and usag
     assert.deepEqual(await compare(path + "?q=no-match-123456", "root"), []);
     assert.equal((await get(path, cookies.get("store")!)).status, 403);
     assert.equal((await get(path, "")).status, 401);
+  }
+  for (const account of ["first", "excel"] as const) {
+    const cookie = cookies.get(account)!;
+    await compare("/drivers?q=111", account);
+    for (const enabled of [true, false]) {
+      assert.equal((await get("/bot/archive", cookie, enabled)).status, 403, account);
+      assert.equal((await get("/vehicles/lookup?plate=90XX123", cookie, enabled)).status, 200);
+    }
   }
 });
 

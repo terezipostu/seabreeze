@@ -1,6 +1,7 @@
-import { Children, isValidElement, useEffect, useId, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from "react";
+import { memo, useCallback, useEffect, useId, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from "react";
 import { ChevronDown, Check } from "lucide-react";
 import { Popover, PopoverAnchor, PopoverContent } from "@/components/ui/popover";
+import { filterOptions, type FilterOption } from "@/lib/filter-options";
 import { cn } from "@/lib/utils";
 
 type Props<T extends string> = {
@@ -13,45 +14,24 @@ type Props<T extends string> = {
   testId?: string;
   ariaLabel?: string;
 };
-type Option = { value: string; label: ReactNode; text: string; disabled: boolean };
-type OptionProps = { value?: string | number; children?: ReactNode; disabled?: boolean };
-
-function readOptions(children: ReactNode): Option[] {
-  return Children.toArray(children).flatMap(child => {
-    if (!isValidElement<OptionProps>(child) || child.type !== "option") return [];
-    const text = Children.toArray(child.props.children).map(String).join("");
-    return [{ value: String(child.props.value ?? text), label: child.props.children, text, disabled: !!child.props.disabled }];
-  });
-}
 
 /** Empty selection means all. Keep the list open when toggling a row,
  * and retain selections while the server refreshes the available names. */
 export function FilterSelect<T extends string>({ value, onChange, children, className, style, testId, ariaLabel, multiple = true }: Props<T>) {
-  const checked = useMemo(() => new Set<string>(value.length ? value : [""]), [value]);
-  const options = useMemo(() => {
-    const items = readOptions(children);
-    const known = new Set(items.map(o => o.value));
-    for (const name of value) {
-      if (!known.has(name)) items.push({ value: name, label: name, text: name, disabled: false });
-    }
-    return items;
-  }, [children, value]);
-  const selected = options.findIndex(option => checked.has(option.value));
-  const current = options[selected];
-  const summary = options.filter(o => checked.has(o.value)).map(o => o.text).join(", ");
-  const longest = options.reduce((best, option) => option.text.length > best.length ? option.text : best, current?.text ?? "");
+  const { options, checked, selected, current, summary, longest } =
+    useMemo(() => filterOptions(children, value), [children, value]);
   const listId = useId();
   const trigger = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(-1);
 
-  const close = () => { setOpen(false); setActive(-1); };
+  const close = useCallback(() => { setOpen(false); setActive(-1); }, []);
   const show = () => {
     if (options.length === 0) return;
     setActive(selected >= 0 && !options[selected]?.disabled ? selected : options.findIndex(o => !o.disabled));
     setOpen(true);
   };
-  const pick = (index: number) => {
+  const pick = useCallback((index: number) => {
     const option = options[index];
     if (!option || option.disabled) return;
     setActive(index);
@@ -66,7 +46,7 @@ export function FilterSelect<T extends string>({ value, onChange, children, clas
     if (!next) onChange([]);
     else if (checked.has(next)) onChange(value.filter(v => v !== next));
     else onChange([...value, next].sort());
-  };
+  }, [options, checked, multiple, value, onChange, close]);
   const move = (step: number, index: number) => {
     for (let n = 0; n < options.length; n++) {
       index = (index + step + options.length) % options.length;
@@ -144,22 +124,33 @@ export function FilterSelect<T extends string>({ value, onChange, children, clas
 // PopoverContent mounts this subtree only while the list is visible, including its exit animation.
 function OptionList({ multiple, options, listId, checked, active, pick }: {
   multiple: boolean;
-  options: Option[];
+  options: FilterOption[];
   listId: string;
   checked: ReadonlySet<string>;
   active: number;
   pick: (index: number) => void;
 }) {
   return options.map((option, index) => (
-    <div key={`${option.value}-${index}`} id={`${listId}-${index}`} role="option" aria-selected={checked.has(option.value)} aria-disabled={option.disabled || undefined}
-      className={cn(multiple ? "min-h-8" : "min-h-7", "flex cursor-pointer items-center gap-2 rounded px-2 py-1 text-[13px] leading-4 hover:bg-[#eaf2fc]", checked.has(option.value) && "font-semibold text-[#1763c5]", index === active && "bg-[#eaf2fc]", option.disabled && "pointer-events-none opacity-50")}
-      onPointerDown={event => { if (event.pointerType === "mouse") event.preventDefault(); }}
-      onClick={() => pick(index)}>
-      {multiple && <span aria-hidden="true" className={cn("grid size-4 shrink-0 place-items-center rounded border", checked.has(option.value) ? "border-[#1763c5] bg-[#1763c5] text-white" : "border-[#9eb2c9] bg-white")}>
-        {checked.has(option.value) && <Check size={12} strokeWidth={3} />}
-      </span>}
-      <span className="min-w-0 flex-1 break-words">{option.label}</span>
-      {!multiple && checked.has(option.value) && <Check size={13} className="shrink-0" aria-hidden="true" />}
-    </div>
+    <OptionRow key={`${option.value}-${index}`} option={option} index={index} listId={listId}
+      checked={checked.has(option.value)} active={index === active} multiple={multiple} pick={pick} />
   ));
 }
+
+// Arrow navigation changes just the previous and next highlights.
+const OptionRow = memo(function OptionRow({ option, index, listId, checked, active, multiple, pick }: {
+  option: FilterOption; index: number; listId: string; checked: boolean;
+  active: boolean; multiple: boolean; pick: (index: number) => void;
+}) {
+  return (
+    <div id={`${listId}-${index}`} role="option" aria-selected={checked} aria-disabled={option.disabled || undefined}
+      className={cn(multiple ? "min-h-8" : "min-h-7", "flex cursor-pointer items-center gap-2 rounded px-2 py-1 text-[13px] leading-4 hover:bg-[#eaf2fc]", checked && "font-semibold text-[#1763c5]", active && "bg-[#eaf2fc]", option.disabled && "pointer-events-none opacity-50")}
+      onPointerDown={event => { if (event.pointerType === "mouse") event.preventDefault(); }}
+      onClick={() => pick(index)}>
+      {multiple && <span aria-hidden="true" className={cn("grid size-4 shrink-0 place-items-center rounded border", checked ? "border-[#1763c5] bg-[#1763c5] text-white" : "border-[#9eb2c9] bg-white")}>
+        {checked && <Check size={12} strokeWidth={3} />}
+      </span>}
+      <span className="min-w-0 flex-1 break-words">{option.label}</span>
+      {!multiple && checked && <Check size={13} className="shrink-0" aria-hidden="true" />}
+    </div>
+  );
+});

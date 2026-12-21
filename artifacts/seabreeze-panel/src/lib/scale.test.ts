@@ -10,7 +10,7 @@
  */
 import { describe, test } from "node:test";
 import assert from "node:assert/strict";
-import { DEFAULT_SCALE_CONNECTION } from "@workspace/scale";
+import { DEFAULT_SCALE_CONNECTION, FRESH_MS } from "@workspace/scale";
 import { cas22Frame } from "@workspace/scale/testing";
 import { ScaleLink, ScaleReadError, type PortDriver, type ReadRefusal } from "./scale";
 
@@ -37,6 +37,7 @@ function standIn() {
   };
   return {
     driver,
+    bytes: (chunk: Uint8Array) => deliver?.(chunk),
     /** The indicator sends one stable gross line. */
     line: (kg: number) => deliver?.(cas22Frame({ data: String(kg) })),
     /** The browser reports a line error instead of bytes. */
@@ -99,6 +100,81 @@ describe("İndikator bağlantısı: xətt xətasından sonra köhnə çəki göt
     assert.equal(state, "waiting");
     port.line(23450);
     assert.deepEqual([(await pending).kind, (await pending).weightKg], ["tare", 23450]);
+    await link.attachDriver(null);
+  });
+});
+
+describe("Official form capture", () => {
+  test("the matching second line unlocks a button; motion, changes and link errors close it", async () => {
+    const { link, port } = await openLink();
+    const ready = () => link.getSnapshot().canRead;
+    const changes: boolean[] = [];
+    const stop = link.watch(() => changes.push(ready()));
+    assert.equal(ready(), false);
+    port.line(23450);
+    const one = link.getSnapshot();
+    assert.throws(() => link.takeNow("gross", one), refused("settling"));
+    port.line(23450);
+    port.line(23450);
+    assert.deepEqual(changes, [false, true], "notify on the second line, not every repeated frame");
+    const shown = link.getSnapshot();
+    assert.throws(() => link.takeNow("gross", one), refused("settling"));
+    assert.equal(link.takeNow("gross", shown).weightKg, 23450);
+    port.line(23460);
+    assert.equal(ready(), false);
+    port.line(23460);
+    assert.equal(ready(), true);
+    assert.throws(() => link.takeNow("tare", shown), refused("settling"), "never take a different weight than the one displayed");
+    assert.equal(link.takeNow("tare", link.getSnapshot()).weightKg, 23460);
+    for (const frame of [
+      cas22Frame({ status: "US", data: "23460" }), cas22Frame({ status: "OL", data: "23460" }),
+      cas22Frame({ mode: "NT", data: "23460" }), cas22Frame({ hold: true, data: "23460" }),
+      cas22Frame({ data: "0" }), cas22Frame({ data: "-50" }),
+    ]) {
+      port.bytes(frame);
+      port.bytes(frame);
+      assert.equal(ready(), false);
+      assert.throws(() => link.takeNow("gross", link.getSnapshot()), ScaleReadError);
+      port.line(23460);
+      assert.equal(ready(), false);
+      port.line(23460);
+      assert.equal(ready(), true);
+    }
+    port.lineError("ParityError");
+    assert.equal(ready(), false);
+    port.line(23460);
+    port.line(23460);
+    const closing = link.attachDriver(null);
+    assert.equal(ready(), false, "invalidate before the old port finishes closing");
+    await closing;
+    assert.equal(ready(), false);
+    stop();
+  });
+
+  test("the earlier frame expiring disables capture before the display clears", async (t) => {
+    let now = 0;
+    t.mock.method(performance, "now", () => now);
+    t.mock.timers.enable({ apis: ["setTimeout"] });
+    const { link, port } = await openLink();
+    port.line(10000);
+    now = 800;
+    t.mock.timers.tick(800);
+    port.line(10000);
+    assert.equal(link.getSnapshot().canRead, true);
+    now = FRESH_MS + 2;
+    t.mock.timers.tick(now - 800);
+    assert.equal(link.getSnapshot().canRead, false);
+    assert.equal(shownKg(link), 10000);
+    now += 800;
+    t.mock.timers.tick(800);
+    assert.equal(shownKg(link), null);
+    port.line(12000);
+    port.line(12000);
+    const visible = link.getSnapshot();
+    now += FRESH_MS + 2; // Simulate a delayed timer on a busy browser thread.
+    assert.equal(visible.canRead, true);
+    assert.throws(() => link.takeNow("tare", visible), refused("no_data"));
+    assert.equal(link.getSnapshot().canRead, false);
     await link.attachDriver(null);
   });
 });

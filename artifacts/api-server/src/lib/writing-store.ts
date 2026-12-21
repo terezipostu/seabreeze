@@ -84,14 +84,18 @@ async function current(provider = bridge) {
       COALESCE(spent,0)::float AS used, COALESCE(estimated,0)::float AS estimated,
       COALESCE(spent-estimated,0)::float AS unconfirmed,
       (` + UTC_DAY + ` + 1)::timestamp AT TIME ZONE 'UTC' AS "resetAt",
-      CASE WHEN retry_at > now() THEN reason END AS pause
+      CASE WHEN retry_at > now() THEN reason END AS pause, retry_at AS "retryAt"
     FROM sb_writing.settings LEFT JOIN sb_writing.quota ON day=` + UTC_DAY + ` WHERE id=1`);
-  const { enabled, external, dailyLimit, used, estimated, unconfirmed, resetAt, pause } = rows[0]!;
+  const { enabled, external, dailyLimit, used, estimated, unconfirmed, resetAt, pause, retryAt } = rows[0]!;
   const configured = await provider.present();
   const remaining = Math.max(0, Math.round((dailyLimit - used) * 1000) / 1000);
   const status = !enabled ? "off" : !external || !configured ? "local"
     : remaining < RESERVE ? "limited" : pause ?? "available";
-  return { enabled, external, configured, status, resetAt, dailyLimit, used, estimated, unconfirmed, remaining, model: MODEL, cost: 0 };
+  // A provider pause belongs to this UTC bucket. Never advertise a retry
+  // after the next quota reset, or before there is room for a reservation.
+  const pausedUntil = pause && remaining >= RESERVE ? (retryAt < resetAt ? retryAt : resetAt) : null;
+  return { enabled, external, configured, status, resetAt, pausedUntil, reservationSize: RESERVE,
+    dailyLimit, used, estimated, unconfirmed, remaining, model: MODEL, cost: 0 };
 }
 
 export async function dictionary() {
@@ -253,7 +257,8 @@ async function queryOnce(id: string, hint: Hint, ask: (hint: Hint) => Promise<An
     const bad = answer.state !== "ok";
     await tx.query(`UPDATE sb_writing.quota SET spent=spent+$2, estimated=estimated+$6,
       retry_at=CASE WHEN $3 THEN GREATEST(retry_at, now() + $4 * interval '1 second') ELSE retry_at END,
-      reason=CASE WHEN $3 THEN $5 ELSE reason END WHERE day=$1`,
+      reason=CASE WHEN $3 AND (retry_at IS NULL OR retry_at <= now() + $4 * interval '1 second')
+        THEN $5 ELSE reason END WHERE day=$1`,
       [reservation.day, (answer.cost ?? RESERVE) - RESERVE, bad, answer.seconds,
         answer.state === "limited" ? "limited" : "unavailable", answer.cost ?? 0]);
     // Keep only the outcome on this request, never a prompt or provider response.

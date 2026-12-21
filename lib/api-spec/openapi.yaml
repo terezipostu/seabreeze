@@ -154,27 +154,6 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
-  /auth/password:
-    post:
-      operationId: changePassword
-      tags: [auth]
-      summary: Change own password
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/PasswordChange"
-      responses:
-        "204":
-          description: Changed
-        "400":
-          description: Current password wrong or new password too short
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ErrorResponse"
-
   /auth/language:
     put:
       operationId: setLanguage
@@ -3819,15 +3798,6 @@ components:
         password:
           type: string
           minLength: 1
-    PasswordChange:
-      type: object
-      required: [currentPassword, newPassword]
-      properties:
-        currentPassword:
-          type: string
-        newPassword:
-          type: string
-          minLength: 6
     User:
       type: object
       required: [id, username, fullName, firstName, lastName, position, phone, photoVersion, role, isActive, deviceApproval, deviceVerified, language, createdAt, lastLoginAt, botNumberId, botNumberName]

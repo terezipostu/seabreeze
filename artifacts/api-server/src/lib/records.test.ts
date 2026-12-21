@@ -290,6 +290,10 @@ describe("Məcburi sahə matrisi (meta.ts)", () => {
     assert.equal(rules("invoice", "op_excel", "in").unit, "optional");
     assert.equal(rules("scale", "op_1c", "in").unit, "auto");
     assert.equal(rules("scale_receipt", "admin", "in").quantity, "optional");
+    for (const invalid of [new Date(NaN), new Date("1999-12-20T09:00:00Z"), new Date(Date.now() + 48 * 3600_000)]) {
+      assert.ok(records.validateRecordInput({ ...out, exitAt: invalid }, undefined, rules("invoice", "op_excel", "out")).some(e => e.includes("Çıxış vaxtı")));
+      assert.ok(records.validateRecordInput({ ...scale, entryAt: invalid }, undefined, rules("scale", "op_1c", "in")).some(e => e.includes("Giriş vaxtı")));
+    }
     assert.equal(records.registrationDateProblem(out, { role: "op_excel" }, new Date("2026-03-16T20:00:00Z")), null);
     assert.ok(records.registrationDateProblem(out, { role: "op_excel" }, new Date("2026-03-17T20:00:00Z")));
     assert.ok(records.registrationDateProblem(scale, { role: "op_1c" }, new Date("2026-12-11T00:00:00Z")));
@@ -300,6 +304,23 @@ describe("Məcburi sahə matrisi (meta.ts)", () => {
     }
     assert.equal(rules("invoice", "admin", "in").documentNo, "required");
     assert.equal(rules("scale", "admin", "in").senderCompany, "required");
+  });
+
+  test("both operator forms keep the capture date across Baku midnight; only admins can backdate", () => {
+    const before = baku("15.03.2026 23:58");
+    const after = baku("16.03.2026 00:02");
+    for (const [role, input] of [
+      ["op_excel", { ...BASE.invoice, entryAt: before }],
+      ["op_excel", { ...live("R11"), exitAt: before }],
+      ["op_1c", { ...BASE.scale, entryAt: before }],
+      ["op_1c", { ...live("R2"), entryAt: before }],
+    ] as const) {
+      assert.equal(records.registrationDateProblem(input, { role }, before), null);
+      assert.equal(records.registrationDateProblem(input, { role }, after), "Qeydiyyat tarixi cari Bakı tarixi olmalıdır");
+      for (const admin of ["admin", "super_admin"] as const) {
+        assert.equal(records.registrationDateProblem(input, { role: admin }, after), null);
+      }
+    }
   });
 
   test("absent fields, weights and lines are checked too", () => {

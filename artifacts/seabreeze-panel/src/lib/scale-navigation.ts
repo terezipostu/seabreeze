@@ -6,6 +6,7 @@ export const navigationKey = ["/api/dashboard/navigation"] as const;
  * the same effective set for navigation, route guards and record links. */
 export function panelPermissions(role: string, permissions: readonly string[]): Set<string> {
   const result = new Set(permissions);
+  if (role === "op_1c" || role === "op_excel") result.delete("bot.archive.view");
   if (role !== "admin" && role !== "super_admin") {
     for (const key of ["vehicles.view", "vehicles.manage", "catalogs.view", "catalogs.add", "catalogs.delete", "catalogs.manage"]) {
       result.delete(key);

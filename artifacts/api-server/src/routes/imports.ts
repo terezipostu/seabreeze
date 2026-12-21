@@ -1,4 +1,5 @@
 import { verifyPostTarget, preparePostImport } from "../lib/imports/post-job";
+import { verifiedRegisterStatus } from "../lib/imports/post-audit";
 /**
  * «Tarixi Excel idxalı» — the workbooks of the bookkeeping kept before the
  * system: upload, the settings of every sheet, the trial of those settings,
@@ -145,6 +146,18 @@ router.get("/imports", run, async (req, res): Promise<void> => {
 });
 
 let postBusy = false;
+router.get("/imports/verified-register", requirePermission("imports.run"), async (req, res) => {
+  res.set("Cache-Control", "private, no-store");
+  if (req.user!.role !== "admin" && req.user!.role !== "super_admin") {
+    res.status(403).json({ error: FORBIDDEN });
+    return;
+  }
+  try {
+    const audit = await verifiedRegisterStatus();
+    res.json({ ...audit, preparing: postBusy });
+  } catch (err) { sendError(res, err); }
+});
+
 router.post("/imports/verified-register", requirePermission("imports.run"), async (_req,_res,next) => {
   await verifyPostTarget();
   if (postBusy) throw new HttpError(409,"Hesabat hazırda emal olunur");
