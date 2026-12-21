@@ -4,6 +4,7 @@
  * a change behind (a number taken without its record, a record without its
  * number).
  */
+import { checkSlot, removeDraft, type DraftSlot } from "./scale-drafts";
 import type { OfflineOperationResult, RecordExit, RecordInput, TripRecord } from "@workspace/api-client-react";
 import { addRange, counterOf, emptyPool, formatReceiptNo, giveBack, poolLeft, takeNumber, type Pool } from "./pool";
 import type { OfflineOp, OfflineStorage, OpUser, StoreTx } from "./types";
@@ -96,13 +97,14 @@ function targetFields(target: Target): Pick<OfflineOp, "recordId" | "recordClien
 /** A new weighbridge record with its receipt number. `null` — this browser has no number left to give. */
 export function addRecordOp(
   s: OfflineStorage,
-  a: { user: OpUser; record: RecordInput; at: Date; makeKey: KeyMaker },
+  a: { user: OpUser; record: RecordInput; at: Date; makeKey: KeyMaker; draft?: DraftSlot },
 ): Promise<OfflineOp | null> {
   return s.tx(async (tx) => {
+    if (a.draft) await checkSlot(tx, a.user.id, a.draft);
     const taken = takeNumber((await tx.kvGet<Pool>(K_POOL)) ?? emptyPool());
     if (!taken) return null;
     const op: OfflineOp = {
-      clientKey: a.makeKey(),
+      clientKey: a.draft?.id ?? a.makeKey(),
       kind: "record",
       seq: await nextSeq(tx),
       userId: a.user.id,
@@ -208,6 +210,7 @@ export function recordResult(s: OfflineStorage, clientKey: string, r: OfflineOpe
     if (!op) return null;
     const next: OfflineOp = { ...op, lastError: null };
     if (r.state === "applied") {
+      if (op.kind === "record") await removeDraft(tx, op.userId, clientKey);
       next.state = "applied";
       next.serverRecordId = r.recordId;
       next.reason = null;

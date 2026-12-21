@@ -95,7 +95,12 @@ export async function* readWorkbook(input: Buffer): AsyncGenerator<WorkbookSheet
         out.file(part, await zip.file(part)!.async("nodebuffer"));
       }
       const buffer = await out.generateAsync({ type: "nodebuffer", compression: "STORE" });
-      const reader = new Excel.stream.xlsx.WorkbookReader(Readable.from(buffer), {
+      // Readable.from(Buffer) emits a single chunk. For a large uncompressed
+      // sheet that makes the SAX reader hold millions of cell events at once.
+      function* chunks() {
+        for (let i = 0; i < buffer.length; i += 32768) yield buffer.subarray(i, i + 32768);
+      }
+      const reader = new Excel.stream.xlsx.WorkbookReader(Readable.from(chunks(), { objectMode: false }), {
         entries: "emit", sharedStrings: "cache", hyperlinks: "ignore", styles: "cache", worksheets: "emit",
       });
       const before = sheetNo;

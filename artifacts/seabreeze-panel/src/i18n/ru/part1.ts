@@ -106,6 +106,7 @@ export const part1 = {
   "nav.onSite": "Машины на территории",
   "nav.corrections": "Запросы на исправление",
   "nav.vehicles": "Машины и водители",
+  "nav.writing": "Искусственный интеллект",
   "nav.catalogs": "Справочники",
   "nav.journal": "Журнал действий",
   "nav.imports": "Архив / импорт Excel",

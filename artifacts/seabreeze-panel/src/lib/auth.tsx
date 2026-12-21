@@ -18,7 +18,7 @@ import { useOnline } from "@/lib/offline/hooks";
 import { languageOfSession, languageSignedOut, sendUnsavedLanguage } from "@/lib/language";
 import { getLang, t } from "@/i18n";
 import { landingKey, receiveSession } from "@/lib/department-queries";
-import { canOpenCorrections } from "@/lib/scale-navigation";
+import { canOpenCorrections, panelPermissions } from "@/lib/scale-navigation";
 
 type AuthCtx = {
   session: AuthSession;
@@ -178,7 +178,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     logoutM.mutate();
   };
 
-  const set = new Set(session.permissions);
+  const set = panelPermissions(session.user.role, session.permissions);
   const visibleTypes = session.visibleOperationTypes ?? null;
   const value: AuthCtx = {
     session, waitingKey,

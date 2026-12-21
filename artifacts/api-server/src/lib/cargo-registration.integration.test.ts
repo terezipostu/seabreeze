@@ -104,7 +104,7 @@ test("offline creation automatically links once, even if the operation is delive
     occurredAt: entryAt, onConflict: "store",
     receiptNo: bakuDateString(new Date()).slice(2, 4) + "-" + String(range.from).padStart(6, "0"),
     record: { operationType: "scale", direction: "out", entryAt, plateNumber: "10-AA-107", driverName: "Test Driver",
-      receiverCompanyName: "Mərkəzi Anbar", readings: [reading("automatic-cargo-offline-gross", "gross", 22000, entryAt)], lines: [{ productName: "Qum" }] },
+      receiverCompanyName: "Mərkəzi Anbar", readings: [reading("automatic-cargo-offline-tare", "tare", 10000, entryAt)], lines: [{ productName: "Qum" }] },
   });
   const first = await submitOperation(op, users.scale);
   assert.equal(first.state, "applied");
@@ -267,4 +267,99 @@ test("private registration helper keeps fast and legacy writers in the same numb
   assert.equal((await pool.query("select id from records where document_no='PAR-30'")).rowCount, 0);
   await pool.query("comment on function sb_registration.reserve_v1(text,boolean) is null");
   assert.equal((await registrationQuery(input(31)).run()).guard, false);
+});
+
+test("an exact project match alone routes a backdated admin ticket on its selected day", async () => {
+  const at = new Date("2025-09-12T20:30:00.000Z");
+  const made = await createRecordWithCargo({
+    ...invoice("PROJECT-DAY", "10-AA-241"), receiverCompanyName: "City Site",
+    projectName: "Mərkəzi Anbar", entryAt: at,
+  }, users.admin, undefined, { operatorForm: true });
+  assert.ok(made.cargo?.linked);
+  assert.equal(made.cargo.cargo.direction, "incoming");
+  const day = await listWarehouseCargoOverview({ dateFrom: "2025-09-13", dateTo: "2025-09-13" }, users.warehouse);
+  assert.equal(day.total, 1);
+  assert.equal(day.items[0]?.records[0]?.recordId, made.created.id);
+  assert.equal(day.items[0]?.createdAt.toISOString(), at.toISOString());
+});
+
+test("one project edit or restore links an unassigned record once, without relinking a chosen load", async () => {
+  const { updateRecord, cancelRecord, restoreRecord } = await import("./records");
+  const start = await totalCargo();
+  const input = { ...invoice("EDIT-WH", "10-AA-242"), receiverCompanyName: "City Site", note: "Mərkəzi anbar" };
+  const { created } = await createRecordWithCargo(input, users.admin);
+  assert.equal(await recordCargo(created.id), null);
+  const { updated } = await updateRecord(created.id, { version: created.version, projectName: "Merkezi Anbar" }, users.admin);
+  const cargo = await recordCargo(created.id);
+  assert.ok(cargo);
+  await updateRecord(created.id, { version: updated.version, receiverCompanyName: "Mərkəzi anbar" }, users.admin);
+  await cancelRecord(created.id, "Sınaq", users.admin);
+  await restoreRecord(created.id, users.admin);
+  assert.equal((await recordCargo(created.id))?.id, cargo.id);
+  assert.equal(await totalCargo(), start + 1);
+});
+
+test("Excel operations route to the warehouse only when imported, with original weights, date and party", async () => {
+  const { default: Excel } = await import("exceljs");
+  const imports = await import("./imports/index");
+  const wb = new Excel.Workbook();
+  const sheet = wb.addWorksheet("Sınaq");
+  sheet.addRow(["Tarix", "Əməliyyat növü", "NV nömrəsi", "Sənəd №", "Malın adı", "Layihə", "Göndərən",
+    "Qəbul edən", "Tara", "Brutto", "Netto", "Sənəd üzrə çəki"]);
+  const central = "Mərkəzi anbar";
+  sheet.addRow(["06.01.2025", "Qaimə", "10-AA-250", "XLS-1", "Qum", central, null, null, null, null, null, 3200]);
+  sheet.addRow(["06.01.2025", "Tərəzi çəkisi", "10-AA-251", null, "Qum", null, "Merkezi Anbar", null, 8500, 23000, 14500]);
+  sheet.addRow(["06.01.2025", "Qaimə", "10-AA-252", "XLS-3", "Qum", central, null, central, null, null, null, 2000]);
+  sheet.addRow(["06.01.2025", "Qaimə", "10-AA-253", "XLS-4", central, "Mərkəzi anbar 2", null, null, null, null, null, 6200]);
+  const start = await totalCargo();
+  const session = await imports.createSession(Buffer.from(await wb.xlsx.writeBuffer()), "Sınaq.xlsx", users.admin);
+  await imports.validateSession(session.id);
+  assert.equal(await totalCargo(), start);
+  await imports.startRun(session.id, users.admin, false);
+  await imports.whenIdle();
+  const result = await imports.loadSession(session.id);
+  assert.equal(result?.result?.importedRows, 4);
+  assert.equal(await totalCargo(), start + 3);
+  const day = await listWarehouseCargoOverview({ dateFrom: "2025-01-06", dateTo: "2025-01-06" }, users.warehouse);
+  assert.deepEqual(day.summary, { total: 3, incoming: 2, outgoing: 1 });
+  assert.deepEqual(day.items.flatMap(c => c.records.map(r => r.weightKg)).sort((a, b) => a! - b!), [2000, 3200, 14500]);
+  assert.equal(day.items.find(c => c.direction === "outgoing")?.records[0]?.weightKind, "net");
+});
+
+test("reconciliation is staging-only, respects prior links and rolls back partial batches", async (t) => {
+  const { reconcileStagingWarehouse, linkCentralWarehouseBatch, unassignedWarehouseRows } = await import("./cargo-reconcile");
+  const original = process.env.PUBLIC_APP_URL;
+  t.after(() => {
+    if (original === undefined) delete process.env.PUBLIC_APP_URL;
+    else process.env.PUBLIC_APP_URL = original;
+  });
+  const start = await totalCargo();
+  const { recordsTable, warehouseCargoHistoryTable } = await import("@workspace/db");
+  const [first, second, manual, cancelled] = await db.insert(recordsTable).values(
+    ["Mərkəzi Anbar", "Merkezi anbar", "MƏRKƏZİ ANBAR", "Merkezi Anbar", "Mərkəzi Anbar 2", "Other"].map((projectName, i) => ({
+      operationType: "act" as const, origin: "historical_excel" as const, plateNumber: "10AA27" + i,
+      status: i === 3 ? "cancelled" as const : "active" as const,
+      createdById: users.admin.id, projectName, operationDate: new Date("2025-05-14T11:00:00Z"),
+    })),
+  ).returning();
+  const [prior] = await db.select().from(warehouseCargoTable).limit(1);
+  await db.insert(warehouseCargoHistoryTable).values({ cargoId: prior!.id, action: "record_unlinked", recordId: manual!.id });
+  process.env.PUBLIC_APP_URL = "https://example.invalid";
+  assert.deepEqual(await reconcileStagingWarehouse(), { linked: 0 });
+  process.env.PUBLIC_APP_URL = "https://test.sbconstruction.az";
+  await assert.rejects(reconcileStagingWarehouse(), /STAGE_WAREHOUSE_DATABASE/);
+  assert.equal(await totalCargo(), start);
+  await assert.rejects(db.transaction(async tx => {
+    assert.equal(await linkCentralWarehouseBatch(tx, await unassignedWarehouseRows(tx), null), 2);
+    throw new Error("test rollback");
+  }), /test rollback/);
+  assert.equal(await totalCargo(), start);
+  const apply = () => db.transaction(async tx => linkCentralWarehouseBatch(tx, await unassignedWarehouseRows(tx), null));
+  assert.deepEqual((await Promise.all([apply(), apply()])).sort(), [0, 2]);
+  assert.equal(await apply(), 0);
+  assert.equal(await totalCargo(), start + 2);
+  assert.ok(await recordCargo(first!.id));
+  assert.ok(await recordCargo(second!.id));
+  assert.equal(await recordCargo(manual!.id), null);
+  assert.equal(await recordCargo(cancelled!.id), null);
 });

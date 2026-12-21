@@ -2,6 +2,7 @@ import { CONSTRUCTION_PROJECTS, SCALE_PROJECT_ALIASES, scaleProjectName } from "
 import { templateIndex, type SearchEntry } from "./registration-template-search";
 import { distance, features, fold, latin } from "./writing/features";
 import { indexDoubledLetters, inflection, unitSpelling } from "./writing/azerbaijani";
+import { russianNote } from "./writing/russian";
 import { grammar } from "./writing/grammar";
 import { spoken, spokenMatches } from "./writing/spoken";
 import { companyHead, companySuffix, legalForm, resolveCompany } from "./writing/company";
@@ -40,6 +41,19 @@ const common = {
   option: [] as SearchEntry[],
 };
 
+// The reporting list and its explicitly assigned aliases have priority over
+// the glossary. Heuristic partial matches and inferred typos do not.
+const officialProjects = new Set([...common.project.map(row => key(row.value)), ...aliases.keys()]);
+export const fixedProjectLabel = (raw: string) => officialProjects.has(key(raw));
+
+// Do not query the assistant for the exact spelling of an existing label.
+export function settledLabel(kind: WritingKind, raw: string, catalog: readonly SearchEntry[] = []) {
+  if (!(kind in common)) return kind !== "unit";
+  const q = key(raw);
+  return common[kind as keyof typeof common].some(e => e.search === q) ||
+    catalog.some(e => e.search === q);
+}
+
 function probability(a: string, b: string, d: number) {
   const score = features(a, b, d).reduce((v, f, i) => v + f * model.weights[i]!, 0);
   return 1 / (1 + Math.exp(-score));
@@ -53,6 +67,11 @@ const code = /(?:@|:\/\/|www\.|[\\#]|\b[A-Z]{1,5}[-/]\d+)/iu;
 function named(kind: Exclude<WritingKind, "person" | "text" | "query" | "unit">, raw: string, catalog: readonly SearchEntry[], checkText = true): Advice {
   const input = clean(raw);
   if (!input || input.length > 150 || code.test(input)) return result(raw);
+  const q = key(input);
+  if (kind === "project" || kind === "place" || kind === "company") {
+    if (q === "merkezi anbar" || q === "merkezianbar") return result("Mərkəzi anbar");
+  }
+  if (kind === "make" && /^mer[cs]edes[ -]?ben[zs]$/u.test(q)) return result("Mercedes-Benz");
   if (kind === "project") {
     const canonical = scaleProjectName(input);
     if (canonical !== input) return result(canonical);
@@ -61,7 +80,6 @@ function named(kind: Exclude<WritingKind, "person" | "text" | "query" | "unit">,
     const company = resolveCompany(input, catalog, true);
     if (company) return company;
   }
-  const q = key(input);
   const project = kind === "project" || kind === "place";
   // Places can share a word with a project. Complete fragments only in
   // project fields, and keep the established aliases for named places.
@@ -108,7 +126,12 @@ function named(kind: Exclude<WritingKind, "person" | "text" | "query" | "unit">,
       const d = distance(q, s, limit);
       if (d > limit) continue;
       const candidate = project ? spelling(name) : name;
-      matches.set(candidate, Math.max(matches.get(candidate) ?? 0, probability(q, s, d)));
+      // A one-letter substitution can name a genuinely different site or
+      // company (e.g. Palm Reach vs Palm Beach). A swap is less ambiguous.
+      const identity = project || kind === "company";
+      const sameLetters = s.length === q.length && d === 1 && [...s].sort().join("") === [...q].sort().join("");
+      const uncertain = identity && !(d === 1 && (sameLetters || s.length !== q.length && q.length >= 7));
+      matches.set(candidate, Math.max(matches.get(candidate) ?? 0, uncertain ? 0.7 : probability(q, s, d)));
     }
   }
   const ranked = [...matches].sort((a, b) => b[1] - a[1]);
@@ -173,9 +196,9 @@ for (const [id, key] of spellings.entries()) {
 const neighbors = (a: number | undefined, b: number | undefined) =>
   a === undefined || b === undefined ? 0 : pairs[a + "." + b] ?? 0;
 // Common metathesis in layihə and its inflected forms.
-const proseKey = (s: string) => latin(fold(s)).replace(/^lahiye/u, "layihe");
+const proseKey = (s: string) => latin(fold(s)).replace(/^lahiye/u, "layihe").replace(/^qayime/u, "qaime");
 const wordId = (s: string) => exact.get(proseKey(s))?.[0];
-const short = new Set(["aldı", "belə", "baş", "işə", "ədəd", "daş", "yük", "mən", "sən", "üç", "dörd", "beş", "altı", "başa", "saat", "gəlir", "gələ", "geri", "yola", "hər",
+const short = new Set(["qəbz", "aldı", "belə", "baş", "işə", "ədəd", "daş", "yük", "mən", "sən", "üç", "dörd", "beş", "altı", "başa", "saat", "gəlir", "gələ", "geri", "yola", "hər",
   "üçün", "yük", "işçi", "üzrə", "görə", "çıxdı", "gün", "yox", "çox", "səhv", "neçə", "iş", "hələ", "gəldi", "çəki"]);
 const ordinary = new Set(["bu", "bir", "iki", "üç", "dörd", "beş", "altı", "yük", "gün", "oldu", "olub", "edib",
   "etdi", "ver", "iş", "işə", "isə", "yol", "qeyd", "saat", "çox", "yox", "yeni", "sən", "mən", "var", "ki", "üçün"]);
@@ -346,7 +369,7 @@ function separateWords(line: string) {
 
 const emptyCatalog: readonly SearchEntry[] = [];
 function prose(line: string, catalog = emptyCatalog, start = true) {
-  const tokens = separateWords(line).match(/\S+/gu);
+  const tokens = russianNote(separateWords(line), start).match(/\S+/gu);
   if (!tokens) return line;
   const ids = tokens.map(x => wordId(x.replace(/^\p{P}+|\p{P}+$/gu, "")));
   const output: string[] = [];

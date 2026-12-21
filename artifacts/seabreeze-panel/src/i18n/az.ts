@@ -103,6 +103,7 @@ export const az = {
   "nav.onSite": "Ərazidəki maşınlar",
   "nav.corrections": "Düzəliş sorğuları",
   "nav.vehicles": "Maşınlar və sürücülər",
+  "nav.writing": "Süni intellekt",
   "nav.catalogs": "Soraqçalar",
   "nav.journal": "Fəaliyyət jurnalı",
   "nav.imports": "Arxiv / Excel idxalı",

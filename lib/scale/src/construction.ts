@@ -32,7 +32,7 @@ export const CONSTRUCTION_PROJECTS: readonly string[] = [
   "Villa 39",
   "White Residence",
   "White Residence (yeni şambo)",
-  "CaspiMayr",
+  "Caspian Mayr",
   "Market və çörək sexi (Polo Rezidense)",
   "Orlov hamamı",
   "Villa 92",
@@ -75,7 +75,9 @@ export const CONSTRUCTION_PROJECTS: readonly string[] = [
 ];
 
 export type ConstructionWeights = { scaleKg: number; documentKg: number };
-export type ConstructionFigures = ConstructionWeights & { entries: number; exits: number; onSite: number };
+// A record may have only an exit or just its imported accounting date.
+// The count of records therefore differs from both entry and exit counts.
+export type ConstructionFigures = ConstructionWeights & { records: number; entries: number; exits: number; onSite: number };
 
 /** One aggregate per project, operation and distinct set of goods.
  * Matching multiple materials on a single ticket must count it only once.

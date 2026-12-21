@@ -14,8 +14,10 @@ export function constructionRole({ role }: { role: string }) {
 // One hash-join key per spelling keeps old tickets and linked aliases in
 // the same group without rewriting the audit history or duplicating weights.
 const labels = JSON.stringify(Object.fromEntries(constructionNumbers));
+// Non-breaking spaces pasted from Excel may not be POSIX whitespace in
+// PostgreSQL's locale. Fold those as well as ordinary spaces and tabs.
 const projectKey = sql`lower(translate(btrim(regexp_replace(coalesce(nullif(btrim(${p.name}), ''), ${r.projectName}),
-  '[[:space:]]+', ' ', 'g')), 'İIıƏəÇçĞğÖöŞşÜü–—', 'iiieeccggoossuu--') collate "C")`;
+  '[[:space:]\u00a0\u202f]+', ' ', 'g')), 'İIıƏəÇçĞğÖöŞşÜü–—', 'iiieeccggoossuu--') collate "C")`;
 
 export function constructionSummary(role: string, dateFrom: string, dateTo: string) {
   return { key: ["construction", role, dateFrom, dateTo], run: () => runDashboard(constructionQuery(dateFrom, dateTo)) };
@@ -39,7 +41,7 @@ export function constructionQuery(dateFrom: string, dateTo: string) {
     where ${notCancelled} and (${placed} or ${exited} or ${onSiteCondition})`;
   const groups = rawRows<ConstructionGroup>(sql`
     with allocated as (${materialShares(tickets)}), goods as (
-      select ticket, project, operation, entered, exited, onsite, documented,
+      select ticket, project, operation, entered, exited, onsite, documented, in_period,
         coalesce(name, '') as material,
         case when in_period then scale_kg end as scale_kg,
         case when in_period then document_kg end as document_kg,
@@ -64,6 +66,7 @@ export function constructionQuery(dateFrom: string, dateTo: string) {
       from per_unit group by project, operation, labels, material
     ), parts as (
       select project, operation, labels, material,
+        count(*) filter (where in_period) as records,
         count(*) filter (where entered) as entries, count(*) filter (where exited) as exits,
         count(*) filter (where onsite) as onsite, count(*) filter (where documented) as documents,
         coalesce(sum(scale_kg), 0) as whole_scale, coalesce(sum(document_kg), 0) as whole_document,
@@ -71,7 +74,7 @@ export function constructionQuery(dateFrom: string, dateTo: string) {
         coalesce(sum(doc_share), 0) as part_document
       from loads group by project, operation, labels, material
     )
-    select project, operation, max(entries)::int as entries, max(exits)::int as exits,
+    select project, operation, max(records)::int as records, max(entries)::int as entries, max(exits)::int as exits,
       max(onsite)::int as "onSite", max(documents)::int as documents, max(whole_scale)::float as "scaleKg", max(whole_document)::float as "documentKg",
       json_agg(json_build_object('name', material, 'scaleKg', part_scale, 'documentKg', part_document,
         'quantities', coalesce(quantities, '{}'::json))

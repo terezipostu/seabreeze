@@ -1,3 +1,4 @@
+import { verifyPostTarget, preparePostImport } from "../lib/imports/post-job";
 /**
  * «Tarixi Excel idxalı» — the workbooks of the bookkeeping kept before the
  * system: upload, the settings of every sheet, the trial of those settings,
@@ -141,6 +142,24 @@ router.get("/imports", run, async (req, res): Promise<void> => {
   const department = departmentOf(req, res, query.data.department);
   if (!department) return;
   res.json(ListImportsResponse.parse(await serializeSessions(await listSessions(department))));
+});
+
+let postBusy = false;
+router.post("/imports/verified-register", requirePermission("imports.run"), async (_req,_res,next) => {
+  await verifyPostTarget();
+  if (postBusy) throw new HttpError(409,"Hesabat hazırda emal olunur");
+  next();
+}, upload.single("file"), async (req,res):Promise<void> => {
+  const file = uploadedFile(req, res);
+  if (!file) return;
+  if (postBusy) throw new HttpError(409,"Hesabat hazırda emal olunur");
+  postBusy = true;
+  try {
+    const job = await preparePostImport(file.buffer,file.fileName,req.user!);
+    await logFromRequest(req, {action:"import.upload", entityType:"import",entityId:job.id,summary:"Sınaq — təsdiqlənmiş tərəzi hesabatı"});
+    res.status(202).json({ id:job.id, status: job.status });
+  } catch (err) { sendError(res,err); }
+  finally { postBusy=false; }
 });
 
 router.post("/imports", run, upload.single("file"), async (req, res): Promise<void> => {

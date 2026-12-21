@@ -10,10 +10,11 @@
  * session, so a tab only sends while it is certain that the user it shows is
  * the one signed in (`session-gate.ts`).
  */
+import { DraftChanged, makeKey, type DraftSlot } from "./scale-drafts";
 import { affected } from "../live-updates";
 import { onlineManager, type QueryClient } from "@tanstack/react-query";
 import {
-  getGetMeQueryKey, requestReceiptRange, submitOfflineOperation,
+  getGetMeQueryKey, getRecord, requestReceiptRange, submitOfflineOperation,
   type AuthSession, type OfflineOperation, type RecordExit, type RecordInput, type RecordDetail,
 } from "@workspace/api-client-react";
 import { t } from "@/i18n";
@@ -70,12 +71,6 @@ const WRONG_ACCOUNT = "wrong_account";
 
 /** What these requests answer changes whenever an operation reaches the server (each also stands for the requests under it). */
 const TOUCHED = ["/api/companies", "/api/projects", "/api/products", "/api/drivers", "/api/vehicles"];
-
-function makeKey(): string {
-  if (typeof crypto.randomUUID === "function") return crypto.randomUUID();
-  const bytes = crypto.getRandomValues(new Uint8Array(16));
-  return Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
-}
 
 /** The tab has the indicator's port (open or not) — as opposed to a browser without Web Serial or without a port. */
 function linkHasPort(): boolean {
@@ -345,11 +340,25 @@ class OfflineRuntime {
     return run;
   }
 
+  // A waiting ticket is not a success. Announce only the transition to
+  // applied in the sending tab, and only to the signed-in scale operator.
+  private async confirmedLater(entry: OfflineOp, id: number) {
+    const mine = () => this.gate.sender()?.id === entry.userId
+      && this.qc?.getQueryData<AuthSession>(getGetMeQueryKey())?.user.role === "op_1c";
+    if (!mine() || !entry.record) return;
+    const [{ scaleSaved }, detail] = await Promise.all([
+      import("../scale-success"),
+      timed(SEND_TIMEOUT_MS, signal => getRecord(id, { signal })).catch(() => null),
+    ]);
+    if (mine()) scaleSaved(entry.record.plateNumber, detail?.operatorNo ?? id);
+  }
+
   private deps(): (SyncDeps & { storage: OfflineStorage; user: SessionUser; halted: () => boolean }) | null {
     const user = this.gate.shown();
     if (!this.storage || !user || !this.deviceKey) return null;
     return {
       storage: this.storage, user, deviceKey: this.deviceKey, send: this.send, now: () => new Date(),
+      appliedEntry: (entry, id) => { void this.confirmedLater(entry, id).catch(() => {}); },
       // Checked before every operation: a pass that is under way stops the moment the session comes into doubt.
       halted: () => this.gate.sender()?.id !== user.id,
     };
@@ -457,18 +466,19 @@ class OfflineRuntime {
   }
 
   /** A new weighbridge record: kept here with its receipt number first, then sent. */
-  async createRecord(record: RecordInput): Promise<ActionResult> {
+  async createRecord(record: RecordInput, draft?: DraftSlot): Promise<ActionResult> {
     const d = this.deps();
     if (!d) return { kind: "unavailable" };
     let op: OfflineOp | null;
     try {
-      const add = () => addRecordOp(d.storage, { user: d.user, record, at: new Date(), makeKey });
+      const add = () => addRecordOp(d.storage, { user: d.user, record, at: new Date(), makeKey, draft });
       op = await add();
       if (!op && net.isOnline()) {
         await this.ensureNumbers();
         op = await add();
       }
-    } catch {
+    } catch (e) {
+      if (e instanceof DraftChanged) return { kind: "already" };
       return { kind: "unavailable" };
     }
     if (!op) return { kind: "noNumbers" };
@@ -540,7 +550,13 @@ class OfflineRuntime {
           }
 
           // Something made earlier still waits: everything goes in order, and a broken rule is kept for Admin.
-          const done = await syncPass(d.storage, { ...d, userId: d.user.id });
+          const done = await syncPass(d.storage, {
+            ...d, userId: d.user.id,
+            appliedEntry: (entry, id) => {
+              // The current form already handles this operation's result.
+              if (entry.clientKey !== op.clientKey) d.appliedEntry?.(entry, id);
+            },
+          });
           if (done.stopped === "auth") this.sessionOver();
           if (done.stopped === "account") void this.sessionInDoubt();
           if (done.answered > 0) this.serverChanged();

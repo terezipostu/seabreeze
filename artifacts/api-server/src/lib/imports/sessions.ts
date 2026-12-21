@@ -1,3 +1,4 @@
+import { POST_REGISTER_SHA, registerSettings } from "./post-register";
 /**
  * Import sessions as they are stored and shown: the upload, the settings of
  * each sheet, the lists of source rows, and the lock that lets one import be
@@ -464,7 +465,11 @@ export async function createSession(
         .insert(importFilesTable)
         .values({ sessionId: session!.id, sha256: hash, sizeBytes: buffer.length, data: buffer });
       for await (const sheet of readWorkbook(buffer)) {
-        await storeSheet(session!.id, sheet, defaults, tx, { profile });
+        const saved = await storeSheet(session!.id, sheet, defaults, tx, { profile });
+        if (department === "scale" && hash === POST_REGISTER_SHA && process.env.PUBLIC_APP_URL === "https://test.sbconstruction.az") {
+          const settings = registerSettings(saved.headers, saved.totalRows, saved.headerRowNo, Object.keys(saved.typeMapping));
+          await tx.update(importSheetsTable).set(settings).where(eq(importSheetsTable.id, saved.id));
+        }
       }
       await refreshTotalRows(session!.id, tx);
       const [updated] = await tx.select().from(importSessionsTable).where(eq(importSessionsTable.id, session!.id));

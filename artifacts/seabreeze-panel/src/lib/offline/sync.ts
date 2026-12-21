@@ -42,6 +42,8 @@ export type SyncDeps = {
   now: () => Date;
   /** Asked before every operation of a pass: true — this tab no longer knows who is signed in, so nothing more is sent. */
   halted?: () => boolean;
+  /** A queued entry was accepted. Immediate saves are acknowledged by the form. */
+  appliedEntry?: (entry: OfflineOp, recordId: number) => void;
 };
 
 export function toWire(op: OfflineOp, deviceKey: string, onConflict: "reject" | "store"): OfflineOperation {
@@ -122,6 +124,9 @@ export async function syncPass(s: OfflineStorage, d: SyncDeps & { userId: number
     }
     const next = await recordResult(s, op.clientKey, out.result, d.now());
     if (next) stateOf.set(op.clientKey, next.state);
+    if (next?.kind === "record" && next.state === "applied" && next.serverRecordId != null && !d.halted?.()) {
+      d.appliedEntry?.(next, next.serverRecordId);
+    }
     answered++;
   }
   return { answered, stopped: null };

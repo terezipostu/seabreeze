@@ -140,14 +140,16 @@ describe("BUG-013: names and notes have a length limit", () => {
   });
 });
 
-describe("BUG-014: a time in the year 2999 or before 2000 is refused", () => {
+describe("BUG-014: future dates are refused; only admins can create historical records before 2000", () => {
   test("entry and exit time of a new record; yesterday and tomorrow stay", async () => {
     const far = await call("POST", "/api/records", { as: "admin", body: invoice({ entryAt: "2999-01-01T08:00:00Z" }) });
     assert.equal(far.status, 400);
     assert.match(far.json.error, /^Giriş vaxtı gələcəkdə ola bilməz$/);
     const old = await call("POST", "/api/records", { as: "admin", body: invoice({ entryAt: "1970-01-01T08:00:00Z" }) });
-    assert.equal(old.status, 400);
-    assert.match(old.json.error, /^Giriş vaxtı düzgün deyil$/);
+    assert.equal(old.status, 201);
+    assert.equal(new Date(old.json.entryAt).toISOString(), "1970-01-01T08:00:00.000Z");
+    const invalid = await call("POST", "/api/records", { as: "admin", body: invoice({ entryAt: "2021-02-29T08:00:00Z" }) });
+    assert.equal(invalid.status, 400);
     const exit = await call("POST", "/api/records", { as: "admin", body: invoice({ direction: "out", entryAt: undefined, exitAt: "2999-01-01T08:00:00Z" }) });
     assert.equal(exit.status, 400);
     assert.match(exit.json.error, /Çıxış vaxtı gələcəkdə ola bilməz/);

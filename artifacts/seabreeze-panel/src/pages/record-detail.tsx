@@ -6,7 +6,7 @@ import { refreshScale } from "@/lib/live-updates";
 import { useEffect, useRef, useState } from "react";
 import { Link, useLocation, useParams, useSearch } from "wouter";
 import { useQueryClient } from "@tanstack/react-query";
-import { ArrowLeft, Ban, CheckCircle2, LogOut as ExitIcon, MessageSquarePlus, Pencil, Plus, Printer, RotateCcw, Trash2, Truck, X } from "lucide-react";
+import { ArrowLeft, Ban, CheckCircle2, Download, LogOut as ExitIcon, MessageSquarePlus, Pencil, Plus, Printer, RotateCcw, Trash2, Truck, X } from "lucide-react";
 import {
   useCancelRecord, useCreateCorrectionRequest, useDeleteRecord, useRestoreRecord, useSelectFinalWeights, useUpdateRecord,
   type RecordDetail, type RecordUpdate, type Direction, type ScaleReading, type TripRecord,
@@ -18,9 +18,9 @@ import { ticketMass } from "@workspace/scale";
 import { apiBase, apiErrorMessage, apiStatus, elapsed, fmtD, fmtDT, fmtKg, fmtNum, fromLocalInput, recordDisplayNo, toLocalInput } from "@/lib/format";
 import { applyNameCapitals } from "@/lib/person-name";
 import { validAmount, emptyEditLine, linesPayload, toEditLines, type EditLine } from "@/lib/record-lines";
-import { t, tk } from "@/i18n";
+import { getLang, t, tk } from "@/i18n";
 import { cn } from "@/lib/utils";
-import { Btn, EmptyState, ErrorState, Field, FormError, Input, KV, LinkBtn, Modal, ModalFooter, Page, Pill, Section, SkeletonBlock } from "@/components/sb/ui";
+import { Btn, btnClass, EmptyState, ErrorState, Field, FormError, Input, KV, LinkBtn, Modal, ModalFooter, Page, Pill, Section, SkeletonBlock } from "@/components/sb/ui";
 import { DirectionTag, StatusBadge } from "@/components/sb/records";
 import { ExitDialog } from "@/components/sb/exit-dialog";
 import { ProfileName } from "@/components/sb/profile";
@@ -77,6 +77,9 @@ export default function RecordDetailPage() {
 
   const r = q.data;
   const displayNo = recordDisplayNo(r, session.user.role);
+  const admin = isSuper || session.user.role === "admin";
+  const eventAt = r.entryAt ?? r.exitAt ?? r.operationDate;
+  const eventDay = toLocalInput(eventAt).slice(0, 10);
   const mass = ticketMass(r, r.lines);
   const fromQuantity = mass.documentKg != null && r.documentWeightKg == null;
   const history = r.history;
@@ -100,6 +103,11 @@ export default function RecordDetailPage() {
       actions={
         <>
           {r.isOnSite && can("records.exit") && !cancelled && <Btn variant="primary" onClick={() => setExitOpen(true)} testId="button-register-exit"><ExitIcon size={13} />{t("detail.registerExit")}</Btn>}
+          {admin && r.id > 0 && (
+            <a className={btnClass()} data-testid="link-record-pdf" href={`${apiBase}/records/${r.id}/pdf`} download>
+              <Download size={13} />{getLang() === "ru" ? "Скачать PDF" : "PDF yüklə"}
+            </a>
+          )}
           {can("records.print") && <LinkBtn href={`/records/${r.id}/receipt`} testId="link-print"><Printer size={13} />{t("detail.print")}</LinkBtn>}
           {can("corrections.create") && !cancelled && <Btn onClick={() => setCorrOpen(true)} testId="button-correction"><MessageSquarePlus size={13} />{t("detail.correction")}</Btn>}
           {can("records.edit") && !cancelled && <Btn onClick={() => setEditOpen(true)} testId="button-edit"><Pencil size={13} />{t("common.edit")}</Btn>}
@@ -120,7 +128,12 @@ export default function RecordDetailPage() {
       {showCreated && (
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[#bedfd2] bg-[#e8f7ef] px-4 py-3 text-[#227856]" data-testid="banner-created">
           <span className="flex items-center gap-2 text-[13.5px] font-semibold"><CheckCircle2 size={16} />{t("new.saved", { id: displayNo })}</span>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            {admin && eventDay && eventDay !== toLocalInput(r.createdAt).slice(0, 10) && (
+              <LinkBtn href={`/records?dateFrom=${eventDay}&dateTo=${eventDay}`} testId="link-created-day">
+                {getLang() === "ru" ? "Записи за" : "Günün qeydləri"} {fmtD(eventAt)}
+              </LinkBtn>
+            )}
             {can("records.print") && <LinkBtn href={`/records/${r.id}/receipt`} testId="link-created-print"><Printer size={13} />{t("detail.print")}</LinkBtn>}
             {canAny("records.create.scale", "records.create.other") && <LinkBtn href={`/records/new?type=${r.operationType}`} variant="primary" testId="link-created-new"><Plus size={13} />{t("nav.newRecord")}</LinkBtn>}
             <button onClick={() => setShowCreated(false)} className="p-1" aria-label={t("common.close")}><X size={14} /></button>

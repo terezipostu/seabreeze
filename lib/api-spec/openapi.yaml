@@ -898,6 +898,7 @@ paths:
       operationId: createRecord
       tags: [records]
       summary: Register a new record (one per trip). Server enforces the per-type required-field matrix and role/type permissions.
+      description: Only administrators can choose a historical event date. Records are listed by entry time or, for outbound documents, exit time in the Baku time zone. The creation timestamp remains the actual time of registration.
       requestBody:
         required: true
         content:
@@ -1030,6 +1031,28 @@ paths:
               schema:
                 type: string
                 format: binary
+  /records/{id}/pdf:
+    get:
+      operationId: getRecordPdf
+      tags: [records]
+      summary: Download two copies of a scale department record per A4 page
+      description: Available to administrators for all record types, including archived and cancelled records.
+      parameters:
+        - $ref: "#/components/parameters/IdPath"
+      responses:
+        "200":
+          description: PDF attachment
+          content:
+            application/pdf:
+              schema: { type: string, format: binary }
+        "400":
+          description: Invalid record identifier
+        "401":
+          description: Sign-in required
+        "403":
+          description: Administrator role required
+        "404":
+          description: Record not found
   /records/{id}:
     get:
       operationId: getRecord

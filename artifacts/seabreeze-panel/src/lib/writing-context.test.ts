@@ -73,7 +73,7 @@ test("combined spoken project names use the active directory and never invent bu
     for (const [input, expected] of [
       ["parkrezidens4", "Park Residence 4"], ["vegarezidens5", "Vega Residence 5"],
       ["vega rezidens5", "Vega Residence 5"], ["biznesdistrikt", "Business District"],
-      ["halfmun kazino", "Royale Casino"], ["parkrezidens6", "parkrezidens6"],
+      ["halfmun kazino", "Halfmoon Casino"], ["parkrezidens6", "parkrezidens6"],
       ["vegarezidens", "vegarezidens"], ["vegarezidens35", "vegarezidens35"],
     ] as const) assert.equal(advise(kind, input, rows).value, expected, kind + " " + input);
   }

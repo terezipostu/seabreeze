@@ -93,6 +93,7 @@ function lookup(rows: readonly SearchEntry[], stem: string, approximate = false)
     if (!key.startsWith(prefix) || key.lastIndexOf(" ") !== split - 1) continue;
     const tail = key.slice(split);
     if (tail.startsWith(end) || tail[0] !== end[0] || tail.at(-1) !== end.at(-1)) continue;
+    if (end.length === tail.length && [...end].sort().join("") !== [...tail].sort().join("")) continue;
     if (distance(end, tail, 1) === 1) matches.push(...list);
   }
   return matches.length ? matches : undefined;

@@ -85,7 +85,7 @@ export function ProjectDialog({ view, rows, filters, period, onChange, onSelect 
   const quantity = fmtQuantities(total.quantities);
   const labels = [t("shift.entries"), t("shift.exits"), t("dash.scaleTon"), t("dash.docTon")];
   const weights = [fmtNum(total.entries), fmtNum(total.exits), fmtTon(total.scaleKg), fmtTon(total.documentKg)];
-  return <Modal open wide title={items[0]!.name} description={`SeaBreeze Construction · № ${view.id} · ${period} · ${t("construction.sum")} ${fmtTon(total.scaleKg + total.documentKg)} ${t("common.ton")} · ${t("construction.docs", { n: fmtNum(total.documents) })}`} onClose={close}>
+  return <Modal open wide title={items[0]!.name} description={`SeaBreeze Construction · № ${view.id} · ${period} · ${t("daily.col.records")} ${fmtNum(total.records)} · ${t("construction.sum")} ${fmtTon(total.scaleKg + total.documentKg)} ${t("common.ton")} · ${t("construction.docs", { n: fmtNum(total.documents) })}`} onClose={close}>
     <div className="max-h-[55dvh] overflow-y-auto">
       <div className="grid grid-cols-2 gap-2 rounded-md bg-[#f3f7fd] p-3 sm:grid-cols-4">
         {labels.map((label, i) => <div key={label}>

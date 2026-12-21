@@ -1,3 +1,4 @@
+import { POST_REGISTER_FLAG, registerType } from "./post-register";
 /**
  * Reading one row of a historical Excel sheet: which column is what, whether
  * the row is an operation at all, and — when it is — the values a record is
@@ -44,7 +45,7 @@ export type SheetSettings = {
 export type RowWarning = { code: string; message: string };
 
 export type ParsedOperation = {
-  operationType: ImportOperationType;
+  operationType: OperationType;
   direction: Direction | null;
   /** The day of the operation, Baku midnight. */
   operationDate: Date;
@@ -731,9 +732,13 @@ function classifyDetail(
   }
 
   // ---- type
-  const resolved = resolveType(plan, typeLabel);
+  const archive = plan.typeMapping[POST_REGISTER_FLAG] === "v1" &&
+    process.env.PUBLIC_APP_URL === "https://test.sbconstruction.az";
+  const resolved = archive ? {type: registerType(typeLabel)} : resolveType(plan, typeLabel);
   if ("code" in resolved) return result("error", resolved.code, resolved.reason);
   const type = resolved.type;
+  if (archive && type === "unassigned") warn("source_type", "Mənbədə növ boşdur və ya dəqiq uyğunluğu yoxdur");
+  if (archive && !plate) warn("source_plate","Mənbədə nəqliyyat vasitəsinin nömrəsi yoxdur");
 
   // ---- day
   if (!day) {
@@ -749,7 +754,15 @@ function classifyDetail(
   const num = (key: string, factor = 1): number | null => {
     const raw = text(key);
     if (raw === null) return null;
+    if (archive && /\d\s*[\n\r]\s*\d/.test(values(key)[0] ?? "")) {
+      warn("source_number", `${targetLabel("detail", key)} — bir neçə dəyər, yoxlayın`);
+      return null;
+    }
     const n = parseNumberCell(raw);
+    if (archive && (n === "bad" || (typeof n === "number" && (!Number.isFinite(n) || n < 0)))) {
+      warn("source_number", `${targetLabel("detail", key)} — mənbədə şübhəli dəyər, yoxlayın`);
+      return null;
+    }
     if (n === "bad") {
       unreadable.push(`${targetLabel("detail", key)}: «${raw}» rəqəm deyil`);
       return null;
@@ -765,11 +778,13 @@ function classifyDetail(
   if ([tareKg, grossKg, sourceNet, documentWeightKg].some((v) => v !== null && v < 0))
     return result("error", "weight_negative", REASON_LABELS["weight_negative"]!);
   if (quantity !== null && quantity < 0) return result("error", "quantity_negative", REASON_LABELS["quantity_negative"]!);
-  if (type === "scale" && tareKg === null && grossKg === null && sourceNet === null)
-    return result("error", "scale_no_weight", REASON_LABELS["scale_no_weight"]!);
+  if (type === "scale" && tareKg === null && grossKg === null && sourceNet === null) {
+    if (!archive) return result("error", "scale_no_weight", REASON_LABELS["scale_no_weight"]!);
+    warn("scale_no_weight", REASON_LABELS["scale_no_weight"]!);
+  }
 
   let netKg = sourceNet;
-  if (netKg === null && type === "scale" && tareKg !== null && grossKg !== null) {
+  if (!archive && netKg === null && type === "scale" && tareKg !== null && grossKg !== null) {
     netKg = Math.round((grossKg - tareKg) * 1000) / 1000;
     if (netKg < 0) return result("error", "weight_negative", "Brutto Taradan kiçikdir");
     warn("netto_computed", WARNING_LABELS["netto_computed"]!);
@@ -805,7 +820,7 @@ function classifyDetail(
   if (!productName && (quantity !== null || unitText)) warn("quantity_without_product", WARNING_LABELS["quantity_without_product"]!);
 
   const registrar = text("registrarName");
-  const noteText = text("note", "; ");
+  const noteText = [text("note", "; "),archive && typeLabel && type === "unassigned" ? "Növ: " + typeLabel : null].filter(Boolean).join("; ") || null;
   const op: ParsedOperation = {
     operationType: type,
     direction,
@@ -829,7 +844,7 @@ function classifyDetail(
     tareKg,
     grossKg,
     netKg,
-    documentWeightKg,
+    documentWeightKg: archive && type === "scale_receipt" ? sourceNet : documentWeightKg,
     receivedBy: text("receivedBy"),
     note: registrar ? `${REGISTRAR_NOTE_PREFIX}${registrar}${noteText ? `; ${noteText}` : ""}` : noteText,
   };

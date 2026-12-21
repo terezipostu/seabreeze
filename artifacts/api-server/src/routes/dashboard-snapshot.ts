@@ -24,7 +24,7 @@ import { onSiteQuery } from "./records";
 import { matchReviewCountQuery } from "../lib/hauling/operations/reviews";
 import { recordDetailQuery } from "../lib/record-detail";
 import { recordScope } from "../lib/records";
-import { hasPermission, ROLE_PERMISSIONS, visibleOperationTypes } from "../lib/permissions";
+import { FLEET_LOOKUP, hasPermission, ROLE_PERMISSIONS, visibleOperationTypes } from "../lib/permissions";
 import { localize } from "../lib/i18n/response";
 
 function sessionRecordScope() {
@@ -118,7 +118,7 @@ export function dashboardSnapshot(req: Request, sid: string): SessionRead | Sess
     case "/api/vehicles":
     case "/api/drivers": {
       const query = req.path === "/api/vehicles" ? vehiclesQuery(req.query) : driversQuery(req.query);
-      return query && { permissions: ["vehicles.view"], query };
+      return query && { permissions: req.path === "/api/drivers" ? FLEET_LOOKUP : ["vehicles.view"], query };
     }
     case "/api/companies":
     case "/api/projects":

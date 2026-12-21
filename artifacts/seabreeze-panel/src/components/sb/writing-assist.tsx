@@ -4,10 +4,17 @@ import { ToastAction } from "@/components/ui/toast";
 import { toast } from "@/hooks/use-toast";
 import { t } from "@/i18n";
 import type { SearchEntry } from "@/lib/registration-template-search";
-import { advise, liveCorrection, type WritingKind } from "@/lib/writing";
+import { advise, liveCorrection, settledLabel, type WritingKind } from "@/lib/writing";
+import { correctionEvent, WritingSession, type WritingSource } from "@/lib/writing/hybrid";
+import { customFetch } from "@workspace/api-client-react";
 
 type Field = HTMLInputElement | HTMLTextAreaElement;
-type Correction = { kind: WritingKind; original: string; replacement: string; caret: number; dismiss?: () => void };
+let session: WritingSession | undefined;
+type Correction = { kind: WritingKind; source: WritingSource; entryId?: number; original: string; replacement: string; caret: number; dismiss?: () => void };
+// Each real edit invalidates asynchronous replies, even if the new value
+// happens to be the same string as a previous edit.
+const edits = new WeakMap<Field, number>();
+const correcting = new WeakSet<Field>();
 const dirty = new WeakSet<Field>();
 const composing = new WeakSet<Field>();
 const last = new WeakMap<Field, Correction>();
@@ -22,7 +29,7 @@ function cancel(node: Field) {
 }
 
 function editable(node: Field) {
-  return node.isConnected && !node.disabled && !node.readOnly && !composing.has(node) &&
+  return node.isConnected && !node.closest("[data-writing-skip]") && !node.disabled && !node.readOnly && !composing.has(node) &&
     (node.type === "text" || node.type === "search" || node.type === "textarea") && !["decimal", "numeric", "tel"].includes(node.inputMode);
 }
 
@@ -50,6 +57,7 @@ function undo(node: Field, change: Correction) {
   undone.set(node, { kind: change.kind, prefix: change.original.trimEnd() });
   dirty.delete(node);
   change.dismiss?.();
+  session?.track(correctionEvent(change.kind, change.original, change.replacement, change.source, "undo", change.entryId));
   return true;
 }
 
@@ -83,12 +91,14 @@ function controller(kind: WritingKind, catalog: readonly SearchEntry[] | undefin
     undone.delete(node);
     return;
   };
-  const apply = (node: Field, value: string, caret: number, live: boolean) => {
-    const change: Correction = { kind, original: node.value, replacement: value, caret: node.selectionStart ?? node.value.length };
+  const apply = (node: Field, value: string, caret: number, live: boolean, source: WritingSource = "local", confirmed = false, entryId?: number) => {
+    const change: Correction = { kind, source, entryId, original: node.value, replacement: value, caret: node.selectionStart ?? node.value.length };
     if (!replace(node, value, caret)) return;
+    last.get(node)?.dismiss?.();
     last.set(node, change);
     // Avoid a toast for every word or search query. Ctrl+Z works immediately.
     if (search) return;
+    session?.track(correctionEvent(kind, change.original, change.replacement, source, confirmed ? "accept" : "apply", entryId));
     if (live) timers.set(node, setTimeout(() => notify(node, kind, change), 400));
     else notify(node, kind, change);
   };
@@ -106,6 +116,10 @@ function controller(kind: WritingKind, catalog: readonly SearchEntry[] | undefin
       if (!editable(node) || !dirty.has(node) || node.ownerDocument.activeElement !== node ||
           !matches(node) || node.value !== raw || node.selectionStart !== caret ||
           node.selectionEnd !== caret || node.getAttribute("aria-activedescendant")) return;
+      if (correcting.has(node)) return;
+      // Do not let a fuzzy live correction consume an exact administrator
+      // alias before its blur/Enter handler can apply the approved spelling.
+      if (!search && session?.lookup(kind, raw)) return;
       const edit = liveCorrection(kind, raw, caret, catalog, keep(node));
       if (edit) apply(node, edit.value, edit.caret, true);
     }, search ? 140 : boundary ? 35 : 280));
@@ -114,31 +128,71 @@ function controller(kind: WritingKind, catalog: readonly SearchEntry[] | undefin
   const finish = (node: Field) => {
     cancel(node);
     if (!editable(node) || !matches(node) || !dirty.delete(node)) return;
+    // An operator manually editing a proposed replacement takes precedence.
+    if (correcting.delete(node)) return;
     const original = node.value;
-    const { value, suggestions } = advise(kind, original, catalog, keep(node));
-    if (suggestions.length && !search) {
+    const kept = keep(node);
+    const change = last.get(node);
+    const exact = search || kept || change ? undefined : session?.lookup(kind, original);
+    const { value, suggestions } = exact ?? advise(kind, original, catalog, kept);
+    if (value !== original && !suggestions.length) {
+      apply(node, value, value.length, false, exact ? "learned" : "local", false, exact?.entryId);
+      return;
+    }
+    if (search || kept || !original.trim()) return;
+    if (change && change.replacement === original) {
+      notify(node, kind, change);
+      return;
+    }
+
+    const stamp = edits.get(node);
+    const owner = session;
+    const revision = owner?.version;
+    const fresh = () => edits.get(node) === stamp && node.value === original && !dirty.has(node) &&
+      editable(node) && matches(node) && session === owner && owner?.version === revision;
+    const offer = (choices: string[], source: WritingSource) => {
+      if (!choices.length || !fresh()) return;
       const message = toast({
         ...notice,
         title: t("writing.choose"),
+        duration: 8000,
         description: <div className="mt-1 flex flex-wrap gap-2">
-          {suggestions.map(s => <button key={s} type="button" className="rounded bg-[#edf4ff] px-2 py-1 text-left text-[#1456ac]"
+          {choices.slice(0, 3).map(s => <button key={s} type="button" className="rounded bg-[#edf4ff] px-2 py-1 text-left text-[#1456ac]"
+            data-testid="writing-choice" data-source={source}
             onMouseDown={e => e.preventDefault()} onClick={() => {
-              if (node.value === original && !dirty.has(node) && matches(node)) replace(node, s);
+              if (fresh()) apply(node, s, s.length, false, source, true);
               message.dismiss();
             }}>{s}</button>)}
         </div>,
       });
-    } else if (original !== value) {
-      apply(node, value, value.length, false);
-    } else {
-      const change = last.get(node);
-      if (!search && change) notify(node, kind, change);
-    }
+    };
+    if (exact) return offer(exact.suggestions, "learned");
+    if (suggestions.length) return offer(suggestions, "local");
+    if (!owner || settledLabel(kind, original, catalog)) return;
+    const learned = owner.lookup(kind, original, true);
+    if (learned) return offer(learned.suggestions, "learned");
+    // Deferring this work until blur/Enter keeps keystrokes, save, and offline
+    // operations independent from the network. External advice is opt-in only.
+    void owner.suggest(kind, original)?.then(reply => {
+      if (reply) offer(reply.suggestions, reply.source);
+    });
   };
   return {
+    focus(node: Field) {
+      // React can reuse a field for the next registration after resetting the
+      // form without an input event. A manual override belongs to one edit.
+      const change = last.get(node);
+      if (change && node.value !== change.replacement) {
+        change.dismiss?.();
+        last.delete(node);
+        correcting.delete(node);
+      }
+      if (undone.has(node)) keep(node);
+    },
     input(node: Field, input: InputEvent) {
       if (replacing.has(node)) return;
       cancel(node);
+      edits.set(node, (edits.get(node) ?? 0) + 1);
       // Clear an opt-out as soon as the user changes the restored text,
       // even when the next edit arrives before the debounce timer.
       if (undone.has(node)) keep(node);
@@ -150,6 +204,10 @@ function controller(kind: WritingKind, catalog: readonly SearchEntry[] | undefin
         change.caret++;
         return;
       }
+      if (change && !search && kind !== "text" && !node.value.startsWith(change.replacement + " ")) {
+        correcting.add(node);
+      }
+      if (!node.value) correcting.delete(node);
       change?.dismiss?.();
       last.delete(node);
       dirty.add(node);
@@ -197,6 +255,7 @@ export function writing(kind?: WritingKind, catalog?: readonly SearchEntry[], se
     "data-writing": kind,
     autoCorrect: "off",
     spellCheck: kind === "text",
+    onFocusCapture: (e: FocusEvent<Field>) => actions.focus(e.currentTarget),
     onInput: (e: FormEvent<Field>) => actions.input(e.currentTarget, e.nativeEvent as InputEvent),
     onCompositionStart: (e: FormEvent<Field>) => actions.compositionStart(e.currentTarget),
     onCompositionEnd: (e: FormEvent<Field>) => actions.compositionEnd(e.currentTarget),
@@ -208,7 +267,32 @@ export function writing(kind?: WritingKind, catalog?: readonly SearchEntry[], se
 /** Cover unmarked fields, including lazy routes, portal dialogs and new
  * controls. No field scanning, no listeners on login, no text collection.
  * Explicit fields keep their current catalogue and run exactly once. */
-export function usePanelWriting() {
+export function usePanelWriting(user?: { id: number; role: string }) {
+  useEffect(() => {
+    // Public bot links and users outside the pilot retain the local editor.
+    if (!user || !["op_excel", "op_1c", "admin", "super_admin"].includes(user.role)) return;
+    const current = new WritingSession((path, signal, data) =>
+      customFetch(path, { signal, responseType: "json", cache: "no-store", ...(data === undefined ? {} : {
+        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(data),
+      }) }), () => navigator.onLine);
+    session = current;
+    const refresh = () => { if (!document.hidden) void current.refresh(); };
+    const visible = () => { if (document.hidden) current.flush(); else refresh(); };
+    const initial = window.setTimeout(refresh, 250);
+    const interval = window.setInterval(refresh, 120_000);
+    window.addEventListener("online", refresh);
+    window.addEventListener("sb-writing-refresh", refresh);
+    document.addEventListener("visibilitychange", visible);
+    return () => {
+      clearTimeout(initial);
+      clearInterval(interval);
+      window.removeEventListener("online", refresh);
+      window.removeEventListener("sb-writing-refresh", refresh);
+      document.removeEventListener("visibilitychange", visible);
+      if (session === current) session = undefined;
+      current.close();
+    };
+  }, [user?.id, user?.role]);
   useEffect(() => {
     const handlers = {
       query: controller("query", undefined, true, true),
@@ -221,6 +305,7 @@ export function usePanelWriting() {
       if (!kind || node.disabled || node.readOnly) return;
       const actions = handlers[kind];
       switch (event.type) {
+        case "focusin": actions.focus(node); break;
         case "input": actions.input(node, event as InputEvent); break;
         case "compositionstart": actions.compositionStart(node); break;
         case "compositionend": actions.compositionEnd(node); break;
@@ -228,7 +313,7 @@ export function usePanelWriting() {
         case "focusout": actions.blur(node); break;
       }
     };
-    const events = ["input", "compositionstart", "compositionend", "keydown", "focusout"];
+    const events = ["focusin", "input", "compositionstart", "compositionend", "keydown", "focusout"];
     for (const name of events) document.addEventListener(name, handle, true);
     return () => { for (const name of events) document.removeEventListener(name, handle, true); };
   }, []);

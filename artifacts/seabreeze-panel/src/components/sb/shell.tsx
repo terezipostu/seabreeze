@@ -4,7 +4,7 @@ import { liveInterval } from "@/lib/live-updates";
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import { Link, useLocation } from "wouter";
 import {
-  LayoutGrid, Plus, List, Truck, CheckCheck, Users, BookOpen, ScrollText, FileUp, UserCog, Settings, Menu, X, Scale, Hourglass, BarChart3, CalendarDays,
+  Sparkles, LayoutGrid, Plus, List, Truck, CheckCheck, Users, BookOpen, ScrollText, FileUp, UserCog, Settings, Menu, X, Scale, Hourglass, BarChart3, CalendarDays,
   MonitorSmartphone, Megaphone, MessageSquareText, Phone, Receipt, PenLine,
 } from "lucide-react";
 import { customFetch, getListOnSiteVehiclesQueryKey, useListOnSiteVehicles } from "@workspace/api-client-react";
@@ -111,6 +111,7 @@ export function Shell({ children }: { children: ReactNode }) {
     { href: "/catalogs", label: "nav.catalogs", icon: BookOpen, show: can("catalogs.view") },
   ];
   const admin: NavItem[] = [
+    { href: "/writing-admin", label: "nav.writing", icon: Sparkles, show: session.user.role === "admin" || session.user.role === "super_admin" },
     { href: "/journal", label: "nav.journal", icon: ScrollText, show: journalOk },
     { href: "/imports", label: "nav.imports", icon: FileUp, show: can("imports.run") },
     { href: "/users", label: "nav.users", icon: UserCog, show: can("users.manage") },

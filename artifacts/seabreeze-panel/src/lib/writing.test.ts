@@ -6,11 +6,11 @@ import { templateIndex } from "./registration-template-search";
 
 const fix = (kind: WritingKind, value: string) => advise(kind, value).value;
 test("project spelling, historical labels and short names resolve to one official spelling", () => {
-  for (const input of ["Kazino", "KAZİNO", "casino", "royal kazino", "Halfmoon Casino", "HALFMOON KAZINO", "RoyalE  casnio"]) {
+  for (const input of ["Kazino", "KAZİNO", "casino", "royal kazino", "RoyalE  casnio"]) {
     assert.equal(fix("project", input), "Royale Casino", input);
   }
   assert.equal(fix("project", "business distrcit"), "Business District");
-  assert.equal(fix("project", "caspian mayer"), "CaspiMayr");
+  assert.equal(fix("project", "caspian mayer"), "Caspian Mayr");
   assert.equal(fix("project", "venetian harbur mall"), "Venetian Harbour Mall");
   assert.equal(fix("project", "agdam rayonu, eyvazxanbeyli"), "Ağdam rayonu, Eyvazxanbəyli");
   assert.equal(fix("project", "park residnce 4"), "Park Residence 4");
@@ -65,7 +65,7 @@ test("correct casing and common spelling across the panel without rewriting code
     assert.equal(fix("text", a), b);
     assert.equal(fix("text", b), b);
   }
-  assert.equal(fix("project", "halfmon casino"), "Royale Casino");
+  assert.equal(fix("project", "halfmon casino"), "Halfmoon Casino");
   assert.equal(fix("project", "kaznio"), "Royale Casino");
   assert.equal(fix("project", "royal casion"), "Royale Casino");
   assert.equal(fix("material", "SEMENT"), "Sement");
@@ -88,7 +88,7 @@ test("leave the operator in control of new, close or conflicting catalogue entri
 
 test("known projects stay distinct and the classifier handles unseen catalogue names", () => {
   for (const name of CONSTRUCTION_PROJECTS) {
-    assert.equal(fix("project", name), name === "Halfmoon Casino" ? "Royale Casino" : name);
+    assert.equal(fix("project", name), name);
   }
   const names = ["Orion Plaza", "Terrace Garden", "Green Star Residence", "Sky Blue Villas", "Sea Star Village",
     "Dəniz Yaşayış Kompleksi", "Qaradağ tikinti sahəsi", "Gəncə Business House", "Təmir emalatxanası",

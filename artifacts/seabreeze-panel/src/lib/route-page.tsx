@@ -1,7 +1,7 @@
 import { useEffect, useState, type ComponentType } from "react";
 import { SkeletonBlock } from "@/components/ui/skeleton";
 import { t } from "@/i18n";
-import { routeResource } from "./route-resource";
+import { routeResource, routeModulePath } from "./route-resource";
 
 const routes = new Map<string, () => Promise<unknown> | undefined>();
 
@@ -43,7 +43,8 @@ export function routePage(load: () => Promise<{ default: ComponentType }>, path?
 }
 
 export function preloadRoute(path: string) {
-  return routes.get(path)?.()?.catch(() => undefined);
+  const key = routeModulePath(path, routes);
+  return key ? routes.get(key)?.()?.catch(() => undefined) : undefined;
 }
 
 /** Warm only a link the user is about to follow. Avoid sweeping across
@@ -52,26 +53,38 @@ export function useRouteIntent() {
   useEffect(() => {
     const base = import.meta.env.BASE_URL.replace(/\/$/, "");
     let timer: number | undefined;
-    const cancel = () => window.clearTimeout(timer);
+    let pending: HTMLElement | undefined;
+    function cancel() {
+      window.clearTimeout(timer);
+      pending = undefined;
+    }
+    function leave(e: PointerEvent) {
+      if (pending && !(e.relatedTarget instanceof Node && pending.contains(e.relatedTarget))) cancel();
+    }
     function intent(event: Event) {
       if (!(event.target instanceof Element)) return;
       const item = event.target.closest<HTMLElement>("a[href], [data-panel-route]");
-      if (!item) return;
+      if (!item || item.hasAttribute("download") || item.getAttribute("target")==="_blank") return;
+      if (event.type === "pointerover" && (item === pending ||
+          (navigator as Navigator & {connection?: {saveData?: boolean}}).connection?.saveData)) return;
       const href = item.getAttribute("href");
       const path = item.dataset.panelRoute ?? (href?.startsWith(base + "/") ? href.slice(base.length).split(/[?#]/)[0] : undefined);
-      if (!path || !routes.has(path)) return;
+      if (!path || !routeModulePath(path, routes)) return;
       cancel();
-      if (event.type === "pointerover") timer = window.setTimeout(() => preloadRoute(path), 45);
+      if (event.type === "pointerover") {
+        pending = item;
+        timer = window.setTimeout(() => {pending=undefined; preloadRoute(path);}, 45);
+      }
       else preloadRoute(path);
     }
     document.addEventListener("pointerover", intent);
-    document.addEventListener("pointerout", cancel);
+    document.addEventListener("pointerout", leave);
     document.addEventListener("pointerdown", intent);
     document.addEventListener("focusin", intent);
     return () => {
       cancel();
       document.removeEventListener("pointerover", intent);
-      document.removeEventListener("pointerout", cancel);
+      document.removeEventListener("pointerout", leave);
       document.removeEventListener("pointerdown", intent);
       document.removeEventListener("focusin", intent);
     };

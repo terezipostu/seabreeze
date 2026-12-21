@@ -1,3 +1,5 @@
+import { recordAdmin } from "../lib/record-admin";
+import { renderRecordPdf } from "../lib/record-pdf";
 import { Router, type IRouter, type Request, type Response } from "express";
 import { and, asc, desc, eq, sql, type SQL } from "drizzle-orm";
 import { db, recordsTable, type User } from "@workspace/db";
@@ -63,7 +65,7 @@ import { streamRecordsXlsx } from "../lib/excel";
 import { loadRecordSource } from "../lib/imports";
 import { getSettings } from "../lib/settings";
 import { OPERATION_TYPE_LABELS } from "../lib/meta";
-import { isValidDateString, bakuDateString, addDays, dateProblem } from "../lib/time";
+import { isRealDate, isValidDateString, bakuDateString, addDays, dateProblem } from "../lib/time";
 import { buildRecordConditions, queryFlag, type RecordFilters } from "../lib/record-filters";
 
 const router: IRouter = Router();
@@ -79,7 +81,7 @@ function sendError(res: Response, err: unknown): boolean {
 function canCreateType(user: User, type: string): boolean {
   if (type === "scale") return can(user, "records.create.scale");
   if (type === "unassigned") return false;
-  if (type === "scale_receipt") return user.role === "op_excel" && can(user, "records.create.other");
+  if (type === "scale_receipt") return (user.role === "op_excel" || recordAdmin(user)) && can(user, "records.create.other");
   return can(user, "records.create.other");
 }
 
@@ -129,6 +131,14 @@ router.post("/records", requirePermission("records.create.scale", "records.creat
   if (!parsed.success) {
     res.status(400).json({ error: "Forma məlumatları düzgün deyil: " + parsed.error.issues.map((i) => i.path.join(".")).join(", ") });
     return;
+  }
+  // JavaScript otherwise normalises e.g. February 30 into March, silently
+  // filing the record on a different day than the one the user entered.
+  for (const value of [req.body.entryAt, req.body.exitAt]) {
+    if (typeof value === "string" && /^\d{4}-\d{2}-\d{2}/.test(value) && !isRealDate(value.slice(0, 10))) {
+      res.status(400).json({ error: "Tarix düzgün deyil" });
+      return;
+    }
   }
   if (!canCreateType(req.user!, parsed.data.operationType)) {
     res.status(403).json({
@@ -229,6 +239,32 @@ router.get(
 );
 
 // ------------------------------------------------------------ detail
+
+// A PDF export does not count as printing, nor can a client supply
+// record details, a file path, or the author reported on this document.
+router.get("/records/:id/pdf", requirePermission("records.view"), async (req, res): Promise<void> => {
+  res.set("Cache-Control", "private, no-store");
+  if (!recordAdmin(req.user!)) {
+    res.status(403).json({ error: "İcazə yoxdur" });
+    return;
+  }
+  const params = GetRecordParams.safeParse(req.params);
+  if (!params.success || params.data.id < 1 || params.data.id > 2147483647) {
+    res.status(400).json({ error: "Yanlış ID" });
+    return;
+  }
+  const record = await serializeRecordById(params.data.id);
+  if (!record || !canSeeRecord(req.user!, record)) {
+    res.status(404).json({ error: "Qeyd tapılmadı" });
+    return;
+  }
+  const output = await renderRecordPdf(record, await getSettings());
+  await logFromRequest(req, {
+    action: "record.pdf", entityType: "record", entityId: record.id, recordId: record.id,
+    summary: `Qeyd №${record.id} PDF kimi yükləndi`,
+  });
+  res.attachment(`SeaBreeze-${record.id}.pdf`).type("application/pdf").send(output);
+});
 
 router.get("/records/:id", requirePermission("records.view"), async (req, res): Promise<void> => {
   const params = GetRecordParams.safeParse(req.params);

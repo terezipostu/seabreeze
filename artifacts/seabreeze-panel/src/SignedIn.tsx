@@ -29,6 +29,7 @@ import DepartmentPicker from '@/pages/departments';
 // Keep the scale tables and dashboard off the login and other departments' startup paths.
 const Home = routePage(() => import('@/pages/home'), '/');
 const Records = routePage(() => import('@/pages/records'), '/records');
+const WritingAdmin = routePage(() => import('@/pages/writing-admin'), '/writing-admin');
 const pageModules = {
   recordNew: () => import('@/pages/record-new'),
   recordDetail: () => import('@/pages/record-detail'),
@@ -58,8 +59,8 @@ const Receipt = routePage(pageModules.receipt, '/records/:id/receipt');
 const OnSite = routePage(pageModules.onSite, '/on-site');
 const Corrections = routePage(pageModules.corrections, '/corrections');
 const Vehicles = routePage(pageModules.vehicles, '/vehicles');
-const VehicleCard = routePage(() => pageModules.vehicles().then((m) => ({ default: m.VehicleCard })));
-const DriverCard = routePage(() => pageModules.vehicles().then((m) => ({ default: m.DriverCard })));
+const VehicleCard = routePage(() => pageModules.vehicles().then((m) => ({ default: m.VehicleCard })), "/vehicles/:id");
+const DriverCard = routePage(() => pageModules.vehicles().then((m) => ({ default: m.DriverCard })), "/drivers/:id");
 const Catalogs = routePage(pageModules.catalogs, '/catalogs');
 const Journal = routePage(pageModules.journal, '/journal');
 const Imports = routePage(pageModules.imports, '/imports');
@@ -67,7 +68,7 @@ const Users = routePage(pageModules.users, '/users');
 const SettingsPage = routePage(pageModules.settings, '/settings');
 const ScaleConnectionPage = routePage(pageModules.scaleConnection, '/scale-connection');
 const Waiting = routePage(pageModules.waiting, '/waiting');
-const WaitingReceipt = routePage(() => pageModules.waiting().then((m) => ({ default: m.WaitingReceipt })));
+const WaitingReceipt = routePage(() => pageModules.waiting().then((m) => ({ default: m.WaitingReceipt })), "/waiting/:key");
 const Reports = routePage(pageModules.reports, '/reports');
 const Daily = routePage(pageModules.daily, '/daily');
 const DeviceRequests = routePage(pageModules.deviceRequests, '/device-requests');
@@ -152,7 +153,7 @@ function Router() {
             <Guard perms={['dashboard.full']}><Reports /></Guard>
           </Route>
           <Route path="/records/new">
-            <Guard perms={['records.create.scale', 'records.create.other']}><RecordNew /></Guard>
+            <Guard perms={['records.create.scale', 'records.create.other']}><RecordNew key={session.user.id} /></Guard>
           </Route>
           <Route path="/records" component={Records} />
           <Route path="/records/:id/receipt">
@@ -182,6 +183,9 @@ function Router() {
           </Route>
           <Route path="/drivers/:id">
             <Guard perms={['vehicles.view']}><DriverCard /></Guard>
+          </Route>
+          <Route path="/writing-admin">
+            {role === "admin" || role === "super_admin" ? <WritingAdmin /> : <Redirect to="/" replace />}
           </Route>
           <Route path="/catalogs">
             <Guard perms={['catalogs.view']}><Catalogs /></Guard>
@@ -287,9 +291,10 @@ function DepartmentGate() {
 }
 
 export default function SignedIn() {
-  usePanelWriting();
+
   // The public entry can render without loading the panel's dialog controls.
-  const { confirmLogout } = useAuth();
+  const { confirmLogout, session } = useAuth();
+  usePanelWriting(session.user);
   return (
     <>
       <AuthenticatedRoutes />

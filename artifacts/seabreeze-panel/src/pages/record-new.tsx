@@ -1,3 +1,6 @@
+import { scaleSaved } from "@/lib/scale-success";
+import { ScaleReminder, askToClear, useScaleDraft } from "@/components/sb/scale-registration";
+import { newSlot, type DraftSlot } from "@/lib/offline/scale-drafts";
 import { useCompanyNames } from "@/lib/writing/scale-companies";
 import { isWritingChange, writing } from "@/components/sb/writing-assist";
 import { operatorFirstReading } from "@workspace/scale";
@@ -21,7 +24,7 @@ import { useToast } from "@/hooks/use-toast";
 import { useAuth } from "@/lib/auth";
 import { OP_TYPES_SELECTABLE, UNITS, useLabels, useMeta } from "@/lib/meta";
 import { apiErrorMessage, fromLocalInput, toLocalInput, fmtKg, recordDisplayNo } from "@/lib/format";
-import { t } from "@/i18n";
+import { getLang, t } from "@/i18n";
 import { cn } from "@/lib/utils";
 import { Btn, EmptyState, ErrorState, Field, FormError, FormGroup, Page, SkeletonBlock } from "@/components/sb/ui";
 import { LiveIndicator, ScaleReadField, UnconfirmedNotice, lastReading, useScaleReady } from "@/components/sb/scale-read";
@@ -72,8 +75,14 @@ const schema = z.object({
 type Values = z.infer<typeof schema>;
 type FieldName = Exclude<keyof Values, "lines">;
 
+const fieldMap: [string, FieldName][] = [
+      ["entryAt", "entryAt"], ["exitAt", "exitAt"], ["plateNumber", "plateNumber"], ["vehicleMake", "vehicleMake"], ["driverName", "driverName"], ["driverPhone", "driverPhone"],
+      ["senderCompany", "senderCompany"], ["receiverCompany", "receiverCompany"], ["project", "project"], ["documentNo", "documentNo"],
+      ["documentWeightKg", "documentWeightKg"], ["receivedBy", "receivedBy"], ["note", "note"],
+    ];
 type SaveAction = "view" | "next" | "print";
-type Draft = { values: Values; readings: TakenReading[]; dispatch: DispatchChoice; source: BotRequest | undefined };
+type SavedFields = { values: Values; readings: TakenReading[]; dispatch: DispatchChoice; sourceId?: number };
+type Draft = SavedFields & { slot: DraftSlot; source?: BotRequest };
 type Recovery =
   | { kind: "previous"; draft: Draft; message: string; duplicate?: number }
   | { kind: "next"; draft: Draft };
@@ -103,6 +112,7 @@ export default function RecordNew() {
   const { can, session } = useAuth();
   const operatorTemplates = session.user.role === "op_1c" || session.user.role === "op_excel";
   const registrationOperator = session.user.role === "op_excel";
+  const adminTime = session.user.role === "admin" || session.user.role === "super_admin";
   const meta = useMeta();
   const L = useLabels();
   const search = useSearch();
@@ -111,13 +121,15 @@ export default function RecordNew() {
   const { toast } = useToast();
 
   const allowed = useMemo(
-    () => OP_TYPES_SELECTABLE.filter(o => o === "scale" ? can("records.create.scale") : o === "scale_receipt" ? registrationOperator && can("records.create.other") : can("records.create.other")),
-    [can, registrationOperator],
+    () => OP_TYPES_SELECTABLE.filter(o => o === "scale" ? can("records.create.scale") : o === "scale_receipt" ? (registrationOperator || adminTime) && can("records.create.other") : can("records.create.other")),
+    [can, registrationOperator, adminTime],
   );
   const params = new URLSearchParams(search);
   const [dispatchStart, setDispatchStart] = useState(() => positiveInt(params.get("dispatch") ?? ""));
   const [requestStart, setRequestStart] = useState(() => dispatchStart ? undefined : positiveInt(params.get("request") ?? ""));
   const [source, setSource] = useState<BotRequest>();
+  const [restoredRequest, setRestoredRequest] = useState<number>();
+  const [slot, setSlot] = useState(() => newSlot(session.user.id));
   const [dispatch, setDispatch] = useState<DispatchChoice>(null);
   const selectedAct = dispatch && "act" in dispatch ? dispatch.act : null;
   const preset = dispatchStart ? (can("records.create.other") ? "release_act" : "scale") : params.get("type");
@@ -178,11 +190,16 @@ export default function RecordNew() {
   // ---------- rules ----------
   const direction = op === "entry_decl" ? "in" : op === "release_act" ? "out" : watch.direction ?? "in";
   const lockRegistrationDate = registrationOperator && op !== "scale";
+  // New documents have one event time. Avoid a hidden default entry timestamp
+  // taking precedence over an administrator's historical exit in reports.
+  const adminDocument = adminTime && op !== "scale";
   const scaleOperator = session.user.role === "op_1c" && op === "scale";
   const firstWeight = op === "scale" ? operatorFirstReading(session.user.role, direction) : null;
   const hideAmounts = scaleOperator || (registrationOperator && op === "scale_receipt");
   const rules = meta.data?.fieldRules?.[op] ?? (op === "scale_receipt" ? meta.data?.fieldRules?.invoice : undefined) ?? {};
   const rule = (k: string) => {
+    if (adminDocument && k === "entryAt") return direction === "out" ? "absent" : "required";
+    if (adminDocument && k === "exitAt") return direction === "out" ? "required" : "absent";
     if (hideAmounts && (k === "quantity" || k === "unit")) return "absent";
     if (scaleOperator && k === "exitAt") return "absent";
     if (operatorTemplates && ["senderCompany", "receiverCompany", "project"].includes(k)) return "optional";
@@ -227,10 +244,26 @@ export default function RecordNew() {
       form.setValue(inactive, "");
       return;
     }
+    if (adminTime && op === "scale" && !form.getValues("entryAt") && form.getValues("exitAt")) {
+      form.setValue("entryAt", form.getValues("exitAt"));
+      form.setValue("exitAt", "");
+      form.clearErrors("exitAt");
+      return;
+    }
+    if (adminDocument) {
+      const atExit = direction === "out";
+      const active = atExit ? "exitAt" : "entryAt";
+      const inactive = atExit ? "entryAt" : "exitAt";
+      const value = form.getValues(active) || form.getValues(inactive) || toLocalInput(new Date());
+      form.setValue(active, value);
+      form.setValue(inactive, "");
+      form.clearErrors(inactive);
+      return;
+    }
     if (direction === "out" && op !== "scale") {
       if (!form.getValues("exitAt")) form.setValue("exitAt", toLocalInput(new Date()));
     } else if (!form.getValues("entryAt")) form.setValue("entryAt", toLocalInput(new Date()));
-  }, [direction, op, form, lockRegistrationDate, registrationDate]);
+  }, [direction, op, form, lockRegistrationDate, registrationDate, adminDocument, adminTime]);
 
   // ---------- plate lookup ----------
   const [lookupPlate, setLookupPlate] = useState("");
@@ -270,8 +303,9 @@ export default function RecordNew() {
 
   // A specific request must never pick up another act for the same truck.
   const cargoId = dispatchStart ?? selectedAct?.cargoId;
-  const reference = useRegistrationReference(requestStart, cargoId, online);
-  const dispatchPlate = !source && !requestStart && direction === "out" && can("cargo.view") ? typedPlate : "";
+  const reference = useRegistrationReference(requestStart ?? restoredRequest, cargoId, online);
+  const sourceId = source?.id ?? restoredRequest;
+  const dispatchPlate = !sourceId && !requestStart && direction === "out" && can("cargo.view") ? typedPlate : "";
   const dispatches = useDispatchLookup(cargoId, dispatchPlate, online);
   useEffect(() => {
     const r = reference.data;
@@ -376,6 +410,8 @@ export default function RecordNew() {
     form.reset(draft?.values ?? initial);
     setDispatch(draft?.dispatch ?? null);
     setSource(draft?.source);
+    setRestoredRequest(draft?.source ? undefined : draft?.sourceId);
+    setSlot(draft?.slot ?? newSlot(session.user.id));
     driverBefore.current = draft?.values.driverName ?? "";
     setReadings(draft?.readings ?? []);
     setWeightError(null);
@@ -390,14 +426,41 @@ export default function RecordNew() {
 
   const correctPrevious = () => {
     if (recovery?.kind !== "previous") return;
-    setRecovery({ kind: "next", draft: { values: structuredClone(form.getValues()), readings, dispatch, source } });
+    setRecovery({ kind: "next", draft: { values: structuredClone(form.getValues()), readings, dispatch, source, sourceId, slot } });
     reset(undefined, recovery.draft);
     setServerDupId(recovery.duplicate ?? null);
     setFormError(recovery.message);
   };
 
+  // Ignore clock ticks and fresh form defaults. A captured weight alone
+  // is already valuable and must survive closing an unfinished form.
+  const hasWork = scaleOperator && (!!readings.length || !!dispatch || !!sourceId ||
+    fieldMap.some(([, k]) => k !== "entryAt" && k !== "exitAt" && !!watch[k]?.trim()) ||
+    !!watch.lines?.some(line => line && Object.values(line).some(value => !!value?.trim())));
+  const current = hasWork ? form.getValues() : null;
+  const draft = useScaleDraft<SavedFields>(
+    slot, scaleOperator && slot.userId === session.user.id,
+    current ? { values: current, dispatch, readings, sourceId } : null,
+    saving || !!recovery || !!pendingPlate,
+    (stored, claimed) => reset(undefined, { ...stored, slot: claimed }),
+  );
+  const clear = () => {
+    if (saving || sending.current || recovery || (hasWork && !askToClear())) return;
+    draft.erase();
+    reset();
+  };
+  const activeReading = firstWeight === "tare" ? tareReading : firstWeight === "gross" ? grossReading : readings.at(-1);
+  const protect = !!(scaleOperator && current && activeReading && meta.data && !saving && !pendingPlate && recovery?.kind !== "previous");
+  const readyToSave = !!(protect && current && (!firstWeight || readings.every(r => r.kind === firstWeight)) && (netKg == null || netKg >= 0)
+    && fieldMap.every(([k, field]) => !req(k) || !!current[field].trim())
+    && (!show("productName") || (
+      (!req("productName") || current.lines.length > 0 && current.lines.every(line => !!line.productName.trim()))
+      && (!req("quantity") || current.lines.every(line => !!line.quantity.trim()))))
+    && (!show("documentWeightKg") || validAmount(current.documentWeightKg))
+    && !dispatchProblem(dispatch, dispatchPlate, dispatches, online));
+
   const submit = (v: Values, after: SaveAction) => {
-    if (saving || sending.current || docOffline || recovery?.kind === "previous") return;
+    if (draft.claiming || saving || sending.current || docOffline || recovery?.kind === "previous") return;
     if (recovery) after = "next";
     if (scaleOperator) {
       // Capture the computer clock once, before offline queuing or network work.
@@ -416,11 +479,6 @@ export default function RecordNew() {
     const need = (k: FieldName, ok: boolean) => {
       if (!ok) { form.setError(k, { message: t("common.required") }); bad = true; }
     };
-    const fieldMap: [string, FieldName][] = [
-      ["entryAt", "entryAt"], ["exitAt", "exitAt"], ["plateNumber", "plateNumber"], ["vehicleMake", "vehicleMake"], ["driverName", "driverName"], ["driverPhone", "driverPhone"],
-      ["senderCompany", "senderCompany"], ["receiverCompany", "receiverCompany"], ["project", "project"], ["documentNo", "documentNo"],
-      ["documentWeightKg", "documentWeightKg"], ["receivedBy", "receivedBy"], ["note", "note"],
-    ];
     for (const [rk, fk] of fieldMap) if (req(rk)) need(fk, String(v[fk]).trim() !== "");
     if (firstWeight && (!readings.length || readings.some(r => r.kind !== firstWeight))) {
       setWeightError(t(firstWeight === "gross" ? "new.readGross" : "new.readTare"));
@@ -487,7 +545,7 @@ export default function RecordNew() {
     // One request at a time. While it is in flight the operator can type
     // the next trip. Keep a separate snapshot until the server answers.
     const advance = after === "next" && !recovery;
-    const submitted = advance ? { values: structuredClone(v), readings, dispatch, source } : null;
+    const submitted = advance ? { values: structuredClone(v), readings, dispatch, source, sourceId, slot } : null;
     if (advance) {
       nextEdited.current = false;
       setPendingPlate(data.plateNumber);
@@ -504,13 +562,18 @@ export default function RecordNew() {
       }
     };
     const queued = (key: string, receipt?: string | null) => {
+      draft.erase();
       if (!activeForm.current) return;
-      if (after !== "next") return go(`/waiting/${key}`);
+      if (after !== "next") {
+        draft.release.current = true;
+        return go(`/waiting/${key}`);
+      }
       setLastSaved(null);
       setWaiting({ key, receipt: receipt ?? "" });
       nextReady();
     };
     const saved = (id: number, detail?: TripRecord) => {
+      draft.erase();
       if (!activeForm.current) return;
       // Never refetch the duplicate check for the number just saved.
       void refreshScale(qc, "none");
@@ -521,13 +584,15 @@ export default function RecordNew() {
         void qc.invalidateQueries({ queryKey: [k[0]], refetchType: "none" });
       }
       const display = recordDisplayNo(detail ?? { id }, session.user.role);
-      toast({ title: t("new.saved", { id: display }) });
+      if (scaleOperator) scaleSaved(data.plateNumber, display);
+      else toast({ title: t("new.saved", { id: display }) });
       if (after === "next") {
         setWaiting(null);
         setLastSaved({ id, display });
         nextReady();
         return;
       }
+      draft.release.current = true;
       go(after === "print" ? `/records/${id}/receipt` : `/records/${id}?created=1`);
     };
     /** The server's refusal, shown on the form. */
@@ -558,14 +623,16 @@ export default function RecordNew() {
     if (op !== "scale") return direct();
 
     setKeeping(true);
-    void offline.createRecord(data).then((res) => {
+    void offline.createRecord(data, scaleOperator ? slot : undefined).then((res) => {
       setKeeping(false);
       switch (res.kind) {
         case "saved":
           if (res.recordId != null) return saved(res.recordId, res.detail);
           return queued(res.op.clientKey, res.op.receiptNo);
+        case "already":
+          return refused(draft.conflict(), null);
         case "kept":
-          toast({ title: t("off.new.kept", { no: res.op.receiptNo ?? "" }), description: t(res.why === "offline" ? "off.new.keptText" : res.why === "account" ? "off.new.accountText" : "off.new.queuedText") });
+          if (activeForm.current) toast({ title: t("off.new.kept", { no: res.op.receiptNo ?? "" }), description: t(res.why === "offline" ? "off.new.keptText" : res.why === "account" ? "off.new.accountText" : "off.new.queuedText") });
           return queued(res.op.clientKey, res.op.receiptNo);
         case "rejected":
           return refused(res.message, res.data);
@@ -594,7 +661,7 @@ export default function RecordNew() {
     }
     if (e.key === "Escape") {
       e.preventDefault();
-      if (!sending.current && !recovery) reset();
+      if (!e.repeat) clear();
       return;
     }
     const tgt = e.target as HTMLElement;
@@ -697,7 +764,11 @@ export default function RecordNew() {
         <form onSubmit={form.handleSubmit(v => submit(v, "view"))} onKeyDown={onKeyDown} noValidate
           onInputCapture={() => { nextEdited.current = true; }}
           onClickCapture={() => { if (pendingPlate) nextEdited.current = true; }}>
-          <fieldset className="min-w-0" disabled={saving && !pendingPlate} aria-busy={saving}>
+          {draft.picker}
+          {protect && activeReading && <ScaleReminder key={activeReading.clientKey}
+            ready={readyToSave} plate={watch.plateNumber ?? ""} reading={activeReading}
+            nextOnly={!!recovery} save={next => void form.handleSubmit(v => submit(v, next ? "next" : "view"))()} />}
+          <fieldset className="min-w-0" disabled={draft.claiming || (saving && !pendingPlate)} aria-busy={saving}>
           <div className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-md border border-[#d7e5f7] bg-[#eaf2fd] px-3 py-2">
             <div className="flex items-center gap-2 text-[11.5px] text-[#486c98]"><LayoutGrid size={13} /><span>{L.role(session.user.role)} · <b>{session.user.fullName}</b></span></div>
             {pendingPlate && <span role="status" className="text-xs font-semibold text-[#1763c5]" data-testid="pending-record">
@@ -721,7 +792,7 @@ export default function RecordNew() {
                 <Btn onClick={correctPrevious} testId="button-fix-previous">{t("new.fixPrevious")}</Btn>
               </> : <>
                 <span>{t("new.draftWaiting")}</span>
-                <Btn disabled={saving} onClick={() => { reset(undefined, recovery.draft); setRecovery(null); }} testId="button-skip-previous">
+                <Btn disabled={saving} onClick={() => { if (hasWork && !askToClear()) return; draft.erase(); reset(undefined, recovery.draft); setRecovery(null); }} testId="button-skip-previous">
                   {t("new.skipPrevious")}
                 </Btn>
               </>}
@@ -751,9 +822,16 @@ export default function RecordNew() {
           </div>
 
           <div className={cn("grid grid-cols-1 gap-3 lg:grid-cols-[minmax(0,1fr)_300px]",
-            (source || selectedAct) && "xl:grid-cols-[minmax(0,1fr)_340px]")}>
+            (sourceId || selectedAct) && "xl:grid-cols-[minmax(0,1fr)_340px]")}>
             <div className="min-w-0 space-y-3">
               <FormGroup number="01" title={t("new.g1")}>
+                {adminTime && (
+                  <p className="mb-2 text-xs text-[#435c77]" data-testid="admin-record-time">
+                    {getLang() === "ru"
+                      ? "Укажите фактическую дату и время операции по Баку. Запись попадёт в отчёт за выбранную дату."
+                      : "Əməliyyatın baş verdiyi tarixi və saatı Bakı vaxtı ilə seçin. Qeyd seçilmiş tarixin hesabatına düşəcək."}
+                  </p>
+                )}
                 <div className="grid grid-cols-2 gap-x-3 gap-y-2 md:grid-cols-4">
                   {show("direction") && (
                     <Field label={label("direction")} required={req("direction")}>
@@ -794,12 +872,12 @@ export default function RecordNew() {
                     <>
                   {show("entryAt") && (
                     <Field label={label("entryAt")} required={req("entryAt")} error={err.entryAt?.message}>
-                      <DateTimeField type="datetime-local" {...form.register("entryAt")} readOnly={auto("entryAt")} className={inputCls(err.entryAt)} data-testid="input-entryAt" />
+                      <DateTimeField type="datetime-local" {...form.register("entryAt")} min={adminTime ? "1000-01-01T00:00" : undefined} readOnly={auto("entryAt")} className={inputCls(err.entryAt)} data-testid="input-entryAt" />
                     </Field>
                   )}
                   {show("exitAt") && (
                     <Field label={label("exitAt")} required={req("exitAt")} error={err.exitAt?.message} hint={op === "scale" && !watch.exitAt ? t("new.openTrip") : undefined}>
-                      <DateTimeField type="datetime-local" {...form.register("exitAt")} readOnly={auto("exitAt")} className={inputCls(err.exitAt)} data-testid="input-exitAt" />
+                      <DateTimeField type="datetime-local" {...form.register("exitAt")} min={adminTime ? "1000-01-01T00:00" : undefined} readOnly={auto("exitAt")} className={inputCls(err.exitAt)} data-testid="input-exitAt" />
                     </Field>
                   )}
                     </>
@@ -1017,8 +1095,8 @@ export default function RecordNew() {
             </div>
 
             <div className={cn("contents lg:flex lg:min-w-0 lg:flex-col lg:gap-3",
-              (source || selectedAct) && "lg:sticky lg:top-[62px] lg:self-start")}>
-              {(source || selectedAct) && <RequestReference key={source ? "request-" + source.id : cargoId}
+              (sourceId || selectedAct) && "lg:sticky lg:top-[62px] lg:self-start")}>
+              {(sourceId || selectedAct) && <RequestReference key={sourceId ? "request-" + sourceId : cargoId}
                 request={source ?? reference.data} compact={op === "scale"}
                 applyRequest={applyRequest} busy={saving || recovery?.kind === "previous"}
                 driverMissing={req("driverName") && !watch.driverName?.trim()}
@@ -1105,16 +1183,16 @@ export default function RecordNew() {
               <span><span className="text-[#1e6fd9]">*</span> {t("common.requiredHint")}</span>
             </div>
             <div className="flex flex-wrap gap-2">
-              <Btn disabled={saving || !!recovery} onClick={() => reset()} testId="button-clear">{t("common.clear")}</Btn>
+              <Btn disabled={saving || !!recovery} onClick={clear} testId="button-clear">{t("common.clear")}</Btn>
               {can("records.print") && (
                 <Btn onClick={() => void form.handleSubmit(v => submit(v, "print"))()} disabled={saving || !!dupId || docOffline || !!recovery} testId="button-save-print">
                   <Printer size={13} />{saving && action === "print" ? t("app.loading") : t("new.saveAndPrint")}
                 </Btn>
               )}
-              <Btn onClick={() => void form.handleSubmit(v => submit(v, "next"))()} title="Ctrl + Shift + Enter" disabled={saving || !!dupId || docOffline || recovery?.kind === "previous"} testId="button-save-next">
+              <Btn className={readyToSave ? "sb-save-reminder" : ""} onClick={() => void form.handleSubmit(v => submit(v, "next"))()} title="Ctrl + Shift + Enter" disabled={saving || !!dupId || docOffline || recovery?.kind === "previous"} testId="button-save-next">
                 <Plus size={14} />{saving && action === "next" ? t("app.loading") : t("new.saveNext")}
               </Btn>
-              <Btn type="submit" variant="primary" disabled={saving || !!dupId || docOffline || !!recovery} testId="button-save">
+              <Btn type="submit" className={readyToSave && !recovery ? "sb-save-reminder" : ""} variant="primary" disabled={saving || !!dupId || docOffline || !!recovery} testId="button-save">
                 <CheckCircle2 size={14} />{saving && action === "view" ? t("app.loading") : t("common.save")}
               </Btn>
             </div>

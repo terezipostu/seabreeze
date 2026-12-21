@@ -1,7 +1,7 @@
 // Public domain vocabulary for fields without a loaded catalogue. A site's
 // current catalogue and registration templates are additional candidates.
 export const materials = [
-  "Qazbeton blok", "Beton blok", "Suvaq qarışığı", "Macun", "Astar", "Keramik plitə", "Keramoqranit",
+  "Yuyulmuş qum", "Karxana daşı", "Şeben", "Qazbeton blok", "Beton blok", "Suvaq qarışığı", "Macun", "Astar", "Keramik plitə", "Keramoqranit",
   "Kafel yapışdırıcısı", "Faner", "OSB lövhə", "Metal profil", "PVC boru", "Elektrik kabeli", "Mineral yun",
   "Penoplast", "XPS izolyasiya lövhəsi", "Hidroizolyasiya membranı", "Montaj köpüyü", "Bağlayıcı məftil",
   "Qum", "Çınqıl", "Armatur", "Beton", "Beton mikser", "Sement", "Kərpic", "Gips", "Gil", "Taxta",

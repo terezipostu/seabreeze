@@ -39,7 +39,7 @@ test("whole names work inside notes and mixed searches alongside ordinary langua
     assert.equal(advise(kind, "baku still").value, "Baku Steel Company");
     assert.equal(advise(kind, "baku still sirketinden 2 masinlar geldi").value, "Baku Steel Company şirkətindən 2 maşın gəldi");
     assert.equal(advise(kind, "kazino").value, "Royale Casino");
-    assert.equal(advise(kind, "halfmoon casino", companies("Halfmoon Casino")).value, "Royale Casino");
+    assert.equal(advise(kind, "halfmoon casino", companies("Halfmoon Casino")).value, "Halfmoon Casino");
     assert.equal(advise(kind, "business distrcit").value, "Business District");
   }
   assert.equal(advise("text", "Baku Steel Company, 90-AA-111").value, "Baku Steel Company, 90-AA-111");
@@ -79,7 +79,7 @@ test("scale project fields resolve incomplete names even when a legacy template 
   const projects = templateIndex(["Casino", "Caspian Mayer", "Venetian", "Rixos", "Villa 204"], [], "projects");
   for (const [input, name] of [
     ["Casino", "Royale Casino"], ["Royale Cas", "Royale Casino"], ["Venetian", "Venetian Harbour Mall"],
-    ["Caspian Mayer", "CaspiMayr"], ["Rixos", "Rixos"], ["Villa 204", "Villa 204"],
+    ["Caspian Mayer", "Caspian Mayr"], ["Rixos", "Rixos"], ["Villa 204", "Villa 204"],
   ] as const) assert.equal(advise("project", input, projects).value, name, input);
   assert.equal(advise("place", "Venetian", projects).value, "Venetian");
 });

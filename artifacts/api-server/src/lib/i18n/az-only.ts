@@ -1,6 +1,7 @@
 /**
  * Wording of the server that stays Azerbaijani in every language, and why:
  *   excel    — wording of an Excel export;
+ *   print    — captions on the official two-copy weighbridge form;
  *   bot      — wording of a bot message, or of an answer to the service that delivers them;
  *   journal  — text stored in the journal or in a record's history;
  *   parser   — a word a parser looks for in a source file;
@@ -11,9 +12,32 @@
  * The coverage test reads this list: an Azerbaijani text of the server is
  * either in the Russian catalogue or here.
  */
-export type AzOnlyReason = "excel" | "bot" | "journal" | "parser" | "source" | "fragment" | "internal";
+export type AzOnlyReason = "excel" | "print" | "bot" | "journal" | "parser" | "source" | "fragment" | "internal";
 
 export const AZ_ONLY: Record<string, AzOnlyReason> = {
+  // lib/record-pdf.ts — official printed copies have the same captions in both interfaces.
+  "Tərəzi şöbəsi · Qeyd № {0}": "print",
+  "Əməliyyat": "print",
+  "Maşın nömrəsi": "print",
+  "Ləğv vaxtı": "print",
+  "Ləğv edən": "print",
+  "Ləğv səbəbi": "print",
+  "Miqdardan çəki": "print",
+  "Sənəd üzrə kq": "print",
+  "Operatorun imzası": "print",
+  "Sürücünün imzası": "print",
+  "Bakı vaxtı   ·   Nüsxə {0}/2": "print",
+  // lib/imports/post-register.ts — literal operation types read from the workbook.
+  "tərəzi çəki": "parser",
+  "tərəzi qəbzi": "parser",
+  "qaimə": "parser",
+  "təhvil-təslim aktı": "parser",
+  "malların təhvil-qəbul aktı": "parser",
+  "gömrük bəyannaməsi": "parser",
+  "mal-materialların buraxılış aktı": "parser",
+  "giriş deklarasiyası": "parser",
+  // lib/imports/parse.ts — original type retained in the record's note.
+  "Növ: ": "source",
   // ---- routes/users.ts — a line of the journal
   "bot nömrəsi dəyişdirildi": "journal",
   // ---- lib/staff-update.ts — the names of the people whose accounts it creates, stored as given

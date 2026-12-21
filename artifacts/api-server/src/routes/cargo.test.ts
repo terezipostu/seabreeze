@@ -30,6 +30,7 @@ const { eq, count } = await import("drizzle-orm");
 const { ROLE_PERMISSIONS } = await import("../lib/permissions");
 const { botServices } = await import("../lib/bot-intake");
 const { default: router } = await import("./index");
+const { default: writingRouter } = await import("./writing");
 const { default: app } = await import("../app");
 const fake = new WhatsAppTestServer();
 const files = new Map<string, Buffer>();
@@ -143,10 +144,13 @@ test("the new role is denied by default across every registered route", async ()
     ["get /warehouse/requests", 200], ["get /warehouse/requests/count", 200], ["get /cargo/export", 200], ["get /bot/requests/:id/pdf", 404], ["get /bot/requests/:id/pdf-data", 404],
   ]);
   let checked = 0;
-  const walk = async (stack: any[]) => {
+  const walk = async (stack: any[], prefix = "") => {
     for (const layer of stack) {
-      if (!layer.route) { if (layer.handle?.stack) await walk(layer.handle.stack); continue; }
-      const paths: string[] = [layer.route.path].flat();
+      if (!layer.route) {
+        if (layer.handle?.stack) await walk(layer.handle.stack, layer.handle === writingRouter ? "/writing" : prefix);
+        continue;
+      }
+      const paths: string[] = [layer.route.path].flat().map(path => prefix + path);
       for (const path of paths) for (const method of Object.keys(layer.route.methods)) {
         if (path === "/auth/logout") continue;
         const expected = exceptions.get(`${method} ${path}`) ?? 403;
@@ -216,7 +220,9 @@ test("scale navigation only returns permitted counters, matching the full endpoi
   }
 });
 
-test("receipt and invoice are read from linked records, never copied", async () => {
+test("receipt and invoice are read from linked records, never copied", async t => {
+  // Operators may only register today's tickets. Keep the fixture's Baku day.
+  t.mock.timers.enable({ apis: ["Date"], now: baku("16.03.2026 09:10") });
   await ok("/scale/connection/confirm", "admin", { rawHex: stableGrossHex(25000), weightKg: 25000 });
   const created = await ok("/records", "scale", { ...scale("cargo-scale"), cargo: { cargoId: incoming } }, undefined, 201);
   scaleRecord = created.id;
@@ -422,7 +428,8 @@ test("Armatur: document, operator quantities and warehouse links reconcile", asy
   assert.equal((await sameCargo(cargoId)).records.length, 1);
 });
 
-test("two completed scale receipts reconcile gross, tare and net without adding document weight", async () => {
+test("two completed scale receipts reconcile gross, tare and net without adding document weight", async t => {
+  t.mock.timers.enable({ apis: ["Date"], now: baku("18.03.2026 09:10") });
   const day = "2026-03-18";
   const range = "dateFrom=" + day + "&dateTo=" + day;
   for (const [role, gross, plate] of [["admin", 20500, "90-AA-021"], ["scale", 18500, "90-AA-022"]] as const) {

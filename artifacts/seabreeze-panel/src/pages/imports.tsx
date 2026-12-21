@@ -1,3 +1,4 @@
+import { VerifiedRegister } from "@/components/sb/verified-register";
 import { writing } from "@/components/sb/writing-assist";
 import { mappedWritingKind } from "@/lib/writing";
 import { createContext, useContext, useEffect, useState } from "react";
@@ -48,10 +49,13 @@ function ImportsScreen({ department }: { department: ImportDepartment }) {
   const linked = Number(new URLSearchParams(useSearch()).get("id"));
   const [activeId, setActiveId] = useState<number | null>(hauling && Number.isInteger(linked) && linked > 0 ? linked : null);
   const [wizard, setWizard] = useState(activeId !== null);
-  const list = useListImports({ department }, { query: { queryKey: getListImportsQueryKey({ department }), refetchInterval: 5000 } });
+  const list = useListImports({ department }, { query: { queryKey: getListImportsQueryKey({ department }),
+    refetchOnWindowFocus: true,
+    refetchInterval: q => q.state.data?.some(s => s.status === "running") ? 5000 : 30000 } });
   return (
     <Department.Provider value={department}>
     <Page title={hauling ? t("hlh.title") : t("imp.title")} sub={hauling ? t("hlh.intro") : t("hist.intro")} actions={<Btn variant="primary" onClick={() => { setActiveId(null); setWizard(true); }} testId="button-new-import"><Plus size={13} />{t("imp.new")}</Btn>}>
+      {!hauling && window.location.hostname === "test.sbconstruction.az" && <VerifiedRegister onOpen={id=>{setActiveId(id);setWizard(true);void list.refetch();}} />}
       {wizard && <Wizard key={activeId ?? "new"} id={activeId} setId={setActiveId} onClose={() => setWizard(false)} />}
       <Section title={t("imp.sessions")} className="mt-3">
         {list.isLoading ? <SkeletonRows /> : list.isError ? <ErrorState onRetry={() => list.refetch()} /> : !list.data?.length ? <EmptyState title={t("imp.empty")} icon={<FileSpreadsheet size={20} />} /> : (

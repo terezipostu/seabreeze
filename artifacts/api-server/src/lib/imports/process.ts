@@ -29,6 +29,7 @@ import { CatalogCache, resolveCompany, resolveDriver, resolveProduct, resolvePro
 import { effectiveAt, historicalWeightSource } from "../records";
 import { HttpError } from "../http-error";
 import { changed } from "../live-updates";
+import { linkCentralWarehouseBatch } from "../cargo-reconcile";
 import { logActivity } from "../activity";
 import { logger } from "../logger";
 import { shutdownWork } from "../shutdown-work";
@@ -471,6 +472,11 @@ async function saveVerdicts(
       if (line) lines.push({ ...line, recordId: made.get(v.row.id)! });
     }
     if (lines.length) await tx.insert(recordLinesTable).values(lines);
+    await linkCentralWarehouseBatch(tx, making.map(({ row }) => {
+      const r = prepared.get(row.id)!.record;
+      return { id: made.get(row.id)!, direction: r.direction, projectName: r.projectName,
+        receiverCompanyName: r.receiverCompanyName, senderCompanyName: r.senderCompanyName };
+    }), ctx.creator);
     // Super Admin leaves no trace: no history row either.
     if (ctx.creator.role !== "super_admin") {
       await tx.insert(recordVersionsTable).values(
@@ -669,7 +675,7 @@ async function processSession(session: ImportSessionRow, lock: ImportLock): Prom
     .where(eq(importSessionsTable.id, session.id));
 
   // The upload request finishes before the background import commits.
-  if (made) changed("scale");
+  if (made) { changed("scale"); changed("requests"); }
   // Started by Super Admin or by the clean start: no journal entry.
   if (runner) {
     const counts = await sessionCounts(session.id);
@@ -933,7 +939,7 @@ async function processNow(session: ImportSessionRow, actor: User, ids: number[],
     .from(importRowsTable)
     .where(inArray(importRowsTable.id, ids))
     .orderBy(asc(importRowsTable.rowNo), asc(importRowsTable.id));
-  if (made) changed("scale");
+  if (made) { changed("scale"); changed("requests"); }
   return { made, rows: await serializeRows(rows), counts: await sessionCounts(session.id) };
 }
 

@@ -73,7 +73,7 @@ function ProjectsTable({ data, badge, open, all, setAll, catalog, reset }: {
   const [sort, setSort] = useState<{ column: Column; dir: number }>({ column: "entries", dir: -1 });
   const [position, setPosition] = useState(0);
   const columns: [Column, string][] = [
-    ["name", t("hl.col.project")], ["entries", t("construction.entries")],
+    ["name", t("hl.col.project")], ["records", t("daily.col.records")], ["entries", t("construction.entries")],
     ["exits", t("construction.exits")], ["onSite", t("status.onSite")],
     ["scaleKg", `${t("ws.scale")} (${t("common.ton")})`], ["documentKg", `${t("ws.document")} (${t("common.ton")})`],
   ];
@@ -108,7 +108,7 @@ function ProjectsTable({ data, badge, open, all, setAll, catalog, reset }: {
       <tbody>{shown.map(p => <tr key={p.id} onClick={() => open(p.id)}>
         <td>{p.id}</td>
         <td><button data-num={`№ ${p.id}`}>{p.name}</button></td>
-        <td>{fmtNum(p.entries)}</td><td>{fmtNum(p.exits)}</td>
+        <td>{fmtNum(p.records)}</td><td>{fmtNum(p.entries)}</td><td>{fmtNum(p.exits)}</td>
         <td><span className={p.onSite ? "sc-on" : "sc-off"}>{fmtNum(p.onSite)}</span></td>
         <td title={fmtKg(p.scaleKg)}><div><Track value={p.scaleKg} max={max} />{fmtTon(p.scaleKg)}</div></td>
         <td title={fmtKg(p.documentKg)}>{fmtTon(p.documentKg)}</td>

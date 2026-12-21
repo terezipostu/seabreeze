@@ -1,3 +1,4 @@
+import { recordAdmin } from "../lib/record-admin";
 import type { Request } from "express";
 import { CreateRecordBody, SubmitOfflineOperationBody } from "@workspace/api-zod";
 import type { SessionRead } from "../lib/auth";
@@ -17,7 +18,7 @@ export function registrationRead(req: Request): SessionRead | undefined {
     if (!body.success || !bounded(body.data) || body.data.operationType === "unassigned") return;
     return {
       permissions: [body.data.operationType === "scale" ? "records.create.scale" : "records.create.other"],
-      matches: user => body.data.operationType !== "scale_receipt" || user.role === "op_excel",
+      matches: user => body.data.operationType !== "scale_receipt" || user.role === "op_excel" || recordAdmin(user),
       query: registrationQuery(body.data),
     };
   }

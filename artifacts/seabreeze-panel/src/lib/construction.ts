@@ -1,4 +1,4 @@
-import { CONSTRUCTION_PROJECTS, type ConstructionFigures, type ConstructionGroup } from "@workspace/scale";
+import { CONSTRUCTION_PROJECTS, SCALE_PROJECT_ALIASES, type ConstructionFigures, type ConstructionGroup } from "@workspace/scale";
 
 export type WeightKey = "scaleKg" | "documentKg" | "total";
 export const weightOf = (r: ConstructionFigures, k: WeightKey) => k === "total" ? r.scaleKg + r.documentKg : r[k];
@@ -8,7 +8,7 @@ export const projects = CONSTRUCTION_PROJECTS.map((name, i) => ({ name, id: i + 
 export type Project = typeof projects[number] & Figures;
 export type Material = Figures & { name: string };
 export type Figures = ConstructionFigures & { documents: number; quantities: Record<string, number> };
-const zero = (): Figures => ({ documents: 0, entries: 0, exits: 0, onSite: 0, scaleKg: 0, documentKg: 0, quantities: {} });
+const zero = (): Figures => ({ records: 0, documents: 0, entries: 0, exits: 0, onSite: 0, scaleKg: 0, documentKg: 0, quantities: {} });
 
 function addQuantities(target: Figures, quantities?: Figures["quantities"]) {
   if (!quantities) return;
@@ -22,6 +22,7 @@ export function toggleMaterial(selected: string[], name: string) {
 }
 
 function add(target: Figures, row: ConstructionFigures & { documents?: number }) {
+  target.records += row.records;
   target.documents += row.documents ?? 0;
   target.entries += row.entries;
   target.exits += row.exits;
@@ -68,7 +69,7 @@ export function summarize(rows: ConstructionGroup[], filters: Filters) {
     add(project, values);
   }
   const items = byProject.filter(visible);
-  const active = items.filter(p => p.entries || p.exits || p.onSite || p.scaleKg || p.documentKg || Object.keys(p.quantities).length);
+  const active = items.filter(p => p.records || p.entries || p.exits || p.onSite || p.scaleKg || p.documentKg || Object.keys(p.quantities).length);
   const cards = [...byMaterial.values()];
   return {
     total, items, active,
@@ -87,8 +88,12 @@ export function searchChoices<T extends { id?: number }>(items: T[], search: str
   return found;
 }
 
+const fold = (s: string) => s.toLocaleLowerCase("az").replaceAll("ı", "i").replaceAll("ə", "e")
+  .normalize("NFD").replace(/\p{M}/gu, "").replace(/[–—]/gu, "-").trim().replace(/\s+/gu, " ");
+const aliases = new Map<string, string[]>(SCALE_PROJECT_ALIASES.map(([name, ...other]) => [name, other.map(fold)]));
+
 export function matches(name: string, search: string, id?: number) {
-  const fold = (s: string) => s.toLocaleLowerCase("az").replaceAll("ı", "i").replaceAll("ə", "e")
-    .normalize("NFD").replace(/\p{M}/gu, "").trim();
-  return (id !== undefined && String(id) === search.trim()) || fold(name).includes(fold(search));
+  const query = fold(search);
+  return fold(name).includes(query) || (id !== undefined &&
+    (String(id) === query || !!aliases.get(name)?.some(value => value.includes(query))));
 }

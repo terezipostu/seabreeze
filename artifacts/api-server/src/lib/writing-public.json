@@ -1,0 +1,15 @@
+{
+  "version": 1,
+  "make": {
+    "hints": ["mersedes","mercedes","bens","benz","kamaz","kamac","shacman","şaqman","şakman","şaxman","volvo","hyundai","hunday","katerpilar","caterpillar","komatsu","libher","liebherr","daewoo","iveco","daf","man","ford","howo","sinotruk","isuzu","scania","renault","reno","maz","foton","mitsubishi","fuso","камаз","мерседес","ман","вольво","исузу","хово","шакман","шахман","скания"],
+    "labels": ["Mercedes-Benz","Kamaz","Shacman","Volvo","Hyundai","Caterpillar","Komatsu","Liebherr","Daewoo","Iveco","DAF","MAN","Ford","Howo","Sinotruk","Isuzu","Scania","Renault","MAZ","Foton","Mitsubishi Fuso"]
+  },
+  "material": {
+    "hints": ["armatur","asfalt","beton","hazır","qarışıq","qazbeton","blok","ağ","yuyulmuş","sarı","qum","çınqıl","daş","qırma","qırmadaş","şeben","çınqıllı","karxana","torpaq","sement","gips","kərpic","taxta","metal","dəmir","kabel","boru","profil","plitə","plastik","keramik","dolğu","materialı","suvaq","qarışığı","elektrik","mineral","yun","pvc","şüşə","çınqıl","döşəmə","faner","boya","блок","песок","цемент","щебень","гравий","арматура","камень","бетон","кирпич","железо","металл","щебенка","труба","дерево","доска","грунт"],
+    "labels": ["Armatur","Asfalt","Beton","Qazbeton blok","Beton blok","Yuyulmuş qum","Qum","Çınqıl","Qırmadaş","Şeben","Çınqıllı qum","Karxana daşı","Torpaq","Sement","Gips","Kərpic","Taxta","Metal boru","Metal profil","Dəmir","Keramik plitə","Plastik boru","Dolğu materialı","Suvaq qarışığı","Elektrik kabeli","Mineral yun","PVC boru","Şüşə","Faner","Boya"]
+  },
+  "project": {
+    "hints": ["sky","line","skyline","skay","layn","park","royal","royale","casino","kazino","venetian","harbour","harbor","mall","rixos","riksos","villas","hotel","half","moon","halfmoon","residential","apartments","five","stones","palm","beach","dreamliner","garden","prime","residence","residens","rezidens","miami","mayami","white","caspian","kaspian","mayr","mayer","del","mare","club","marina","bay","business","district","монте","карло","скай","лайн","майами","резиденс","казино","парк","гарден"],
+    "labels": ["Skyline","Sky Park","Royale Casino","Venetian Harbour Mall","Rixos Villas","Rixos Hotel","Halfmoon Residential Apartments","Halfmoon Casino","Five Stones","Palm Beach","Dreamliner","Garden Residence","Prime Residence","Miami Residence","White Residence","Caspian Mayr","Del Mare Beach Club","Beach Club","Marina Bay","Business District","Monte-Carlo"]
+  }
+}

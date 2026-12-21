@@ -1,3 +1,4 @@
+import writingRouter from "./writing";
 import { Router, type IRouter } from "express";
 import healthRouter from "./health";
 import authRouter from "./auth";
@@ -32,6 +33,7 @@ const router: IRouter = Router();
 router.use(healthRouter);
 router.use(authRouter);
 router.get("/live/changes", requireAuth, subscribe);
+router.use("/writing", writingRouter);
 router.use(notifyWrites);
 router.use(metaRouter);
 router.use(usersRouter);

@@ -1,4 +1,4 @@
-import { SCALE_CONSTRUCTION_NAMES, scaleProjectName } from "@workspace/scale";
+import { SCALE_CONSTRUCTION_NAMES, SCALE_PROJECT_ALIASES, scaleProjectName } from "@workspace/scale";
 
 export type TemplateKind = "products" | "projects" | "senders" | "receivers" | "makes" | "plates";
 export type TemplateLists = Record<TemplateKind, string[]>;
@@ -12,9 +12,14 @@ export type SearchEntry = { value: string; search: string };
 /** Keep the full catalogue and imported spellings searchable. An operator
  * can select a construction project even before its first ticket exists. */
 export function scaleProjectIndex(catalog: readonly { name: string; isActive: boolean }[], templates: readonly string[]) {
-  const inactive = new Set(catalog.filter(c => !c.isActive).map(c => nameKey(c.name)));
-  const sites = SCALE_CONSTRUCTION_NAMES.filter(name => !inactive.has(nameKey(scaleProjectName(name))));
-  return templateIndex(catalog.filter(c => c.isActive).map(c => c.name), [...templates, ...sites], "projects");
+  const active = catalog.filter(c => c.isActive).map(c => c.name);
+  const key = (name: string) => nameKey(scaleProjectName(name));
+  const inactive = new Set(catalog.filter(c => !c.isActive).map(c => key(c.name)));
+  // A merged spelling can be inactive while the surviving site is active.
+  for (const name of active) inactive.delete(key(name));
+  const aliases = SCALE_PROJECT_ALIASES.flatMap(([, ...others]) => others);
+  const extra = [...templates, ...SCALE_CONSTRUCTION_NAMES, ...aliases];
+  return templateIndex(active, inactive.size ? extra.filter(name => !inactive.has(key(name))) : extra, "projects");
 }
 
 export function scaleProjectMatches(index: readonly SearchEntry[], value: string) {

@@ -2,6 +2,18 @@ import type { QueryClient } from "@tanstack/react-query";
 
 export const navigationKey = ["/api/dashboard/navigation"] as const;
 
+/** A saved session can still carry the old grants until it reconnects. Use
+ * the same effective set for navigation, route guards and record links. */
+export function panelPermissions(role: string, permissions: readonly string[]): Set<string> {
+  const result = new Set(permissions);
+  if (role !== "admin" && role !== "super_admin") {
+    for (const key of ["vehicles.view", "vehicles.manage", "catalogs.view", "catalogs.add", "catalogs.delete", "catalogs.manage"]) {
+      result.delete(key);
+    }
+  }
+  return result;
+}
+
 /** The dashboard also reports a total to users without a correction queue. */
 export function canOpenCorrections(permissions: ReadonlySet<string>): boolean {
   return permissions.has("corrections.create") || permissions.has("corrections.review");

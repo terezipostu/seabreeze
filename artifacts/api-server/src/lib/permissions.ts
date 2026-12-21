@@ -19,6 +19,7 @@ export const PERMISSION_KEYS = [
   "catalogs.add",
   "catalogs.delete",
   "catalogs.manage",
+  "vehicles.lookup",
   "vehicles.view",
   "vehicles.manage",
   "users.manage",
@@ -58,11 +59,9 @@ export type Permission = (typeof PERMISSION_KEYS)[number];
  * see the records of their own kind of work — see `visibleOperationTypes`
  * below; only the bulk Excel export is narrowed further per role via
  * `records.export.*`) and the plain catalog name lists used by record filters
- * and forms (`catalogs.lookup`). The catalog *screen* (`catalogs.view`) and the
- * vehicle/driver cards (`vehicles.view`) are granted per role below (feedback
- * round 3, 02.11.2026: Audit, managers and Super Admin do not see the catalog
- * screen; Audit does not see the cards either). Read endpoints must check these
- * keys explicitly instead of relying on "logged in", so a new role is denied
+ * and forms (`catalogs.lookup`). Full catalogues and vehicle/driver cards
+ * belong to admin and super_admin. Registration lookups remain separate.
+ * Check permissions explicitly so a new role is denied
  * by default until it is granted here.
  *
  * `profiles.view` (v2.6): the public profile card of a colleague — name, job
@@ -73,6 +72,9 @@ export type Permission = (typeof PERMISSION_KEYS)[number];
  * Anbar with its invoice, its linked records and its history.
  */
 const READ_ALL: Permission[] = ["records.view", "catalogs.lookup", "profiles.view", "bot.requests.view", "bot.archive.view", "cargo.view"];
+
+/** Driver suggestions and single-plate lookup also serve registration and offline prefetch. */
+export const FLEET_LOOKUP: Permission[] = ["vehicles.view", "vehicles.lookup"];
 
 /**
  * Mərkəzi Anbar (v2.6). «Anbar müdiri» has nothing but this department: it
@@ -133,12 +135,9 @@ export function visibleOperationTypes(role: Role): OperationType[] | null {
  */
 const OPERATOR_COMMON: Permission[] = [
   ...READ_ALL,
-  "vehicles.view",
-  "catalogs.view",
+  "vehicles.lookup",
   "records.export.own7d",
   "corrections.create",
-  "catalogs.add",
-  "catalogs.delete",
   "dashboard.shift",
 ];
 
@@ -201,16 +200,12 @@ export const ROLE_PERMISSIONS: Record<Role, Permission[]> = {
   op_1c: ["records.create.scale", "records.exit", "records.print", "scale.view", ...OPERATOR_COMMON],
   op_excel: ["records.create.other", ...OPERATOR_COMMON],
   admin: ADMIN,
-  manager: [...READ_ALL, ...HISTORY, "vehicles.view", "dashboard.full", ...DEPARTMENTS, "warehouse.view"],
-  top_manager: [...READ_ALL, ...HISTORY, "vehicles.view", "dashboard.full", ...DEPARTMENTS, "warehouse.view"],
-  /**
-   * Super Admin keeps every Admin capability except the two screens the user
-   * removed from this role (catalogs and settings); the journal-hide switch
-   * that used to live on the settings screen is reachable from the journal
-   * itself via `journal.manage` + `settings.manage`.
-   */
+  manager: [...READ_ALL, ...HISTORY, "dashboard.full", ...DEPARTMENTS, "warehouse.view"],
+  top_manager: [...READ_ALL, ...HISTORY, "dashboard.full", ...DEPARTMENTS, "warehouse.view"],
+  // Only administrators have the two directory screens. Super Admin keeps
+  // the existing management policy and sees catalogues in read-only mode.
   super_admin: [
-    ...ADMIN.filter((p) => !(p.startsWith("catalogs.") && p !== "catalogs.lookup") && p !== "settings.receipt"),
+    ...ADMIN.filter(p => !(p.startsWith("catalogs.") && p !== "catalogs.lookup" && p !== "catalogs.view") && p !== "settings.receipt"),
     "records.delete",
     "journal.manage",
     "settings.manage",

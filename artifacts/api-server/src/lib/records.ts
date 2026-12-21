@@ -1,3 +1,4 @@
+import { recordAdmin } from "./record-admin";
 import { operatorExitReading } from "@workspace/scale";
 import { combine, rawRows, runSnapshot, selectedRows, type SummaryQuery } from "./summary-query";
 import { getTableColumns, and, asc, desc, eq, inArray, ne, sql, type SQL } from "drizzle-orm";
@@ -55,6 +56,7 @@ import { HttpError } from "./http-error";
 import { FIELD_MAX, phoneProblem, timeProblem, tooLong } from "./field-limits";
 import { checkLinkedDispatch, linkRecordInTx, newCargoWrites, numberedCargoWrites, readCargoChoice, type CargoChoice, type CargoLinkOutcome } from "./cargo-links";
 import { automaticCargoDirection } from "./cargo-registration";
+import { reconcileEditedWarehouseRecord } from "./cargo-reconcile";
 import {
   type ReadingInput,
   type VerifiedReading,
@@ -235,7 +237,7 @@ function numOrNull(v: number | null | undefined): number | null {
  * `kept` is the stored record of an edit: a text or a time that the edit leaves exactly as stored is not asked again,
  * so an old record with an odd value stays editable in its other fields.
  */
-export function validateRecordInput(input: RecordInput, kept?: Partial<Pick<RecordRow, "driverName" | "driverPhone" | "senderCompanyName" | "receiverCompanyName" | "projectName" | "documentNo" | "receivedBy" | "note" | "vehicleMake" | "entryAt" | "exitAt" | "documentWeightKg">>, rules = FIELD_RULES[input.operationType]): string[] {
+export function validateRecordInput(input: RecordInput, kept?: Partial<Pick<RecordRow, "driverName" | "driverPhone" | "senderCompanyName" | "receiverCompanyName" | "projectName" | "documentNo" | "receivedBy" | "note" | "vehicleMake" | "entryAt" | "exitAt" | "documentWeightKg">>, rules = FIELD_RULES[input.operationType], historical = false): string[] {
   const type = input.operationType;
   const direction = autoDirection(type, input.direction);
   const errors: string[] = [];
@@ -296,7 +298,7 @@ export function validateRecordInput(input: RecordInput, kept?: Partial<Pick<Reco
     errors.push(`${RECORD_FIELD_LABELS.documentWeightKg} mənfi ola bilməz`);
   for (const [key, label, value] of [["entryAt", RECORD_FIELD_LABELS.entryAt, input.entryAt], ["exitAt", RECORD_FIELD_LABELS.exitAt, input.exitAt]] as const) {
     if (same(key, value ?? null) || (value && kept?.[key] && value.getTime() === kept[key]!.getTime())) continue;
-    const problem = timeProblem(label, value);
+    const problem = timeProblem(label, value, Date.now(), historical);
     if (problem) errors.push(problem);
   }
 
@@ -343,13 +345,16 @@ export function validateRecordInput(input: RecordInput, kept?: Partial<Pick<Reco
   return errors;
 }
 
-/** The current Baku day is enforced at the server for new document
- * registrations; this is not applied to scale trips or historical imports. */
+/** Documents use the current Baku day. Queued scale trips are checked
+ * against the date of the original capture, not the day they reconnect. */
 export function registrationDateProblem(input: RecordInput, actor: Pick<User, "role">, now = new Date()): string | null {
-  if (actor.role !== "op_excel" || input.operationType === "scale") return null;
-  const date = autoDirection(input.operationType, input.direction) === "out" ? input.exitAt : input.entryAt;
-  return date && Number.isFinite(date.getTime()) && bakuDateString(date) !== bakuDateString(now)
-    ? "Qeydiyyat tarixi cari Bakı tarixi olmalıdır" : null;
+  if (recordAdmin(actor)) return null;
+  const expected = bakuDateString(now);
+  for (const date of [input.entryAt, input.exitAt]) {
+    if (date && Number.isFinite(date.getTime()) && bakuDateString(date) !== expected)
+      return "Qeydiyyat tarixi cari Bakı tarixi olmalıdır";
+  }
+  return null;
 }
 
 // ---------------------------------------------------------------- duplicate Qaimə
@@ -998,9 +1003,15 @@ export async function createRecordWithCargo(
   if (isScale && !origin?.skipConnectionCheck) await requireConfirmedConnection(options.connection);
 
   const rules = options.operatorForm ? operatorRegistrationRules(input.operationType, actor.role, autoDirection(input.operationType, input.direction)) : FIELD_RULES[input.operationType];
-  const errors = validateRecordInput(input, undefined, rules);
+  const errors = validateRecordInput(input, undefined, rules, recordAdmin(actor));
   if (errors.length) throw new HttpError(400, errors.join(". "));
-  const dateProblem = options.operatorForm ? registrationDateProblem(input, actor) : null;
+  // The queue caps a fast device clock at the server receipt time. In that
+  // case a delayed trip still has the original indicator timestamp. Only use
+  // it when it agrees with the submitted event and predates the receipt.
+  const observed = origin && input.readings?.[0]?.readAt;
+  const captured = origin && observed && origin.at.getTime() === origin.receivedAt.getTime()
+    && observed <= origin.at && observed.getTime() === input.entryAt?.getTime() ? observed : origin?.at;
+  const dateProblem = options.operatorForm ? registrationDateProblem(input, actor, captured) : null;
   if (dateProblem) throw new HttpError(400, dateProblem);
 
   // A selected WhatsApp act already has a cargo ID. Resolve that choice
@@ -1029,9 +1040,12 @@ export async function createRecordWithCargo(
   }
 
   const { record, lines, guard } = await buildRecordValues(input, actor, rules, undefined, options.prepared);
-  // Use the resolved company names, including when the input only carries
+  // Use the resolved company and project names, including when the input only carries
   // a catalog ID. All roles allowed to create a record get automatic linking,
   // without granting them permission to relink arbitrary existing cargo.
+  // A backdated entry must appear in the same day in both departments.
+  // Keep the existing timestamps for explicit manual cargo/act links.
+  const cargoAt = cargoChoice ? origin?.at : record.entryAt ?? record.exitAt ?? origin?.at;
   if (!cargoChoice) {
     const direction = automaticCargoDirection(record);
     if (direction) cargoChoice = { direction };
@@ -1052,7 +1066,7 @@ export async function createRecordWithCargo(
     if (guard && (!cargoChoice || openingCargo) && (!isScale || origin)) {
       const number = sql<number>`(select cargo_number from registration_id)`;
       const opening = openingCargo
-        ? numberedCargoWrites(number, savedId, openingCargo, actor, origin?.at, !!options.journal)
+        ? numberedCargoWrites(number, savedId, openingCargo, actor, cargoAt, !!options.journal)
         : undefined;
       const reservation = sql`sb_registration.reserve_v1(${invoice?.toLowerCase() ?? null}::text,
         ${!!opening}::boolean) as reservation(cargo_number)`;
@@ -1073,7 +1087,7 @@ export async function createRecordWithCargo(
       if (isScale && !input.exitAt && !origin) await assertNotOnSite(tx, record.plateNumber);
       const receiptNo = origin ? origin.receiptNo : isScale ? await nextReceiptNo(tx, new Date()) : null;
       if (openingCargo) {
-        const opening = await newCargoWrites(tx, savedId, openingCargo, actor, origin?.at,
+        const opening = await newCargoWrites(tx, savedId, openingCargo, actor, cargoAt,
           { priorLock, journal: !!options.journal });
         return save(tx, receiptNo, opening);
       }
@@ -1312,6 +1326,7 @@ export async function updateRecord(
     if (!row) throw new HttpError(409, VERSION_CONFLICT);
     if (row.status !== "cancelled" && (row.direction !== existing.direction || row.plateNumber !== existing.plateNumber))
       await checkLinkedDispatch(tx, id);
+    await reconcileEditedWarehouseRecord(tx, row, existing, actor);
     if (patch.lines) {
       await tx.delete(recordLinesTable).where(eq(recordLinesTable.recordId, id));
       if (lines.length)
@@ -1418,6 +1433,7 @@ async function updateHistoricalRecord(
     if (!row) throw new HttpError(409, VERSION_CONFLICT);
     if (row.status !== "cancelled" && (row.direction !== existing.direction || row.plateNumber !== existing.plateNumber))
       await checkLinkedDispatch(tx, id);
+    await reconcileEditedWarehouseRecord(tx, row, existing, actor);
     if (patch.lines) {
       await tx.delete(recordLinesTable).where(eq(recordLinesTable.recordId, id));
       if (lines.length) await tx.insert(recordLinesTable).values(lines.map((l) => ({ ...l, recordId: id })));
@@ -1640,6 +1656,7 @@ export async function restoreRecord(id: number, actor: User) {
       .returning();
     if (!row) throw new HttpError(409, VERSION_CONFLICT);
     await checkLinkedDispatch(tx, id);
+    await reconcileEditedWarehouseRecord(tx, row, existing, actor);
     return row;
   });
   await addVersion(id, updated.version, "restore", actor, [

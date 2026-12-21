@@ -292,7 +292,12 @@ describe("Məcburi sahə matrisi (meta.ts)", () => {
     assert.equal(rules("scale_receipt", "admin", "in").quantity, "optional");
     assert.equal(records.registrationDateProblem(out, { role: "op_excel" }, new Date("2026-03-16T20:00:00Z")), null);
     assert.ok(records.registrationDateProblem(out, { role: "op_excel" }, new Date("2026-03-17T20:00:00Z")));
-    assert.equal(records.registrationDateProblem(scale, { role: "op_1c" }, new Date("2026-12-11T00:00:00Z")), null);
+    assert.ok(records.registrationDateProblem(scale, { role: "op_1c" }, new Date("2026-12-11T00:00:00Z")));
+    assert.equal(records.registrationDateProblem(scale, { role: "op_1c" }, scale.entryAt!), null);
+    for (const role of ["admin", "super_admin"] as const) {
+      assert.equal(records.registrationDateProblem(scale, { role }), null);
+      assert.equal(records.registrationDateProblem(out, { role }), null);
+    }
     assert.equal(rules("invoice", "admin", "in").documentNo, "required");
     assert.equal(rules("scale", "admin", "in").senderCompany, "required");
   });

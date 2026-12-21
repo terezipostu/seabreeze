@@ -1,20 +1,19 @@
 import { CONSTRUCTION_PROJECTS } from "./construction";
 
-// Names explicitly known to describe the same site. Keep the list numbers
-// stable even though tickets for Halfmoon Casino belong to Royale Casino.
+// Only alternative spellings are aliases. Each of the 72 approved sites
+// (including the two casinos) must retain a separate stable list number.
 export const SCALE_PROJECT_ALIASES = [
-  ["Royale Casino", "Halfmoon Casino", "Halfmoon Kazino", "Kazino", "Casino", "Royal Casino", "Royal Kazino",
-    "Royale Kazino", "Halfmun Kazino", "RoyaleCasino", "RoyalCasino"],
-  ["CaspiMayr", "Caspi Mayer", "Caspian Mayer", "Caspi Mayr", "Caspian Mayr", "CaspiMayer", "CaspianMayer"],
+  ["Royale Casino", "Kazino", "Casino", "Royal Casino", "Royal Kazino", "Royale Kazino", "RoyaleCasino", "RoyalCasino"],
+  ["Halfmoon Casino", "Halfmoon Kazino", "Halfmun Kazino", "Half Moon Casino"],
+  ["Skyline", "Sky Line", "Sky-Line", "Sky - Line"],
+  ["Miami Residence", "Miami Residence (SeaBreeze Construction)", "Miami Residens", "Miami Rezidens"],
+  ["Caspian Mayr", "Caspi Mayer", "Caspian Mayer", "Caspi Mayr", "CaspiMayr", "CaspiMayer", "CaspianMayer", "CaspianMayr"],
   ["Business District", "Busines District", "Biznes Distrikt", "Biznes District", "Business Distrikt"],
   ["Monte-Carlo", "Monte Carlo"],
   ["Dreamliner", "Dream Liner"],
 ] as const;
 
-// The bare Miami Residence is also a contractor project. Keep the ownership
-// qualifier when an operator selects the construction site.
-export const SCALE_CONSTRUCTION_NAMES = CONSTRUCTION_PROJECTS.map(name =>
-  name === "Miami Residence" ? "Miami Residence (SeaBreeze Construction)" : name);
+export const SCALE_CONSTRUCTION_NAMES = CONSTRUCTION_PROJECTS;
 
 // Mirror this key in construction-dashboard.ts. In particular, preserve
 // every number, separator and qualifier on names shared by multiple sites.
@@ -30,8 +29,13 @@ function buildIndex() {
   const names = SCALE_CONSTRUCTION_NAMES.map((name, index) => ({ name, id: index + 1 }));
   for (const { name, id } of names) exact.set(key(name), id);
   for (const [official, ...aliases] of SCALE_PROJECT_ALIASES) {
-    const id = exact.get(key(official))!;
-    for (const alias of aliases) exact.set(key(alias), id);
+    const id = exact.get(key(official));
+    if (!id) throw new Error("Unknown project " + official);
+    for (const alias of aliases) {
+      const label = key(alias);
+      if (exact.has(label) && exact.get(label) !== id) throw new Error("Ambiguous project " + alias);
+      exact.set(label, id);
+    }
   }
   const propose = (label: string, id: number) => {
     const previous = candidates.get(label);
@@ -62,7 +66,7 @@ function buildIndex() {
   }
   // Known short forms not implied by a prefix of the official spelling.
   propose("royal", exact.get("royale casino")!);
-  propose("caspi", exact.get("caspimayr")!);
+  propose("caspi", exact.get("caspian mayr")!);
   for (const [label, id] of candidates) if (id && !exact.has(label)) exact.set(label, id);
   return exact;
 }
