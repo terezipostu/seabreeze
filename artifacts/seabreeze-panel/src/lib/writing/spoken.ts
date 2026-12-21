@@ -72,3 +72,28 @@ export function spokenMatches(key: string, rows: readonly SearchEntry[]) {
   }
   return index.get(key);
 }
+
+// Group whole words, keeping repeated words and leaving numbers and codes
+// out of reordering. An unordered match can only be offered for review.
+const reordered = new WeakMap<readonly SearchEntry[], Map<string, SearchEntry[]>>();
+function wordKey(name: string) {
+  if (!/^\p{L}+(?: \p{L}+){1,4}$/u.test(name)) return;
+  return name.split(" ").sort().join(" ");
+}
+export function reorderedProjects(heard: string, rows: readonly SearchEntry[]) {
+  const key = wordKey(heard);
+  if (!key) return [];
+  let index = reordered.get(rows);
+  if (!index) {
+    index = new Map();
+    for (const row of rows) {
+      const group = wordKey(spoken(row.search));
+      if (!group) continue;
+      const matches = index.get(group);
+      if (matches) matches.push(row);
+      else index.set(group, [row]);
+    }
+    reordered.set(rows, index);
+  }
+  return index.get(key)?.filter(row => spoken(row.search) !== heard).map(row => row.value) ?? [];
+}

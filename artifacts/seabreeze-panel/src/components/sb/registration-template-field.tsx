@@ -1,4 +1,4 @@
-import { writing, isWritingChange } from "@/components/sb/writing-assist";
+import { writing, isWritingChange, projectWritingOffer } from "@/components/sb/writing-assist";
 import { useEffect, useId, useMemo, useRef, useState, type ComponentProps, type KeyboardEvent } from "react";
 import { ChevronDown } from "lucide-react";
 import type { UseFormRegisterReturn } from "react-hook-form";
@@ -23,15 +23,24 @@ export function RegistrationTemplateField({ inputProps, value, index, kind, onPi
   const input = useRef<HTMLInputElement>(null);
   const anchor = useRef<HTMLDivElement>(null);
   const listId = useId();
-  const items = useMemo(() => {
+  const templates = useMemo(() => {
     if (!open) return [];
     return kind === "projects" ? scaleProjectMatches(index, value) : matchTemplates(index, value, kind);
   }, [open, index, value, kind]);
+  const offer = useMemo(() => open && kind === "projects" && !templates.length
+    ? projectWritingOffer(value, index) : undefined, [open, kind, templates, value, index]);
+  const items = offer?.items ?? templates;
   useEffect(() => { setActive(-1); }, [value, open]);
   useEffect(() => {
     if (open && active >= 0) document.getElementById(listId + "-" + active)?.scrollIntoView({ block: "nearest" });
   }, [active, open, listId]);
-  const pick = (name: string) => { onPick(name); setOpen(false); setActive(-1); input.current?.focus(); };
+  const pick = (name: string) => {
+    if (offer && input.current) offer.pick(input.current, name);
+    else onPick(name);
+    setOpen(false);
+    setActive(-1);
+    input.current?.focus();
+  };
   const onKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
     if (e.nativeEvent.isComposing || e.keyCode === 229) return;
     if (e.key === "Escape" && open) { e.preventDefault(); e.stopPropagation(); setOpen(false); return; }
@@ -77,7 +86,8 @@ export function RegistrationTemplateField({ inputProps, value, index, kind, onPi
         onInteractOutside={e => { if (anchor.current?.contains(e.target as Node)) e.preventDefault(); }}
         className="sb-choice-panel max-w-[calc(100vw-24px)] rounded-md border-[#d7e1ed] bg-[#fcfdff] p-1 text-[#0b1f3a] shadow-md"
         style={{ width: "max(var(--radix-popover-trigger-width), 220px)", maxHeight: "min(300px, var(--radix-popover-content-available-height))", overflowY: "auto" }}>
-        <div id={listId} role="listbox">
+        {offer && <p className="px-2 py-1 text-xs font-medium text-[#1456ac]">{t("writing.choose")}</p>}
+        <div id={listId} role="listbox" aria-label={offer ? t("writing.choose") : undefined}>
           {items.length ? items.map((item, i) => (
             <div key={item} id={listId + "-" + i} role="option" aria-selected={i === active}
               className={cn("cursor-pointer rounded px-2 py-1.5 text-[13px] break-words", i === active ? "bg-[#eaf2fc] text-[#1763c5]" : "hover:bg-[#f0f5fb]")}

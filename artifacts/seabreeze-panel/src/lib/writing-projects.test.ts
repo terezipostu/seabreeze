@@ -5,6 +5,31 @@ import { advise, checkedSuggestion, liveCorrection } from "./writing";
 
 const projects = scaleProjectIndex([], []);
 
+test("complete project words in a different order give a local choice, never a silent edit", () => {
+  for (const [raw, expected] of [
+    ["Hotel Riksos", "Rixos Hotel"], ["HOTEL RIXOS", "Rixos Hotel"],
+    ["Otel Riksos", "Rixos Hotel"], ["Villas Riksos", "Rixos Villas"],
+    ["Rezdens Mayami", "Miami Residence"], ["Mol Venesian Harbor", "Venetian Harbour Mall"],
+  ] as const) {
+    assert.deepEqual(advise("project", raw, projects), { value: raw, suggestions: [expected] }, raw);
+    assert.equal(liveCorrection("project", raw, raw.length, projects), undefined, raw);
+    assert.deepEqual(advise("project", raw, projects, raw), { value: raw, suggestions: [] });
+  }
+  const custom = templateIndex(["Green Moon Garden", "Garden Moon Green"], [], "projects");
+  assert.deepEqual(advise("project", "Moon Green Garden", custom).suggestions.sort(),
+    ["Garden Moon Green", "Green Moon Garden"]);
+  const exact = scaleProjectIndex([], ["Hotel Riksos"]);
+  assert.deepEqual(advise("project", "Hotel Riksos", exact), { value: "Hotel Riksos", suggestions: [] });
+});
+
+test("project reordering does not discard qualifiers, repeat words, or reinterpret identifiers", () => {
+  for (const raw of ["Hotel Riksos 2", "Hotel Riksos MMC", "Hotel Hotel Riksos", "Hotel Riskos", "Hotel Riksos/1"]) {
+    assert.ok(!advise("project", raw, projects).suggestions.includes("Rixos Hotel"), raw);
+  }
+  assert.deepEqual(advise("project", "Residence Park 4", projects).suggestions, []);
+  assert.deepEqual(advise("person", "Hotel Riksos", projects).suggestions, []);
+});
+
 test("a model's answer is applied only when a single known full name independently agrees", () => {
   const hotel = ["Rixos Hotel"];
   assert.equal(checkedSuggestion("project", "Riksos Hotl", hotel, projects), "Rixos Hotel");

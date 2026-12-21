@@ -16,6 +16,7 @@ type Correction = { kind: WritingKind; source: WritingSource; entryId?: number; 
 // happens to be the same string as a previous edit.
 const edits = new WeakMap<Field, number>();
 const correcting = new WeakSet<Field>();
+const wholeReplacement = new WeakSet<Field>();
 const dirty = new WeakSet<Field>();
 const composing = new WeakSet<Field>();
 const last = new WeakMap<Field, Correction>();
@@ -155,14 +156,15 @@ function controller(kind: WritingKind, catalog: readonly SearchEntry[] | undefin
     const stamp = edits.get(node);
     const owner = session;
     const revision = owner?.version;
-    const fresh = () => edits.get(node) === stamp && node.value === original && !dirty.has(node) && !node.closest("[data-writing-busy]") &&
-      editable(node) && matches(node) && session === owner && owner?.version === revision;
+    const fresh = (source?: WritingSource) => edits.get(node) === stamp && node.value === original && !dirty.has(node) && !node.closest("[data-writing-busy]") &&
+      editable(node) && matches(node) && session === owner &&
+      (owner?.version === revision || (source === "local" && !owner?.lookup(kind, original)));
     const offer = (choices: string[], source: WritingSource) => {
-      if (!choices.length || !fresh()) return;
+      if (!choices.length || !fresh(source)) return;
       const choose = (label: string) => {
-        if (fresh()) apply(node, label, label.length, false, source, true);
+        if (fresh(source)) apply(node, label, label.length, false, source, true);
       };
-      if (fieldOffer(node, { original, source, choices: choices.slice(0, 3), fresh, choose })) return;
+      if (fieldOffer(node, { original, source, choices: choices.slice(0, 3), fresh: () => fresh(source), choose })) return;
       const message = toast({
         ...notice,
         title: t("writing.choose"),
@@ -195,6 +197,15 @@ function controller(kind: WritingKind, catalog: readonly SearchEntry[] | undefin
     });
   };
   return {
+    acceptLocal(node: Field, original: string, label: string) {
+      if (!matches(node) || !editable(node) || node.value !== original || node.closest("[data-writing-busy]") ||
+          session?.lookup(kind, original)) return;
+      cancel(node);
+      dirty.delete(node);
+      correcting.delete(node);
+      undone.delete(node);
+      apply(node, label, label.length, false, "local", true);
+    },
     focus(node: Field) {
       // React can reuse a field for the next registration after resetting the
       // form without an input event. A manual override belongs to one edit.
@@ -222,10 +233,12 @@ function controller(kind: WritingKind, catalog: readonly SearchEntry[] | undefin
         change.caret++;
         return;
       }
-      if (change && !search && kind !== "text" && !node.value.startsWith(change.replacement + " ")) {
+      // Select-all and type/paste starts another name. A partial manual
+      // adjustment of a correction still belongs to the operator.
+      if (wholeReplacement.delete(node) || !node.value) correcting.delete(node);
+      else if (change && !search && kind !== "text" && !node.value.startsWith(change.replacement + " ")) {
         correcting.add(node);
       }
-      if (!node.value) correcting.delete(node);
       change?.dismiss?.();
       last.delete(node);
       dirty.add(node);
@@ -260,6 +273,20 @@ function controller(kind: WritingKind, catalog: readonly SearchEntry[] | undefin
       if (!e.ctrlKey && !e.metaKey && (node.getAttribute("aria-activedescendant") ||
         (node.type === "textarea" && node.selectionStart !== node.value.length))) return;
       finish(node);
+    },
+  };
+}
+
+// Reuse the same local candidates and explicit acceptance path in the open
+// combobox. Reading these suggestions never contacts the provider.
+export function projectWritingOffer(value: string, catalog: readonly SearchEntry[]) {
+  if (value.trim().length < 4 || session?.lookup("project", value)) return;
+  const { suggestions } = advise("project", value, catalog);
+  if (!suggestions.length) return;
+  return {
+    items: suggestions,
+    pick(node: HTMLInputElement, name: string) {
+      if (suggestions.includes(name)) controller("project", catalog, false).acceptLocal(node, value, name);
     },
   };
 }
@@ -320,6 +347,12 @@ export function usePanelWriting(user?: { id: number; role: string }) {
     const handle = (event: Event) => {
       const node = event.target;
       if (!(node instanceof HTMLInputElement || node instanceof HTMLTextAreaElement)) return;
+      if (event.type === "beforeinput") {
+        wholeReplacement.delete(node);
+        if ((last.has(node) || correcting.has(node)) && (event as InputEvent).inputType.startsWith("insert") &&
+            node.selectionStart === 0 && node.selectionEnd === node.value.length) wholeReplacement.add(node);
+        return;
+      }
       const kind = defaultWritingKind(node);
       if (!kind || node.disabled || node.readOnly) return;
       const actions = handlers[kind];
@@ -332,7 +365,7 @@ export function usePanelWriting(user?: { id: number; role: string }) {
         case "focusout": actions.blur(node); break;
       }
     };
-    const events = ["focusin", "input", "compositionstart", "compositionend", "keydown", "focusout"];
+    const events = ["focusin", "beforeinput", "input", "compositionstart", "compositionend", "keydown", "focusout"];
     for (const name of events) document.addEventListener(name, handle, true);
     return () => { for (const name of events) document.removeEventListener(name, handle, true); };
   }, []);

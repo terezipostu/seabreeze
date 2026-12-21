@@ -4,7 +4,7 @@ import { distance, features, fold, latin } from "./writing/features";
 import { indexDoubledLetters, inflection, unitSpelling } from "./writing/azerbaijani";
 import { russianNote } from "./writing/russian";
 import { grammar } from "./writing/grammar";
-import { spoken, spokenMatches } from "./writing/spoken";
+import { reorderedProjects, spoken, spokenMatches } from "./writing/spoken";
 import { companyHead, companySuffix, legalForm, resolveCompany } from "./writing/company";
 import { companyNames, materials, places } from "./writing/vocabulary";
 import model from "./writing/model.json" with { type: "json" };
@@ -170,6 +170,11 @@ function named(kind: Exclude<WritingKind, "person" | "text" | "query" | "unit">,
   }
   const ranked = [...matches].sort((a, b) => b[1] - a[1]);
   const best = ranked[0];
+  if (kind === "project" && (!best || best[1] < 1.5) && q.includes(" ")) {
+    const heard = spoken(q);
+    const reordered = new Set(lists.flatMap(rows => reorderedProjects(heard, rows)).map(spelling));
+    if (reordered.size) return result(input, [...reordered].slice(0, 3));
+  }
   const businessName = q.replace(/ (?:mmc|asc|qsc|ltd|llc|inc)$/u, "");
   const threshold = kind === "company" ? (businessName.includes(" ") ? 0.95 : 1)
     : kind === "make" ? 0.96 : 0.88;
