@@ -46,6 +46,10 @@ export const WRITING_SCHEMA = `
     day date PRIMARY KEY, spent numeric(14,3) NOT NULL DEFAULT 0,
     retry_at timestamptz, reason text
   );
+  -- Earlier totals may contain unconfirmed reservations. Don't backfill them
+  -- as token estimates or assume an old request returned a usable suggestion.
+  ALTER TABLE sb_writing.quota ADD COLUMN IF NOT EXISTS estimated numeric(14,3) NOT NULL DEFAULT 0;
+  ALTER TABLE sb_writing.history ADD COLUMN IF NOT EXISTS outcome text;
   CREATE TABLE IF NOT EXISTS sb_writing.cache (
     hints text PRIMARY KEY, suggestions text[] NOT NULL, at timestamptz NOT NULL DEFAULT now()
   );
@@ -77,15 +81,17 @@ const bridge = { present: bridgePresent, rank };
 
 async function current(provider = bridge) {
   const { rows } = await pool.query(`SELECT enabled,external,daily_limit AS "dailyLimit",
-      COALESCE(spent,0)::float AS used, (` + UTC_DAY + ` + 1)::timestamp AT TIME ZONE 'UTC' AS "resetAt",
+      COALESCE(spent,0)::float AS used, COALESCE(estimated,0)::float AS estimated,
+      COALESCE(spent-estimated,0)::float AS unconfirmed,
+      (` + UTC_DAY + ` + 1)::timestamp AT TIME ZONE 'UTC' AS "resetAt",
       CASE WHEN retry_at > now() THEN reason END AS pause
     FROM sb_writing.settings LEFT JOIN sb_writing.quota ON day=` + UTC_DAY + ` WHERE id=1`);
-  const { enabled, external, dailyLimit, used, resetAt, pause } = rows[0]!;
+  const { enabled, external, dailyLimit, used, estimated, unconfirmed, resetAt, pause } = rows[0]!;
   const configured = await provider.present();
   const remaining = Math.max(0, Math.round((dailyLimit - used) * 1000) / 1000);
   const status = !enabled ? "off" : !external || !configured ? "local"
     : remaining < RESERVE ? "limited" : pause ?? "available";
-  return { enabled, external, configured, status, resetAt, dailyLimit, used, remaining, model: MODEL, cost: 0 };
+  return { enabled, external, configured, status, resetAt, dailyLimit, used, estimated, unconfirmed, remaining, model: MODEL, cost: 0 };
 }
 
 export async function dictionary() {
@@ -102,17 +108,22 @@ export async function adminSnapshot() {
       FROM sb_writing.entries ORDER BY approved ASC, id DESC`),
     pool.query(`SELECT kind,original,replacement,source,action,at
       FROM sb_writing.history WHERE action<>'request' ORDER BY id DESC LIMIT 100`),
-    pool.query(`SELECT action,source,count(*)::int AS month,
+    pool.query(`SELECT action,source,outcome,count(*)::int AS month,
         count(*) FILTER (WHERE at >= (` + BAKU_DAY + `::timestamp AT TIME ZONE 'Asia/Baku'))::int AS today
       FROM sb_writing.history
       WHERE at >= (date_trunc('month', now() AT TIME ZONE 'Asia/Baku') AT TIME ZONE 'Asia/Baku')
-      GROUP BY action,source`),
+      GROUP BY action,source,outcome`),
   ]);
   const counts = (period: "today" | "month") => {
-    const all = { total: 0, local: 0, learned: 0, external: 0, undo: 0, requests: 0 };
+    const outcomes = { suggested: 0, noMatch: 0, unavailable: 0, invalid: 0, limited: 0, unknown: 0 };
+    const all = { total: 0, local: 0, learned: 0, external: 0, undo: 0, requests: 0, outcomes };
     for (const row of stats.rows) {
       const n = row[period];
-      if (row.action === "request") all.requests += n;
+      if (row.action === "request") {
+        all.requests += n;
+        const key = Object.hasOwn(outcomes, row.outcome) ? row.outcome as keyof typeof outcomes : "unknown";
+        outcomes[key] += n;
+      }
       else if (row.action === "undo") all.undo += n;
       else { all.total += n; all[row.source as "local" | "learned" | "external"] += n; }
     }
@@ -224,26 +235,30 @@ async function queryOnce(id: string, hint: Hint, ask: (hint: Hint) => Promise<An
   const prior = await pool.query(`SELECT suggestions FROM sb_writing.cache
     WHERE hints=$1 AND at > now() - interval '7 days'`, [id]);
   if (prior.rows[0]) return { source: "external", suggestions: prior.rows[0].suggestions as string[] };
-  const day = await transaction(async tx => {
+  const reservation = await transaction(async tx => {
     await tx.query("INSERT INTO sb_writing.quota(day) VALUES ("+ UTC_DAY + ") ON CONFLICT DO NOTHING");
     const reserved = await tx.query(`UPDATE sb_writing.quota q SET spent=spent+$1
       FROM sb_writing.settings s WHERE s.id=1 AND s.enabled AND s.external
       AND q.day=` + UTC_DAY + ` AND (q.retry_at IS NULL OR q.retry_at<=now())
       AND q.spent+$1<=s.daily_limit RETURNING q.day::text AS reserved`, [RESERVE]);
     if (!reserved.rows[0]) return null;
-    await tx.query("INSERT INTO sb_writing.history(action,kind,source) VALUES('request',$1,'external')", [hint.kind]);
-    return reserved.rows[0].reserved;
+    const event = await tx.query("INSERT INTO sb_writing.history(action,kind,source) VALUES('request',$1,'external') RETURNING id", [hint.kind]);
+    return { day: reserved.rows[0].reserved, eventId: event.rows[0].id };
   });
-  if (!day) return none;
+  if (!reservation) return none;
 
   // No open transaction or pool client while waiting for an optional provider.
   const answer = await ask(hint).catch(() => ({ state: "unavailable", seconds: 60, suggestions: [], cost: null } as Answer));
   await transaction(async tx => {
     const bad = answer.state !== "ok";
-    await tx.query(`UPDATE sb_writing.quota SET spent=spent+$2,
+    await tx.query(`UPDATE sb_writing.quota SET spent=spent+$2, estimated=estimated+$6,
       retry_at=CASE WHEN $3 THEN GREATEST(retry_at, now() + $4 * interval '1 second') ELSE retry_at END,
       reason=CASE WHEN $3 THEN $5 ELSE reason END WHERE day=$1`,
-      [day, (answer.cost ?? RESERVE) - RESERVE, bad, answer.seconds, answer.state === "limited" ? "limited" : "unavailable"]);
+      [reservation.day, (answer.cost ?? RESERVE) - RESERVE, bad, answer.seconds,
+        answer.state === "limited" ? "limited" : "unavailable", answer.cost ?? 0]);
+    // Keep only the outcome on this request, never a prompt or provider response.
+    const outcome = bad ? answer.state : answer.suggestions.length ? "suggested" : "noMatch";
+    await tx.query("UPDATE sb_writing.history SET outcome=$2 WHERE id=$1", [reservation.eventId, outcome]);
     if (!bad) await tx.query(`INSERT INTO sb_writing.cache(hints,suggestions) VALUES ($1,$2)
       ON CONFLICT(hints) DO UPDATE SET suggestions=excluded.suggestions,at=now()`, [id,answer.suggestions]);
   });

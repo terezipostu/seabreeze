@@ -10,13 +10,18 @@ type Kind = (typeof kinds)[number];
 type Source = "local" | "learned" | "external" | "admin";
 type Rule = { kind: Kind; original: string; replacement: string; approved: boolean; id?: number };
 type Entry = Rule & { id: number; confidence: number; source: Source; uses: number; lastUsed: string | null };
-type Metrics = Record<"total" | "local" | "learned" | "external" | "undo" | "requests", number>;
+const outcomes = ["suggested", "noMatch", "unavailable", "invalid", "limited", "unknown"] as const;
+type Metrics = Record<"total" | "local" | "learned" | "external" | "undo" | "requests", number> & {
+  outcomes: Record<(typeof outcomes)[number], number>;
+};
 type Snapshot = {
   configured: boolean;
   enabled: boolean;
   external: boolean;
   dailyLimit: number;
   used: number;
+  estimated: number;
+  unconfirmed: number;
   remaining: number;
   model: string;
   status: string;
@@ -73,6 +78,12 @@ export default function WritingAdmin() {
     undo: L("Geri qaytarılıb", "Отменено"),
     total: L("Cəmi düzəliş", "Всего исправлений"),
     requests: L("API sorğuları", "Запросы API"),
+    suggested: L("Təklifli cavablar", "Ответы с подсказками"),
+    noMatch: L("Uyğunluq tapılmadı", "Совпадений нет"),
+    unavailable: L("Əlaqə xətası və ya gecikmə", "Ошибка связи или тайм-аут"),
+    invalid: L("Cavab formatı uyğun deyil", "Неверный формат ответа"),
+    limited: L("Limitə görə rədd edildi", "Отклонено из-за лимита"),
+    unknown: L("Nəticəsi məlum deyil", "Результат неизвестен"),
   };
   const status: Record<string, string> = {
     available: L("Xarici AI aktivdir", "Внешний ИИ активен"),
@@ -240,7 +251,7 @@ export default function WritingAdmin() {
               </p>
             )}
             <div className="flex justify-between gap-3">
-              <span>{L("Günlük istifadə", "За сутки")}</span>
+              <span>{L("Günlük limitdən ayrılıb", "Выделено из суточного лимита")}</span>
               <strong>
                 {fmt(d.used)} / {fmt(d.dailyLimit)} Neurons
               </strong>
@@ -250,6 +261,16 @@ export default function WritingAdmin() {
               max={d.dailyLimit}
               value={Math.min(d.used, d.dailyLimit)}
             />
+            <div className="flex justify-between gap-3">
+              <span>{L("Tokenlər üzrə təxmini sərfiyyat", "Оценка по числу токенов")}</span>
+              <b>{d.estimated > 0 || d.used === 0 ? fmt(d.estimated ?? 0) + " Neurons" : "—"}</b>
+            </div>
+            {d.unconfirmed > 0 && (
+              <div className="flex justify-between gap-3">
+                <span>{L("Ehtiyat və dəqiqləşdirilməmiş sərfiyyat", "Резерв и неуточнённый расход")}</span>
+                <b>{fmt(d.unconfirmed)} Neurons</b>
+              </div>
+            )}
             <div className="flex justify-between">
               <span>{L("Qalıq", "Остаток")}</span>
               <b>{fmt(d.remaining)} Neurons</b>
@@ -264,8 +285,8 @@ export default function WritingAdmin() {
             </div>
             <p className="text-xs text-[#566e87]">
               {L(
-                "Təxmini istifadə yalnız bu panelin sorğularına əsaslanır. Hesabın digər tətbiqləri nəzərə alınmır.",
-                "Оценка только по запросам панели. Другие приложения аккаунта не учтены.",
+                "Yalnız bu panelin sorğuları nəzərə alınır. Token sayı məlum olmayanda limitdən ehtiyat ayrılır.",
+                "Учитываются только запросы панели. Если число токенов неизвестно, часть лимита резервируется.",
               )}
             </p>
           </div>
@@ -279,11 +300,19 @@ export default function WritingAdmin() {
                 </tr>
               </thead>
               <tbody>
-                {(["local", "learned", "external", "requests", "undo"] as const).map((k) => (
+                {(["local", "learned", "external", "undo", "requests"] as const).map((k) => (
                   <tr key={k}>
-                    <td>{labels[k]}</td>
+                    <td>{k === "external" ? L("Xarici AI ilə tətbiq edilən düzəlişlər", "Применённые исправления внешнего ИИ") : labels[k]}</td>
                     <td>{fmt(d.today[k])}</td>
                     <td>{fmt(d.month[k])}</td>
+                  </tr>
+                ))}
+                {d.today.outcomes && d.month.outcomes && outcomes.map((k) =>
+                  (k === "suggested" || k === "noMatch" || d.month.outcomes[k] > 0) && (
+                  <tr key={k} className="bg-slate-50 text-xs text-slate-600 [&_td]:!py-1.5">
+                    <td><span className="pl-3">{labels[k]}</span></td>
+                    <td>{fmt(d.today.outcomes[k])}</td>
+                    <td>{fmt(d.month.outcomes[k])}</td>
                   </tr>
                 ))}
                 <tr className="font-semibold text-[#115f9f]">

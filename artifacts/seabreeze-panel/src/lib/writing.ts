@@ -37,7 +37,7 @@ const common = {
   place: templateIndex(places, [], "projects"),
   material: templateIndex(materials, [], "products"),
   company: templateIndex(companyNames, [], "senders"),
-  make: templateIndex(["Kamaz", "Shacman", "Mercedes-Benz", "Volvo", "Hyundai", "Caterpillar", "Komatsu", "Liebherr"], [], "makes"),
+  make: templateIndex(["Kamaz", "Shacman", "Mercedes-Benz", "Volvo", "Hyundai", "Caterpillar", "Komatsu", "Liebherr", "Mitsubishi Fuso"], [], "makes"),
   option: [] as SearchEntry[],
 };
 
@@ -52,6 +52,32 @@ export function settledLabel(kind: WritingKind, raw: string, catalog: readonly S
   const q = key(raw);
   return common[kind as keyof typeof common].some(e => e.search === q) ||
     catalog.some(e => e.search === q);
+}
+
+/** A model's top pick is not a confidence score. Require independent agreement
+ * with a unique, known name. The identifying word, order, and all qualifiers
+ * must match; only a small spelling error in the final word is permitted. */
+export function checkedSuggestion(kind: WritingKind, raw: string, choices: readonly string[],
+    catalog: readonly SearchEntry[] = []) {
+  if ((kind !== "project" && kind !== "material" && kind !== "make") || choices.length !== 1 ||
+      !/^[\p{L} -]+$/u.test(raw) || settledLabel(kind, raw, catalog)) return;
+  const target = choices[0]!;
+  if (!settledLabel(kind, target, catalog) || !/^[\p{L} -]+$/u.test(target)) return;
+  const heard = (s: string) => kind === "material" ? key(s) : spoken(key(s));
+  const a = heard(raw), b = heard(target);
+  const split = b.lastIndexOf(" ") + 1;
+  if (!split || a.lastIndexOf(" ") + 1 !== split || !a.startsWith(b.slice(0, split))) return;
+  const x = a.slice(split), y = b.slice(split);
+  if (y.length < 5 || x.length < 4 || x[0] !== y[0] || x.at(-1) !== y.at(-1) || distance(x, y, 1) > 1) return;
+  if (x.length === y.length && [...x].sort().join("") !== [...y].sort().join("")) return;
+  const canonical = key(target);
+  for (const rows of [common[kind], catalog]) {
+    for (const row of rows) {
+      if (Math.abs(row.search.length - a.length) > 4 || row.search === canonical) continue;
+      if (distance(a, heard(row.search), 1) <= 1) return;
+    }
+  }
+  return target;
 }
 
 function probability(a: string, b: string, d: number) {
@@ -87,6 +113,7 @@ function named(kind: Exclude<WritingKind, "person" | "text" | "query" | "unit">,
   if (project && aliases.has(q)) return result(aliases.get(q)!);
   const lists = kind === "place" ? [common.place, common.project, catalog, variants]
     : project ? [common.project, catalog, variants] : [common[kind], catalog];
+  const alternatives = new Set<string>();
   if ((project || kind === "make" || kind === "option") && q.length >= 4) {
     const heard = spoken(q);
     if (heard !== q) {
@@ -96,10 +123,17 @@ function named(kind: Exclude<WritingKind, "person" | "text" | "query" | "unit">,
         lists.flatMap(rows => spokenMatches(heard, rows) ?? []).map(name => project ? spelling(name) : name));
       if (candidates.size === 1) return result([...candidates][0]!);
       if (candidates.size > 1) return result(input, [...candidates].slice(0, 3));
+      // A phonetic prefix can identify a family, not an individual site.
+      // Offer matching sites without assigning a building number.
+      if (project) {
+        for (const row of common.project) {
+          if (row.search.startsWith(heard + " ")) alternatives.add(row.value);
+          if (alternatives.size === 3) break;
+        }
+      }
     }
   }
   const matches = new Map<string, number>();
-  const alternatives = new Set<string>();
   const number = digits(q);
   const form = kind === "company" || kind === "option" ? legalForm(q) : "";
   const limit = q.length >= 12 ? 2 : 1;

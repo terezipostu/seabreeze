@@ -76,7 +76,8 @@ test("isolated writing store, authorization, usage limits and provider outage", 
     const state = await api(200, "admin", "admin");
     assert.equal(state.entries[0].uses, 2);
     assert.equal(JSON.stringify(state.history).includes("secret"), false);
-    assert.deepEqual(state.today, { total:3,local:1,learned:1,external:1,undo:1,requests:0 });
+    assert.deepEqual(state.today, { total:3,local:1,learned:1,external:1,undo:1,requests:0,
+      outcomes:{ suggested:0,noMatch:0,unavailable:0,invalid:0,limited:0,unknown:0 } });
     await api(200, "admin", "entries/" + id, "PATCH", { original:"Merceds" });
     await api(409, "admin", "entries", "POST", { kind:"make", original:"merceds", replacement:"Mercedes-Benz", approved:true });
     assert.equal((await api(200, "op_excel", "dictionary")).entries[0].original, "Merceds");
@@ -114,6 +115,35 @@ test("isolated writing store, authorization, usage limits and provider outage", 
     assert.equal((await adminSnapshot()).used, 1);
     const failure = { present:async () => true, rank:async () => { throw Error("timeout"); } };
     assert.deepEqual((await suggest("material","qazbton",failure)).suggestions, []);
-    assert.equal((await adminSnapshot()).today.requests, 4);
+    const snapshot = await adminSnapshot();
+    assert.equal(snapshot.today.requests, 4);
+    assert.deepEqual(snapshot.today.outcomes, { suggested:2,noMatch:0,unavailable:1,invalid:0,limited:1,unknown:0 });
+    assert.deepEqual([snapshot.used,snapshot.estimated,snapshot.unconfirmed], [25,1,24]);
+  });
+
+  await t.test("a reply, an empty result and an invalid response are separate from applied corrections", async () => {
+    // Simulate an older quota total and an old request without an outcome.
+    await pool.query("UPDATE sb_writing.quota SET spent=27.173,estimated=0,retry_at=NULL");
+    await pool.query("INSERT INTO sb_writing.history(action,kind,source) VALUES ('request','project','external')");
+    await pool.query(WRITING_SCHEMA);
+    const legacy = await adminSnapshot();
+    assert.deepEqual([legacy.used,legacy.estimated,legacy.unconfirmed], [27.173,0,27.173]);
+    assert.equal(legacy.today.outcomes.unknown, 1);
+    let reply: Answer = { state:"ok",suggestions:["Miami Residence"],cost:3.173,seconds:0 };
+    const fake = { present:async () => true, rank:async () => reply };
+    await suggest("project","Mayami Rezdens",fake);
+    reply = { state:"ok",suggestions:[],cost:null,seconds:0 };
+    await suggest("project","Hotel Riksos",fake);
+    await suggest("project","Hotel Riksos",fake); // negative cache is not a new request
+    reply = { state:"invalid",suggestions:[],cost:2,seconds:1 };
+    await suggest("project","Vilas Riksos",fake);
+    await pool.query("UPDATE sb_writing.quota SET retry_at=now()-interval '1 minute'");
+    const state = await api(200,"admin","admin");
+    assert.deepEqual([state.used,state.estimated,state.unconfirmed,state.remaining], [56.346,5.173,51.173,43.654]);
+    assert.equal(state.today.requests, legacy.today.requests + 3);
+    assert.equal(state.today.external, legacy.today.external);
+    assert.deepEqual(state.today.outcomes, { suggested:3,noMatch:1,unavailable:1,invalid:1,limited:1,unknown:1 });
+    assert.deepEqual(state.month.outcomes, state.today.outcomes);
+    assert.equal(JSON.stringify(state).includes("Mayami Rezdens"), false);
   });
 });

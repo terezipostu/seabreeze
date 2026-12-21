@@ -4,21 +4,42 @@ import { latin } from "./features";
 // Compare complete tokens, including all building numbers. The output
 // always comes from the actual catalogue and never from the sound key.
 const equivalents = new Map<string, string>();
+const descriptors = new Set(["residence", "residential", "apartments", "district", "harbour", "business"]);
+const typos = new Map<string, string | null>();
+function propose(word: string, name: string) {
+  const prior = typos.get(word);
+  typos.set(word, prior === undefined || prior === name ? name : null);
+}
 for (const line of [
   "business biznes biznesse bizness busines", "district distrikt distric",
   "residence rezidens rezidans residens rezidence rezidense rezidenc",
   "residential rezidensial rezidensiyal", "apartments apartaments apartamentler",
+  "miami mayami miyami maiami", "venetian venesian venesiyan", "line layn lain",
   "prime praym praim", "beach bic bich", "club klub", "white vayt vait",
   "garden qarden gardin", "halfmoon halfmun", "royale royal", "casino kazino kazina",
   "sky skay skai", "village villic villac", "city siti", "center sentr senter",
   "house haus", "dream drim", "liner layner", "light layt", "fitness fitnes",
   "villas villalar", "pool pul", "food fud", "court kort", "bay bey",
   "hotel otel", "harbour harbor harboru", "mall mol", "rixos riksos",
-  "sacman sakman shakman shacman", "kamaz kamas",
+  "sacman sakman shakman shacman saxman saqman", "kamaz kamas",
+  "hyundai hunday hundai hyunday", "caterpillar katerpilar katerpillar",
+  "liebherr libher libherr", "mitsubishi mitsubisi",
 ]) {
-  const [name, ...other] = line.split(" ");
-  for (const token of other) equivalents.set(token, name!);
+  const tokens = line.split(" ");
+  const name = tokens[0]!;
+  for (const token of tokens) {
+    if (token !== name || descriptors.has(name)) equivalents.set(token, name);
+    // Precompute only one internal omission or neighbour swap in longer
+    // descriptors. Never fuzzy-match a project head or a building number.
+    if (!descriptors.has(name) || token.length < 7) continue;
+    for (let i = 2; i < token.length - 1; i++) {
+      const prefix = token.slice(0, i), rest = token.slice(i + 1);
+      propose(prefix + rest, name);
+      if (rest.length > 1) propose(prefix + rest[0]! + token[i]! + rest.slice(1), name);
+    }
+  }
 }
+for (const [token, name] of typos) if (name && !equivalents.has(token)) equivalents.set(token, name);
 
 // Split joined words only at a known phonetic ending. Match the entire
 // reconstructed name (including its number) against the directory.

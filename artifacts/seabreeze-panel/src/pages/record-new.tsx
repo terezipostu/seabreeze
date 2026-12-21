@@ -2,6 +2,7 @@ import { scaleSaved } from "@/lib/scale-success";
 import { ScaleReminder, askToClear, useScaleDraft } from "@/components/sb/scale-registration";
 import { newSlot, type DraftSlot } from "@/lib/offline/scale-drafts";
 import { useCompanyNames } from "@/lib/writing/scale-companies";
+import { WritingField } from "@/components/sb/writing-feedback";
 import { isWritingChange, writing } from "@/components/sb/writing-assist";
 import { operatorFirstReading } from "@workspace/scale";
 import { ignorePlateKey, registrationPlate } from "@/lib/registration-plate";
@@ -762,6 +763,7 @@ export default function RecordNew() {
     >
       <Form {...form}>
         <form onSubmit={form.handleSubmit(v => submit(v, "view"))} onKeyDown={onKeyDown} noValidate
+          data-writing-busy={saving || form.formState.isSubmitting ? "" : undefined}
           onInputCapture={() => { nextEdited.current = true; }}
           onClickCapture={() => { if (pendingPlate) nextEdited.current = true; }}>
           {draft.picker}
@@ -908,16 +910,18 @@ export default function RecordNew() {
                     )}
                   </Field>
                   {show("vehicleMake") && (
-                    <Field label={label("vehicleMake")} required={req("vehicleMake")} error={err.vehicleMake?.message}>
-                      {operatorTemplates ? <RegistrationTemplateField kind="makes" index={indexes.makes} value={watch.vehicleMake ?? ""} inputProps={form.register("vehicleMake")} onPick={make => form.setValue("vehicleMake", make, { shouldDirty: true, shouldValidate: true })} className={inputCls(err.vehicleMake)} placeholder={t("new.makePh")} data-testid="input-vehicleMake" /> : (
-                      <MakeField
-                        inputProps={form.register("vehicleMake")}
-                        onPick={(make) => form.setValue("vehicleMake", make, { shouldDirty: true })}
-                        invalid={!!err.vehicleMake}
-                        testId="input-vehicleMake"
-                      />
-                      )}
-                    </Field>
+                    <WritingField value={watch.vehicleMake ?? ""}>
+                      <Field label={label("vehicleMake")} required={req("vehicleMake")} error={err.vehicleMake?.message}>
+                        {operatorTemplates ? <RegistrationTemplateField kind="makes" index={indexes.makes} value={watch.vehicleMake ?? ""} inputProps={form.register("vehicleMake")} onPick={make => form.setValue("vehicleMake", make, { shouldDirty: true, shouldValidate: true })} className={inputCls(err.vehicleMake)} placeholder={t("new.makePh")} data-testid="input-vehicleMake" /> : (
+                        <MakeField
+                          inputProps={form.register("vehicleMake")}
+                          onPick={(make) => form.setValue("vehicleMake", make, { shouldDirty: true })}
+                          invalid={!!err.vehicleMake}
+                          testId="input-vehicleMake"
+                        />
+                        )}
+                      </Field>
+                    </WritingField>
                   )}
                   {show("driverName") && (
                     <Field label={label("driverName")} required={req("driverName")} span="col-span-2" error={err.driverName?.message}>
@@ -973,22 +977,28 @@ export default function RecordNew() {
                 <FormGroup number="02" title={t("new.g2")}>
                   <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
                     {show("senderCompany") && (
-                      <Field label={label("senderCompany")} required={req("senderCompany")} error={err.senderCompany?.message}>
-                        {operatorTemplates ? <RegistrationTemplateField kind="senders" index={indexes.senders} value={watch.senderCompany ?? ""} inputProps={form.register("senderCompany")} onPick={value => form.setValue("senderCompany", value, { shouldDirty: true, shouldValidate: true })} className={inputCls(err.senderCompany)} data-testid="input-senderCompany" /> : <input {...writing("company", indexes.senders)} list="dl-companies" {...form.register("senderCompany")} className={inputCls(err.senderCompany)} autoComplete="off" data-testid="input-senderCompany" />}
-                      </Field>
+                      <WritingField value={watch.senderCompany ?? ""}>
+                        <Field label={label("senderCompany")} required={req("senderCompany")} error={err.senderCompany?.message}>
+                          {operatorTemplates ? <RegistrationTemplateField kind="senders" index={indexes.senders} value={watch.senderCompany ?? ""} inputProps={form.register("senderCompany")} onPick={value => form.setValue("senderCompany", value, { shouldDirty: true, shouldValidate: true })} className={inputCls(err.senderCompany)} data-testid="input-senderCompany" /> : <input {...writing("company", indexes.senders)} list="dl-companies" {...form.register("senderCompany")} className={inputCls(err.senderCompany)} autoComplete="off" data-testid="input-senderCompany" />}
+                        </Field>
+                      </WritingField>
                     )}
                     {show("receiverCompany") && (
-                      <Field label={label("receiverCompany")} required={req("receiverCompany")} error={err.receiverCompany?.message}>
-                        {operatorTemplates ? <RegistrationTemplateField kind="receivers" index={indexes.receivers} value={watch.receiverCompany ?? ""} inputProps={form.register("receiverCompany")} onPick={value => form.setValue("receiverCompany", value, { shouldDirty: true, shouldValidate: true })} className={inputCls(err.receiverCompany)} data-testid="input-receiverCompany" /> : <input {...writing("company", indexes.receivers)} list="dl-companies" {...form.register("receiverCompany")} className={inputCls(err.receiverCompany)} autoComplete="off" data-testid="input-receiverCompany" />}
-                      </Field>
+                      <WritingField value={watch.receiverCompany ?? ""}>
+                        <Field label={label("receiverCompany")} required={req("receiverCompany")} error={err.receiverCompany?.message}>
+                          {operatorTemplates ? <RegistrationTemplateField kind="receivers" index={indexes.receivers} value={watch.receiverCompany ?? ""} inputProps={form.register("receiverCompany")} onPick={value => form.setValue("receiverCompany", value, { shouldDirty: true, shouldValidate: true })} className={inputCls(err.receiverCompany)} data-testid="input-receiverCompany" /> : <input {...writing("company", indexes.receivers)} list="dl-companies" {...form.register("receiverCompany")} className={inputCls(err.receiverCompany)} autoComplete="off" data-testid="input-receiverCompany" />}
+                        </Field>
+                      </WritingField>
                     )}
                     {show("project") && (
-                      <Field label={label("project")} required={req("project")} error={err.project?.message}>
-                        <RegistrationTemplateField kind="projects" index={indexes.projects} value={watch.project ?? ""}
-                          inputProps={form.register("project")}
-                          onPick={value => form.setValue("project", value, { shouldDirty: true, shouldValidate: true })}
-                          className={inputCls(err.project)} data-testid="input-project" />
-                      </Field>
+                      <WritingField value={watch.project ?? ""}>
+                        <Field label={label("project")} required={req("project")} error={err.project?.message}>
+                          <RegistrationTemplateField kind="projects" index={indexes.projects} value={watch.project ?? ""}
+                            inputProps={form.register("project")}
+                            onPick={value => form.setValue("project", value, { shouldDirty: true, shouldValidate: true })}
+                            className={inputCls(err.project)} data-testid="input-project" />
+                        </Field>
+                      </WritingField>
                     )}
                   </div>
                 </FormGroup>
@@ -1000,39 +1010,41 @@ export default function RecordNew() {
                     <div className="space-y-2">
                       {lines.fields.map((f, i) => (
                         <div key={f.id} className={cn("grid items-start gap-2", hideAmounts ? "grid-cols-[minmax(0,1fr)_24px]" : "grid-cols-[1fr_72px_86px_24px] md:grid-cols-[1fr_84px_96px_24px]")}>
-                          <Field label={label("productName")} required={req("productName")} error={err.lines?.[i]?.productName?.message}>
-                            {operatorTemplates ? (
-                              <RegistrationTemplateField
-                                kind="products" index={indexes.products} value={watch.lines?.[i]?.productName ?? ""}
-                                inputProps={form.register(`lines.${i}.productName`, {
-                                  onBlur: e => {
-                                    const p = productList.find(x => x.name.toLocaleLowerCase("az") === String(e.target.value).trim().toLocaleLowerCase("az"));
+                          <WritingField value={watch.lines?.[i]?.productName ?? ""}>
+                            <Field label={label("productName")} required={req("productName")} error={err.lines?.[i]?.productName?.message}>
+                              {operatorTemplates ? (
+                                <RegistrationTemplateField
+                                  kind="products" index={indexes.products} value={watch.lines?.[i]?.productName ?? ""}
+                                  inputProps={form.register(`lines.${i}.productName`, {
+                                    onBlur: e => {
+                                      const p = productList.find(x => x.name.toLocaleLowerCase("az") === String(e.target.value).trim().toLocaleLowerCase("az"));
+                                      if (show("unit") && p?.defaultUnit && !form.getValues(`lines.${i}.unit`) && op !== "machinery") form.setValue(`lines.${i}.unit`, p.defaultUnit);
+                                    },
+                                  })}
+                                  onPick={value => {
+                                    form.setValue(`lines.${i}.productName`, value, { shouldDirty: true, shouldValidate: true });
+                                    const p = productList.find(x => x.name.toLocaleLowerCase("az") === value.toLocaleLowerCase("az"));
+                                    if (show("unit") && p?.defaultUnit && !form.getValues(`lines.${i}.unit`) && op !== "machinery") form.setValue(`lines.${i}.unit`, p.defaultUnit);
+                                  }}
+                                  className={inputCls(err.lines?.[i]?.productName)} data-testid={`input-line-product-${i}`}
+                                />
+                              ) : (
+                              <input
+                                {...writing("material", indexes.products)}
+                                list="dl-products"
+                                {...form.register(`lines.${i}.productName`, {
+                                  onBlur: (e) => {
+                                    const p = productList.find((x) => x.name.toLocaleLowerCase("az") === String(e.target.value).trim().toLocaleLowerCase("az"));
                                     if (show("unit") && p?.defaultUnit && !form.getValues(`lines.${i}.unit`) && op !== "machinery") form.setValue(`lines.${i}.unit`, p.defaultUnit);
                                   },
                                 })}
-                                onPick={value => {
-                                  form.setValue(`lines.${i}.productName`, value, { shouldDirty: true, shouldValidate: true });
-                                  const p = productList.find(x => x.name.toLocaleLowerCase("az") === value.toLocaleLowerCase("az"));
-                                  if (show("unit") && p?.defaultUnit && !form.getValues(`lines.${i}.unit`) && op !== "machinery") form.setValue(`lines.${i}.unit`, p.defaultUnit);
-                                }}
-                                className={inputCls(err.lines?.[i]?.productName)} data-testid={`input-line-product-${i}`}
+                                className={inputCls(err.lines?.[i]?.productName)}
+                                autoComplete="off"
+                                data-testid={`input-line-product-${i}`}
                               />
-                            ) : (
-                            <input
-                              {...writing("material", indexes.products)}
-                              list="dl-products"
-                              {...form.register(`lines.${i}.productName`, {
-                                onBlur: (e) => {
-                                  const p = productList.find((x) => x.name.toLocaleLowerCase("az") === String(e.target.value).trim().toLocaleLowerCase("az"));
-                                  if (show("unit") && p?.defaultUnit && !form.getValues(`lines.${i}.unit`) && op !== "machinery") form.setValue(`lines.${i}.unit`, p.defaultUnit);
-                                },
-                              })}
-                              className={inputCls(err.lines?.[i]?.productName)}
-                              autoComplete="off"
-                              data-testid={`input-line-product-${i}`}
-                            />
-                            )}
-                          </Field>
+                              )}
+                            </Field>
+                          </WritingField>
                           {show("quantity") ? (
                             <Field label={label("quantity")} required={req("quantity")} error={err.lines?.[i]?.quantity?.message}>
                               <input inputMode="decimal" {...form.register(`lines.${i}.quantity`)} readOnly={auto("quantity")} className={cn(inputCls(err.lines?.[i]?.quantity), "text-right")} placeholder="—" data-testid={`input-line-qty-${i}`} />

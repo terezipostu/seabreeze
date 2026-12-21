@@ -4,8 +4,9 @@ import { ToastAction } from "@/components/ui/toast";
 import { toast } from "@/hooks/use-toast";
 import { t } from "@/i18n";
 import type { SearchEntry } from "@/lib/registration-template-search";
-import { advise, liveCorrection, settledLabel, type WritingKind } from "@/lib/writing";
+import { advise, checkedSuggestion, liveCorrection, settledLabel, type WritingKind } from "@/lib/writing";
 import { correctionEvent, WritingSession, type WritingSource } from "@/lib/writing/hybrid";
+import { fieldOffer, useWritingPointerGuard } from "./writing-feedback";
 import { customFetch } from "@workspace/api-client-react";
 
 type Field = HTMLInputElement | HTMLTextAreaElement;
@@ -117,10 +118,16 @@ function controller(kind: WritingKind, catalog: readonly SearchEntry[] | undefin
           !matches(node) || node.value !== raw || node.selectionStart !== caret ||
           node.selectionEnd !== caret || node.getAttribute("aria-activedescendant")) return;
       if (correcting.has(node)) return;
-      // Do not let a fuzzy live correction consume an exact administrator
-      // alias before its blur/Enter handler can apply the approved spelling.
-      if (!search && session?.lookup(kind, raw)) return;
-      const edit = liveCorrection(kind, raw, caret, catalog, keep(node));
+      const kept = keep(node);
+      const rule = !search && !kept ? session?.lookup(kind, raw) : undefined;
+      if (rule) {
+        // Do not consume a space while the operator continues a longer name.
+        if (caret === raw.length && raw === raw.trimEnd() && !rule.suggestions.length && rule.value !== raw) {
+          apply(node, rule.value, rule.value.length, true, "learned", false, rule.entryId);
+        }
+        return;
+      }
+      const edit = liveCorrection(kind, raw, caret, catalog, kept);
       if (edit) apply(node, edit.value, edit.caret, true);
     }, search ? 140 : boundary ? 35 : 280));
   };
@@ -148,10 +155,14 @@ function controller(kind: WritingKind, catalog: readonly SearchEntry[] | undefin
     const stamp = edits.get(node);
     const owner = session;
     const revision = owner?.version;
-    const fresh = () => edits.get(node) === stamp && node.value === original && !dirty.has(node) &&
+    const fresh = () => edits.get(node) === stamp && node.value === original && !dirty.has(node) && !node.closest("[data-writing-busy]") &&
       editable(node) && matches(node) && session === owner && owner?.version === revision;
     const offer = (choices: string[], source: WritingSource) => {
       if (!choices.length || !fresh()) return;
+      const choose = (label: string) => {
+        if (fresh()) apply(node, label, label.length, false, source, true);
+      };
+      if (fieldOffer(node, { original, source, choices: choices.slice(0, 3), fresh, choose })) return;
       const message = toast({
         ...notice,
         title: t("writing.choose"),
@@ -160,7 +171,7 @@ function controller(kind: WritingKind, catalog: readonly SearchEntry[] | undefin
           {choices.slice(0, 3).map(s => <button key={s} type="button" className="rounded bg-[#edf4ff] px-2 py-1 text-left text-[#1456ac]"
             data-testid="writing-choice" data-source={source}
             onMouseDown={e => e.preventDefault()} onClick={() => {
-              if (fresh()) apply(node, s, s.length, false, source, true);
+              choose(s);
               message.dismiss();
             }}>{s}</button>)}
         </div>,
@@ -174,7 +185,13 @@ function controller(kind: WritingKind, catalog: readonly SearchEntry[] | undefin
     // Deferring this work until blur/Enter keeps keystrokes, save, and offline
     // operations independent from the network. External advice is opt-in only.
     void owner.suggest(kind, original)?.then(reply => {
-      if (reply) offer(reply.suggestions, reply.source);
+      if (!reply || !fresh()) return;
+      // The server can match an exact approved alias added since the last
+      // dictionary refresh. An AI ranking alone never approves a new alias.
+      const label = reply.source === "learned" && reply.suggestions.length === 1
+        ? reply.suggestions[0] : checkedSuggestion(kind, original, reply.suggestions, catalog);
+      if (label && node.ownerDocument.activeElement !== node) apply(node, label, label.length, false, reply.source);
+      else offer(reply.suggestions, reply.source);
     });
   };
   return {
@@ -192,6 +209,7 @@ function controller(kind: WritingKind, catalog: readonly SearchEntry[] | undefin
     input(node: Field, input: InputEvent) {
       if (replacing.has(node)) return;
       cancel(node);
+      if (!automatic && !search) fieldOffer(node, null);
       edits.set(node, (edits.get(node) ?? 0) + 1);
       // Clear an opt-out as soon as the user changes the restored text,
       // even when the next edit arrives before the debounce timer.
@@ -268,6 +286,7 @@ export function writing(kind?: WritingKind, catalog?: readonly SearchEntry[], se
  * controls. No field scanning, no listeners on login, no text collection.
  * Explicit fields keep their current catalogue and run exactly once. */
 export function usePanelWriting(user?: { id: number; role: string }) {
+  useWritingPointerGuard();
   useEffect(() => {
     // Public bot links and users outside the pilot retain the local editor.
     if (!user || !["op_excel", "op_1c", "admin", "super_admin"].includes(user.role)) return;
