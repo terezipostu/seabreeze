@@ -1,3 +1,4 @@
+import { catalogName } from "./catalog-aliases";
 import { pool } from "@workspace/db";
 import { HttpError } from "./http-error";
 import { identityKeys, type RegistrationIdentity, type RestrictionKind } from "./restriction-keys";
@@ -33,6 +34,9 @@ export function ensureRestrictions() {
 
 export async function blockedKinds(record: RegistrationIdentity): Promise<RestrictionKind[]> {
   const keys = identityKeys(record);
+  const canonical = identityKeys({senderCompanyName:catalogName(record.senderCompanyName),
+    receiverCompanyName:catalogName(record.receiverCompanyName)});
+  for (const item of canonical) if (!keys.some(k=>k[0]===item[0]&&k[1]===item[1])) keys.push(item);
   if (!keys.length) return [];
   await ensureRestrictions();
   const { rows } = await pool.query<{ kind: RestrictionKind }>(`

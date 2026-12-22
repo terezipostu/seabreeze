@@ -8,6 +8,8 @@ const original = {
   warehouseMissing: 0, warehouseWrong: 0, warehouseOther: 0,
 };
 
+export const originalWarehouseTotal = original.warehouseExpected;
+
 export type RegisterCounts = Omit<typeof original, "firstDate" | "lastDate"> & {
   firstDate: string | null;
   lastDate: string | null;
@@ -16,4 +18,16 @@ export type RegisterCounts = Omit<typeof original, "firstDate" | "lastDate"> & {
 export function matchesOriginalRegister(expected: number, counts: RegisterCounts) {
   return expected === original.source &&
     (Object.keys(original) as (keyof RegisterCounts)[]).every(key => counts[key] === original[key]);
+}
+
+/** An alias can add warehouse movements to a verified worksheet. Preserve
+ * the original control total and independently check today's required links. */
+export function matchesExpandedWarehouse(expected: number, counts: RegisterCounts) {
+  if (!Number.isSafeInteger(counts.warehouseExpected) ||
+      counts.warehouseExpected <= originalWarehouseTotal ||
+      counts.warehouseExpected > counts.linked ||
+      counts.warehouseLinked !== counts.warehouseExpected) return false;
+  return matchesOriginalRegister(expected, {
+    ...counts, warehouseExpected: original.warehouseExpected, warehouseLinked: original.warehouseLinked,
+  });
 }

@@ -18,7 +18,7 @@ import { useToast } from "@/hooks/use-toast";
 import { useDashboardEnabled } from "@/lib/auth";
 import { useLabels } from "@/lib/meta";
 import { apiBase, apiErrorMessage, apiStatus, fmtDT, fmtKg, fmtNum } from "@/lib/format";
-import { bakuYmd, periodRange, PeriodPicker, usePeriod, type PeriodControl, type PeriodKey } from "@/dasinma/shared";
+import { bakuYmd, periodCaption, periodRange, PeriodPicker, usePeriod, type PeriodControl, type PeriodKey } from "@/dasinma/shared";
 import { leadershipReportRange } from "@/dasinma/dashboard-period";
 import { useFilterDraft, usePagedFilter } from "@/lib/debounced-filter";
 import { t, tk, type TKey } from "@/i18n";
@@ -173,6 +173,7 @@ type OverviewRecord = {
 type OverviewRow = Pick<Cargo, "id" | "number" | "direction" | "createdAt" | "list" | "dispatch"> & { records: OverviewRecord[] };
 type WarehouseOverview = {
   summary: { total: number; incoming: number; outgoing: number };
+  availableDates?: { from: string; to: string };
   total: number; page: number; pageSize: number; items: OverviewRow[];
 };
 
@@ -273,6 +274,7 @@ export function CargoBoard({ variant, title, sub, canDecide = false, canExport =
   const { page, setPage, filter, applyFilter } = usePagedFilter<Filter>(NO_FILTER, "cargo");
   const warehouse = variant === "warehouse";
   const [warehouseDirection, setWarehouseDirection] = useViewState<WarehouseDirection>("cargo.warehouseDirection", "all");
+  const [allDates, setAllDates] = useViewState("cargo.allDates", true);
   const period = usePeriod("today");
   // A record card of Tərəzi sends here with `?cargo=ID`: that cargo's card opens over the list.
   const [openId, setOpenId] = useState<number | null>(() => {
@@ -289,7 +291,9 @@ export function CargoBoard({ variant, title, sub, canDecide = false, canExport =
   const count = useCountCargo({ query: { enabled: !warehouse, queryKey: getCountCargoQueryKey(), refetchInterval: liveInterval(30_000) } });
   const today = bakuYmd();
   const range = leadershipReportRange(period.key, period.key === "custom" ? period.custom : periodRange(period.key, today), today);
-  const warehouseParams = new URLSearchParams({ dateFrom: range.from, dateTo: range.to });
+  // An unbounded query includes the original dates of archived scale tickets.
+  // The download and the list share both direction and period filters.
+  const warehouseParams = new URLSearchParams(allDates ? undefined : { dateFrom: range.from, dateTo: range.to });
   if (warehouseDirection !== "all") warehouseParams.set("direction", warehouseDirection);
   const warehouseExportQuery = warehouseParams.toString();
   warehouseParams.set("page", String(page));
@@ -312,7 +316,9 @@ export function CargoBoard({ variant, title, sub, canDecide = false, canExport =
   }
   const warehousePeriod: PeriodControl = {
     ...period, range,
-    setKey: key => { period.setKey(key); setPage(1); },
+    allDates: { selected: allDates, onSelect: () => { setAllDates(true); setPage(1); } },
+    caption: allDates ? (overview.data?.availableDates ? periodCaption(overview.data.availableDates) : "") : undefined,
+    setKey: key => { setAllDates(false); period.setKey(key); setPage(1); },
     setCustom: dates => { period.setCustom(dates); setPage(1); },
   };
   const detail = useGetCargo(openId ?? 0, { query: { enabled: openId !== null, queryKey: getGetCargoQueryKey(openId ?? 0), refetchInterval: liveInterval(30_000) } });

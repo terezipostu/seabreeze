@@ -61,8 +61,8 @@ function dashboardRequest(department: Department, role: string, can: (perm: stri
     };
   }
   if (department === "warehouse" && can("warehouse.view")) {
-    const params = new URLSearchParams({ ...dates, page: "1" });
-    return { kind: "warehouse", ...overviewQuery(params.toString()) };
+    // A previous server may still send today's snapshot during a rolling update.
+    return { kind: "warehouse-all", ...overviewQuery("page=1") };
   }
   return undefined;
 }

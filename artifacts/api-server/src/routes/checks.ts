@@ -1,3 +1,4 @@
+import { canonicalLabel } from "../lib/catalog-aliases";
 import { Router, type IRouter, type ErrorRequestHandler } from "express";
 import { pool } from "@workspace/db";
 import { requireAuth, requirePermission } from "../lib/auth";
@@ -136,7 +137,8 @@ router.post("/blacklist", async (req, res) => {
   const values = body(req.body);
   const kind = values.kind;
   if (kind !== "plate" && kind !== "company" && kind !== "driver") invalid();
-  const label = text(values.label, kind === "plate" ? 100 : 200, 2);
+  const original = text(values.label, kind === "plate" ? 100 : 200, 2);
+  const label = kind === "company" ? canonicalLabel(original) : original;
   const reason = text(values.reason, 500, 3);
   const key = restrictionKey(kind, label);
   if (key.length < 2 || (kind === "plate" && !/^[\sA-Za-z0-9ƏÖÜĞIİŞÇəöüğışç._-]+$/u.test(label))) invalid();

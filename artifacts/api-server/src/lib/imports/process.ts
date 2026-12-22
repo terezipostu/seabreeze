@@ -25,6 +25,7 @@ import {
   type OperationType,
   type User,
 } from "@workspace/db";
+import { catalogName } from "../catalog-aliases";
 import { CatalogCache, resolveCompany, resolveDriver, resolveProduct, resolveProject, resolveVehicle } from "../catalogs";
 import { effectiveAt, historicalWeightSource } from "../records";
 import { HttpError } from "../http-error";
@@ -379,7 +380,7 @@ function sheetContext(sheet: ImportSheetRow): SheetContext {
 type Prepared = { record: InsertRecord; line: Omit<InsertRecordLine, "recordId"> | null };
 
 /**
- * The record of one historical operation. Names are stored as the source
+ * The record of one historical operation. Except for approved catalog merges, names are stored as the source
  * writes them; the catalog entry they belong to is only linked. Nothing the
  * source does not give is filled in.
  */
@@ -408,11 +409,11 @@ async function prepareRecord(ctx: RunContext, row: StoredRow, op: ParsedOperatio
       driverName: op.driverName,
       driverPhone: op.driverPhone,
       senderCompanyId: sender?.id ?? null,
-      senderCompanyName: op.senderCompany,
+      senderCompanyName: catalogName(op.senderCompany),
       receiverCompanyId: receiver?.id ?? null,
-      receiverCompanyName: op.receiverCompany,
+      receiverCompanyName: catalogName(op.receiverCompany),
       projectId: project?.id ?? null,
-      projectName: op.project,
+      projectName: catalogName(op.project),
       documentNo: op.documentNo,
       order1cNo: op.order1cNo,
       originalReceiptNo: op.originalReceiptNo,

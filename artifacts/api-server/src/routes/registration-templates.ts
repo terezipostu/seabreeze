@@ -1,3 +1,4 @@
+import { canonicalLabel, aliasKey } from "../lib/catalog-aliases";
 import { Router } from "express";
 import { asc } from "drizzle-orm";
 import { db, registrationTemplatesTable } from "@workspace/db";
@@ -24,7 +25,11 @@ router.get(path, requirePermission("records.create.scale", "records.create.other
 // overwrites names already registered or creates records/vehicles.
 router.post(path, requirePermission("catalogs.manage"), async (req, res) => {
   let rows;
-  try { rows = registrationTemplateRows(req.body); }
+  try { rows = registrationTemplateRows(req.body).map(row => {
+    if (!["senders","receivers","projects"].includes(row.kind)) return row;
+    const value = canonicalLabel(row.value);
+    return value===row.value ? row : {...row,value,matchKey:aliasKey(value)};
+  }); }
   catch (error) {
     res.status(400).json({ error: error instanceof Error ? error.message : "Yanlış şablon faylı" });
     return;

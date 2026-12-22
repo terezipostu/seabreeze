@@ -1,3 +1,4 @@
+import { catalogName, canonicalLabel, ensureAliases } from "./catalog-aliases";
 import type { RecordInput } from "./records";
 import { combine, rawRows, selectedRows } from "./summary-query";
 
@@ -27,6 +28,7 @@ export class CatalogCache {
   vehicles = new Map<string, { id: number; make: string | null }>();
 
   async load(): Promise<void> {
+    await ensureAliases();
     // Only fetch fields used during import. Limit concurrent scans to three.
     const [companies, projects, products] = await Promise.all([
       db.select({ id: companiesTable.id, name: companiesTable.name }).from(companiesTable),
@@ -56,9 +58,13 @@ export async function resolveCompany(
       .select()
       .from(companiesTable)
       .where(eq(companiesTable.id, id));
-    if (row) return { id: row.id, name: row.name };
+    if (row) {
+      const official = canonicalLabel(row.name);
+      if (row.name===official) return {id:row.id,name:row.name};
+      name=official;
+    }
   }
-  const n = cleanName(name);
+  const n = catalogName(name);
   if (!n) return null;
   const key = n.toLowerCase();
   const cached = cache?.companies.get(key);
@@ -101,12 +107,12 @@ export async function resolveProject(
     if (row) {
       // An old template/offline client can send the ID of "Casino".
       // Resolve its canonical ID too, or the catalogue join will undo the fix.
-      const official = scaleProjectName(row.name);
+      const official = scaleProjectName(canonicalLabel(row.name));
       if (official.toLowerCase() === row.name.toLowerCase()) return { id: row.id, name: official };
       name = official;
     }
   }
-  const typed = cleanName(name);
+  const typed = catalogName(name);
   if (!typed) return null;
   const n = scaleProjectName(typed);
   const key = n.toLowerCase();
@@ -275,11 +281,11 @@ export function formCatalogQuery(input: RecordInput) {
   function named(table: typeof companiesTable | typeof projectsTable, id?: number | null, name?: string | null) {
     const fields = { id: table.id, name: table.name };
     return selectedRows(fields, db.select(fields).from(table)
-      .where(id ? eq(table.id, id) : sql`lower(${table.name}) = lower(${cleanName(name)})`).limit(1));
+      .where(id ? eq(table.id, id) : sql`lower(${table.name}) = lower(${catalogName(name)})`).limit(1));
   }
   const sender = named(companiesTable, input.senderCompanyId, input.senderCompanyName);
   const receiver = named(companiesTable, input.receiverCompanyId, input.receiverCompanyName);
-  const typed = cleanName(input.projectName);
+  const typed = catalogName(input.projectName);
   const project = named(projectsTable, input.projectId, typed && scaleProjectName(typed));
 
   // Keep one slot per line (including missing products), without generating
@@ -295,8 +301,9 @@ export function formCatalogQuery(input: RecordInput) {
       with ordinality as item(id, name, pos) order by item.pos`);
   return combine([vehicle, driver, sender, receiver, project, products],
     ([v], [d], [s], [r], [p], items) => {
-      const official = p && scaleProjectName(p.name);
-      return { vehicle: v, driver: d, sender: s, receiver: r, products: items.map(item => item.product),
+      const official = p && scaleProjectName(canonicalLabel(p.name));
+      const current = (entry: typeof s) => entry && canonicalLabel(entry.name) === entry.name ? entry : undefined;
+      return { vehicle: v, driver: d, sender: current(s), receiver: current(r), products: items.map(item => item.product),
         project: p && official && official.toLowerCase() === p.name.toLowerCase()
           ? { id: p.id, name: official } : undefined };
     });
@@ -316,10 +323,10 @@ export async function completeFormCatalog(input: RecordInput, known: FormCatalog
   // it, resolve first so a concurrent insert can provide the missing make.
   const plate = !known.vehicle && !make && normalizePlate(input.plateNumber);
   const driver = !known.driver && !input.driverId && cleanName(input.driverName);
-  const project = !known.project && !input.projectId && cleanName(input.projectName);
+  const project = !known.project && !input.projectId && catalogName(input.projectName);
   const companies = [
-    !known.sender && !input.senderCompanyId && cleanName(input.senderCompanyName),
-    !known.receiver && !input.receiverCompanyId && cleanName(input.receiverCompanyName),
+    !known.sender && !input.senderCompanyId && catalogName(input.senderCompanyName),
+    !known.receiver && !input.receiverCompanyId && catalogName(input.receiverCompanyName),
   ].map(name => name || null);
   const products = input.lines.flatMap((line, i) => {
     const name = !line.productId && !known.products[i] && cleanName(line.productName);

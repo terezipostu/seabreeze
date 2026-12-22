@@ -1,3 +1,4 @@
+import { catalogName, canonicalLabel, isReservedLabel } from "../lib/catalog-aliases";
 import { Router, type IRouter, type Request, type Response } from "express";
 import { and, asc, eq, ilike, or, sql, type SQL } from "drizzle-orm";
 import {
@@ -132,7 +133,7 @@ router.get("/companies/writing-names", requirePermission("catalogs.lookup", "cat
 
 router.post("/companies", requirePermission("catalogs.add"), async (req, res): Promise<void> => {
   const parsed = CreateCompanyBody.safeParse(req.body);
-  const name = parsed.success ? cleanName(parsed.data.name) : null;
+  const name = parsed.success ? catalogName(parsed.data.name) : null;
   if (!name) {
     res.status(400).json({ error: "Şirkət adı tələb olunur" });
     return;
@@ -177,7 +178,7 @@ router.patch("/companies/:id", requirePermission("catalogs.manage"), async (req,
   }
   const set: Partial<typeof companiesTable.$inferInsert> = {};
   if (parsed.data.name !== undefined) {
-    const n = cleanName(parsed.data.name);
+    const n = catalogName(parsed.data.name);
     if (!n) {
       res.status(400).json({ error: "Şirkət adı boş ola bilməz" });
       return;
@@ -188,6 +189,14 @@ router.patch("/companies/:id", requirePermission("catalogs.manage"), async (req,
       return;
     }
     set.name = n;
+  }
+  const [currentLabel] = await db.select({name:companiesTable.name}).from(companiesTable)
+    .where(eq(companiesTable.id,params.data.id)).limit(1);
+  if (currentLabel && isReservedLabel(currentLabel.name) && (
+    (set.name && set.name !== currentLabel.name) ||
+    (parsed.data.isActive && canonicalLabel(currentLabel.name) !== currentLabel.name))) {
+    res.status(409).json({error:"Bu ad artıq birləşdirilib. Yekun addan istifadə edin."});
+    return;
   }
   if (parsed.data.isActive !== undefined) set.isActive = parsed.data.isActive;
   if (Object.keys(set).length === 0) {
@@ -288,7 +297,7 @@ router.get("/projects", requirePermission("catalogs.lookup", "catalogs.view"), a
 
 router.post("/projects", requirePermission("catalogs.add"), async (req, res): Promise<void> => {
   const parsed = CreateProjectBody.safeParse(req.body);
-  const name = parsed.success ? cleanName(parsed.data.name) : null;
+  const name = parsed.success ? catalogName(parsed.data.name) : null;
   if (!name) {
     res.status(400).json({ error: "Layihə adı tələb olunur" });
     return;
@@ -333,7 +342,7 @@ router.patch("/projects/:id", requirePermission("catalogs.manage"), async (req, 
   }
   const set: Partial<typeof projectsTable.$inferInsert> = {};
   if (parsed.data.name !== undefined) {
-    const n = cleanName(parsed.data.name);
+    const n = catalogName(parsed.data.name);
     if (!n) {
       res.status(400).json({ error: "Layihə adı boş ola bilməz" });
       return;
@@ -344,6 +353,14 @@ router.patch("/projects/:id", requirePermission("catalogs.manage"), async (req, 
       return;
     }
     set.name = n;
+  }
+  const [currentLabel] = await db.select({name:projectsTable.name}).from(projectsTable)
+    .where(eq(projectsTable.id,params.data.id)).limit(1);
+  if (currentLabel && isReservedLabel(currentLabel.name) && (
+    (set.name && set.name !== currentLabel.name) ||
+    (parsed.data.isActive && canonicalLabel(currentLabel.name) !== currentLabel.name))) {
+    res.status(409).json({error:"Bu ad artıq birləşdirilib. Yekun addan istifadə edin."});
+    return;
   }
   if (parsed.data.isActive !== undefined) set.isActive = parsed.data.isActive;
   if (Object.keys(set).length === 0) {

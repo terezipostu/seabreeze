@@ -1,3 +1,4 @@
+import { CatalogCheck } from "@/components/sb/catalog-check";
 import { VerifiedRegister } from "@/components/sb/verified-register";
 import { writing } from "@/components/sb/writing-assist";
 import { mappedWritingKind } from "@/lib/writing";
@@ -56,6 +57,7 @@ function ImportsScreen({ department }: { department: ImportDepartment }) {
     <Department.Provider value={department}>
     <Page title={hauling ? t("hlh.title") : t("imp.title")} sub={hauling ? t("hlh.intro") : t("hist.intro")} actions={<Btn variant="primary" onClick={() => { setActiveId(null); setWizard(true); }} testId="button-new-import"><Plus size={13} />{t("imp.new")}</Btn>}>
       {!hauling && window.location.hostname === "test.sbconstruction.az" && <VerifiedRegister onOpen={id=>{setActiveId(id);setWizard(true);void list.refetch();}} />}
+      {!hauling && session?.user.role === "super_admin" && <CatalogCheck />}
       {wizard && <Wizard key={activeId ?? "new"} id={activeId} setId={setActiveId} onClose={() => setWizard(false)} />}
       <Section title={t("imp.sessions")} className="mt-3">
         {list.isLoading ? <SkeletonRows /> : list.isError ? <ErrorState onRetry={() => list.refetch()} /> : !list.data?.length ? <EmptyState title={t("imp.empty")} icon={<FileSpreadsheet size={20} />} /> : (

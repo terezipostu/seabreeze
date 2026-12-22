@@ -1,3 +1,4 @@
+import { catalogName } from "./catalog-aliases";
 import { enforceRestrictions } from "./restrictions";
 import { recordAdmin } from "./record-admin";
 import { operatorExitReading } from "@workspace/scale";
@@ -1378,8 +1379,8 @@ async function updateHistoricalRecord(
 
   await enforceRestrictions({
     plateNumber: plate, driverName: cleanName(merged.driverName) ?? driver?.name ?? null,
-    senderCompanyName: cleanName(merged.senderCompanyName) ?? sender?.name ?? null,
-    receiverCompanyName: cleanName(merged.receiverCompanyName) ?? receiver?.name ?? null,
+    senderCompanyName: catalogName(merged.senderCompanyName) ?? sender?.name ?? null,
+    receiverCompanyName: catalogName(merged.receiverCompanyName) ?? receiver?.name ?? null,
   });
   const lines: Omit<RecordLineRow, "id" | "recordId">[] = [];
   for (let i = 0; i < merged.lines.length; i++) {
@@ -1428,11 +1429,11 @@ async function updateHistoricalRecord(
         driverName: cleanName(merged.driverName) ?? driver?.name ?? null,
         driverPhone: cleanName(merged.driverPhone),
         senderCompanyId: sender?.id ?? null,
-        senderCompanyName: cleanName(merged.senderCompanyName) ?? sender?.name ?? null,
+        senderCompanyName: catalogName(merged.senderCompanyName) ?? sender?.name ?? null,
         receiverCompanyId: receiver?.id ?? null,
-        receiverCompanyName: cleanName(merged.receiverCompanyName) ?? receiver?.name ?? null,
+        receiverCompanyName: catalogName(merged.receiverCompanyName) ?? receiver?.name ?? null,
         projectId: project?.id ?? null,
-        projectName: cleanName(merged.projectName) ?? project?.name ?? null,
+        projectName: catalogName(merged.projectName) ?? project?.name ?? null,
         documentNo: cleanName(merged.documentNo),
         documentWeightKg,
         weightSource: historicalWeightSource({ ...existing, documentWeightKg }),

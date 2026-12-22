@@ -69,6 +69,7 @@ export function usePeriod(initial: PeriodKey = "month") {
 /** What the period buttons need — `usePeriod` gives it from memory, a screen that keeps its period in the address builds its own. */
 export type PeriodControl = {
   caption?: string;
+  allDates?: { selected: boolean; onSelect: () => void };
   key: PeriodKey;
   setKey: (key: PeriodKey) => void;
   range: SelectedRange;
@@ -80,24 +81,33 @@ export function PeriodPicker({ period, testId = "period", onPrepare }: {
   period: PeriodControl; testId?: string; onPrepare?: PrepareRead<PeriodKey>;
 }) {
   const intent = useReadIntent(onPrepare);
+  const allDates = period.allDates;
+  const selected = allDates?.selected ? undefined : period.key;
+  const buttonClass = (active: boolean) => cn("h-7 rounded px-2.5 text-[12px] font-semibold transition-colors", active ? "bg-[#1e6fd9] text-white" : "text-[#4a607a] hover:bg-[#eaf2fc]");
   return (
     <div className="flex flex-wrap items-center gap-2">
       <div className="flex flex-wrap gap-1 rounded-md border border-[#d7e1ed] bg-[#fcfdff] p-1" role="group">
+        {allDates && (
+          <button type="button" aria-pressed={allDates.selected} onClick={allDates.onSelect}
+            data-testid={`button-${testId}-all`} className={buttonClass(allDates.selected)}>
+            {t("hl.cr.p.all")}
+          </button>
+        )}
         {PERIODS.map((k) => (
           <button
             key={k}
             type="button"
-            aria-pressed={period.key === k}
-            {...intent(k, k === "custom" || period.key === k)}
+            aria-pressed={selected === k}
+            {...intent(k, k === "custom" || selected === k)}
             onClick={() => period.setKey(k)}
             data-testid={`button-${testId}-${k}`}
-            className={cn("h-7 rounded px-2.5 text-[12px] font-semibold transition-colors", period.key === k ? "bg-[#1e6fd9] text-white" : "text-[#4a607a] hover:bg-[#eaf2fc]")}
+            className={buttonClass(selected === k)}
           >
             {t(`hl.p.${k}` as TKey)}
           </button>
         ))}
       </div>
-      {period.key === "custom" && (
+      {selected === "custom" && (
         <div className="sb-filter-row flex min-w-0 flex-wrap items-center gap-1.5">
           <DateTimeField clearable={false} type="date" className="sb-input !h-[31px] !w-[140px]" value={period.custom.from} max={period.custom.to} onChange={(e) => period.setCustom({ ...period.custom, from: e.target.value || period.custom.from })} aria-label={t("hl.p.from")} data-testid="input-period-from" />
           <span className="text-[12.5px] text-[#7a8da4]">—</span>

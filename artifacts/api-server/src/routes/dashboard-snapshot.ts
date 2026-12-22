@@ -52,8 +52,8 @@ function firstDashboard(req: Request): SessionRead[] | undefined {
       process.env.SEABREEZE_SESSION_DASHBOARD === "0") return;
   const day = bakuDateString(new Date());
   const period = { dateFrom: day, dateTo: day };
-  const view = (kind: "scale" | "construction" | "shift" | "hauling" | "warehouse", plan: SessionRead): SessionRead => {
-    const route = { construction: "/dashboard/construction", scale: "/dashboard/summary", shift: "/dashboard/shift", hauling: "/hauling/dashboard", warehouse: "/cargo/overview" }[kind];
+  const view = (kind: "scale" | "construction" | "shift" | "hauling" | "warehouse-all", plan: SessionRead): SessionRead => {
+    const route = { construction: "/dashboard/construction", scale: "/dashboard/summary", shift: "/dashboard/shift", hauling: "/hauling/dashboard", "warehouse-all": "/cargo/overview" }[kind];
     return {
       ...plan,
       query: combine([plan.query], result => ({
@@ -81,8 +81,8 @@ function firstDashboard(req: Request): SessionRead[] | undefined {
     matches: u => (u.role === "manager" || u.role === "top_manager") === leadership,
     query: combine([haulingQuery(leadership ? period : day)], data => GetHaulingDashboardResponse.parse(data)),
   }));
-  const warehouse = () => [view("warehouse", {
-    permissions: ["warehouse.view"], query: warehouseQuery({ ...period, page: 1 }, sessionAccountMatches(u => mergesLeadershipActs(u.role))),
+  const warehouse = () => [view("warehouse-all", {
+    permissions: ["warehouse.view"], query: warehouseQuery({ page: 1 }, sessionAccountMatches(u => mergesLeadershipActs(u.role))),
   })];
 
   // A local first visit may include the other default views in the same

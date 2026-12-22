@@ -211,7 +211,11 @@ function warehouseParts(input: OverviewInput, merged: boolean | SQL) {
         asc(recordLinesTable.sortOrder), asc(recordLinesTable.id));
     return selectedRows(columns, query);
   };
-  const columns = { direction: warehouseCargoTable.direction, n: count() };
+  const columns = {
+    direction: warehouseCargoTable.direction, n: count(),
+    firstDay: sql<string>`to_char(min(${warehouseCargoTable.createdAt}) at time zone 'Asia/Baku','YYYY-MM-DD')`,
+    lastDay: sql<string>`to_char(max(${warehouseCargoTable.createdAt}) at time zone 'Asia/Baku','YYYY-MM-DD')`,
+  };
   const grouped = selectedRows(columns, db.select(columns)
     .from(warehouseCargoTable).where(cargoConditions(filters)).groupBy(warehouseCargoTable.direction));
   return { grouped, readPage };
@@ -228,16 +232,21 @@ export function warehouseQuery(input: OverviewInput, merged: boolean | SQL = fal
 
 function warehouseCounts(input: OverviewInput, grouped: Awaited<ReturnType<WarehouseParts["grouped"]["run"]>>) {
   const summary = { total: 0, incoming: 0, outgoing: 0 };
+  let availableDates: { from: string; to: string } | undefined;
   for (const group of grouped) {
     summary.total += Number(group.n);
     if (group.direction === "incoming" || group.direction === "outgoing") summary[group.direction] += Number(group.n);
+    if (input.direction && group.direction !== input.direction) continue;
+    availableDates ??= { from: group.firstDay, to: group.lastDay };
+    if (group.firstDay < availableDates.from) availableDates.from = group.firstDay;
+    if (group.lastDay > availableDates.to) availableDates.to = group.lastDay;
   }
   const total = input.direction ? summary[input.direction] : summary.total;
   const page = Math.min(input.page ?? 1, Math.max(1, Math.ceil(total / CARGO_PAGE_SIZE)));
-  return { summary, total, page };
+  return { summary, total, page, availableDates };
 }
 
-function warehouseResult({ summary, total, page }: ReturnType<typeof warehouseCounts>, rows: WarehouseRows) {
+function warehouseResult({ summary, total, page, availableDates }: ReturnType<typeof warehouseCounts>, rows: WarehouseRows) {
 
   type ItemRecord = {
     recordId: number; plateNumber: string; products: string[];
@@ -269,7 +278,7 @@ function warehouseResult({ summary, total, page }: ReturnType<typeof warehouseCo
     }
     if (row.product !== null && !record.products.includes(row.product)) record.products.push(row.product);
   }
-  return { summary, total, page, pageSize: CARGO_PAGE_SIZE, items: [...items.values()] };
+  return { summary, total, page, availableDates, pageSize: CARGO_PAGE_SIZE, items: [...items.values()] };
 }
 
 export function pendingCargoQuery() {

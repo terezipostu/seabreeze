@@ -1,3 +1,4 @@
+import { ensureAliases } from "./lib/catalog-aliases";
 import express, { type Express, type ErrorRequestHandler } from "express";
 import cors from "cors";
 import cookieParser from "cookie-parser";
@@ -66,6 +67,10 @@ app.use(botWebhookRouter);
 app.use(express.json({ limit: "2mb" }));
 app.use(express.urlencoded({ extended: true }));
 app.use(cookieParser(sessionSecret));
+app.use("/api", async (req, _res, next) => {
+  if (["POST","PUT","PATCH"].includes(req.method)) await ensureAliases();
+  next();
+});
 app.use(attachUser(dashboardSnapshot, registrationRead));
 // From here on an answer is worded in the language of the request (lib/i18n); the bot's webhook above stays as it is.
 app.use(requestLanguage);

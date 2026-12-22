@@ -4,7 +4,7 @@ import { FileSpreadsheet } from "lucide-react";
 import { customFetch } from "@workspace/api-client-react";
 import { getLang } from "@/i18n";
 import { apiErrorMessage, fmtNum } from "@/lib/format";
-import { matchesOriginalRegister, type RegisterCounts } from "@/lib/register-check";
+import { matchesExpandedWarehouse, matchesOriginalRegister, originalWarehouseTotal, type RegisterCounts } from "@/lib/register-check";
 import { Btn } from "./ui";
 
 type Summary = {
@@ -34,6 +34,7 @@ function RegisterSummary({ data }: { data: Summary }) {
   const c = data.counts;
   if (!c) return <p>{status[data.status]}</p>;
   const matches = matchesOriginalRegister(data.expected, c);
+  const expanded = matchesExpandedWarehouse(data.expected, c);
   const metrics = [
     [L("Excel sətirləri", "Строки Excel"), fmtNum(c.source) + " / " + fmtNum(data.expected)],
     [L("Fərqli sətir nömrələri", "Уникальные номера строк"), fmtNum(c.uniqueRows)],
@@ -44,8 +45,9 @@ function RegisterSummary({ data }: { data: Summary }) {
     [L("Tarix yoxdur", "Без даты"), fmtNum(c.undated)],
     [L("Ləğv olunub", "Отменено"), fmtNum(c.cancelled)],
     [L("Skyline və eyni layihənin digər yazılışları", "Skyline со всеми вариантами написания"), fmtNum(c.skyline)],
+    [L("Mərkəzi Anbar · ilkin yoxlama", "Центральный склад · исходная проверка"), fmtNum(originalWarehouseTotal)],
     [
-      L("Mərkəzi anbar · bağlı / gözlənilən", "Центральный склад · связано / ожидается"),
+      L("Mərkəzi Anbar · hazırda bağlı / gözlənilən", "Центральный склад · сейчас связано / ожидается"),
       fmtNum(c.warehouseLinked) + " / " + fmtNum(c.warehouseExpected),
     ],
     [L("Anbar bağlantısı yoxdur", "Нет связи со складом"), fmtNum(c.warehouseMissing)],
@@ -75,6 +77,12 @@ function RegisterSummary({ data }: { data: Summary }) {
       {matches ? (
         <p className="mt-1 font-medium text-emerald-800">
           {L("Saylar və tarixlər orijinal Excel hesabatına uyğundur.", "Количество и даты совпадают с исходным отчётом Excel.")}
+        </p>
+      ) : expanded ? (
+        <p className="mt-1 font-medium text-emerald-800">
+          {L("İlkin yoxlamadan sonra əlavə anbar bağlantılarının sayı", "Дополнительные связи со складом после исходной проверки")}
+          {" · "}{fmtNum(c.warehouseLinked - originalWarehouseTotal)}.
+          {" "}{L("Hazırkı anbar bağlantılarının sayı və istiqamətləri uyğundur.", "Текущее количество связей и направления совпадают.")}
         </p>
       ) : (
         <p className="mt-1 font-medium text-amber-900">
