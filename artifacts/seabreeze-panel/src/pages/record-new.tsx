@@ -1,3 +1,4 @@
+import { RegistrationReview, useRegistrationReview, WeightReview } from "@/components/sb/registration-review";
 import { scaleSaved } from "@/lib/scale-success";
 import { ScaleReminder, askToClear, useScaleDraft } from "@/components/sb/scale-registration";
 import { newSlot, type DraftSlot } from "@/lib/offline/scale-drafts";
@@ -401,6 +402,18 @@ export default function RecordNew() {
   const grossKg = grossReading?.weightKg ?? null;
   const tareKg = tareReading?.weightKg ?? null;
   const netKg = grossKg != null && tareKg != null ? grossKg - tareKg : null;
+  const senderCompanyName = show("senderCompany") ? watch.senderCompany ?? "" : "";
+  const receiverCompanyName = show("receiverCompany") ? watch.receiverCompany ?? "" : "";
+  const reviewTime = editedTime ?? clock;
+  const review = useRegistrationReview({
+    kind: op, direction, plateNumber: typedPlate, senderCompanyName, receiverCompanyName,
+    driverName: show("driverName") ? watch.driverName ?? "" : "",
+    documentNo: show("documentNo") ? currentDoc : "",
+    companies: [ids.company(senderCompanyName), ids.company(receiverCompanyName)].filter((id): id is number => !!id),
+    projectId: show("project") ? ids.project(watch.project ?? "") : undefined,
+    at: fromLocalInput(operatorTime ? reviewTime.date + "T" + reviewTime.time : watch[timeField] ?? ""),
+    grossKg, tareKg,
+  }, online);
   // A slow serial read started on the previous trip must not fill the next one.
   const trip = useRef(0);
   const readingTrip = trip.current;
@@ -471,7 +484,7 @@ export default function RecordNew() {
   };
   const activeReading = firstWeight === "tare" ? tareReading : firstWeight === "gross" ? grossReading : readings.at(-1);
   const protect = !!(scaleOperator && current && activeReading && meta.data && !saving && !pendingPlate && recovery?.kind !== "previous");
-  const readyToSave = !!(protect && current && !staleTime && (!editedTime || registrationInstant(editedTime, new Date()))
+  const readyToSave = !!(!review.restricted && protect && current && !staleTime && (!editedTime || registrationInstant(editedTime, new Date()))
     && (!firstWeight || readings.every(r => r.kind === firstWeight)) && (netKg == null || netKg >= 0)
     && fieldMap.every(([k, field]) => !req(k) || !!current[field].trim())
     && (!show("productName") || (
@@ -481,7 +494,7 @@ export default function RecordNew() {
     && !dispatchProblem(dispatch, dispatchPlate, dispatches, online));
 
   const submit = (v: Values, after: SaveAction) => {
-    if (draft.claiming || saving || sending.current || docOffline || recovery?.kind === "previous") return;
+    if (review.restricted || draft.claiming || saving || sending.current || docOffline || recovery?.kind === "previous") return;
     if (recovery) after = "next";
     setFormError(null);
     if (operatorTime) {
@@ -676,6 +689,25 @@ export default function RecordNew() {
     });
   };
 
+  // Delegate to the same button, so validation, draft handling, disabled
+  // states and the single-flight guard are identical for a click and Ctrl+S.
+  const entryForm = useRef<HTMLFormElement>(null);
+  useEffect(() => {
+    function shortcut(e: globalThis.KeyboardEvent) {
+      if (!(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey || e.isComposing || e.defaultPrevented ||
+        !(e.code === "KeyS" || e.key.toLowerCase() === "s") || !entryForm.current) return;
+      e.preventDefault();
+      if (e.repeat) return;
+      const modal = document.querySelector('[role="dialog"],[role="alertdialog"],dialog[open]');
+      if (modal) {
+        modal.querySelector<HTMLButtonElement>('[data-testid="scale-dialog-next"]')?.click();
+        return;
+      }
+      entryForm.current.querySelector<HTMLButtonElement>('[data-testid="button-save-next"]')?.click();
+    }
+    window.addEventListener("keydown", shortcut);
+    return () => window.removeEventListener("keydown", shortcut);
+  }, []);
   const onKeyDown = (e: KeyboardEvent<HTMLFormElement>) => {
     // Photo/PDF dialogs render in a portal. Escape closes the viewer only.
     if (e.defaultPrevented || !e.currentTarget.contains(e.target as Node)) return;
@@ -687,7 +719,7 @@ export default function RecordNew() {
     }
     if (e.key === "Escape") {
       e.preventDefault();
-      if (!e.repeat) clear();
+      if (op !== "scale" && !e.repeat) clear();
       return;
     }
     const tgt = e.target as HTMLElement;
@@ -787,7 +819,7 @@ export default function RecordNew() {
       actions={<Link href="/" className="flex items-center gap-1.5 text-[12.5px] font-medium text-[#647b96]" data-testid="link-back-panel"><ArrowLeft size={13} />{t("new.backToPanel")}</Link>}
     >
       <Form {...form}>
-        <form onSubmit={form.handleSubmit(v => submit(v, "view"))} onKeyDown={onKeyDown} noValidate
+        <form ref={entryForm} onSubmit={form.handleSubmit(v => submit(v, "view"))} onKeyDown={onKeyDown} noValidate
           data-writing-busy={saving || form.formState.isSubmitting ? "" : undefined}
           onInputCapture={() => { nextEdited.current = true; }}
           onClickCapture={() => { if (pendingPlate) nextEdited.current = true; }}>
@@ -1143,6 +1175,7 @@ export default function RecordNew() {
                 applyRequest={applyRequest} busy={saving || recovery?.kind === "previous"}
                 driverMissing={req("driverName") && !watch.driverName?.trim()}
                 failed={reference.isError || !online} onRetry={reference.refetch} />}
+              <RegistrationReview review={review} products={productList} lines={show("productName") ? watch.lines : undefined} />
               {op === "scale" ? (
                 <section className="overflow-hidden rounded-lg border border-[#bad1ee] bg-[#f9fcff]" data-testid="panel-weight-console">
                   <div className="border-b border-[#d8e5f4] bg-[#e9f2fe] px-4 py-3">
@@ -1175,6 +1208,7 @@ export default function RecordNew() {
                         testId="input-tareKg"
                       />
                     )}
+                    <WeightReview key={slot.id} plate={typedPlate} online={online} gross={grossKg} tare={tareKg} />
                     {weightError && <p className="text-[12px] font-semibold text-[#b6463f]" data-testid="text-weight-error">{weightError}</p>}
                     <div className="rounded-md border border-[#c0d7f6] bg-[#e2efff] p-3">
                       <div className="flex items-center justify-between">
@@ -1218,21 +1252,21 @@ export default function RecordNew() {
             <div className="hidden flex-wrap items-center gap-x-3 gap-y-1 text-[11.5px] text-[#7a8da4] md:flex">
               <span><span className="sb-kbd">Enter</span> {t("new.hintEnter")}</span>
               <span><span className="sb-kbd">Ctrl</span>+<span className="sb-kbd">Enter</span> {t("new.hintSave")}</span>
-              <span><span className="sb-kbd">Ctrl + Shift + Enter</span> {t("new.saveNext")}</span>
-              <span><span className="sb-kbd">Esc</span> {t("new.hintClear")}</span>
+              <span><span className="sb-kbd">Ctrl + S</span> {t("new.saveNext")}</span>
+              {op !== "scale" && <span><span className="sb-kbd">Esc</span> {t("new.hintClear")}</span>}
               <span><span className="text-[#1e6fd9]">*</span> {t("common.requiredHint")}</span>
             </div>
             <div className="flex flex-wrap gap-2">
-              <Btn disabled={saving || !!recovery} onClick={clear} testId="button-clear">{t("common.clear")}</Btn>
-              {can("records.print") && (
-                <Btn onClick={() => void form.handleSubmit(v => submit(v, "print"))()} disabled={saving || !!dupId || docOffline || !!recovery} testId="button-save-print">
+              {op !== "scale" && <Btn disabled={saving || !!recovery} onClick={clear} testId="button-clear">{t("common.clear")}</Btn>}
+              {op !== "scale" && can("records.print") && (
+                <Btn onClick={() => void form.handleSubmit(v => submit(v, "print"))()} disabled={review.restricted || saving || !!dupId || docOffline || !!recovery} testId="button-save-print">
                   <Printer size={13} />{saving && action === "print" ? t("app.loading") : t("new.saveAndPrint")}
                 </Btn>
               )}
-              <Btn className={readyToSave ? "sb-save-reminder" : ""} onClick={() => void form.handleSubmit(v => submit(v, "next"))()} title="Ctrl + Shift + Enter" disabled={saving || !!dupId || docOffline || recovery?.kind === "previous"} testId="button-save-next">
+              <Btn className={readyToSave ? "sb-save-reminder" : ""} onClick={() => void form.handleSubmit(v => submit(v, "next"))()} title="Ctrl + S / Ctrl + Shift + Enter" disabled={review.restricted || saving || !!dupId || docOffline || recovery?.kind === "previous"} testId="button-save-next">
                 <Plus size={14} />{saving && action === "next" ? t("app.loading") : t("new.saveNext")}
               </Btn>
-              <Btn type="submit" className={readyToSave && !recovery ? "sb-save-reminder" : ""} variant="primary" disabled={saving || !!dupId || docOffline || !!recovery} testId="button-save">
+              <Btn type="submit" className={readyToSave && !recovery ? "sb-save-reminder" : ""} variant="primary" disabled={review.restricted || saving || !!dupId || docOffline || !!recovery} testId="button-save">
                 <CheckCircle2 size={14} />{saving && action === "view" ? t("app.loading") : t("common.save")}
               </Btn>
             </div>

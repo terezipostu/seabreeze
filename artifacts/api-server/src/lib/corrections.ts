@@ -7,7 +7,7 @@ import {
   type Direction,
   type Unit,
 } from "@workspace/db";
-import { loadUserNames, updateRecord, HttpError, getRecordRow, loadLines, requireBothWeights, type RecordUpdateInput } from "./records";
+import { snapshot, loadUserNames, updateRecord, HttpError, getRecordRow, loadLines, requireBothWeights, type RecordUpdateInput } from "./records";
 import { fieldLabel, CORRECTABLE_FIELDS, DIRECTION_LABELS, UNIT_LABELS } from "./meta";
 import { parseBakuDateTime } from "./time";
 
@@ -103,10 +103,16 @@ export async function buildCorrectionPatch(
   recordId: number,
   field: string,
   afterValue: string | null,
+  expectedBefore?: string | null,
 ): Promise<RecordUpdateInput> {
   if (!CORRECTABLE_FIELDS.includes(field)) throw new HttpError(400, `Bu sahə düzəliş üçün açıq deyil: ${field}`);
   const existing = await getRecordRow(recordId);
   if (!existing) throw new HttpError(404, "Qeyd tapılmadı");
+  if (expectedBefore !== undefined) {
+    const lines = (await loadLines([recordId])).get(recordId) ?? [];
+    if ((snapshot(existing, lines)[field] ?? null) !== expectedBefore)
+      throw new HttpError(409, "Sorğudan sonra bu sahə dəyişib. Cari məlumatı yoxlayın.");
+  }
   const patch: RecordUpdateInput = { version: existing.version };
   const v = afterValue === null ? null : afterValue.trim() === "" ? null : afterValue.trim();
   switch (field) {
@@ -205,7 +211,8 @@ export async function applyCorrection(
   afterValue: string | null,
   reviewer: User,
   reason: string,
+  expectedBefore?: string | null,
 ) {
-  const patch = await buildCorrectionPatch(recordId, field, afterValue);
+  const patch = await buildCorrectionPatch(recordId, field, afterValue, expectedBefore);
   return updateRecord(recordId, patch, reviewer, { changeType: "correction", reason });
 }

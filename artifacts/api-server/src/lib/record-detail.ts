@@ -31,8 +31,9 @@ export function createdRecordDetail(result: RegistrationResult, actor: User) {
 
 /** One statement and one consistent snapshot. Keep one-to-many relations
  * separate: joining lines to readings, prints and history multiplies rows. */
+import { outsideBin } from "./records";
 export function recordDetailQuery(id: number, scope: SQL | undefined, allowed: (permission: Permission) => SQL) {
-  const match = and(eq(recordsTable.id, id), scope);
+  const match = and(eq(recordsTable.id, id), outsideBin, scope);
   const record = recordRowsQuery(match, [], 1);
   const versions = getTableColumns(version);
   const history = selectedRows(versions, db.select(versions).from(version)

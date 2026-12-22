@@ -1,3 +1,4 @@
+import { Dwell } from "@/components/sb/dwell";
 import { ConstructionDashboard } from "@/components/sb/construction-dashboard";
 import { useBreakpoint } from "@/hooks/use-breakpoint";
 import { shiftQuery } from "@/lib/department-queries";
@@ -17,7 +18,7 @@ import {
 import { useAuth, useDashboardEnabled } from "@/lib/auth";
 import { isLeadershipRole } from "@/lib/leadership";
 import { useLabels } from "@/lib/meta";
-import { elapsed, fmtD, fmtKg, fmtNum, fmtTime, fmtTon } from "@/lib/format";
+import { fmtD, fmtKg, fmtNum, fmtTime, fmtTon } from "@/lib/format";
 import { useOpenTv } from "@/lib/tv";
 import { bakuYmd, PeriodPicker, periodRange, usePeriod } from "@/dasinma/shared";
 import { t } from "@/i18n";
@@ -161,7 +162,7 @@ function OnSiteWidget({ d }: { d: DashboardSummary }) {
               </div>
             </div>
             <div className="shrink-0 text-right">
-              <div className="text-[11.5px] font-medium">{elapsed(r.entryAt)}</div>
+              <div className="text-[11.5px] font-medium"><Dwell start={r.entryAt} /></div>
               <div className="mt-1 text-[10px] text-[#91a0b1]">{t("dir.in")} {fmtTime(r.entryAt)}</div>
             </div>
           </Link>

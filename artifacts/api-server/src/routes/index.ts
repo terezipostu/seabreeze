@@ -1,3 +1,7 @@
+import checksRouter from "./checks";
+import contractorsRouter from "./contractors";
+import receiptQrRouter from "./receipt-qr";
+import opsRouter from "./ops";
 import writingRouter from "./writing";
 import { Router, type IRouter } from "express";
 import healthRouter from "./health";
@@ -31,10 +35,14 @@ import { notifyWrites, subscribe } from "../lib/live-updates";
 const router: IRouter = Router();
 
 router.use(healthRouter);
+router.use(receiptQrRouter);
 router.use(authRouter);
 router.get("/live/changes", requireAuth, subscribe);
 router.use("/writing", writingRouter);
+router.use("/checks", checksRouter);
+router.use("/contractors", contractorsRouter);
 router.use(notifyWrites);
+router.use("/ops", opsRouter);
 router.use(metaRouter);
 router.use(usersRouter);
 router.use(catalogsRouter);

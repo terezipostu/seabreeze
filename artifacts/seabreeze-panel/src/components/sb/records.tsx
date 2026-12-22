@@ -2,14 +2,14 @@ import { ticketMass } from "@workspace/scale";
 import { WindowedRows } from "@/components/sb/windowed-body";
 import { memo } from "react";
 import { useLocation } from "wouter";
-import { ArrowDownLeft, ArrowUpRight, ArrowLeftRight } from "lucide-react";
+import { ArrowDownLeft, ArrowUpRight, ArrowLeftRight, Download } from "lucide-react";
 import { useQueryClient } from "@tanstack/react-query";
 import { prepareRecord } from "@/lib/open-record";
 import type { TripRecord } from "@workspace/api-client-react";
 import { useLabels } from "@/lib/meta";
 import { useAuth } from "@/lib/auth";
-import { fmtD, fmtDT, fmtKg, recordDisplayNo } from "@/lib/format";
-import { t } from "@/i18n";
+import { apiBase, fmtD, fmtDT, fmtKg, recordDisplayNo } from "@/lib/format";
+import { getLang, t } from "@/i18n";
 import { Pill } from "./ui";
 
 /**
@@ -77,6 +77,10 @@ export const RecordsTable = memo(function RecordsTable({ items, extra = false }:
   const L = useLabels();
   const { tracksTrips, session: { user } } = useAuth();
   const operator = user.role === "op_1c" || user.role === "op_excel";
+  const pdfAllowed = user.role === "admin" || user.role === "super_admin";
+  const pdfHint = getLang() === "ru"
+    ? "Скачать PDF или перетащить строку на рабочий стол в Chrome или Edge"
+    : "PDF-i yükləyin və ya Chrome və Edge-də sətri iş masasına sürükləyin";
   const open = useOpenRecord();
   // The status column (on site / completed) is meaningless for a user who only registers documents.
   const cols = [t("rec.number"), t("rec.entryAt"), t("rec.plate"), t("rec.type"), t("rec.sender"), t("rec.product"), t("rec.direction"), t("rec.net")];
@@ -100,11 +104,29 @@ export const RecordsTable = memo(function RecordsTable({ items, extra = false }:
               className="sb-click"
               data-panel-route="/records/:id"
               data-testid={`row-record-${r.id}`}
+              draggable={pdfAllowed && r.id > 0}
+              onDragStart={(e) => {
+                if (!pdfAllowed || r.id <= 0) return e.preventDefault();
+                // Chromium's native desktop download asks the same authenticated
+                // PDF endpoint as the link. No tokens or file data on the drag.
+                const url = new URL(`${apiBase}/records/${r.id}/pdf`, window.location.origin);
+                e.dataTransfer.clearData();
+                e.dataTransfer.effectAllowed = "copy";
+                e.dataTransfer.setData("DownloadURL", `application/pdf:SeaBreeze-${r.id}.pdf:${url.href}`);
+              }}
               onClick={() => open(r.id)}
               onKeyDown={(e) => e.key === "Enter" && open(r.id)}
             >
               <td className="px-3 py-[8px] text-[11.5px] text-[#8292a8]">
                 #{recordDisplayNo(r, user.role)}
+                {pdfAllowed && r.id > 0 && (
+                  <a href={`${apiBase}/records/${r.id}/pdf`} download={`SeaBreeze-${r.id}.pdf`}
+                    draggable={false} onClick={e => e.stopPropagation()} onKeyDown={e => e.stopPropagation()}
+                    className="ml-1 inline-flex rounded p-1 align-middle text-[#1663ba] hover:bg-blue-100"
+                    title={pdfHint} aria-label={`PDF №${r.id} · ${pdfHint}`} data-testid={`download-record-${r.id}`}>
+                    <Download size={14} />
+                  </a>
+                )}
                 {operator && r.operatorNo != null && r.createdById !== user.id && r.createdByName && (
                   <span className="block max-w-[115px] truncate" title={r.createdByName}>{r.createdByName}</span>
                 )}

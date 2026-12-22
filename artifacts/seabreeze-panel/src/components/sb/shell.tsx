@@ -4,7 +4,7 @@ import { liveInterval } from "@/lib/live-updates";
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import { Link, useLocation } from "wouter";
 import {
-  Sparkles, LayoutGrid, Plus, List, Truck, CheckCheck, Users, BookOpen, ScrollText, FileUp, UserCog, Settings, Menu, X, Scale, Hourglass, BarChart3, CalendarDays,
+  CalendarClock, Ban, Trash2, Laptop, Activity, Sparkles, LayoutGrid, Plus, List, Truck, CheckCheck, Users, BookOpen, ScrollText, FileUp, UserCog, Settings, Menu, X, Scale, Hourglass, BarChart3, CalendarDays,
   MonitorSmartphone, Megaphone, MessageSquareText, Phone, Receipt, PenLine,
 } from "lucide-react";
 import { customFetch, getListOnSiteVehiclesQueryKey, useListOnSiteVehicles } from "@workspace/api-client-react";
@@ -101,6 +101,7 @@ export function Shell({ children }: { children: ReactNode }) {
     { href: "/daily", label: "nav.daily", icon: CalendarDays, show: can("dashboard.full") },
     { href: "/reports", label: "nav.reports", icon: BarChart3, show: can("dashboard.full") },
     { href: "/records", label: "nav.records", icon: List, show: true },
+    { href: "/reservations", label: "nav.reservations", icon: CalendarClock, show: ["admin","super_admin","op_1c","op_excel"].includes(session.user.role) },
     { href: "/on-site", label: "nav.onSite", icon: Truck, show: tracksTrips, badge: "onSite" },
     // Only there while this computer keeps something that is not simply saved.
     { href: "/waiting", label: "nav.waiting", icon: Hourglass, show: tracksTrips && waiting.length > 0, badge: waiting.filter((x) => x.state !== "closed").length || undefined },
@@ -111,6 +112,10 @@ export function Shell({ children }: { children: ReactNode }) {
     { href: "/catalogs", label: "nav.catalogs", icon: BookOpen, show: can("catalogs.view") },
   ];
   const admin: NavItem[] = [
+    { href: "/blacklist", label: "nav.blacklist", icon: Ban, show: session.user.role === "admin" || session.user.role === "super_admin" },
+    { href: "/recycle", label: "nav.recycle", icon: Trash2, show: session.user.role === "super_admin" },
+    { href: "/active-devices", label: "nav.active-devices", icon: Laptop, show: session.user.role === "admin" || session.user.role === "super_admin" },
+    { href: "/monitor", label: "nav.monitor", icon: Activity, show: session.user.role === "admin" || session.user.role === "super_admin" },
     { href: "/writing-admin", label: "nav.writing", icon: Sparkles, show: session.user.role === "admin" || session.user.role === "super_admin" },
     { href: "/journal", label: "nav.journal", icon: ScrollText, show: journalOk },
     { href: "/imports", label: "nav.imports", icon: FileUp, show: can("imports.run") },

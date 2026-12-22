@@ -11,7 +11,7 @@ import { CHANNEL, SESSION_CHANGED } from "./offline/session-channel";
 function begin() {
   if (!canPrepareRead() || typeof BroadcastChannel !== "function") return;
   const path = location.pathname.slice(import.meta.env.BASE_URL.length);
-  if (path === "tv" || path.startsWith("bot-form/")) return;
+  if (path === "tv" || path.startsWith("bot-form/") || /^podratci\/?$/.test(path)) return;
   const controller = new AbortController();
   const channel = new BroadcastChannel(CHANNEL);
   const url = location.href;

@@ -1,3 +1,4 @@
+import { WeightReview } from "./registration-review";
 import { operatorExitReading } from "@workspace/scale";
 import { useAuth } from "@/lib/auth";
 import { writing } from "@/components/sb/writing-assist";
@@ -20,15 +21,17 @@ import { LiveIndicator, ScaleReadField, UnconfirmedNotice, lastReading, useScale
 
 export function ExitDialog({ record, onClose }: { record: TripRecord | null; onClose: () => void }) {
   if (!record) return null;
-  return record.operationType === "scale" ? <ScaleExit key={record.clientKey ?? record.id} record={record} onClose={onClose} /> : <PlainExit record={record} onClose={onClose} />;
+  return record.operationType === "scale" ? <ScaleExit key={record.clientKey ?? record.id} record={record} onClose={onClose} /> : <PlainExit key={record.id} record={record} onClose={onClose} />;
 }
 
-type ExitData = { exitAt: string; note: string | null; readings?: TakenReading[] };
+type ExitData = { version: number; exitAt: string; note: string | null; readings?: TakenReading[] };
 
 function useExit(record: TripRecord, onClose: () => void) {
   const { session } = useAuth();
   const qc = useQueryClient();
   const { toast } = useToast();
+  // A background refresh must never silently advance this form's lock.
+  const [version] = useState(record.version);
   const m = useRegisterExit();
   const [err, setErr] = useState<string | null>(null);
   /** The exit is on the server: the lists that show the trip are read again. */
@@ -42,7 +45,7 @@ function useExit(record: TripRecord, onClose: () => void) {
     m.mutate({ id: record.id, data }, { onSuccess: done, onError: (e) => setErr(apiErrorMessage(e)) });
   };
   const role = session.user.role;
-  return { send, done, err, setErr, pending: m.isPending, role, displayNo: recordDisplayNo(record, role) };
+  return { send, done, version, err, setErr, pending: m.isPending, role, displayNo: recordDisplayNo(record, role) };
 }
 
 /** Closes an open trip of a document record: a time and a note. */
@@ -54,7 +57,7 @@ function PlainExit({ record, onClose }: { record: TripRecord; onClose: () => voi
   const submit = () => {
     const exitAt = fromLocalInput(at);
     if (!exitAt) return exit.setErr(t("common.required"));
-    exit.send({ exitAt, note: note.trim() || null });
+    exit.send({ version: exit.version, exitAt, note: note.trim() || null });
   };
   return (
     <Modal open onClose={onClose} title={t("detail.exitTitle")} description={`${record.plateNumber} · #${exit.displayNo}`}>
@@ -81,6 +84,7 @@ function PlainExit({ record, onClose }: { record: TripRecord; onClose: () => voi
  * its receipt and goes out when the connection is back.
  */
 function ScaleExit({ record, onClose }: { record: TripRecord; onClose: () => void }) {
+  const { online } = useOffline();
   const [openedAt] = useState(() => new Date());
   const [at, setAt] = useState(() => toLocalInput(openedAt));
   const [note, setNote] = useState("");
@@ -117,7 +121,7 @@ function ScaleExit({ record, onClose }: { record: TripRecord; onClose: () => voi
     if (!exitAt) return exit.setErr(t("common.required"));
     const problem = exitProblem({ gross, tare });
     if (problem) return setReadErr(t(problem === "needBoth" ? "detail.exitNeedBoth" : "new.netNegative"));
-    const data: ExitData = { exitAt, note: note.trim() || null, readings };
+    const data: ExitData = { version: exit.version, exitAt, note: note.trim() || null, readings };
     exit.setErr(null);
     setBusy(true);
     const res = await offline.registerExit(record.id > 0 ? { recordId: record.id, about: record } : { recordClientKey: record.clientKey ?? "" }, data);
@@ -167,6 +171,8 @@ function ScaleExit({ record, onClose }: { record: TripRecord; onClose: () => voi
             hint={record.tareKg != null ? t("detail.exitAtEntry") : undefined}
             testId="input-exit-tare"
           />
+          <WeightReview plate={record.plateNumber} exclude={record.id > 0 ? record.id : undefined}
+            online={online} gross={gross} tare={tare} />
           {readErr && <p className="text-[12px] font-semibold text-[#b6463f]" data-testid="text-exit-weight-error">{readErr}</p>}
           <div className="flex items-center justify-between rounded-md border border-[#c0d7f6] bg-[#e2efff] px-3 py-2">
             <span className="text-[12.5px] font-semibold text-[#315b8e]">{t("rec.net")}</span>

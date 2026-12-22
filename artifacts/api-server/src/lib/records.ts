@@ -1,3 +1,4 @@
+import { enforceRestrictions } from "./restrictions";
 import { recordAdmin } from "./record-admin";
 import { operatorExitReading } from "@workspace/scale";
 import { combine, rawRows, runSnapshot, selectedRows, type SummaryQuery } from "./summary-query";
@@ -193,15 +194,17 @@ export function historicalWeightSource(r: {
  * own kind of work (weighbridge → scale, Excel → documents), everyone else sees all.
  * Returns `undefined` when no restriction applies.
  */
+export const BIN_TAG = "[sb-bin]";
+export const outsideBin = sql`${recordsTable.cancelReason} is distinct from ${BIN_TAG}`;
 export function recordScope(user: Pick<User, "role">): SQL | undefined {
   const types = visibleOperationTypes(user.role);
-  if (!types) return undefined;
-  return types.length ? inArray(recordsTable.operationType, types) : sql`false`;
+  if (!types) return outsideBin;
+  return types.length ? and(outsideBin, inArray(recordsTable.operationType, types)) : sql`false`;
 }
 
 export function canSeeRecord(user: Pick<User, "role">, r: Pick<RecordRow, "operationType">): boolean {
   const types = visibleOperationTypes(user.role);
-  return !types || types.includes(r.operationType);
+  return (!("cancelReason" in r) || r.cancelReason !== BIN_TAG) && (!types || types.includes(r.operationType));
 }
 
 /**
@@ -1039,7 +1042,9 @@ export async function createRecordWithCargo(
     if (gross && tare && gross.kg < tare.kg) throw new HttpError(400, "Brutto Taradan kiçik ola bilməz");
   }
 
+  await enforceRestrictions(input);
   const { record, lines, guard } = await buildRecordValues(input, actor, rules, undefined, options.prepared);
+  await enforceRestrictions(record);
   // Use the resolved company and project names, including when the input only carries
   // a catalog ID. All roles allowed to create a record get automatic linking,
   // without granting them permission to relink arbitrary existing cargo.
@@ -1241,6 +1246,7 @@ export async function updateRecord(
 ) {
   const existing = await getRecordRow(id);
   if (!existing) throw new HttpError(404, "Qeyd tapılmadı");
+  if (existing.cancelReason === BIN_TAG) throw new HttpError(404, "Qeyd səbətdədir");
   if (existing.version !== patch.version) throw new HttpError(409, VERSION_CONFLICT);
   const oldLines = (await loadLines([id])).get(id) ?? [];
 
@@ -1303,6 +1309,7 @@ export async function updateRecord(
   }
 
   const { record, lines } = await buildRecordValues(merged, actor, FIELD_RULES[merged.operationType], id);
+  await enforceRestrictions(record);
   const newVersion = existing.version + 1;
   const updated = await db.transaction(async (tx) => {
     if (merged.operationType === "invoice" && merged.documentNo) await assertInvoiceNoFree(tx, merged.documentNo, id);
@@ -1369,6 +1376,11 @@ async function updateHistoricalRecord(
   const receiver = await resolveCompany(merged.receiverCompanyId, merged.receiverCompanyName, actor.id);
   const project = await resolveProject(merged.projectId, merged.projectName, actor.id);
 
+  await enforceRestrictions({
+    plateNumber: plate, driverName: cleanName(merged.driverName) ?? driver?.name ?? null,
+    senderCompanyName: cleanName(merged.senderCompanyName) ?? sender?.name ?? null,
+    receiverCompanyName: cleanName(merged.receiverCompanyName) ?? receiver?.name ?? null,
+  });
   const lines: Omit<RecordLineRow, "id" | "recordId">[] = [];
   for (let i = 0; i < merged.lines.length; i++) {
     const l = merged.lines[i]!;
@@ -1455,12 +1467,13 @@ async function updateHistoricalRecord(
  */
 export async function registerExit(
   id: number,
-  data: { exitAt: Date; readings?: ReadingInput[] | null; note?: string | null },
+  data: { exitAt: Date; version?: number; readings?: ReadingInput[] | null; note?: string | null },
   actor: User,
   origin?: PostOrigin,
 ) {
   const existing = await getRecordRow(id);
   if (!existing) throw new HttpError(404, "Qeyd tapılmadı");
+  if (data.version !== existing.version) throw new HttpError(409, VERSION_CONFLICT);
   if (!isOnSite(existing)) throw new HttpError(400, "Bu qeyd üzrə maşın ərazidə deyil");
   if (existing.entryAt && data.exitAt < existing.entryAt)
     throw new HttpError(400, "Çıxış vaxtı giriş vaxtından əvvəl ola bilməz");
@@ -1601,10 +1614,13 @@ export async function logReceiptPrint(id: number, actor: User, origin?: PostOrig
   return { record: existing, isReprint: earlier.length > 0, prints: await loadReceiptPrints(id) };
 }
 
-export async function cancelRecord(id: number, reason: string, actor: User) {
+export async function cancelRecord(id: number, reason: string, actor: User, expected: number) {
   const existing = await getRecordRow(id);
+  if (existing?.cancelReason === BIN_TAG) throw new HttpError(409, "Qeyd səbətdədir");
+  if (existing && existing.version !== expected) throw new HttpError(409, VERSION_CONFLICT);
   if (!existing) throw new HttpError(404, "Qeyd tapılmadı");
   if (existing.status === "cancelled") throw new HttpError(400, "Qeyd artıq ləğv edilib");
+  if (reason.trim() === BIN_TAG) throw new HttpError(400, "Ləğv səbəbini dəyişin");
   const [updated] = await db
     .update(recordsTable)
     .set({
@@ -1614,8 +1630,9 @@ export async function cancelRecord(id: number, reason: string, actor: User) {
       cancelledById: actor.id,
       version: existing.version + 1,
     })
-    .where(eq(recordsTable.id, id))
+    .where(and(eq(recordsTable.id, id), eq(recordsTable.version, expected)))
     .returning();
+  if (!updated) throw new HttpError(409, VERSION_CONFLICT);
   await addVersion(
     id,
     updated!.version,
@@ -1627,8 +1644,10 @@ export async function cancelRecord(id: number, reason: string, actor: User) {
   return { updated: updated!, previousStatus: existing.status };
 }
 
-export async function restoreRecord(id: number, actor: User) {
+export async function restoreRecord(id: number, actor: User, expected: number) {
   const existing = await getRecordRow(id);
+  if (existing?.cancelReason === BIN_TAG) throw new HttpError(409, "Qeyd səbətdədir");
+  if (existing && existing.version !== expected) throw new HttpError(409, VERSION_CONFLICT);
   if (!existing) throw new HttpError(404, "Qeyd tapılmadı");
   if (existing.status !== "cancelled") throw new HttpError(400, "Qeyd ləğv edilməyib");
   // A historical record is an ordinary active record of its type. Only a row
@@ -1663,4 +1682,50 @@ export async function restoreRecord(id: number, actor: User) {
     { field: "status", before: "cancelled", after: restoredStatus },
   ]);
   return updated;
+}
+
+// A cancelled row keeps all original IDs, lines, readings and warehouse links.
+// Only the matching deletion version can be restored. Never purge financial data.
+let binReady: Promise<void> | undefined;
+export function ensureRecycleBin() {
+  return binReady ??= db.execute(sql`create table if not exists sb_registration.recycled_records (
+    record_id integer primary key references public.records(id) on delete cascade,
+    removed_at timestamptz not null default now(), expires_at timestamptz not null default now() + interval '30 days',
+    removed_by integer not null, deleted_version integer not null, previous_status text not null,
+    previous_reason text, previous_by integer, previous_at timestamptz
+  )`).then(() => {}).catch(e => { binReady = undefined; throw e; });
+}
+export async function recycleRecord(id: number, expected: number, actor: User, restore: boolean) {
+  if (actor.role !== "super_admin") throw new HttpError(403, "Səlahiyyət yoxdur");
+  await ensureRecycleBin();
+  await db.transaction(async tx => {
+    const [current] = await tx.select().from(recordsTable).where(eq(recordsTable.id, id)).for("update");
+    if (!current) throw new HttpError(404, "Qeyd tapılmadı");
+    if (current.version !== expected || (current.cancelReason === BIN_TAG) !== restore) throw new HttpError(409, VERSION_CONFLICT);
+    const version = current.version + 1;
+    if (!restore) {
+      await tx.execute(sql`insert into sb_registration.recycled_records
+        (record_id, removed_by, deleted_version, previous_status, previous_reason, previous_by, previous_at)
+        values (${id}, ${actor.id}, ${version}, ${current.status}, ${current.cancelReason}, ${current.cancelledById}, ${current.cancelledAt})`);
+      await tx.update(recordsTable).set({status:"cancelled", version, cancelReason: BIN_TAG,
+        cancelledById: actor.id, cancelledAt: new Date()}).where(eq(recordsTable.id,id));
+      return;
+    }
+    const {rows:[saved]} = await tx.execute<{previous_status:RecordRow["status"];previous_reason:string|null;previous_by:number|null;previous_at:string|null}>(sql`
+      delete from sb_registration.recycled_records where record_id=${id} and deleted_version=${expected}
+        and expires_at > now() returning previous_status,previous_reason,previous_by,previous_at`);
+    if (!saved) throw new HttpError(409, "Bərpa müddəti bitib və ya qeyd dəyişib");
+    const status = saved.previous_status;
+    if (status !== "cancelled") {
+      if (current.operationType === "invoice" && current.documentNo) await assertInvoiceNoFree(tx,current.documentNo,id);
+      if (isOnSite({...current,status})) await assertNotOnSite(tx, current.plateNumber);
+    }
+    const [row] = await tx.update(recordsTable).set({version, status, cancelReason:saved.previous_reason,
+      cancelledAt:saved.previous_at ? new Date(saved.previous_at) : null, cancelledById:saved.previous_by})
+      .where(eq(recordsTable.id,id)).returning();
+    if (row && status !== "cancelled") {
+      await checkLinkedDispatch(tx, id);
+      await reconcileEditedWarehouseRecord(tx, row, current, actor);
+    }
+  });
 }

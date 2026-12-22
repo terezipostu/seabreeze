@@ -87,9 +87,9 @@ function unreadableBody(err: unknown): string | null {
 }
 
 const errorHandler: ErrorRequestHandler = (err, req, res, _next) => {
-  if (/^\/api\/bot\/(?:form|pdf|webhook)(?:[/?]|$)/i.test(req.originalUrl)) {
+  if (/^\/api\/(?:bot\/(?:form|pdf|webhook)|contractors|ops|checks)(?:[/?]|$)/i.test(req.originalUrl)) {
     // JSON parser errors can contain the sender's entire request body.
-    req.log?.error({ event: "bot.http.error" }, "Bot request failed");
+    req.log?.error({ event: "private.http.error" }, "Request failed");
   } else {
     req.log?.error({ err }, "Unhandled error");
   }

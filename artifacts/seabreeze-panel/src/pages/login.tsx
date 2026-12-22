@@ -231,6 +231,7 @@ export default function LoginPage() {
                   </button>
                 </div>
               </form>
+              <a href="/podratci" className="mt-4 block text-center text-sm font-semibold text-blue-700 hover:underline">{getLang() === "ru" ? "Кабинет подрядчика" : "Podratçı kabineti"}</a>
             </div>
           )}
         </div>

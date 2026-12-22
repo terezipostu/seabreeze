@@ -15,7 +15,7 @@ import './index.css';
 // Every request says which language the screen is in: the server words its errors and names in it.
 setLanguageGetter(getLang);
 // A signed form works without the panel session, offline cache or health probes.
-const botForm = location.pathname.startsWith(import.meta.env.BASE_URL + 'bot-form/');
+const botForm = location.pathname.startsWith(import.meta.env.BASE_URL + 'bot-form/') || /^\/podratci\/?$/.test(location.pathname);
 
 // The stand-in indicator port for automated screen checks: development build only.
 if (import.meta.env.DEV) void import('@/lib/scale-dev');

@@ -50,7 +50,15 @@ router.post(
         return;
       }
       const includeDetail = req.get("X-SB-Record-Detail") === "1" && parsed.data.onConflict === "reject";
-      const result = await submitOperation(parsed.data, req.user!, res.locals.registration?.(), includeDetail);
+      // The generated parser strips additional fields. Keep the version the
+      // operator actually opened, never the latest version at delivery time.
+      const op = parsed.data;
+      if (op.kind === "exit" && op.exit && req.body?.exit?.version != null) {
+        const version = req.body.exit.version;
+        if (!Number.isSafeInteger(version) || version < 1) throw new HttpError(400, "Qeyd versiyası düzgün deyil");
+        Object.assign(op.exit, { version });
+      }
+      const result = await submitOperation(op, req.user!, res.locals.registration?.(), includeDetail);
       const reply = SubmitOfflineOperationResponse.parse(result);
       res.json(result.detail ? { ...reply, detail: result.detail } : reply);
     } catch (err) {

@@ -2,6 +2,8 @@ import { ticketMass } from "@workspace/scale";
 import type { SettingsRow } from "@workspace/db";
 import type { serializeRecordById } from "./records";
 import { asset } from "./pdf-assets";
+import { receiptUrl } from "./receipt-qr";
+import { qrRuns } from "./qr-matrix";
 import { DIRECTION_LABELS, OPERATION_TYPE_LABELS, STATUS_LABELS, UNIT_LABELS } from "./meta";
 import { formatBakuDate, formatBakuDateTime } from "./time";
 
@@ -113,7 +115,8 @@ export async function renderRecordPdf(r: RecordData, settings: Pick<SettingsRow,
   if (settings.receiptFooter.trim()) add([{ text: settings.receiptFooter, x: 30, width: 535, muted: true }]);
 
   const pages: Row[][] = [];
-  const capacity = 19;
+  const capacity = 18;
+  const codes = ([1, 2] as const).map(copy => qrRuns(receiptUrl(r, copy)));
   for (let i = 0; i < rows.length; ) {
     let j = Math.min(i + capacity, rows.length);
     if (j < rows.length) {
@@ -129,6 +132,11 @@ export async function renderRecordPdf(r: RecordData, settings: Pick<SettingsRow,
     pdf.moveTo(20, half).lineTo(575, half).lineWidth(0.6).dash(4, { space: 4 }).stroke("#8197A8").undash();
     for (const copy of [0, 1]) {
       const top = copy * half;
+      // 49 modules including a clear border, centred between the signatures.
+      pdf.save().translate(261, top + 338).scale(1.5);
+      pdf.rect(0, 0, 49, 49).fill("#fff");
+      for (const [x, y, width] of codes[copy]!) pdf.rect(x, y, width, 1);
+      pdf.fill("#000").restore();
       pdf.image(logo, 26, top + 18, { width: 100 });
       text(title, 569, top + 16, 14, true, ink, true);
       const heading = [settings.companyName, settings.checkpointName].filter(Boolean).join("  ·  ");

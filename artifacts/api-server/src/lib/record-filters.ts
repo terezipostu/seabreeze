@@ -9,7 +9,7 @@
 import { and, eq, gte, ilike, lt, ne, or, sql, type SQL } from "drizzle-orm";
 import type { AnyPgColumn } from "drizzle-orm/pg-core";
 import { recordsTable, recordLinesTable, UNITS, type Unit } from "@workspace/db";
-import { effectiveAt, onSiteCondition } from "./records";
+import { effectiveAt, onSiteCondition, outsideBin } from "./records";
 import { normalizePlate } from "./catalogs";
 import { bakuDayEnd, bakuDayStart, isValidDateString } from "./time";
 
@@ -98,7 +98,7 @@ const notGiven: Record<WithoutKey, SQL> = {
 };
 
 export function buildRecordConditions(f: RecordFilters): SQL[] {
-  const conds: SQL[] = [];
+  const conds: SQL[] = [outsideBin];
   if (f.q) {
     const term = `%${f.q.trim()}%`;
     const plateTerm = `%${normalizePlate(f.q)}%`;

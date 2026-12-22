@@ -11,6 +11,7 @@ import { LoginSuccessNotice } from '@/components/sb/panel-motion';
 import './panel-motion.css';
 import './choice-motion.css';
 
+const Contractors = lazy(() => import('@/pages/contractors'));
 const BotForm = lazy(() => import('@/pages/bot-form'));
 
 function App() {
@@ -25,6 +26,9 @@ function App() {
     <QueryClientProvider client={queryClient}>
       <WouterRouter base={import.meta.env.BASE_URL.replace(/\/$/, '')}>
         <Switch>
+          <Route path="/podratci">
+            <Suspense fallback={<div className="min-h-screen bg-[#f3f7fc]" />}><Contractors /></Suspense>
+          </Route>
           <Route path="/bot-form/:token">
             <Suspense fallback={<div className="min-h-[100dvh] bg-[#F3F7FC]" />}>
               <BotForm />

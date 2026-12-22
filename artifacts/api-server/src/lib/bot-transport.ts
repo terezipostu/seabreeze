@@ -216,3 +216,15 @@ export const botTransport: BotTransport = {
     return limitedBytes(media);
   },
 };
+
+// Read metadata only; bypass the display-number cache for the health check.
+export async function probeWhatsApp(): Promise<boolean> {
+  const id = process.env.WHATSAPP_PHONE_NUMBER_ID;
+  if (!botTransport.configured() || !id || !/^\d+$/.test(id)) return false;
+  try {
+    const r = await fetch(`${baseUrl()}/${id}?fields=id`, {
+      headers:authorization(), redirect:"error", signal:AbortSignal.timeout(4000),
+    });
+    return r.ok && (await r.json() as {id?:string}).id === id;
+  } catch { return false; }
+}

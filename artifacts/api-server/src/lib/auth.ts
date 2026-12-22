@@ -1,3 +1,4 @@
+import {allowedBrowser, ensureAccess, deniedBrowser, touchDevice} from "./device-control";
 import { randomBytes } from "node:crypto";
 import type { Request, Response, NextFunction, RequestHandler } from "express";
 import { and, eq, gt, inArray, isNotNull, isNull, lt, or, sql } from "drizzle-orm";
@@ -55,6 +56,7 @@ type LoginResult =
 
 /** Called only after successful password verification. No authorization is cached. */
 export async function finishLogin(req: Request, res: Response, user: User, deviceId: string): Promise<LoginResult> {
+  if (await deniedBrowser(req,user.id,deviceId)) return {outcome:"blocked"};
   if (!gateApplies(user)) return commitLogin(res, user, deviceId);
   const attempt = await describeAttempt(req);
   if (readDeviceId(req) === deviceId) {
@@ -219,6 +221,7 @@ export function attachUser(planFor: Plan, prepareWrite?: Plan): RequestHandler {
     const signed = req.signedCookies as Record<string, string | false> | undefined;
     const sid = signed?.[SESSION_COOKIE];
     if (typeof sid === "string" && sid.length > 0) {
+      await ensureAccess();
       // Each projection has its own permission and role checks. The planner
       // supplies the entire list, never a set of client-provided queries.
       const restoring = req.method === "GET" && req.path === "/api/auth/me";
@@ -250,7 +253,7 @@ export function attachUser(planFor: Plan, prepareWrite?: Plan): RequestHandler {
           ),
         )
         .where(
-          and(eq(sessionsTable.id, sid), gt(sessionsTable.expiresAt, new Date())),
+          and(eq(sessionsTable.id, sid), gt(sessionsTable.expiresAt, new Date()), allowedBrowser),
         )
         .limit(1)
         .catch((err: unknown) => {
@@ -287,6 +290,7 @@ export function attachUser(planFor: Plan, prepareWrite?: Plan): RequestHandler {
             }
           }
           req.sessionId = row.session.id;
+          touchDevice(req, row.user.id, row.session.deviceId ?? "legacy:" + row.session.id);
           req.deviceVerified = bound;
           if (typeof row.journalHidden === "boolean") req.sessionJournalHidden = row.journalHidden;
         }

@@ -28,6 +28,12 @@ import DepartmentPicker from '@/pages/departments';
 // Keep the scale tables and dashboard off the login and other departments' startup paths.
 const Home = routePage(() => import('@/pages/home'), '/');
 const Records = routePage(() => import('@/pages/records'), '/records');
+import { AdminAlerts } from "@/components/sb/admin-alerts";
+const Reservations = routePage(() => import('@/pages/reservations'), '/reservations');
+const Blacklist = routePage(() => import('@/pages/blacklist'), '/blacklist');
+const Recycle = routePage(() => import('@/pages/recycle'), '/recycle');
+const ActiveDevices = routePage(() => import('@/pages/active-devices'), '/active-devices');
+const Monitor = routePage(() => import('@/pages/monitor'), '/monitor');
 const WritingAdmin = routePage(() => import('@/pages/writing-admin'), '/writing-admin');
 const pageModules = {
   recordNew: () => import('@/pages/record-new'),
@@ -183,6 +189,11 @@ function Router() {
           <Route path="/drivers/:id">
             <Guard perms={['vehicles.view']}><DriverCard /></Guard>
           </Route>
+          <Route path="/reservations">{["admin","super_admin","op_1c","op_excel"].includes(role) ? <Reservations /> : <Redirect to="/" replace />}</Route>
+          <Route path="/blacklist">{role === "admin" || role === "super_admin" ? <Blacklist /> : <Redirect to="/" replace />}</Route>
+          <Route path="/recycle">{role === "super_admin" ? <Recycle /> : <Redirect to="/" replace />}</Route>
+          <Route path="/active-devices">{role === "admin" || role === "super_admin" ? <ActiveDevices /> : <Redirect to="/" replace />}</Route>
+          <Route path="/monitor">{role === "admin" || role === "super_admin" ? <Monitor /> : <Redirect to="/" replace />}</Route>
           <Route path="/writing-admin">
             {role === "admin" || role === "super_admin" ? <WritingAdmin /> : <Redirect to="/" replace />}
           </Route>
@@ -296,6 +307,7 @@ export default function SignedIn() {
   usePanelWriting(session.user);
   return (
     <>
+      {(session.user.role === "admin" || session.user.role === "super_admin") && <AdminAlerts />}
       <AuthenticatedRoutes />
       {confirmLogout && (
         <Modal open onClose={confirmLogout.stay} title={t('off.logout.title')}>

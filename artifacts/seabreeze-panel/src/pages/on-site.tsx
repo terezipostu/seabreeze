@@ -1,3 +1,4 @@
+import { Dwell } from "@/components/sb/dwell";
 import { WindowedRows } from "@/components/sb/windowed-body";
 import { useState } from "react";
 import { useLocation } from "wouter";
@@ -5,7 +6,7 @@ import { CloudOff, LogOut as ExitIcon, Truck } from "lucide-react";
 import { getListOnSiteVehiclesQueryKey, useListOnSiteVehicles, type TripRecord } from "@workspace/api-client-react";
 import { useAuth } from "@/lib/auth";
 import { useLabels } from "@/lib/meta";
-import { elapsed, fmtDT } from "@/lib/format";
+import { fmtDT } from "@/lib/format";
 import { useLocalTrips, useOffline } from "@/lib/offline/hooks";
 import { mergeOnSite, type OnSiteRow } from "@/lib/offline/local-trip";
 import { t } from "@/i18n";
@@ -30,8 +31,6 @@ export default function OnSite() {
   const q = useListOnSiteVehicles({ query: { queryKey: getListOnSiteVehiclesQueryKey(), refetchInterval: 30_000 } });
   const at = (r: TripRecord) => new Date(r.entryAt ?? r.createdAt).getTime();
   const items = mergeOnSite(q.data, q.dataUpdatedAt, trips).sort((a, b) => at(a.record) - at(b.record));
-  const now = new Date();
-  const hours = (r: TripRecord) => (now.getTime() - at(r)) / 3_600_000;
   /** A saved record opens its own page (which needs the server); one that lives on this computer opens its receipt here. */
   const hrefOf = ({ record, local }: OnSiteRow) => (record.id > 0 ? (online ? `/records/${record.id}` : null) : local ? `/waiting/${local.key}` : null);
 
@@ -53,7 +52,6 @@ export default function OnSite() {
               <WindowedRows columns={7} items={items}>
                 {(row) => {
                   const r = row.record;
-                  const h = hours(r);
                   const href = hrefOf(row);
                   const id = r.id > 0 ? String(r.id) : `local-${row.local?.key ?? ""}`;
                   return (
@@ -67,7 +65,7 @@ export default function OnSite() {
                       <td className="max-w-[150px] truncate px-4">{lineSummary(r)}</td>
                       <td className="px-4 text-[#657990]">{fmtDT(r.entryAt)}</td>
                       <td className="px-4">
-                        <span className={cn("rounded px-1.5 py-1 text-[12px] font-semibold", h >= 8 ? "bg-[#fbeceb] text-[#b65a54]" : h >= 3 ? "bg-[#fff3db] text-[#9b6b14]" : "bg-[#eef4fd] text-[#30465f]")}>{elapsed(r.entryAt ?? r.createdAt, now)}</span>
+                        <Dwell start={r.entryAt ?? r.createdAt} />
                       </td>
                       <td className="px-4 text-right" onClick={(e) => e.stopPropagation()}>
                         {can("records.exit") && <Btn onClick={() => setExitFor(r)} testId={`button-exit-${id}`}><ExitIcon size={12} />{t("detail.registerExit")}</Btn>}

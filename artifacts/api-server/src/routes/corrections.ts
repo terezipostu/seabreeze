@@ -89,6 +89,10 @@ router.post("/correction-requests", requirePermission("corrections.create"), asy
     .from(recordLinesTable)
     .where(eq(recordLinesTable.recordId, recordId))
     .orderBy(recordLinesTable.sortOrder);
+  if (Number(req.get("X-Record-Version")) !== record.version) {
+    res.status(409).json({error:"Qeyd dəyişib. Səhifəni yeniləyin."});
+    return;
+  }
   const before = snapshot(record, lines)[field] ?? null;
   const [row] = await db
     .insert(correctionRequestsTable)
@@ -133,7 +137,7 @@ router.post("/correction-requests/:id/approve", requirePermission("corrections.r
     return;
   }
   try {
-    await applyCorrection(reqRow.recordId, reqRow.field, reqRow.afterValue, req.user!, reqRow.reason);
+    await applyCorrection(reqRow.recordId, reqRow.field, reqRow.afterValue, req.user!, reqRow.reason, reqRow.beforeValue);
   } catch (err) {
     if (err instanceof HttpError) {
       res.status(err.status).json({ error: err.message, ...err.extra });

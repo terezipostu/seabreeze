@@ -13,7 +13,7 @@ export function prepareEntry() {
   if (!canPrepareRead()) return;
   const path = location.pathname;
   const route = path.slice(import.meta.env.BASE_URL.length - 1).replace(/\/$/, "") || "/";
-  if (route === "/tv" || route.startsWith("/bot-form/")) return;
+  if (route === "/tv" || route.startsWith("/bot-form/") || route === "/podratci") return;
   const department = readStoredDepartment();
   const current = () => canPrepareRead() && location.pathname === path && readStoredDepartment() === department;
   if (!department) {

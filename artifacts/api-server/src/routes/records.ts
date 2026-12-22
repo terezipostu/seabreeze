@@ -51,7 +51,7 @@ import {
   loadHistory,
   findDuplicateInvoice,
   onSiteCondition,
-  recordScope,
+  recordScope, recycleRecord,
   canSeeRecord,
   effectiveAt,
   getRecordRow,
@@ -314,17 +314,12 @@ router.delete("/records/:id", requirePermission("records.delete"), async (req, r
     res.status(400).json({ error: "Yanlış ID" });
     return;
   }
-  const existing = await getRecordRow(params.data.id);
-  if (!existing) {
-    res.status(404).json({ error: "Qeyd tapılmadı" });
-    return;
+  try {
+    await recycleRecord(params.data.id, Number(req.get("X-Record-Version")), req.user!, false);
+    res.sendStatus(204);
+  } catch (err) {
+    if (!sendError(res, err)) throw err;
   }
-  // Physical delete without trace: record, lines, versions, requests (cascade) and related journal rows.
-  await db.transaction(async (tx) => {
-    await tx.delete(recordsTable).where(eq(recordsTable.id, existing.id));
-    await tx.execute(sql`delete from activity_log where record_id = ${existing.id}`);
-  });
-  res.sendStatus(204);
 });
 
 router.post("/records/:id/exit", requirePermission("records.exit"), async (req, res): Promise<void> => {
@@ -340,7 +335,7 @@ router.post("/records/:id/exit", requirePermission("records.exit"), async (req, 
     return;
   }
   try {
-    const updated = await registerExit(params.data.id, parsed.data, req.user!);
+    const updated = await registerExit(params.data.id, { ...parsed.data, version: req.body.version }, req.user!);
     await logFromRequest(req, {
       action: "record.exit",
       entityType: "record",
@@ -411,7 +406,7 @@ router.post("/records/:id/cancel", requirePermission("records.cancel"), async (r
     return;
   }
   try {
-    const { updated } = await cancelRecord(params.data.id, parsed.data.reason.trim(), req.user!);
+    const { updated } = await cancelRecord(params.data.id, parsed.data.reason.trim(), req.user!, Number(req.get("X-Record-Version")));
     await logFromRequest(req, {
       action: "record.cancel",
       entityType: "record",
@@ -433,7 +428,7 @@ router.post("/records/:id/restore", requirePermission("records.cancel"), async (
     return;
   }
   try {
-    const updated = await restoreRecord(params.data.id, req.user!);
+    const updated = await restoreRecord(params.data.id, req.user!, Number(req.get("X-Record-Version")));
     await logFromRequest(req, {
       action: "record.restore",
       entityType: "record",

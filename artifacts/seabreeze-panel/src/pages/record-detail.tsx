@@ -1,3 +1,4 @@
+import { Dwell } from "@/components/sb/dwell";
 import { useOpenedRecord } from "@/lib/open-record";
 import { useCompanyNames } from "@/lib/writing/scale-companies";
 import { isWritingChange, writing } from "@/components/sb/writing-assist";
@@ -15,7 +16,7 @@ import { useToast } from "@/hooks/use-toast";
 import { useAuth } from "@/lib/auth";
 import { useLabels } from "@/lib/meta";
 import { ticketMass } from "@workspace/scale";
-import { apiBase, apiErrorMessage, apiStatus, elapsed, fmtD, fmtDT, fmtKg, fmtNum, fromLocalInput, recordDisplayNo, toLocalInput } from "@/lib/format";
+import { apiBase, apiErrorMessage, apiStatus, fmtD, fmtDT, fmtKg, fmtNum, fromLocalInput, recordDisplayNo, toLocalInput } from "@/lib/format";
 import { applyNameCapitals } from "@/lib/person-name";
 import { validAmount, emptyEditLine, linesPayload, toEditLines, type EditLine } from "@/lib/record-lines";
 import { getLang, t, tk } from "@/i18n";
@@ -52,7 +53,7 @@ export default function RecordDetailPage() {
   const [editOpen, setEditOpen] = useState(false);
   const [showCreated, setShowCreated] = useState(created);
 
-  const restore = useRestoreRecord();
+  const restore = useRestoreRecord({request:{headers:{"X-Record-Version":String(q.data?.version)}}});
   const isSuper = session.user.role === "super_admin";
 
   const refresh = () => {
@@ -153,7 +154,7 @@ export default function RecordDetailPage() {
           <section className="sb-card p-4">
             <div className="mb-4 flex flex-wrap items-center gap-2">
               {r.isOnSite
-                ? <Pill tone="onsite" testId="status-record"><span className="h-1.5 w-1.5 rounded-full bg-[#1e6fd9]" />{t("rec.onSite")} · {elapsed(r.entryAt)}</Pill>
+                ? <Pill tone="onsite" testId="status-record"><span className="h-1.5 w-1.5 rounded-full bg-[#1e6fd9]" />{t("rec.onSite")} · <Dwell start={r.entryAt} /></Pill>
                 : <StatusBadge record={r} />}
               {r.pendingRequestCount > 0 && <Pill tone="pending">{L.status("pending_check")} · {r.pendingRequestCount}</Pill>}
               <span className="ml-auto"><DirectionTag dir={r.direction} /></span>
@@ -340,9 +341,9 @@ export default function RecordDetailPage() {
       </div>
 
       {exitOpen && <ExitDialog record={r} onClose={() => setExitOpen(false)} />}
-      <CancelDialog open={cancelOpen} onClose={() => setCancelOpen(false)} id={r.id} onDone={refresh} logged={!isSuper} />
-      <DeleteDialog open={deleteOpen} onClose={() => setDeleteOpen(false)} id={r.id} onDone={() => { refresh(); go("/records"); }} />
-      <CorrectionDialog open={corrOpen} onClose={() => setCorrOpen(false)} record={r} displayNo={displayNo} onDone={refresh} />
+      {cancelOpen && <CancelDialog version={r.version} open={cancelOpen} onClose={() => setCancelOpen(false)} id={r.id} onDone={refresh} logged={!isSuper} />}
+      {deleteOpen && <DeleteDialog version={r.version} open={deleteOpen} onClose={() => setDeleteOpen(false)} id={r.id} onDone={() => { refresh(); go("/records"); }} />}
+      {corrOpen && <CorrectionDialog open onClose={() => setCorrOpen(false)} record={r} displayNo={displayNo} onDone={refresh} />}
       {editOpen && <EditDialog record={r} onClose={() => setEditOpen(false)} onDone={refresh} logged={!isSuper} />}
     </Page>
   );
@@ -358,6 +359,7 @@ function Readings({ record: r, onDone }: { record: RecordDetail; onDone: () => v
   const { can } = useAuth();
   const { toast } = useToast();
   const m = useSelectFinalWeights();
+  const chosenAt = useRef(r.version);
   const [pick, setPick] = useState<ScaleReading | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const mayChoose = can("records.edit") && r.status !== "cancelled";
@@ -368,7 +370,7 @@ function Readings({ record: r, onDone }: { record: RecordDetail; onDone: () => v
     if (!pick) return;
     setErr(null);
     m.mutate(
-      { id: r.id, data: { version: r.version, ...(pick.kind === "gross" ? { grossReadingId: pick.id } : { tareReadingId: pick.id }) } },
+      { id: r.id, data: { version: chosenAt.current, ...(pick.kind === "gross" ? { grossReadingId: pick.id } : { tareReadingId: pick.id }) } },
       {
         onSuccess: () => { onDone(); toast({ title: t("rd.chosen") }); close(); },
         onError: (e) => { if (apiStatus(e) === 409) onDone(); setErr(apiErrorMessage(e)); },
@@ -393,7 +395,7 @@ function Readings({ record: r, onDone }: { record: RecordDetail; onDone: () => v
             <div className="mt-1 flex flex-wrap items-center justify-between gap-2">
               <span className="min-w-0 truncate text-[11.5px] text-[#6f8298]">{t("rd.by", { who: x.operatorName, when: fmtDT(x.readAt) })}</span>
               {mayChoose && !x.isFinal && (
-                <button type="button" onClick={() => setPick(x)} className="text-[11.5px] font-semibold text-[#1e6fd9]" data-testid="button-choose-reading">{t("rd.choose")}</button>
+                <button type="button" onClick={() => { chosenAt.current = r.version; setPick(x); }} className="text-[11.5px] font-semibold text-[#1e6fd9]" data-testid="button-choose-reading">{t("rd.choose")}</button>
               )}
             </div>
           </div>
@@ -413,11 +415,11 @@ function Readings({ record: r, onDone }: { record: RecordDetail; onDone: () => v
   );
 }
 
-function CancelDialog({ open, onClose, id, onDone, logged }: { open: boolean; onClose: () => void; id: number; onDone: () => void; logged: boolean }) {
+function CancelDialog({ version, open, onClose, id, onDone, logged }: { version: number; open: boolean; onClose: () => void; id: number; onDone: () => void; logged: boolean }) {
   const { toast } = useToast();
   const [reason, setReason] = useState("");
   const [err, setErr] = useState<string | null>(null);
-  const m = useCancelRecord();
+  const m = useCancelRecord({request:{headers:{"X-Record-Version":String(useRef(version).current)}}});
   const submit = () => {
     if (reason.trim().length < 3) return setErr(t("common.required"));
     m.mutate({ id, data: { reason: reason.trim() } }, {
@@ -439,11 +441,11 @@ function CancelDialog({ open, onClose, id, onDone, logged }: { open: boolean; on
   );
 }
 
-function DeleteDialog({ open, onClose, id, onDone }: { open: boolean; onClose: () => void; id: number; onDone: () => void }) {
+function DeleteDialog({ version, open, onClose, id, onDone }: { version: number; open: boolean; onClose: () => void; id: number; onDone: () => void }) {
   const { toast } = useToast();
   const [confirm, setConfirm] = useState("");
   const [err, setErr] = useState<string | null>(null);
-  const m = useDeleteRecord();
+  const m = useDeleteRecord({request:{headers:{"X-Record-Version":String(useRef(version).current)}}});
   return (
     <Modal open={open} onClose={onClose} title={t("detail.deleteTitle")} description={t("detail.deleteText", { id })}>
       <Input value={confirm} onChange={(e) => setConfirm(e.target.value)} placeholder={String(id)} data-writing-off="" data-testid="input-delete-confirm" autoFocus />
@@ -489,7 +491,8 @@ function CorrectionDialog({ open, onClose, record, displayNo, onDone }: { open: 
   const [val, setVal] = useState("");
   const [reason, setReason] = useState("");
   const [err, setErr] = useState<string | null>(null);
-  const m = useCreateCorrectionRequest();
+  const openedVersion = useRef(record.version).current;
+  const m = useCreateCorrectionRequest({request:{headers:{"X-Record-Version":String(openedVersion)}}});
   useEffect(() => { if (open) { setField(fields[0] ?? ""); setVal(""); setReason(""); setErr(null); } }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
   const isDate = field === "entryAt" || field === "exitAt";
   const submit = () => {
@@ -541,7 +544,9 @@ function EditDialog({ record: r, onClose, onDone, logged }: { record: RecordDeta
   const { toast } = useToast();
   const m = useUpdateRecord();
   const companies = useCompanyNames();
-  const [conflict, setConflict] = useState(false);
+  const startVersion = useRef(r.version).current;
+  const [rejected, setConflict] = useState(false);
+  const conflict = rejected || r.version !== startVersion;
   const [err, setErr] = useState<string | null>(null);
   const s = (v: string | number | null | undefined) => (v == null ? "" : String(v));
   const [f, setF] = useState({
@@ -565,7 +570,7 @@ function EditDialog({ record: r, onClose, onDone, logged }: { record: RecordDeta
       return;
     }
     const data: RecordUpdate = {
-      version: r.version,
+      version: startVersion,
       direction: (f.direction || null) as Direction | null,
       entryAt: fromLocalInput(f.entryAt), exitAt: fromLocalInput(f.exitAt), plateNumber: f.plateNumber.trim().toUpperCase(),
       driverName: o(f.driverName), driverPhone: o(f.driverPhone), senderCompanyName: o(f.senderCompanyName), receiverCompanyName: o(f.receiverCompanyName),
@@ -582,7 +587,7 @@ function EditDialog({ record: r, onClose, onDone, logged }: { record: RecordDeta
   };
 
   return (
-    <Modal open onClose={onClose} title={t("detail.editTitle")} description={`#${r.id} · ${L.op(r.operationType)} · v${r.version}`} wide>
+    <Modal open onClose={onClose} title={t("detail.editTitle")} description={`#${r.id} · ${L.op(r.operationType)} · v${startVersion}`} wide>
       {conflict && (
         <div className="flex items-center justify-between gap-2 rounded-md border border-[#f0dfb8] bg-[#fff8e8] px-3 py-2 text-[12.5px] text-[#8a5f12]" data-testid="notice-conflict">
           {t("detail.conflict")}

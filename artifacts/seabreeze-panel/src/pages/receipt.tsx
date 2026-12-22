@@ -4,14 +4,14 @@ import logo from "@/assets/seabreeze-logo-alpha.png";
 import { useState, type ReactNode } from "react";
 import { Link, useParams } from "wouter";
 import { ArrowLeft, Printer } from "lucide-react";
-import { useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
-  getGetRecordQueryKey, getGetSettingsQueryKey, useGetSettings, useLogReceiptPrint,
+  customFetch, getGetRecordQueryKey, getGetSettingsQueryKey, useGetSettings, useLogReceiptPrint,
   type ReceiptPrint, type RecordDetail, type Settings, type TripRecord,
 } from "@workspace/api-client-react";
-import { apiErrorMessage, fmtD, fmtDT, fmtKg, fmtNum, recordDisplayNo } from "@/lib/format";
+import { apiBase, apiErrorMessage, fmtD, fmtDT, fmtKg, fmtNum, recordDisplayNo } from "@/lib/format";
 import { useAuth } from "@/lib/auth";
-import { t } from "@/i18n";
+import { getLang, t } from "@/i18n";
 import { tAz, tkAz } from "@/i18n/printed";
 import { cn } from "@/lib/utils";
 import { Btn, ErrorState, FormError, SkeletonBlock } from "@/components/sb/ui";
@@ -21,7 +21,7 @@ import { Btn, ErrorState, FormError, SkeletonBlock } from "@/components/sb/ui";
  * Azerbaijani, whatever language the panel is shown in: its captions come
  * from the Azerbaijani dictionary, never from the interface language.
  */
-function Copy({ r, s }: { r: TripRecord; s: Settings | undefined }) {
+function Copy({ r, s, qr, copy }: { r: TripRecord; s: Settings | undefined; qr?: string; copy: number }) {
   const { session } = useAuth();
   const mass = ticketMass(r, r.lines);
   const row = (k: string, v: string | null | undefined) => (
@@ -65,6 +65,20 @@ function Copy({ r, s }: { r: TripRecord; s: Settings | undefined }) {
           {row(tAz("rec.receiver"), r.receiverCompanyName)}
           {row(tAz("rec.project"), r.projectName)}
           {row(tAz("rec.operator"), r.createdByName)}
+          {qr ? (
+            <div className="flex items-center justify-end gap-2">
+              <div className="text-right text-[10px] text-[#5a6d83]">
+                Qəbzi yoxla
+                <div>Qeyd № {r.id} · Nüsxə {copy}</div>
+              </div>
+              <svg viewBox="0 0 49 49" role="img" aria-label="Qəbzi yoxla" width="22mm" height="22mm" className="shrink-0" shapeRendering="crispEdges" data-testid={`receipt-qr-${copy}`}>
+                <rect width="49" height="49" fill="white" />
+                <path d={qr} fill="black" />
+              </svg>
+            </div>
+          ) : (
+            <div className="mt-2 font-bold text-[#88340c]">İlkin nüsxə · Server təsdiqi gözlənilir</div>
+          )}
         </div>
       </div>
       <table className="mt-2 w-full border-collapse text-[10.5px]">
@@ -110,7 +124,7 @@ function Copy({ r, s }: { r: TripRecord; s: Settings | undefined }) {
  * saved record and of one that is still kept on this computer — a reprint is
  * always the same number and the same data.
  */
-export function ReceiptView({ back, record, settings, prints, onPrint, busy, error, notice, placeholder }: {
+export function ReceiptView({ back, record, settings, prints, onPrint, busy, error, notice, placeholder, qrPaths }: {
   back: ReactNode;
   /** `null` — not loaded (yet): `placeholder` is shown in place of the sheet. */
   record: TripRecord | null;
@@ -122,6 +136,8 @@ export function ReceiptView({ back, record, settings, prints, onPrint, busy, err
   error?: string | null;
   notice?: ReactNode;
   placeholder?: ReactNode;
+  /** Unsynced records have no server-issued verification code yet. */
+  qrPaths?: readonly [string, string];
 }) {
   const [size, setSize] = useState<"A5" | "A4">("A5");
   return (
@@ -163,15 +179,15 @@ export function ReceiptView({ back, record, settings, prints, onPrint, busy, err
         <div className="overflow-x-auto">
           {size === "A5" ? (
             <div className="mx-auto h-[210mm] w-[148mm] shadow-[0_8px_30px_-12px_rgba(11,31,58,.3)] print:shadow-none" data-testid="receipt-a5">
-              <Copy r={record} s={settings} />
+              <Copy r={record} s={settings} qr={qrPaths?.[0]} copy={1} />
             </div>
           ) : (
             <div className="mx-auto flex h-[297mm] w-[210mm] flex-col shadow-[0_8px_30px_-12px_rgba(11,31,58,.3)] print:shadow-none" data-testid="receipt-a4">
-              <div className="h-1/2"><Copy r={record} s={settings} /></div>
+              <div className="h-1/2"><Copy r={record} s={settings} qr={qrPaths?.[0]} copy={1} /></div>
               <div className="relative border-t border-dashed border-[#7a8da4] bg-white">
                 <span className="absolute left-1/2 top-[-7px] -translate-x-1/2 bg-white px-2 text-[9px] uppercase tracking-[1.5px] text-[#7a8da4]">{tAz("receipt.cut")}</span>
               </div>
-              <div className="h-1/2"><Copy r={record} s={settings} /></div>
+              <div className="h-1/2"><Copy r={record} s={settings} qr={qrPaths?.[1]} copy={2} /></div>
             </div>
           )}
         </div>
@@ -185,6 +201,15 @@ export default function Receipt() {
   const params = useParams<{ id: string }>();
   const id = Number(params.id);
   const q = useOpenedRecord(id);
+  const url = `${apiBase}/records/${id}/qr?v=${q.data?.version}`;
+  const qr = useQuery({
+    queryKey: [url],
+    enabled: q.data?.id === id,
+    queryFn: ({ signal }) => customFetch<{ version: number; paths: [string, string] }>(url, { signal, responseType: "json", cache: "no-store" }),
+    retry: false,
+    staleTime: 0,
+  });
+  const ready = qr.isSuccess && qr.data.version === q.data?.version && qr.data.paths?.length === 2;
   const displayNo = recordDisplayNo(q.data ?? { id }, session.user.role);
   const s = useGetSettings({ query: { queryKey: getGetSettingsQueryKey(), staleTime: 60_000 } });
   const qc = useQueryClient();
@@ -215,13 +240,17 @@ export default function Receipt() {
   return (
     <ReceiptView
       back={<Link href={`/records/${id}`} className="inline-flex items-center gap-1 text-[12.5px] text-[#647b96]" data-testid="link-back-record"><ArrowLeft size={12} />{t("detail.title", { id: displayNo })}</Link>}
-      record={q.data ?? null}
+      record={ready ? q.data ?? null : null}
+      qrPaths={ready ? qr.data.paths : undefined}
       settings={s.data}
       prints={q.data?.receiptPrints ?? []}
       onPrint={print}
       busy={log.isPending}
-      error={err}
-      placeholder={q.isLoading ? <SkeletonBlock className="mx-auto h-[600px] w-[148mm]" /> : <div className="sb-card"><ErrorState onRetry={() => q.refetch()} /></div>}
+      error={err ?? (qr.isError ? getLang() === "ru" ? "Не удалось проверить версию записи и получить QR-код." : "Qeydin versiyasını yoxlamaq və QR kodu almaq mümkün olmadı." : null)}
+      placeholder={q.isLoading || qr.isLoading ? <SkeletonBlock className="mx-auto h-[600px] w-[148mm]" /> : <div className="sb-card"><ErrorState onRetry={async () => {
+        const latest = await q.refetch();
+        if (latest.data?.version === q.data?.version && latest.data) await qr.refetch();
+      }} /></div>}
     />
   );
 }
