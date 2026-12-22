@@ -1,4 +1,6 @@
-import { useState } from "react";
+import { operatorIndexes, useRegistrationTemplates } from "@/lib/registration-templates";
+import { matchTemplates } from "@/lib/registration-template-search";
+import { useMemo, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Btn } from "@/components/sb/ui";
 import { useAuth } from "@/lib/auth";
@@ -53,7 +55,7 @@ export function CatalogCheck() {
   return (
     <>
       {typeof window !== "undefined" && window.location.origin === "https://test.sbconstruction.az" &&
-        session.user.role === "super_admin" && <GoodsCheck />}
+        session.user.role === "super_admin" && <><TemplateCheck /><GoodsCheck /></>}
       <CatalogReport />
     </>
   );
@@ -354,4 +356,91 @@ function CatalogReport() {
       )}
     </details>
   );
+}
+
+type SeedReport = {
+  products: number; makes: number; projects: number; companies: number;
+  previous: number; current: number; check: string; verified: boolean; applied: boolean;
+};
+
+function TemplateCheck() {
+  const qc = useQueryClient();
+  const [packet, setPacket] = useState("");
+  const [report, setReport] = useState<SeedReport | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  async function run(apply: boolean) {
+    if (busy || !packet || (apply && (!report?.check || report.verified))) return;
+    setBusy(true);
+    setError("");
+    setReport(null);
+    try {
+      const response = await fetch(`${apiBase}/ops/template-maintenance`, {
+        method: "POST", credentials: "same-origin",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ packet, apply, preview: apply ? report?.check : undefined }),
+      });
+      if (!response.ok) {
+        setError(response.status === 409 ? "Siyahılar dəyişib. Yenidən yoxlayın." :
+          response.status === 400 ? "Paket bu fayla uyğun gəlmir." : "Nəticə təsdiqlənmədi. Yenidən yoxlayın.");
+        return;
+      }
+      const data: SeedReport = await response.json();
+      if (!data.check || !Number.isInteger(data.current) || (apply && !data.verified)) throw new Error();
+      if (data.verified) await qc.invalidateQueries();
+      setReport(data);
+    } catch {
+      setError("Nəticə təsdiqlənmədi. Yenidən yoxlayın.");
+    } finally {
+      setBusy(false);
+    }
+  }
+  return <details className="sb-card p-4 mt-3 text-sm">
+    <summary className="font-semibold cursor-pointer">Operatorların seçim siyahıları · Sınaq</summary>
+    <p className="my-3 text-slate-600">
+      Dörd siyahı bir dəfə dəyişdirilir. Şirkətlər göndərən və qəbul edən üçün eynidir.
+      Əvvəlki şablonların surəti saxlanır. Qeydlər, sürücülər və maşın nömrələri dəyişmir.
+    </p>
+    {!report && !busy && <div>
+      <label className="font-medium" htmlFor="template-packet">Siyahı paketi</label>
+      <textarea id="template-packet" rows={2} spellCheck={false} autoComplete="off"
+        className="w-full rounded border px-3 py-2" wrap="off" value={packet}
+        onChange={e => { setPacket(e.target.value.replace(/\s+/g, "")); setError(""); }} />
+    </div>}
+    {busy && <p role="status">Siyahılar yoxlanılır…</p>}
+    {error && <p role="alert" className="text-red-700">{error}</p>}
+    {report && <div role="status" className="my-2 space-y-2">
+      <p className="font-semibold">{report.verified
+        ? (report.applied ? "Siyahılar yeniləndi və yoxlanıldı." : "Excel adları yoxlanıldı. Yeni adlar saxlanılıb.")
+        : "İlkin yoxlama tamamlandı. Dəyişiklik edilməyib."}</p>
+      <p>Excel üzrə {report.products} mal, {report.makes} marka, {report.projects} layihə və {report.companies} şirkət.</p>
+      <p>Hər iki şirkət sahəsi daxil olmaqla hazırda {fmtNum(report.current)} şablon var.</p>
+    </div>}
+    <div className="my-3 flex flex-wrap gap-2">
+      <Btn disabled={busy || !packet} onClick={() => void run(false)}>
+        {report ? "Siyahıları yenidən yoxla" : "Siyahıları yoxla"}
+      </Btn>
+      {report && !report.verified && <Btn disabled={busy} onClick={() => void run(true)}>
+        Siyahıları sınaq panelində yenilə
+      </Btn>}
+    </div>
+    {report?.verified && <OperatorSearchPreview />}
+  </details>;
+}
+
+function OperatorSearchPreview() {
+  const { data, isError } = useRegistrationTemplates(true);
+  const index = useMemo(() => operatorIndexes(data), [data]);
+  const [query, setQuery] = useState("");
+  if (!data) return <p>{isError ? "Şablonlar açıla bilmədi." : "Şablonlar yüklənir…"}</p>;
+  const labels = { products: "Mal", makes: "Marka", projects: "Layihə", senders: "Göndərən", receivers: "Qəbul edən" };
+  return <div className="space-y-2">
+    <label htmlFor="template-query" className="font-medium">Operator axtarışını sına</label>
+    <input id="template-query" className="w-full rounded border px-3 py-2" autoComplete="off" value={query}
+      onChange={e => setQuery(e.target.value)} placeholder="Adın bir hissəsini yazın" />
+    <ul>{(Object.keys(labels) as (keyof typeof labels)[]).map(kind =>
+      <li key={kind}><strong>{labels[kind]} ({index[kind].length})</strong>{" "}
+        {query.trim() && (matchTemplates(index[kind], query, kind, 5).join(" · ") || "Uyğunluq yoxdur")}
+      </li>)}</ul>
+  </div>;
 }

@@ -28,7 +28,10 @@ export const KEPT_QUERIES = [
 ] as const;
 
 const kept = new Set<string>(KEPT_QUERIES);
-const kvKey = (key: string) => `rq:${key}`;
+// Earlier releases cached unscoped labels. A still-open older tab must
+// never overwrite the scoped list the operator will use offline.
+const legacyTemplates = "rq:/api/registration-templates";
+const kvKey = (key: string) => key === "/api/registration-templates" ? `${legacyTemplates}:v2` : `rq:${key}`;
 
 type Kept = { data: unknown; at: number };
 
@@ -39,6 +42,8 @@ export async function restorePanel(s: OfflineStorage, qc: QueryClient, makeKey: 
     ensureDeviceKey(tx, makeKey),
     readQueue(tx),
     Promise.all(KEPT_QUERIES.map(async key => [key, await tx.kvGet<Kept>(kvKey(key))] as const)),
+    // Remove only the obsolete labels, leaving unsent trips and drafts intact.
+    tx.kvDelete(legacyTemplates),
   ]));
   for (const [key, row] of rows) {
     // A kept answer must not be dropped from memory just because no screen shows it at the moment.
@@ -68,5 +73,6 @@ export function keepQueries(s: OfflineStorage, qc: QueryClient): void {
 export function forgetQueries(s: OfflineStorage): Promise<void> {
   return s.tx(async (tx) => {
     for (const key of KEPT_QUERIES) tx.kvDelete(kvKey(key));
+    tx.kvDelete(legacyTemplates);
   });
 }

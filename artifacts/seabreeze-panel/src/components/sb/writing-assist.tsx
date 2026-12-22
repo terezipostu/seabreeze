@@ -10,6 +10,7 @@ import { fieldOffer, useWritingPointerGuard } from "./writing-feedback";
 import { customFetch } from "@workspace/api-client-react";
 
 type Field = HTMLInputElement | HTMLTextAreaElement;
+type AllowCorrection = (raw: string, target: string) => boolean;
 let session: WritingSession | undefined;
 type Correction = { kind: WritingKind; source: WritingSource; entryId?: number; original: string; replacement: string; caret: number; dismiss?: () => void };
 // Each real edit invalidates asynchronous replies, even if the new value
@@ -82,7 +83,7 @@ function notify(node: Field, kind: WritingKind, change: Correction) {
 
 /** Attach only to human writing fields. A passive visit to prefilled data
  * never changes it. Each field has at most one pending check or notice. */
-function controller(kind: WritingKind, catalog: readonly SearchEntry[] | undefined, search: boolean, automatic = false) {
+function controller(kind: WritingKind, catalog: readonly SearchEntry[] | undefined, search: boolean, automatic = false, allow?: AllowCorrection) {
   const matches = (node: Field) => (automatic ? defaultWritingKind(node) : node.dataset.writing) === kind;
   const keep = (node: Field) => {
     const previous = undone.get(node);
@@ -94,6 +95,7 @@ function controller(kind: WritingKind, catalog: readonly SearchEntry[] | undefin
     return;
   };
   const apply = (node: Field, value: string, caret: number, live: boolean, source: WritingSource = "local", confirmed = false, entryId?: number) => {
+    if (allow && !allow(node.value, value)) return;
     const change: Correction = { kind, source, entryId, original: node.value, replacement: value, caret: node.selectionStart ?? node.value.length };
     if (!replace(node, value, caret)) return;
     last.get(node)?.dismiss?.();
@@ -160,6 +162,7 @@ function controller(kind: WritingKind, catalog: readonly SearchEntry[] | undefin
       editable(node) && matches(node) && session === owner &&
       (owner?.version === revision || (source === "local" && !owner?.lookup(kind, original)));
     const offer = (choices: string[], source: WritingSource) => {
+      if (allow) choices = choices.filter(label => allow(original, label));
       if (!choices.length || !fresh(source)) return;
       const choose = (label: string) => {
         if (fresh(source)) apply(node, label, label.length, false, source, true);
@@ -291,11 +294,11 @@ export function projectWritingOffer(value: string, catalog: readonly SearchEntry
   };
 }
 
-export function writing(kind?: WritingKind, catalog?: readonly SearchEntry[], search = false) {
+export function writing(kind?: WritingKind, catalog?: readonly SearchEntry[], search = false, allow?: AllowCorrection) {
   // An explicitly unclassified import column, ID or number must not be
   // interpreted by the fallback as an unmarked text input.
   if (!kind) return { "data-writing-off": "" };
-  const actions = controller(kind, catalog, search);
+  const actions = controller(kind, catalog, search, false, allow);
   return {
     "data-writing": kind,
     autoCorrect: "off",

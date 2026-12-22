@@ -127,7 +127,7 @@ async function patchTickets(c: PoolClient, patches: Patch[], actor: Actor, previ
  * ROLLBACK: the warehouse check needs to see the prospective ticket names.
  * Preview writes no audit rows and allocates no serial numbers.
  */
-export async function mergeCatalog(c: PoolClient, actor: Actor, aliases: Alias[], preview = false) {
+export async function mergeCatalog(c: PoolClient, actor: Actor, aliases: Alias[], preview = false, keepTemplates = false) {
   const labels = validatedNames(aliases);
   const targets = [...new Set(labels.values())].map(target => ({ target, ...empty() }));
   const counts = new Map(targets.map(t => [t.target, t]));
@@ -174,7 +174,9 @@ export async function mergeCatalog(c: PoolClient, actor: Actor, aliases: Alias[]
     plans.push(...byTarget.values());
   }
 
-  const templates = (await c.query<Template>(`select id,kind,match_key,value from public.registration_templates
+  // The Excel operator lists have their own spelling, independent of reporting aliases.
+  const templates = keepTemplates || (await c.query("select to_regclass('sb_registration.template_seed_history') as log")).rows[0].log
+    ? [] : (await c.query<Template>(`select id,kind,match_key,value from public.registration_templates
     where kind in ('senders','receivers','projects') order by id`)).rows;
   const groups = new Map<string, { target: string; rows: Template[] }>();
   for (const row of templates) {

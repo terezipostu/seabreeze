@@ -2,7 +2,7 @@ import { useEffect } from "react";
 import { type Query, type QueryClient, useQueryClient } from "@tanstack/react-query";
 
 const scopes = {
-  scale: /^\/api\/(records|projects|products|correction-requests|dashboard|cargo|reports\/scale)(\/|$)/,
+  scale: /^\/api\/(records|projects|products|registration-templates|correction-requests|dashboard|cargo|reports\/scale)(\/|$)/,
   requests: /^\/api\/(bot\/requests|warehouse|my\/requests|cargo|dashboard\/navigation)(\/|$)/,
   hauling: /^\/api\/hauling\/(?!contractor-reports)/,
 };

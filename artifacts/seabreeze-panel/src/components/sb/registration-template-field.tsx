@@ -1,5 +1,5 @@
 import { writing, isWritingChange, projectWritingOffer } from "@/components/sb/writing-assist";
-import { useEffect, useId, useMemo, useRef, useState, type ComponentProps, type KeyboardEvent } from "react";
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ComponentProps, type KeyboardEvent } from "react";
 import { ChevronDown } from "lucide-react";
 import type { UseFormRegisterReturn } from "react-hook-form";
 import { Popover, PopoverAnchor, PopoverContent } from "@/components/ui/popover";
@@ -12,25 +12,33 @@ type Props = Omit<ComponentProps<"input">, "value" | "onChange" | "onBlur" | "na
   value: string;
   index: readonly SearchEntry[];
   kind: TemplateKind;
+  templatesOnly?: boolean;
   onPick: (value: string) => void;
 };
 
 /** Free text is always permitted; the suggestion list never writes anything
  * until the operator selects it. Mouse, keyboard and touch all work. */
-export function RegistrationTemplateField({ inputProps, value, index, kind, onPick, className, ...props }: Props) {
+export function RegistrationTemplateField({ inputProps, value, index, kind, templatesOnly = false, onPick, className, ...props }: Props) {
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(-1);
   const input = useRef<HTMLInputElement>(null);
   const anchor = useRef<HTMLDivElement>(null);
   const listId = useId();
+  // A delayed dictionary/AI reply must still belong to this field's current
+  // list. Never rewrite an exact imported label to a reporting alias.
+  const labels = useMemo(() => templatesOnly ? new Set(index.map(row => row.value)) : undefined, [templatesOnly, index]);
+  const currentLabels = useRef(labels);
+  useLayoutEffect(() => { currentLabels.current = labels; }, [labels]);
+  const allowCorrection = labels ? (raw: string, target: string) =>
+    !!currentLabels.current?.has(target) && !currentLabels.current.has(raw.trim()) : undefined;
   const templates = useMemo(() => {
     if (!open) return [];
-    return kind === "projects" ? scaleProjectMatches(index, value) : matchTemplates(index, value, kind);
-  }, [open, index, value, kind]);
-  const offer = useMemo(() => open && kind === "projects" && !templates.length
-    ? projectWritingOffer(value, index) : undefined, [open, kind, templates, value, index]);
+    return !templatesOnly && kind === "projects" ? scaleProjectMatches(index, value) : matchTemplates(index, value, kind);
+  }, [open, index, value, kind, templatesOnly]);
+  const offer = useMemo(() => !templatesOnly && open && kind === "projects" && !templates.length
+    ? projectWritingOffer(value, index) : undefined, [open, kind, templates, value, index, templatesOnly]);
   const items = offer?.items ?? templates;
-  useEffect(() => { setActive(-1); }, [value, open]);
+  useEffect(() => { setActive(-1); }, [value, open, labels]);
   useEffect(() => {
     if (open && active >= 0) document.getElementById(listId + "-" + active)?.scrollIntoView({ block: "nearest" });
   }, [active, open, listId]);
@@ -63,7 +71,8 @@ export function RegistrationTemplateField({ inputProps, value, index, kind, onPi
         <div ref={anchor} className="relative min-w-0">
           <input {...props} {...inputProps}
             {...writing(kind === "plates" ? undefined : kind === "projects" ? "project" :
-              kind === "products" ? "material" : kind === "makes" ? "make" : "company", index)}
+              kind === "products" ? "material" : kind === "makes" ? "make" : "company", index, false, allowCorrection)}
+            autoCapitalize={templatesOnly ? "off" : undefined}
             ref={el => { inputProps.ref(el); input.current = el; }}
             value={value}
             className={cn(className, "!pr-8")}

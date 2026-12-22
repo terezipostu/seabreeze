@@ -19,7 +19,7 @@ import { ArrowLeft, Check, CheckCircle2, AlertTriangle, CloudOff, LayoutGrid, Pl
 import {
   getCheckDuplicateDocumentQueryKey, getListBotRequestsQueryKey, getListCompaniesQueryKey,
   getListDriversQueryKey, getListOnSiteVehiclesQueryKey, getListProductsQueryKey, getListProjectsQueryKey,
-  getLookupVehicleQueryKey, getListVehicleMakesQueryKey, useListVehicleMakes, useCheckDuplicateDocument, useCreateRecord, useListDrivers, useListOnSiteVehicles, useListProducts,
+  getLookupVehicleQueryKey, useCheckDuplicateDocument, useCreateRecord, useListDrivers, useListOnSiteVehicles, useListProducts,
   useListProjects, useLookupVehicle, type BotRequest, type Direction, type OperationType, type RecordInput, type TripRecord, type Unit,
 } from "@workspace/api-client-react";
 import { Form } from "@/components/ui/form";
@@ -33,7 +33,7 @@ import { Btn, EmptyState, ErrorState, Field, FormError, FormGroup, Page, Skeleto
 import { LiveIndicator, ScaleReadField, UnconfirmedNotice, lastReading, useScaleReady } from "@/components/sb/scale-read";
 import { MakeField } from "@/components/sb/make-field";
 import { RegistrationTemplateField } from "@/components/sb/registration-template-field";
-import { useRegistrationTemplates } from "@/lib/registration-templates";
+import { operatorIndexes, registrationTemplatesKey, useRegistrationTemplates } from "@/lib/registration-templates";
 import { scaleProjectIndex, templateIndex } from "@/lib/registration-template-search";
 import { type TakenReading } from "@/lib/scale";
 import { applyNameCapitals } from "@/lib/person-name";
@@ -179,16 +179,19 @@ export default function RecordNew() {
   const driverOptions = useMemo(() => (drivers.data ?? []).map(d =>
     <option key={d.id} value={d.fullName}>{d.phone ?? ""}</option>), [drivers.data]);
   const templates = useRegistrationTemplates(operatorTemplates);
-  const makes = useListVehicleMakes({ query: { queryKey: getListVehicleMakesQueryKey(), staleTime: 60_000, enabled: operatorTemplates } });
-  const indexes = useMemo(() => ({
-    people: templateIndex((drivers.data ?? []).map(d => d.fullName), [], "senders"),
+  const people = useMemo(() => templateIndex((drivers.data ?? []).map(d => d.fullName), [], "senders"), [drivers.data]);
+  // Directories still resolve IDs and default units. They are never a fallback
+  // for operator suggestions, even while the first template request is pending.
+  const indexes = useMemo(() => operatorTemplates ? operatorIndexes(templates.data) : ({
     plates: templateIndex([], templates.data?.plates ?? [], "plates"),
-    makes: templateIndex(makes.data ?? [], templates.data?.makes ?? [], "makes"),
+    makes: [],
     senders: templates.data?.senders.length ? templateIndex(companies.names, templates.data.senders, "senders") : companies.index,
     receivers: templates.data?.receivers.length ? templateIndex(companies.names, templates.data.receivers, "receivers") : companies.index,
     projects: scaleProjectIndex(projects.data ?? [], templates.data?.projects ?? []),
     products: templateIndex(productList.map(c => c.name), templates.data?.products ?? [], "products"),
-  }), [templates.data, makes.data, drivers.data, companies, projects.data, productList]);
+  }), [operatorTemplates, templates.data, companies, projects.data, productList]);
+  const reviewProducts = useMemo(() => operatorTemplates
+    ? indexes.products.map(({ value }) => ({ name: value })) : productList, [operatorTemplates, indexes.products, productList]);
 
   // ---------- rules ----------
   const direction = op === "entry_decl" ? "in" : op === "release_act" ? "out" : watch.direction ?? "in";
@@ -298,9 +301,18 @@ export default function RecordNew() {
     if (drv?.phone && !form.getValues("driverPhone")) form.setValue("driverPhone", drv.phone);
     if (!drv && v?.lastDriverName && !form.getValues("driverName")) form.setValue("driverName", v.lastDriverName);
     if (!drv && v?.lastDriverPhone && !form.getValues("driverPhone")) form.setValue("driverPhone", v.lastDriverPhone);
-    if (v?.ownerCompanyName && !form.getValues("senderCompany")) form.setValue("senderCompany", v.ownerCompanyName);
-    if (v?.make && !form.getValues("vehicleMake")) form.setValue("vehicleMake", v.make);
-  }, [lookup.data, lookupPlate, form]);
+    // Do not teach a retired spelling back to the list through a plate lookup.
+    const approved = (raw: string | null | undefined, list: { value: string }[]) => {
+      if (!raw || !operatorTemplates) return raw;
+      const key = (v: string) => v.trim().normalize("NFC").replace(/\s+/g, " ").toLocaleLowerCase("az");
+      const wanted = key(raw);
+      return list.find(({ value }) => key(value) === wanted)?.value;
+    };
+    const owner = approved(v?.ownerCompanyName, indexes.senders);
+    const make = approved(v?.make, indexes.makes);
+    if (owner && !form.getValues("senderCompany")) form.setValue("senderCompany", owner);
+    if (make && !form.getValues("vehicleMake")) form.setValue("vehicleMake", make);
+  }, [lookup.data, lookupPlate, form, operatorTemplates, indexes]);
   const openRecord = lookup.data?.openRecord ?? null;
 
   // ---------- without connection ----------
@@ -616,6 +628,8 @@ export default function RecordNew() {
       if (!activeForm.current) return;
       // Never refetch the duplicate check for the number just saved.
       void refreshScale(qc, "none");
+      // Save & new leaves this form mounted, including when SSE is unavailable.
+      if (operatorTemplates) void qc.invalidateQueries({ queryKey: registrationTemplatesKey });
       if (data.cargo) void qc.invalidateQueries({ queryKey: [getListBotRequestsQueryKey()[0]] });
       if (after !== "next") void prepareRecord(qc, id, detail?.createdById === session.user.id ? detail : undefined);
       refreshNavigation(qc);
@@ -974,7 +988,7 @@ export default function RecordNew() {
                   {show("vehicleMake") && (
                     <WritingField value={watch.vehicleMake ?? ""}>
                       <Field label={label("vehicleMake")} required={req("vehicleMake")} error={err.vehicleMake?.message}>
-                        {operatorTemplates ? <RegistrationTemplateField kind="makes" index={indexes.makes} value={watch.vehicleMake ?? ""} inputProps={form.register("vehicleMake")} onPick={make => form.setValue("vehicleMake", make, { shouldDirty: true, shouldValidate: true })} className={inputCls(err.vehicleMake)} placeholder={t("new.makePh")} data-testid="input-vehicleMake" /> : (
+                        {operatorTemplates ? <RegistrationTemplateField kind="makes" templatesOnly index={indexes.makes} value={watch.vehicleMake ?? ""} inputProps={form.register("vehicleMake")} onPick={make => form.setValue("vehicleMake", make, { shouldDirty: true, shouldValidate: true })} className={inputCls(err.vehicleMake)} placeholder={t("new.makePh")} data-testid="input-vehicleMake" /> : (
                         <MakeField
                           inputProps={form.register("vehicleMake")}
                           onPick={(make) => form.setValue("vehicleMake", make, { shouldDirty: true })}
@@ -999,7 +1013,7 @@ export default function RecordNew() {
                         className={inputCls(err.driverName)}
                         autoCapitalize="words"
                         autoComplete="off"
-                        {...writing("person", indexes.people)} data-testid="input-driverName"
+                        {...writing("person", people)} data-testid="input-driverName"
                       />
                     </Field>
                   )}
@@ -1041,21 +1055,21 @@ export default function RecordNew() {
                     {show("senderCompany") && (
                       <WritingField value={watch.senderCompany ?? ""}>
                         <Field label={label("senderCompany")} required={req("senderCompany")} error={err.senderCompany?.message}>
-                          {operatorTemplates ? <RegistrationTemplateField kind="senders" index={indexes.senders} value={watch.senderCompany ?? ""} inputProps={form.register("senderCompany")} onPick={value => form.setValue("senderCompany", value, { shouldDirty: true, shouldValidate: true })} className={inputCls(err.senderCompany)} data-testid="input-senderCompany" /> : <input {...writing("company", indexes.senders)} list="dl-companies" {...form.register("senderCompany")} className={inputCls(err.senderCompany)} autoComplete="off" data-testid="input-senderCompany" />}
+                          {operatorTemplates ? <RegistrationTemplateField kind="senders" templatesOnly index={indexes.senders} value={watch.senderCompany ?? ""} inputProps={form.register("senderCompany")} onPick={value => form.setValue("senderCompany", value, { shouldDirty: true, shouldValidate: true })} className={inputCls(err.senderCompany)} data-testid="input-senderCompany" /> : <input {...writing("company", indexes.senders)} list="dl-companies" {...form.register("senderCompany")} className={inputCls(err.senderCompany)} autoComplete="off" data-testid="input-senderCompany" />}
                         </Field>
                       </WritingField>
                     )}
                     {show("receiverCompany") && (
                       <WritingField value={watch.receiverCompany ?? ""}>
                         <Field label={label("receiverCompany")} required={req("receiverCompany")} error={err.receiverCompany?.message}>
-                          {operatorTemplates ? <RegistrationTemplateField kind="receivers" index={indexes.receivers} value={watch.receiverCompany ?? ""} inputProps={form.register("receiverCompany")} onPick={value => form.setValue("receiverCompany", value, { shouldDirty: true, shouldValidate: true })} className={inputCls(err.receiverCompany)} data-testid="input-receiverCompany" /> : <input {...writing("company", indexes.receivers)} list="dl-companies" {...form.register("receiverCompany")} className={inputCls(err.receiverCompany)} autoComplete="off" data-testid="input-receiverCompany" />}
+                          {operatorTemplates ? <RegistrationTemplateField kind="receivers" templatesOnly index={indexes.receivers} value={watch.receiverCompany ?? ""} inputProps={form.register("receiverCompany")} onPick={value => form.setValue("receiverCompany", value, { shouldDirty: true, shouldValidate: true })} className={inputCls(err.receiverCompany)} data-testid="input-receiverCompany" /> : <input {...writing("company", indexes.receivers)} list="dl-companies" {...form.register("receiverCompany")} className={inputCls(err.receiverCompany)} autoComplete="off" data-testid="input-receiverCompany" />}
                         </Field>
                       </WritingField>
                     )}
                     {show("project") && (
                       <WritingField value={watch.project ?? ""}>
                         <Field label={label("project")} required={req("project")} error={err.project?.message}>
-                          <RegistrationTemplateField kind="projects" index={indexes.projects} value={watch.project ?? ""}
+                          <RegistrationTemplateField kind="projects" templatesOnly={operatorTemplates} index={indexes.projects} value={watch.project ?? ""}
                             inputProps={form.register("project")}
                             onPick={value => form.setValue("project", value, { shouldDirty: true, shouldValidate: true })}
                             className={inputCls(err.project)} data-testid="input-project" />
@@ -1076,7 +1090,7 @@ export default function RecordNew() {
                             <Field label={label("productName")} required={req("productName")} error={err.lines?.[i]?.productName?.message}>
                               {operatorTemplates ? (
                                 <RegistrationTemplateField
-                                  kind="products" index={indexes.products} value={watch.lines?.[i]?.productName ?? ""}
+                                  kind="products" templatesOnly index={indexes.products} value={watch.lines?.[i]?.productName ?? ""}
                                   inputProps={form.register(`lines.${i}.productName`, {
                                     onBlur: e => {
                                       const p = productList.find(x => x.name.toLocaleLowerCase("az") === String(e.target.value).trim().toLocaleLowerCase("az"));
@@ -1175,7 +1189,7 @@ export default function RecordNew() {
                 applyRequest={applyRequest} busy={saving || recovery?.kind === "previous"}
                 driverMissing={req("driverName") && !watch.driverName?.trim()}
                 failed={reference.isError || !online} onRetry={reference.refetch} />}
-              <RegistrationReview review={review} products={productList} lines={show("productName") ? watch.lines : undefined} />
+              <RegistrationReview review={review} products={reviewProducts} lines={show("productName") ? watch.lines : undefined} />
               {op === "scale" ? (
                 <section className="overflow-hidden rounded-lg border border-[#bad1ee] bg-[#f9fcff]" data-testid="panel-weight-console">
                   <div className="border-b border-[#d8e5f4] bg-[#e9f2fe] px-4 py-3">

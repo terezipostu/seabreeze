@@ -1,4 +1,5 @@
 import { catalogName } from "./catalog-aliases";
+import type { TemplateRow } from "./registration-templates";
 import { enforceRestrictions } from "./restrictions";
 import { recordAdmin } from "./record-admin";
 import { operatorExitReading } from "@workspace/scale";
@@ -1057,8 +1058,10 @@ export async function createRecordWithCargo(
     if (direction) cargoChoice = { direction };
   }
   const invoice = input.operationType === "invoice" ? cleanName(input.documentNo) : null;
+  const templates = actor.role === "op_1c" || actor.role === "op_excel"
+    ? submittedTemplates(input, record, lines) : [];
   const save = (exec: Pick<typeof db, "with">, receiptNo: string | null, opening?: OpeningCargo) =>
-    insertRegistration(exec, record, lines, actor, readings, receiptNo, origin, options, invoice, opening);
+    insertRegistration(exec, record, lines, templates, actor, readings, receiptNo, origin, options, invoice, opening);
   return storingReadings(readings, async () => {
     // One PostgreSQL statement is already atomic. Only start a multi-statement
     // transaction when a separate lock, number allocation or cargo link needs it.
@@ -1077,7 +1080,7 @@ export async function createRecordWithCargo(
       const reservation = sql`sb_registration.reserve_v1(${invoice?.toLowerCase() ?? null}::text,
         ${!!opening}::boolean) as reservation(cargo_number)`;
       try {
-        const saved = await insertRegistration(db, record, lines, actor, readings, origin?.receiptNo ?? null,
+        const saved = await insertRegistration(db, record, lines, templates, actor, readings, origin?.receiptNo ?? null,
           origin, options, null, opening, reservation);
         return cargoUnread && !opening ? { ...saved, cargo: { linked: false as const, reason: cargoUnread } } : saved;
       } catch (error) {
@@ -1109,11 +1112,36 @@ export async function createRecordWithCargo(
 type OpeningCargo = Awaited<ReturnType<typeof newCargoWrites>>;
 const savedId = sql<number>`(select id from saved)`;
 
+// Keep the submitted spelling even when reporting resolves it to a catalog
+// alias. An ID alone or a make filled from a vehicle card teaches nothing.
+function submittedTemplates(input: RecordInput, record: RecordFormValues, lines: NewLine[]) {
+  const rows = new Map<string, TemplateRow>();
+  function add(kind: Exclude<TemplateRow["kind"], "plates">, raw: string | null | undefined) {
+    const value = cleanName(raw)?.normalize("NFC");
+    if (!value || value.length > (kind === "makes" ? FIELD_MAX.make : FIELD_MAX.name)
+      || /[\u0000-\u001f\u007f-\u009f]/u.test(value)) return;
+    const matchKey = value.toLocaleLowerCase("az");
+    const key = kind + "\0" + matchKey;
+    if (!rows.has(key)) rows.set(key, { kind, matchKey, value });
+  }
+  if (record.vehicleMake) add("makes", input.vehicleMake);
+  if (record.projectName) add("projects", input.projectName);
+  for (const field of ["senderCompanyName", "receiverCompanyName"] as const) {
+    if (!record[field]) continue;
+    add("senders", input[field]);
+    add("receivers", input[field]);
+  }
+  for (const line of lines) {
+    if (line.productName) add("products", input.lines[line.sortOrder]?.productName);
+  }
+  return [...rows.values()];
+}
+
 // PostgreSQL checks foreign keys at the end of the statement. Reserve one
 // record ID for the reading rows and use their RETURNING keys for the two
 // selected weights. No unweighed intermediate row or follow-up UPDATE.
 async function insertRegistration(
-  exec: Pick<typeof db, "with">, record: RecordFormValues, lines: NewLine[], actor: User,
+  exec: Pick<typeof db, "with">, record: RecordFormValues, lines: NewLine[], templates: TemplateRow[], actor: User,
   readings: VerifiedReading[], receiptNo: string | null, origin: PostRecordOrigin | undefined,
   { journal, detail }: CreateRecordOptions, invoice: string | null, opening?: OpeningCargo, reservation?: SQL,
 ) {
@@ -1210,6 +1238,20 @@ async function insertRegistration(
     writes.push(items);
     goods = sql<RecordLineRow[]>`${selectedRows(getTableColumns(recordLinesTable),
       db.select().from(items).orderBy(items.sortOrder, items.id)).expression}`;
+  }
+  if (templates.length) {
+    // The same statement covers online and queued saves. Skip known keys
+    // before allocating IDs, and handle simultaneous saves in a fixed order.
+    writes.push(db.$with("learned_templates", {}).as(sql`
+      insert into public.registration_templates (kind, match_key, value)
+      select t.kind, t."matchKey", t.value from saved
+      cross join jsonb_to_recordset(${JSON.stringify(templates)}::jsonb)
+        as t(kind text, "matchKey" text, value text)
+      where saved.origin = 'panel' and not exists (
+        select 1 from public.registration_templates p where p.kind = t.kind and p.match_key = t."matchKey"
+      )
+      order by t.kind, t."matchKey"
+      on conflict (kind, match_key) do nothing returning id`));
   }
   if (opening) writes.push(...opening.writes);
   const fields = selectedRows(getTableColumns(recordsTable), db.select().from(saved));

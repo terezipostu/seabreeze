@@ -1,3 +1,4 @@
+import { approvedTemplates, seedTemplates } from "./seed-templates";
 import { createHash } from "node:crypto";
 import { gunzipSync } from "node:zlib";
 import type { NodePgClient } from "drizzle-orm/node-postgres";
@@ -154,8 +155,9 @@ async function namesAndWarehouse(
   apply: boolean,
   stage: boolean,
   preview?: string,
+  keepTemplates = false,
 ) {
-  const catalog = await mergeCatalog(c, by, aliases, !apply);
+  const catalog = await mergeCatalog(c, by, aliases, !apply, keepTemplates);
   await c.query(
     "lock table public.warehouse_cargo,public.warehouse_cargo_records,public.warehouse_cargo_history in share row exclusive mode",
   );
@@ -178,7 +180,7 @@ async function namesAndWarehouse(
       after.eligible !== warehouse.eligible
     )
       throw new HttpError(409, "Anbar üzrə yekun yoxlama keçmədi.");
-    const audit = await mergeCatalog(c, by, aliases, true);
+    const audit = await mergeCatalog(c, by, aliases, true, keepTemplates);
     if (
       audit.records ||
       audit.companies ||
@@ -247,6 +249,18 @@ export async function runGoodsJob(
   });
 }
 
+export async function runTemplateJob(
+  packet: unknown, scope: "stage" | "live", actor: Actor | null,
+  apply: boolean, preview?: string,
+) {
+  if (scope === "stage" && apply && (typeof preview !== "string" || !/^[0-9a-f]{64}$/.test(preview)))
+    throw new HttpError(400, "Əvvəlcə nəticəni yoxlayın.");
+  const rows = approvedTemplates(packet);
+  return transaction(scope, actor, apply, async c => ({
+    result: await seedTemplates(c, rows, apply, preview),
+  }));
+}
+
 async function previouslyMerged(c: Client, aliases: Aliases) {
   const {
     rows: [state],
@@ -275,20 +289,23 @@ export async function runLiveMaintenance(
   raw: unknown,
   packet: unknown,
   apply: boolean,
+  templatePacket: unknown,
 ) {
+  const templates = approvedTemplates(templatePacket);
   const aliases = approvedBatch(raw);
   const { plan, manual } = approvedGoods(packet);
   return transaction("live", null, apply, async (c, by) => {
     const catalogAlready = await previouslyMerged(c, aliases);
     const batch = catalogAlready
       ? undefined
-      : await namesAndWarehouse(c, by, aliases, apply, false);
+      : await namesAndWarehouse(c, by, aliases, apply, false, undefined, true);
     const warehouse =
       batch?.result.warehouse ?? (await repairWarehouse(c, by, false));
     const goods = await repairGoods(c, plan, apply);
     return {
       refresh: batch?.refresh,
       result: {
+        templates: await seedTemplates(c, templates, apply),
         catalogAlready,
         records: batch?.result.catalog.records ?? 0,
         warehouse,
