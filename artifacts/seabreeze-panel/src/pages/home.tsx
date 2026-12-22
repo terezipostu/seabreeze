@@ -10,7 +10,7 @@ import { AnimatedMetric } from "@/components/sb/panel-motion";
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "wouter";
-import { ArrowRight, BarChart3, CalendarDays, Truck, LogOut as ExitIcon, MonitorPlay, Scale, FileText, Plus, ClipboardCheck, ListChecks } from "lucide-react";
+import { ArrowRight, Truck, LogOut as ExitIcon, Scale, FileText, Plus, ClipboardCheck, ListChecks } from "lucide-react";
 import {
   getGetDashboardSummaryQueryKey, getGetDashboardSummaryQueryOptions, useGetDashboardSummary,
   type DashboardSummary, type GroupStat,
@@ -19,11 +19,10 @@ import { useAuth, useDashboardEnabled } from "@/lib/auth";
 import { isLeadershipRole } from "@/lib/leadership";
 import { useLabels } from "@/lib/meta";
 import { fmtD, fmtKg, fmtNum, fmtTime, fmtTon } from "@/lib/format";
-import { useOpenTv } from "@/lib/tv";
 import { bakuYmd, PeriodPicker, periodRange, usePeriod } from "@/dasinma/shared";
 import { t } from "@/i18n";
 import { cn } from "@/lib/utils";
-import { Btn, EmptyState, ErrorState, LinkBtn, Page, Section, SkeletonBlock } from "@/components/sb/ui";
+import { EmptyState, ErrorState, LinkBtn, Page, Section, SkeletonBlock } from "@/components/sb/ui";
 import { RecordsCards, RecordsTable } from "@/components/sb/records";
 import NotFound from "./not-found";
 
@@ -67,9 +66,9 @@ function DashboardPeriodFilter({ picker, period, operator = false }: ReturnType<
 }
 
 /** «Hesabatlar» opened on the period the Panel shows, so the two screens are read side by side. */
-function reportHref(kind: "period" | "company" | "project", period: Period): string {
+function reportHref(kind: "company" | "project", period: Period): string {
   const sp = new URLSearchParams();
-  if (kind !== "period") sp.set("kind", kind);
+  sp.set("kind", kind);
   // «Bu gün» of the reports screen is the Baku day; any other period goes as its two dates.
   const today = bakuYmd();
   if (period.dateFrom === today && period.dateTo === today) sp.set("p", "today");
@@ -258,18 +257,10 @@ function ManagementDashboard() {
   const enabled = useDashboardEnabled(queryKey);
   const q = useGetDashboardSummary(period, { query: { queryKey, enabled, refetchInterval: liveInterval(30_000) } });
   const d = q.data;
-  const openTv = useOpenTv();
   return (
     <Page
       title={<><span className="hidden sm:inline">{t("dash.title")}</span><span className="sm:hidden">{t("dash.mobileHello")}</span></>}
       sub={t("app.name")}
-      actions={
-        <>
-          <LinkBtn href="/daily" testId="link-dashboard-daily"><CalendarDays size={13} />{t("nav.daily")}</LinkBtn>
-          <LinkBtn href={reportHref("period", period)} testId="link-dashboard-report"><BarChart3 size={13} />{t("dash.periodReport")}</LinkBtn>
-          <Btn onClick={openTv} testId="button-open-tv"><MonitorPlay size={13} />{t("tv.open")}</Btn>
-        </>
-      }
     >
       <DashboardPeriodFilter picker={picker} period={period} />
       {!enabled || q.isLoading ? (
