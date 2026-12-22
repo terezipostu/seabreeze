@@ -64,6 +64,28 @@ export function lineSummary(r: TripRecord): string {
   return r.lines.length > 1 ? `${first} +${r.lines.length - 1}` : first;
 }
 
+function hasImportedDetails(r: TripRecord) {
+  return r.origin === "historical_excel" && (r.lines.length > 1 ||
+    r.lines.some(l => l.quantity != null || l.unit || l.unitText));
+}
+
+// Keep the trip, its controls and net weight on one row even for multiple goods.
+const goodsGrid = "grid grid-cols-[minmax(0,1fr)_4rem_3.5rem] items-baseline gap-x-2";
+
+function ImportedGoods({ record, labels }: { record: TripRecord; labels: Labels }) {
+  return (
+    <div className="divide-y divide-[#e7edf4] whitespace-normal leading-4 [overflow-wrap:anywhere]">
+      {record.lines.map(l => (
+        <div key={l.id} className={`${goodsGrid} py-1 first:pt-0 last:pb-0`}>
+          <span>{l.productName}</span>
+          <span className="text-right font-medium tabular-nums">{l.quantity ?? "—"}</span>
+          <span className="text-[#657990]">{l.unitText || (l.unit ? labels.unit(l.unit) : "—")}</span>
+        </div>
+      ))}
+    </div>
+  );
+}
+
 function useOpenRecord() {
   const [, go] = useLocation();
   const client = useQueryClient();
@@ -82,6 +104,7 @@ export const RecordsTable = memo(function RecordsTable({ items, extra = false }:
     ? "Скачать PDF или перетащить строку на рабочий стол в Chrome или Edge"
     : "PDF-i yükləyin və ya Chrome və Edge-də sətri iş masasına sürükləyin";
   const open = useOpenRecord();
+  const showImportedGoods = items.some(hasImportedDetails);
   // The status column (on site / completed) is meaningless for a user who only registers documents.
   const cols = [t("rec.number"), t("rec.entryAt"), t("rec.plate"), t("rec.type"), t("rec.sender"), t("rec.product"), t("rec.direction"), t("rec.net")];
   if (tracksTrips) cols.push(t("common.status"));
@@ -92,7 +115,15 @@ export const RecordsTable = memo(function RecordsTable({ items, extra = false }:
         <thead>
           <tr>
             {cols.map((c, i) => (
-              <th key={c} className={`px-3 py-2.5 ${i === 7 ? "text-right" : ""}`}>{c}</th>
+              <th key={c} className={`px-3 py-2.5 ${i === 7 ? "text-right" : ""}`}>
+                {i === 5 && showImportedGoods ? (
+                  <div className={`${goodsGrid} min-w-[240px]`}>
+                    <span>{c}</span>
+                    <span className="text-right" title={t("rec.quantity")}>{getLang() === "ru" ? "Кол-во" : t("rec.quantity")}</span>
+                    <span title={t("rec.unit")}>{getLang() === "ru" ? "Ед. изм." : "Vahid"}</span>
+                  </div>
+                ) : c}
+              </th>
             ))}
           </tr>
         </thead>
@@ -138,7 +169,11 @@ export const RecordsTable = memo(function RecordsTable({ items, extra = false }:
               </td>
               <td className="px-3 !text-[11.5px] text-[#637a94]">{L.op(r.operationType)}{r.origin === "historical_excel" && <span className="mt-1 block text-[10px]">{t("hist.origin.historical_excel")}</span>}</td>
               <td className="max-w-[170px] truncate px-3 !text-[11.5px]">{r.senderCompanyName ?? "—"}</td>
-              <td className="max-w-[150px] truncate px-3 !text-[11.5px]">{lineSummary(r)}</td>
+              {showImportedGoods && r.origin === "historical_excel" && r.lines.length > 0 ? (
+                <td className="max-w-[330px] px-3 !text-[11.5px]"><ImportedGoods record={r} labels={L} /></td>
+              ) : (
+                <td className="max-w-[150px] truncate px-3 !text-[11.5px]">{lineSummary(r)}</td>
+              )}
               <td className="px-3"><DirectionValue labels={L} dir={r.direction} /></td>
               <td className="px-3 text-right font-semibold">{fmtKg(recordNet(r))}</td>
               {tracksTrips && <td className="px-3"><StatusValue labels={L} record={r} id={r.id} /></td>}
@@ -163,19 +198,22 @@ export function RecordsCards({ items }: { items: TripRecord[] }) {
   return (
     <div className="px-4 pb-2">
       {items.map((r) => (
-        <button key={r.id} data-panel-route="/records/:id" onClick={() => open(r.id)} data-testid={`card-record-${r.id}`} className="flex w-full justify-between border-t border-[#e7edf4] py-3 text-left">
+        <button key={r.id} data-panel-route="/records/:id" onClick={() => open(r.id)} data-testid={`card-record-${r.id}`} className={`flex w-full justify-between border-t border-[#e7edf4] py-3 text-left ${hasImportedDetails(r) ? "flex-wrap" : ""}`}>
           <div className="min-w-0 space-y-1">
             {(user.role === "op_1c" || user.role === "op_excel") && (
               <span className="mr-2 text-xs text-[#657990]">#{recordDisplayNo(r, user.role)}</span>
             )}
             <b className="tracking-[.3px]">{r.plateNumber}</b>
-            <p className="truncate text-[11.5px] text-[#74869e]">{lineSummary(r)} · {r.entryAt || r.exitAt ? fmtDT(r.entryAt ?? r.exitAt) : fmtD(r.operationDate)}</p>
+            <p className="truncate text-[11.5px] text-[#74869e]">{!hasImportedDetails(r) && `${lineSummary(r)} · `}{r.entryAt || r.exitAt ? fmtDT(r.entryAt ?? r.exitAt) : fmtD(r.operationDate)}</p>
             {r.origin === "historical_excel" && <p className="text-[10px] text-[#74869e]">{t("hist.origin.historical_excel")}</p>}
           </div>
           <div className="text-right">
             <b>{fmtKg(recordNet(r))} {t("common.kg")}</b>
             <p className="mt-1"><DirectionValue labels={L} dir={r.direction} /></p>
           </div>
+          {hasImportedDetails(r) && (
+            <div className="mt-2 w-full text-[11.5px]"><ImportedGoods record={r} labels={L} /></div>
+          )}
         </button>
       ))}
     </div>

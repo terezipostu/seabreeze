@@ -1,4 +1,4 @@
-import { runCatalogJob } from "../lib/catalog-maintenance";
+import { runCatalogJob, runGoodsJob } from "../lib/catalog-maintenance";
 import { Router, type IRouter, type ErrorRequestHandler } from "express";
 import { pool } from "@workspace/db";
 import { requireAuth } from "../lib/auth";
@@ -68,6 +68,18 @@ router.post("/catalog-maintenance", async (req,res) => {
     throw new HttpError(400,"Əvvəlcə nəticəni yoxlayın.");
   const data=await runCatalogJob(list,"stage",{id:user.id,fullName:user.fullName,role:user.role},apply,check);
   if (apply) {changed("scale"); changed("requests");}
+  res.json(data);
+});
+router.post("/goods-maintenance", async (req,res) => {
+  const user=req.user!;
+  if (user.role!=="super_admin" || process.env.PUBLIC_APP_URL!=="https://test.sbconstruction.az" ||
+      Reflect.get(globalThis,Symbol.for("sbstage-entry-1"))!==true)
+    throw new HttpError(403,"Yalnız sınaq bazasının baş administratoru üçün.");
+  const {packet,apply,preview}=req.body ?? {};
+  if (typeof apply!=="boolean" || (apply && typeof preview!=="string"))
+    throw new HttpError(400,"Əvvəlcə nəticəni yoxlayın.");
+  const data=await runGoodsJob(packet,{id:user.id,fullName:user.fullName,role:user.role},apply,preview);
+  if (apply) changed("scale");
   res.json(data);
 });
 const fail: ErrorRequestHandler = (e, _req, res, _next) => {
