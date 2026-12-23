@@ -1,4 +1,8 @@
-import { waitingDispatches } from "../lib/warehouse-dispatch";
+import { recordAdmin } from "../lib/record-admin";
+import { db, botRequestsTable, recordsTable, warehouseCargoTable } from "@workspace/db";
+import { and, eq, sql } from "drizzle-orm";
+import { outsideBin, recordPage } from "../lib/records";
+import { waitingDispatches, actItems, warehouseDispatchItems } from "../lib/warehouse-dispatch";
 import { normalizePlate } from "../lib/text";
 import { readSummary } from "../lib/shared-read";
 import { Router, type IRouter, type Response } from "express";
@@ -53,6 +57,64 @@ import { CARGO_ALL_LISTS_LABEL, CARGO_LIST_LABELS, cargoFilterTexts, streamCargo
  */
 const router: IRouter = Router();
 const READ = ["cargo.view", "warehouse.view"] as const;
+router.get("/cargo/:id/dispatch-items", requirePermission("warehouse.view"), async (req, res): Promise<void> => {
+  res.set("Cache-Control", "private, no-store");
+  const id = Number(req.params.id);
+  if (!Number.isInteger(id) || id <= 0 || id > 2147483647) {
+    res.status(400).json({ error: "Yanlış nömrə" });
+    return;
+  }
+  const [row] = await db.select({ items: actItems }).from(warehouseCargoTable)
+    .innerJoin(botRequestsTable, eq(botRequestsTable.id, warehouseCargoTable.dispatchRequestId))
+    .where(eq(warehouseCargoTable.id, id)).limit(1);
+  if (!row) {
+    res.status(404).json({ error: "Akt tapılmadı" });
+    return;
+  }
+  res.json(warehouseDispatchItems(row.items));
+});
+
+// The immutable, one-off reconciliation report contains IDs and reason codes.
+// No document or original product data is exposed from the backup journal.
+router.get("/cargo/repair/report", requirePermission("warehouse.view"), async (req, res): Promise<void> => {
+  res.set("Cache-Control", "private, no-store");
+  if (!recordAdmin(req.user!)) {
+    res.status(403).json({ error: "İcazə yoxdur" });
+    return;
+  }
+  const { rows } = await db.execute(sql`select summary, reviews from sb_registration.cargo_act_repair where key='v1'`);
+  res.json(rows[0] ?? null);
+});
+
+// Scope and read in one statement. Warehouse viewers cannot browse arbitrary
+// scale IDs, access contact phone numbers or fetch offline keys and print data.
+router.get("/cargo/:id/records/:recordId", requirePermission("warehouse.view"), async (req, res): Promise<void> => {
+  const [cargoId, id] = [req.params.id, req.params.recordId].map(Number);
+  res.set("Cache-Control", "private, no-store");
+  if (![cargoId, id].every(n => Number.isInteger(n) && n > 0 && n <= 2147483647)) {
+    res.status(400).json({ error: "Qeyd nömrəsi düzgün deyil" });
+    return;
+  }
+  const [r] = await recordPage(and(eq(recordsTable.id, id), outsideBin,
+    sql`exists (select 1 from warehouse_cargo_records wc where wc.cargo_id = ${cargoId} and wc.record_id = ${recordsTable.id})`
+  ), [], 1);
+  if (!r) {
+    res.status(404).json({ error: "Bağlı qeyd tapılmadı" });
+    return;
+  }
+  res.json({
+    id: r.id, operationType: r.operationType, status: r.status, direction: r.direction,
+    entryAt: r.entryAt, exitAt: r.exitAt, operationDate: r.operationDate, createdByName: r.createdByName,
+    plateNumber: r.plateNumber, vehicleMake: r.vehicleMake, driverName: r.driverName,
+    senderCompanyName: r.senderCompanyName, receiverCompanyName: r.receiverCompanyName,
+    projectName: r.projectName, extraProjects: r.extraProjects,
+    documentNo: r.documentNo, receiptNo: r.receiptNo, originalReceiptNo: r.originalReceiptNo,
+    order1cNo: r.order1cNo, receivedBy: r.receivedBy, note: r.note,
+    lines: r.lines.map(({ id, productName, quantity, unit, unitText, documentWeightKg }) =>
+      ({ id, productName, quantity, unit, unitText, documentWeightKg })),
+  });
+});
+
 
 function sendError(res: Response, err: unknown): void {
   if (!(err instanceof HttpError)) throw err;

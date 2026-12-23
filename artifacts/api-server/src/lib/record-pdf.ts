@@ -86,7 +86,7 @@ export async function renderRecordPdf(r: RecordData, settings: Pick<SettingsRow,
   labels("Maşın nömrəsi", r.plateNumber, "Marka", r.vehicleMake);
   labels("Sürücü", r.driverName, "Operator", r.createdByName);
   labels("Göndərən", r.senderCompanyName, "Qəbul edən", r.receiverCompanyName);
-  labels("Layihə", r.projectName, "Sənəd №", r.documentNo);
+  labels("Layihə", [r.projectName, ...(r.extraProjects ?? []).map(p => p.name)].filter(Boolean).join(" · ") || null, "Sənəd №", r.documentNo);
   labels("Qəbz №", receipt, "1C №", r.order1cNo);
   if (r.receivedBy) notes("Təhvil alan", r.receivedBy);
   if (r.status === "cancelled") {

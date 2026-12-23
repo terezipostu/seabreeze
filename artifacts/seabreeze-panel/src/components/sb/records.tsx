@@ -179,7 +179,10 @@ export const RecordsTable = memo(function RecordsTable({ items, extra = false }:
               {tracksTrips && <td className="px-3"><StatusValue labels={L} record={r} id={r.id} /></td>}
               {extra && (
                 <>
-                  <td className="max-w-[160px] truncate px-3 !text-[11.5px]">{r.projectName ?? "—"}</td>
+                  <td className="max-w-[160px] truncate px-3 !text-[11.5px]"
+                    title={r.extraProjects?.length ? [r.projectName, ...r.extraProjects.map(p => p.name)].join(" · ") : undefined}>
+                    {r.projectName ?? "—"}{r.extraProjects?.length ? ` · +${r.extraProjects.length}` : ""}
+                  </td>
                   <td className="px-3 !text-[11.5px]">{r.documentNo ?? "—"}</td>
                 </>
               )}

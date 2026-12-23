@@ -4377,6 +4377,15 @@ components:
           type: ["integer", "null"]
         projectName:
           type: ["string", "null"]
+        extraProjects:
+          type: array
+          description: Ordered additional projects. The primary project remains the single reporting allocation.
+          items:
+            type: object
+            required: [id, name]
+            properties:
+              id: { type: integer }
+              name: { type: string }
         documentNo:
           type: ["string", "null"]
         order1cNo:
@@ -4487,6 +4496,11 @@ components:
           type: ["integer", "null"]
         projectName:
           type: ["string", "null"]
+        additionalProjectNames:
+          type: array
+          maxItems: 50
+          description: Ordered additional projects. Omit on edit to preserve them, send an empty list to clear them.
+          items: { type: string, minLength: 1, maxLength: 200 }
         documentNo:
           type: ["string", "null"]
         readings:
@@ -4532,6 +4546,8 @@ components:
         plateNumber:
           type: string
           minLength: 2
+        vehicleMake:
+          type: ["string", "null"]
         driverId:
           type: ["integer", "null"]
         driverName:
@@ -4550,6 +4566,11 @@ components:
           type: ["integer", "null"]
         projectName:
           type: ["string", "null"]
+        additionalProjectNames:
+          type: array
+          maxItems: 50
+          description: Ordered additional projects. Omit on edit to preserve them, send an empty list to clear them.
+          items: { type: string, minLength: 1, maxLength: 200 }
         documentNo:
           type: ["string", "null"]
         documentWeightKg:

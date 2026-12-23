@@ -15,8 +15,9 @@ import {
 } from "@workspace/api-client-react";
 import { useToast } from "@/hooks/use-toast";
 import { useAuth } from "@/lib/auth";
-import { useLabels } from "@/lib/meta";
-import { ticketMass } from "@workspace/scale";
+import { OP_TYPES_SELECTABLE, useLabels } from "@/lib/meta";
+import { EditProjectRows } from "@/components/sb/edit-project-rows";
+import { hasCompletedWeighing, ticketMass } from "@workspace/scale";
 import { apiBase, apiErrorMessage, apiStatus, fmtD, fmtDT, fmtKg, fmtNum, fromLocalInput, recordDisplayNo, toLocalInput } from "@/lib/format";
 import { applyNameCapitals } from "@/lib/person-name";
 import { validAmount, emptyEditLine, linesPayload, toEditLines, type EditLine } from "@/lib/record-lines";
@@ -86,7 +87,7 @@ export default function RecordDetailPage() {
   const mass = ticketMass(r, r.lines);
   const fromQuantity = mass.documentKg != null && r.documentWeightKg == null;
   const history = r.history;
-  const isScale = r.operationType === "scale";
+  const isScale = r.operationType === "scale" || r.weightSource === "scale" || mass.netKg != null;
   const cancelled = r.status === "cancelled";
   // Fields this operation type does not use are hidden unless an older record still carries a value.
   const typeRules = L.meta?.fieldRules?.[r.operationType] ?? {};
@@ -183,6 +184,9 @@ export default function RecordDetailPage() {
               <KV label={t("rec.sender")} value={r.senderCompanyName ?? "—"} />
               <KV label={t("rec.receiver")} value={r.receiverCompanyName ?? "—"} />
               <KV label={t("rec.project")} value={r.projectName ?? "—"} />
+              {r.extraProjects?.map((project, i) => (
+                <KV key={project.id} label={`${t("rec.project")} ${i + 2}`} value={project.name} />
+              ))}
             </div>
             <div className="my-4 border-t border-[#e7edf4]" />
             <h3 className="mb-2 text-[11.5px] font-bold uppercase tracking-[1.2px] text-[#687d97]">{t("detail.docs")}</h3>
@@ -364,7 +368,7 @@ function Readings({ record: r, onDone }: { record: RecordDetail; onDone: () => v
   const chosenAt = useRef(r.version);
   const [pick, setPick] = useState<ScaleReading | null>(null);
   const [err, setErr] = useState<string | null>(null);
-  const mayChoose = can("records.edit") && r.status !== "cancelled";
+  const mayChoose = r.operationType === "scale" && can("records.edit") && r.status !== "cancelled";
   const readings = [...r.readings].sort((a, b) => a.readAt.localeCompare(b.readAt) || a.id - b.id);
   const close = () => { setPick(null); setErr(null); };
 
@@ -545,6 +549,10 @@ function EditDialog({ record: r, onClose, onDone, logged }: { record: RecordDeta
   const L = useLabels();
   const { toast } = useToast();
   const m = useUpdateRecord();
+  const { session } = useAuth();
+  const admin = session.user.role === "admin" || session.user.role === "super_admin";
+  const [operationType, setOperationType] = useState(r.operationType);
+  const [additionalProjectNames, setAdditionalProjectNames] = useState(() => r.extraProjects?.map(x => x.name) ?? []);
   const companies = useCompanyNames();
   const startVersion = useRef(r.version).current;
   const [rejected, setConflict] = useState(false);
@@ -552,7 +560,7 @@ function EditDialog({ record: r, onClose, onDone, logged }: { record: RecordDeta
   const [err, setErr] = useState<string | null>(null);
   const s = (v: string | number | null | undefined) => (v == null ? "" : String(v));
   const [f, setF] = useState({
-    direction: r.direction as string, entryAt: toLocalInput(r.entryAt), exitAt: toLocalInput(r.exitAt), plateNumber: r.plateNumber,
+    vehicleMake: s(r.vehicleMake), direction: s(r.direction), entryAt: toLocalInput(r.entryAt), exitAt: toLocalInput(r.exitAt), plateNumber: r.plateNumber,
     driverName: s(r.driverName), driverPhone: s(r.driverPhone), senderCompanyName: s(r.senderCompanyName), receiverCompanyName: s(r.receiverCompanyName),
     projectName: s(r.projectName), documentNo: s(r.documentNo),
     documentWeightKg: s(r.documentWeightKg), receivedBy: s(r.receivedBy), note: s(r.note),
@@ -563,28 +571,69 @@ function EditDialog({ record: r, onClose, onDone, logged }: { record: RecordDeta
   const set = (k: keyof typeof f) => (e: { target: { value: string } }) => setF((p) => ({ ...p, [k]: e.target.value }));
   const n = (v: string) => (v.trim() ? Number(v.replace(/\s/g, "").replace(",", ".")) : null);
   const o = (v: string) => (v.trim() ? v.trim() : null);
-  const isScale = r.operationType === "scale";
+  const historical = r.origin === "historical_excel" || r.status === "archive_import";
+  const canSwitchScale = historical || hasCompletedWeighing(r);
+  const changingType = operationType !== r.operationType;
+  const fixedDirection = operationType === "release_act" ? "out" : operationType === "entry_decl" ? "in" : null;
+  const direction = fixedDirection ?? f.direction;
+  const useIndicator = !historical && r.weightSource === "scale";
+  const rules = L.meta?.fieldRules?.[operationType];
+  const noDocument = !historical && (operationType === "scale" || operationType === "machinery");
+  const noDocWeight = noDocument || useIndicator;
+  const requiredExit = !historical && operationType !== "scale" && (direction === "out" || useIndicator);
+  const requiredEntry = !historical && (operationType === "scale" || direction !== "out");
+  const ru = getLang() === "ru";
+  const typeHint = canSwitchScale ? undefined : r.operationType === "scale"
+    ? (ru ? "Сначала завершите взвешивание и оформите выезд." : "Növü dəyişmək üçün əvvəlcə tərəzi çəkisini və çıxışı tamamlayın.")
+    : (ru ? "Без показаний индикатора выберите «Весовая квитанция» для бумажного документа." : "İndikator ölçüləri olmayan kağız sənəd üçün «Tərəzi qəbzi» seçin.");
 
   const submit = () => {
+    if (conflict || m.isPending) return;
     setErr(null);
+    if (lines.some(l => !l.productName.trim())) {
+      setErr(ru ? "Заполните наименование товара или удалите пустую строку." : "Malın adını yazın və ya boş sətri silin.");
+      return;
+    }
+    if (noDocument && f.documentNo.trim()) {
+      setErr(ru ? "Для выбранного типа уберите номер документа." : "Seçilmiş növ üçün sənəd nömrəsini silin.");
+      return;
+    }
+    if (noDocWeight && (f.documentWeightKg.trim() || lines.some(l => l.documentWeightKg.trim()))) {
+      setErr(ru ? "Для выбранного типа уберите вес по документу." : "Seçilmiş növ üçün sənəd üzrə çəkini silin.");
+      return;
+    }
     if (!validAmount(f.documentWeightKg) || lines.some(l => !validAmount(l.quantity) || !validAmount(l.documentWeightKg))) {
       setErr(t("rec.massError"));
       return;
     }
     const data: RecordUpdate = {
       version: startVersion,
-      direction: (f.direction || null) as Direction | null,
-      entryAt: fromLocalInput(f.entryAt), exitAt: fromLocalInput(f.exitAt), plateNumber: f.plateNumber.trim().toUpperCase(),
-      driverName: o(f.driverName), driverPhone: o(f.driverPhone), senderCompanyName: o(f.senderCompanyName), receiverCompanyName: o(f.receiverCompanyName),
-      projectName: o(f.projectName), documentNo: o(f.documentNo),
-      // A scale record's weights come from its readings only (see «Oxunuşlar»); they are never sent from here.
-      ...(isScale ? {} : { documentWeightKg: n(f.documentWeightKg) }),
-      receivedBy: o(f.receivedBy), note: o(f.note),
-      lines: linesPayload(lines),
+      ...(admin && changingType ? { operationType } : {}),
+      direction: (direction || null) as Direction | null,
+      // A minute-precision control must not truncate the original seconds.
+      ...(f.entryAt !== toLocalInput(r.entryAt) ? { entryAt: fromLocalInput(f.entryAt) } : {}),
+      ...(f.exitAt !== toLocalInput(r.exitAt) ? { exitAt: fromLocalInput(f.exitAt) } : {}),
+      ...(f.plateNumber !== r.plateNumber ? { plateNumber: f.plateNumber.trim().toUpperCase() } : {}),
+      ...(f.vehicleMake !== s(r.vehicleMake) ? { vehicleMake: o(f.vehicleMake) } : {}),
+      ...(f.driverName !== s(r.driverName) ? { driverName: o(f.driverName) } : {}),
+      ...(f.driverPhone !== s(r.driverPhone) ? { driverPhone: o(f.driverPhone) } : {}),
+      ...(f.senderCompanyName !== s(r.senderCompanyName) ? { senderCompanyName: o(f.senderCompanyName) } : {}),
+      ...(f.receiverCompanyName !== s(r.receiverCompanyName) ? { receiverCompanyName: o(f.receiverCompanyName) } : {}),
+      ...(f.projectName !== s(r.projectName) ? { projectName: o(f.projectName) } : {}),
+      ...(JSON.stringify(additionalProjectNames) !== JSON.stringify(r.extraProjects?.map(x => x.name) ?? [])
+        ? { additionalProjectNames: additionalProjectNames.map(x => x.trim()).filter(Boolean) } : {}),
+      ...(f.documentNo !== s(r.documentNo) ? { documentNo: o(f.documentNo) } : {}),
+      ...(f.documentWeightKg !== s(r.documentWeightKg) ? { documentWeightKg: n(f.documentWeightKg) } : {}),
+      ...(f.receivedBy !== s(r.receivedBy) ? { receivedBy: o(f.receivedBy) } : {}),
+      ...(f.note !== s(r.note) ? { note: o(f.note) } : {}),
+      ...(JSON.stringify(lines) !== JSON.stringify(toEditLines(r.lines)) ? { lines: linesPayload(lines) } : {}),
     };
     m.mutate({ id: r.id, data }, {
       onSuccess: () => { toast({ title: t("common.saved") }); onDone(); onClose(); },
-      onError: (e) => { if (apiStatus(e) === 409) setConflict(true); else setErr(apiErrorMessage(e)); },
+      onError: (e) => {
+        if (apiStatus(e) === 409 && (e as { data?: { versionConflict?: boolean } }).data?.versionConflict) setConflict(true);
+        else setErr(apiErrorMessage(e));
+      },
     });
   };
 
@@ -598,12 +647,29 @@ function EditDialog({ record: r, onClose, onDone, logged }: { record: RecordDeta
       )}
       <div className="max-h-[60vh] space-y-3 overflow-y-auto pr-1">
         <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
-          <Field label={t("rec.direction")}>
-            <select value={f.direction ?? ""} onChange={set("direction")} className="sb-input" data-testid="edit-direction">{r.origin === "historical_excel" && <option value="">—</option>}{["in", "out", "internal"].map((d) => <option key={d} value={d}>{L.dir(d)}</option>)}</select>
+          {admin && (
+            <Field label={t("rec.type")} span="col-span-2" required hint={typeHint}>
+              <select value={operationType} className="sb-input" data-testid="edit-operation-type"
+                onChange={e => { setOperationType(e.target.value as RecordDetail["operationType"]); setErr(null); }}>
+                {r.operationType === "unassigned" && <option value="unassigned">{L.op("unassigned")}</option>}
+                {OP_TYPES_SELECTABLE.map(type => <option key={type} value={type}
+                  disabled={!canSwitchScale && (type === "scale") !== (r.operationType === "scale")}>{L.op(type)}</option>)}
+              </select>
+            </Field>
+          )}
+          <Field label={t("rec.direction")} span="col-span-2" required={!historical}>
+            <select value={direction} disabled={!!fixedDirection} onChange={set("direction")} className="sb-input" data-testid="edit-direction">{historical && <option value="">—</option>}{["in", "out", "internal"].map((d) => <option key={d} value={d}>{L.dir(d)}</option>)}</select>
           </Field>
-          <Field label={t("rec.entryAt")}><Input type="datetime-local" value={f.entryAt} onChange={set("entryAt")} data-testid="edit-entryAt" /></Field>
-          <Field label={t("rec.exitAt")}><Input type="datetime-local" value={f.exitAt} onChange={set("exitAt")} data-testid="edit-exitAt" /></Field>
+          {useIndicator && operationType !== "scale" && (
+            <p role="status" className="col-span-full rounded-md bg-[#e9f2fe] px-3 py-2 text-xs text-[#315b8e]">
+              {ru ? "Номер квитанции и показания весов сохранятся. В отчётах вес будет учтён один раз."
+                : "Qəbz nömrəsi və tərəzi ölçüləri saxlanılır. Çəki hesabatda bir dəfə hesablanır."}
+            </p>
+          )}
+          <Field label={t("rec.entryAt")} required={requiredEntry}><Input type="datetime-local" value={f.entryAt} onChange={set("entryAt")} data-testid="edit-entryAt" /></Field>
+          <Field label={t("rec.exitAt")} required={requiredExit}><Input type="datetime-local" value={f.exitAt} onChange={set("exitAt")} data-testid="edit-exitAt" /></Field>
           <Field label={t("rec.plate")}><Input value={f.plateNumber} onChange={set("plateNumber")} data-writing-off="" data-testid="edit-plate" /></Field>
+          <Field label={t("rec.make")}><Input value={f.vehicleMake} onChange={set("vehicleMake")} data-writing-off="" data-testid="edit-make" /></Field>
           <Field label={t("rec.driver")} span="col-span-2">
             <Input
               value={f.driverName}
@@ -620,8 +686,13 @@ function EditDialog({ record: r, onClose, onDone, logged }: { record: RecordDeta
           <Field label={t("rec.sender")} span="col-span-2"><Input value={f.senderCompanyName} onChange={set("senderCompanyName")} {...writing("company", companies.index)} data-testid="edit-sender" /></Field>
           <Field label={t("rec.receiver")} span="col-span-2"><Input value={f.receiverCompanyName} onChange={set("receiverCompanyName")} {...writing("company", companies.index)} data-testid="edit-receiver" /></Field>
           <Field label={t("rec.project")} span="col-span-2"><Input value={f.projectName} onChange={set("projectName")} {...writing("project")} data-testid="edit-project" /></Field>
-          <Field label={t("rec.documentNo")}><Input value={f.documentNo} onChange={set("documentNo")} data-writing-off="" data-testid="edit-docno" /></Field>
-          {!isScale && (
+          <EditProjectRows names={additionalProjectNames} onChange={setAdditionalProjectNames} />
+          {(!noDocument || f.documentNo) && (
+            <Field label={t("rec.documentNo")} required={!historical && rules?.documentNo === "required" && (operationType !== "invoice" || !!r.documentNo)}>
+              <Input value={f.documentNo} onChange={set("documentNo")} data-writing-off="" data-testid="edit-docno" />
+            </Field>
+          )}
+          {(!noDocWeight || f.documentWeightKg) && (
             <Field label={t("rec.docWeight")}><Input value={f.documentWeightKg} onChange={set("documentWeightKg")} className="text-right" data-writing-off="" data-testid="edit-docweight" /></Field>
           )}
           <Field label={t("rec.receivedBy")} span="col-span-2"><Input value={f.receivedBy} onChange={set("receivedBy")} {...writing("person")} data-testid="edit-receivedby" /></Field>
@@ -637,7 +708,7 @@ function EditDialog({ record: r, onClose, onDone, logged }: { record: RecordDeta
                   {/* A historical line whose unit is not one of the panel's units: the source spelling stands for "none chosen". */}
                   <option value="">{l.unitText !== null && l.sourceUnit === "" ? l.unitText : "—"}</option>{(L.meta?.units ?? []).map((u) => <option key={u.key} value={u.key}>{u.key === l.sourceUnit && l.unitText !== null ? l.unitText : u.label}</option>)}
                 </select>
-                <Input inputMode="decimal" value={l.documentWeightKg} onChange={(e) => setLines((ls) => ls.map((x, j) => (j === i ? { ...x, documentWeightKg: e.target.value } : x)))} placeholder={t("common.kg")} className="text-right" />
+                <Input inputMode="decimal" disabled={noDocWeight && !l.documentWeightKg} value={l.documentWeightKg} onChange={(e) => setLines((ls) => ls.map((x, j) => (j === i ? { ...x, documentWeightKg: e.target.value } : x)))} placeholder={t("common.kg")} className="text-right" />
                 <button type="button" onClick={() => setLines((ls) => ls.filter((_, j) => j !== i))} disabled={lines.length <= 1} className="text-[#b45b58] disabled:opacity-30" aria-label={t("new.removeLine")}><Trash2 size={13} /></button>
               </div>
             ))}

@@ -1,3 +1,4 @@
+import { WarehouseDispatchDetail, WarehouseRecordDetail, WarehouseRepairReport } from "./warehouse-record-detail";
 import { useBreakpoint } from "@/hooks/use-breakpoint";
 import { refreshNavigation } from "@/lib/scale-navigation";
 import { overviewQuery } from "@/lib/department-queries";
@@ -381,8 +382,9 @@ export function CargoBoard({ variant, title, sub, canDecide = false, canExport =
       )}
     >
       {warehouse ? (
+        <><WarehouseRepairReport onOpen={setOpenId} />
         <WarehouseOverviewContent direction={warehouseDirection} onDirection={v => { setWarehouseDirection(v); setPage(1); }}
-          period={warehousePeriod} query={overview} onPrepare={prepareOverview} onPage={setPage} onOpen={setOpenId} />
+          period={warehousePeriod} query={overview} onPrepare={prepareOverview} onPage={setPage} onOpen={setOpenId} /></>
       ) : (
         <>
       <Tabs value={list} onChange={(v) => { setList(v); setPage(1); }} items={tabs} />
@@ -529,10 +531,11 @@ function CargoCard({ cargo, variant }: { cargo: CargoDetail; variant: Variant })
         {bot && !dispatch && <Info label={t("wh.col.statusAt")}>{fmtDT(cargo.statusAt)}</Info>}
         {dispatch && <>
           <Info label={t("bot.req.plate")}>{dash(dispatch.plateNumber)}</Info>
-          <Info label={t("wh.overview.product")} className="sm:col-span-2">{dash(dispatch.products.join(", "))}</Info>
+          {variant === "scale" && <Info label={t("wh.overview.product")} className="sm:col-span-2">{dash(dispatch.products.join(", "))}</Info>}
         </>}
       </div>
 
+      {dispatch && variant === "warehouse" && <WarehouseDispatchDetail id={cargo.id} />}
       {(!dispatch || cargo.media.length > 0) && <div className="mt-3 border-t border-[#e7edf4] pt-3" data-testid="section-cargo-pages">
         <div className="sb-label mb-2 text-[11.5px]">{t(dispatch ? "bot.req.media" : "wh.card.pages")} · {cargo.media.length}</div>
         {cargo.media.length ? (
@@ -542,7 +545,7 @@ function CargoCard({ cargo, variant }: { cargo: CargoDetail; variant: Variant })
 
       <div className="mt-3 border-t border-[#e7edf4] pt-3" data-testid="section-cargo-records">
         <div className="sb-label mb-2 text-[11.5px]">{t(variant === "scale" ? "wh.col.records" : "wh.col.documents")} · {cargo.records.length}</div>
-        {cargo.records.length ? <LinkedRecords records={cargo.records} variant={variant} /> : (
+        {cargo.records.length ? (variant === "warehouse" ? <WarehouseRecordDetail key={cargo.id} cargoId={cargo.id} records={cargo.records} /> : <LinkedRecords records={cargo.records} variant={variant} />) : (
           <div className="text-[12.5px] text-[#8a99aa]">{t(variant === "scale" ? "wh.card.noRecords" : "wh.card.noDocuments")}</div>
         )}
       </div>

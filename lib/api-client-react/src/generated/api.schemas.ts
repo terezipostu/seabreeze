@@ -613,6 +613,7 @@ export interface TripRecord {
   projectId: number | null;
   /** @nullable */
   projectName: string | null;
+  extraProjects?: { id: number; name: string }[];
   /** @nullable */
   documentNo: string | null;
   /**
@@ -844,6 +845,7 @@ export interface RecordInput {
   projectId?: number | null;
   /** @nullable */
   projectName?: string | null;
+  additionalProjectNames?: string[];
   /** @nullable */
   documentNo?: string | null;
   /** Weighbridge records only — every weight taken from the indicator for this entry, in the order taken (at least one). A weight is never sent as a plain number. */
@@ -872,6 +874,8 @@ export interface RecordUpdate {
   /** @minLength 2 */
   plateNumber?: string;
   /** @nullable */
+  vehicleMake?: string | null;
+  /** @nullable */
   driverId?: number | null;
   /** @nullable */
   driverName?: string | null;
@@ -889,6 +893,7 @@ export interface RecordUpdate {
   projectId?: number | null;
   /** @nullable */
   projectName?: string | null;
+  additionalProjectNames?: string[];
   /** @nullable */
   documentNo?: string | null;
   /** @nullable */

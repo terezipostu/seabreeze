@@ -49,6 +49,7 @@ export interface RecordInput {
   projectId?: number | null;
   /** @nullable */
   projectName?: string | null;
+  additionalProjectNames?: string[];
   /** @nullable */
   documentNo?: string | null;
   /** Weighbridge records only — every weight taken from the indicator for this entry, in the order taken (at least one). A weight is never sent as a plain number. */

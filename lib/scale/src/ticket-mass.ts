@@ -9,6 +9,19 @@ type Ticket = {
 const mass = (n?: number | null) => n != null && Number.isFinite(n) && n >= 0 ? n : null;
 const roundKg = (n: number) => Math.round(n * 1000) / 1000;
 
+/** Changing a live ticket's classification must never create a scale
+ * reading or take an unfinished truck out of the on-site queue. */
+export function hasCompletedWeighing(r: Ticket & {
+  receiptNo: string | null; grossReadingId: number | null; tareReadingId: number | null;
+  exitAt: Date | string | null;
+}) {
+  const gross = mass(r.grossKg);
+  const tare = mass(r.tareKg);
+  return r.origin === "panel" && r.weightSource === "scale" && !!r.receiptNo && !!r.exitAt &&
+    !!r.grossReadingId && !!r.tareReadingId && r.grossReadingId !== r.tareReadingId &&
+    gross != null && tare != null && gross >= tare && mass(r.netKg) === roundKg(gross - tare);
+}
+
 export function lineKg(line: Line) {
   const stated = mass(line.documentWeightKg);
   if (stated != null) return stated;

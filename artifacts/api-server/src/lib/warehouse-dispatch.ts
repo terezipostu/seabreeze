@@ -6,6 +6,8 @@ import {
 import type { Tx } from "./cargo-links";
 import { normalizePlate } from "./text";
 import { approvedWarehouseActScope, warehouseNumbering } from "./warehouse-acts";
+import { goodsKey, splitCargoGoods, type CargoGoods } from "./cargo-goods";
+import { parseUnit } from "./imports/parse";
 
 /** The approval transaction opens the load, never a weighbridge record.
  * The same statement repairs missing historical links at startup. Numbering
@@ -42,8 +44,34 @@ export const hasDeparture = sql<boolean>`exists (
 export const actPlate = sql<string | null>`coalesce(nullif(btrim(${b.document}->>'plate'), ''), nullif(btrim(${b.plate}), ''))`;
 export const actItems = sql<BotDocument["items"] | null>`${b.document}->'items'`;
 
+type WarehouseDispatchItem = CargoGoods & { note: string | null; review: string | null };
+
+/** Read-only warehouse rendering, including dispatches that have no gate ticket.
+ * Do not write a corrected rendering into an issued form, PDF or bot payload. */
+export function warehouseDispatchItems(items: BotDocument["items"] | null): WarehouseDispatchItem[] {
+  if (!Array.isArray(items)) return [];
+  const clean = (value: unknown) => typeof value === "string" ? value.trim() : "";
+  const names = new Set(items.map(i => goodsKey(clean(i?.name))).filter(Boolean));
+  const result: WarehouseDispatchItem[] = [];
+  for (const item of items) {
+    const name = clean(item?.name);
+    if (!name) continue;
+    const unitText = clean(item.unit) || null;
+    const quantity = Number.isFinite(item.quantity) ? item.quantity : null;
+    const original = { name, quantity, unitText, unit: unitText ? parseUnit(unitText) : null };
+    const note = clean(item.note) || null;
+    const next = splitCargoGoods(original, n => names.has(goodsKey(n)));
+    if (!next || "review" in next) {
+      result.push({ ...original, note, review: next?.review ?? null });
+      continue;
+    }
+    const shared = [note, next.note].filter(Boolean).join("\n") || null;
+    next.parts.forEach((p, i) => result.push({ ...p, note: i === 0 ? shared : null, review: null }));
+  }
+  return result;
+}
 function productNames(items: BotDocument["items"] | null) {
-  return Array.isArray(items) ? [...new Set(items.map(x => x.name?.trim()).filter(Boolean))] : [];
+  return [...new Set(warehouseDispatchItems(items).map(i => i.name))];
 }
 
 export function dispatchInfo(requestNumber: number, plateNumber: string | null, items: BotDocument["items"] | null, departed: boolean) {

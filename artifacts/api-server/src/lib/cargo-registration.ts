@@ -5,6 +5,7 @@ type RegistrationParties = {
   senderCompanyName?: string | null;
   receiverCompanyName?: string | null;
   projectName?: string | null;
+  extraProjects?: { name: string }[] | null;
   direction?: Direction | null;
 };
 
@@ -26,7 +27,8 @@ export function automaticCargoDirection(record: RegistrationParties): CargoDirec
     return record.direction === "out" ? "outgoing" : "incoming";
   }
   if (isCentralWarehouseCompany(record.senderCompanyName)) return "outgoing";
-  if (isCentralWarehouseCompany(record.projectName)) return record.direction === "out" ? "outgoing" : "incoming";
+  if (isCentralWarehouseCompany(record.projectName) || record.extraProjects?.some(p => isCentralWarehouseCompany(p.name)))
+    return record.direction === "out" ? "outgoing" : "incoming";
   return null;
 }
 

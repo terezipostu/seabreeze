@@ -111,6 +111,8 @@ export function buildRecordConditions(f: RecordFilters): SQL[] {
         ilike(recordsTable.senderCompanyName, term),
         ilike(recordsTable.receiverCompanyName, term),
         ilike(recordsTable.projectName, term),
+        sql`exists (select 1 from sb_registration.record_projects rp join public.projects p on p.id=rp.project_id
+          where rp.record_id=records.id and p.name ilike ${term})`,
         ilike(recordsTable.note, term),
         hasLine(ilike(recordLinesTable.productName, term)),
       )!,
@@ -127,7 +129,8 @@ export function buildRecordConditions(f: RecordFilters): SQL[] {
     conds.push(
       or(eq(recordsTable.senderCompanyId, f.companyId), eq(recordsTable.receiverCompanyId, f.companyId))!,
     );
-  if (f.projectId) conds.push(eq(recordsTable.projectId, f.projectId));
+  if (f.projectId) conds.push(sql`(${recordsTable.projectId} = ${f.projectId} or exists
+    (select 1 from sb_registration.record_projects rp where rp.record_id=records.id and rp.project_id=${f.projectId}))`);
   if (f.vehicleId) conds.push(eq(recordsTable.vehicleId, f.vehicleId));
   if (f.driverId) conds.push(eq(recordsTable.driverId, f.driverId));
   if (f.createdById) conds.push(eq(recordsTable.createdById, f.createdById));

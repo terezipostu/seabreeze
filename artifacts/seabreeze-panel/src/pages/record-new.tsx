@@ -3,6 +3,7 @@ import { scaleSaved } from "@/lib/scale-success";
 import { ScaleReminder, askToClear, useScaleDraft } from "@/components/sb/scale-registration";
 import { newSlot, type DraftSlot } from "@/lib/offline/scale-drafts";
 import { useCompanyNames } from "@/lib/writing/scale-companies";
+import { AddProjectRow, RemoveProjectRow } from "@/components/sb/edit-project-rows";
 import { WritingField } from "@/components/sb/writing-feedback";
 import { isWritingChange, writing } from "@/components/sb/writing-assist";
 import { operatorFirstReading } from "@workspace/scale";
@@ -68,6 +69,7 @@ const schema = z.object({
   senderCompany: z.string(),
   receiverCompany: z.string(),
   project: z.string(),
+  extraProjects: z.array(z.object({ name: z.string() })),
   documentNo: z.string(),
   documentWeightKg: z.string(),
   receivedBy: z.string(),
@@ -75,7 +77,7 @@ const schema = z.object({
   lines: z.array(lineSchema),
 });
 type Values = z.infer<typeof schema>;
-type FieldName = Exclude<keyof Values, "lines">;
+type FieldName = Exclude<keyof Values, "lines" | "extraProjects">;
 
 const fieldMap: [string, FieldName][] = [
       ["entryAt", "entryAt"], ["exitAt", "exitAt"], ["plateNumber", "plateNumber"], ["vehicleMake", "vehicleMake"], ["driverName", "driverName"], ["driverPhone", "driverPhone"],
@@ -102,7 +104,7 @@ const emptyLine = { productName: "", quantity: "", unit: "", documentWeightKg: "
 function blank(): Values {
   return {
     direction: "in", entryAt: toLocalInput(new Date()), exitAt: "", plateNumber: "", vehicleMake: "", driverName: "", driverPhone: "",
-    senderCompany: "", receiverCompany: "", project: "", documentNo: "",
+    senderCompany: "", receiverCompany: "", project: "", extraProjects: [], documentNo: "",
     documentWeightKg: "", receivedBy: "", note: "", lines: [{ ...emptyLine }],
   };
 }
@@ -138,6 +140,7 @@ export default function RecordNew() {
   const [op, setOp] = useState<OperationType>(() => (allowed.includes(preset as never) ? (preset as OperationType) : allowed[0] ?? "scale"));
 
   const form = useForm<Values>({ resolver: zodResolver(schema), defaultValues: blank() });
+  const projectRows = useFieldArray({ control: form.control, name: "extraProjects" });
   const lines = useFieldArray({ control: form.control, name: "lines" });
   const watch = useWatch({ control: form.control });
   const [formError, setFormError] = useState<string | null>(null);
@@ -449,7 +452,7 @@ export default function RecordNew() {
       initial.exitAt = toLocalInput(new Date());
     }
     if (op === "machinery") initial.lines = [{ ...emptyLine, quantity: "1", unit: "pcs" }];
-    form.reset(draft?.values ?? initial);
+    form.reset(draft ? { ...initial, ...draft.values } : initial);
     setEditedTime(draft?.editedTime ?? null);
     if (operatorTime) setClock(registrationClock(new Date()));
     setDispatch(draft?.dispatch ?? null);
@@ -527,6 +530,21 @@ export default function RecordNew() {
       if (!ok) { form.setError(k, { message: t("common.required") }); bad = true; }
     };
     for (const [rk, fk] of fieldMap) if (req(rk)) need(fk, String(v[fk]).trim() !== "");
+    if (documentOperator && v.extraProjects.length) {
+      need("project", !!v.project.trim());
+      const key = (s: string) => s.normalize("NFC").trim().replace(/\s+/gu, " ").toLocaleLowerCase("az");
+      const used = new Set([key(v.project)]);
+      v.extraProjects.forEach(({ name }, i) => {
+        const k = key(name);
+        const message = !k ? t("common.required") : used.has(k)
+          ? (getLang() === "ru" ? "Проект уже указан" : "Bu layihə artıq seçilib") : null;
+        if (message) {
+          form.setError(`extraProjects.${i}.name`, { message });
+          bad = true;
+        }
+        used.add(k);
+      });
+    }
     if (firstWeight && (!readings.length || readings.some(r => r.kind !== firstWeight))) {
       setWeightError(t(firstWeight === "gross" ? "new.readGross" : "new.readTare"));
       bad = true;
@@ -584,6 +602,8 @@ export default function RecordNew() {
     if (show("senderCompany")) { data.senderCompanyName = str(v.senderCompany); if (senderId) data.senderCompanyId = senderId; }
     if (show("receiverCompany")) { data.receiverCompanyName = str(v.receiverCompany); if (receiverId) data.receiverCompanyId = receiverId; }
     if (show("project")) { data.projectName = str(v.project); if (projectId) data.projectId = projectId; }
+    if (documentOperator && show("project") && v.extraProjects.length)
+      data.additionalProjectNames = v.extraProjects.map(p => p.name.trim());
     if (show("documentNo")) data.documentNo = str(v.documentNo);
     if (op === "scale") data.readings = readings;
     if (show("documentWeightKg")) data.documentWeightKg = num(v.documentWeightKg);
@@ -703,7 +723,8 @@ export default function RecordNew() {
         !(e.code === "KeyS" || e.key.toLowerCase() === "s") || !entryForm.current) return;
       e.preventDefault();
       if (e.repeat) return;
-      const modal = document.querySelector('[role="dialog"],[role="alertdialog"],dialog[open]');
+      // Radix suggestions are non-modal. Ctrl+S must still save the typed value.
+      const modal = document.querySelector('[role="dialog"]:not(.sb-choice-panel),[role="alertdialog"],dialog[open]');
       if (modal) {
         modal.querySelector<HTMLButtonElement>('[data-testid="scale-dialog-next"]')?.click();
         return;
@@ -1058,14 +1079,35 @@ export default function RecordNew() {
                       </WritingField>
                     )}
                     {show("project") && (
-                      <WritingField value={watch.project ?? ""}>
-                        <Field label={label("project")} required={req("project")} error={err.project?.message}>
-                          <RegistrationTemplateField kind="projects" templatesOnly={operatorTemplates} index={indexes.projects} value={watch.project ?? ""}
-                            inputProps={form.register("project")}
-                            onPick={value => form.setValue("project", value, { shouldDirty: true, shouldValidate: true })}
-                            className={inputCls(err.project)} data-testid="input-project" />
-                        </Field>
-                      </WritingField>
+                      <div className="min-w-0">
+                        <WritingField value={watch.project ?? ""}>
+                          <Field label={label("project")} required={req("project") || (documentOperator && !!projectRows.fields.length)} error={err.project?.message}>
+                            <RegistrationTemplateField kind="projects" templatesOnly={operatorTemplates} index={indexes.projects} value={watch.project ?? ""}
+                              inputProps={form.register("project")}
+                              onPick={value => form.setValue("project", value, { shouldDirty: true, shouldValidate: true })}
+                              className={inputCls(err.project)} data-testid="input-project" />
+                          </Field>
+                        </WritingField>
+                        {documentOperator && <>
+                          {projectRows.fields.map((row, i) => (
+                            <div key={row.id} className="mt-2 flex items-end gap-1">
+                              <div className="min-w-0 flex-1">
+                                <WritingField value={watch.extraProjects?.[i]?.name ?? ""}>
+                                  <Field label={`${label("project")} ${i + 2}`} required error={err.extraProjects?.[i]?.name?.message}>
+                                    <RegistrationTemplateField kind="projects" templatesOnly index={indexes.projects}
+                                      value={watch.extraProjects?.[i]?.name ?? ""} maxLength={200}
+                                      inputProps={form.register(`extraProjects.${i}.name`)}
+                                      onPick={value => form.setValue(`extraProjects.${i}.name`, value, { shouldDirty: true, shouldValidate: true })}
+                                      className={inputCls(err.extraProjects?.[i]?.name)} data-testid={`input-extra-project-${i}`} />
+                                  </Field>
+                                </WritingField>
+                              </div>
+                              <RemoveProjectRow index={i} onRemove={() => projectRows.remove(i)} />
+                            </div>
+                          ))}
+                          <AddProjectRow count={projectRows.fields.length} onAdd={() => projectRows.append({ name: "" })} />
+                        </>}
+                      </div>
                     )}
                   </div>
                 </FormGroup>

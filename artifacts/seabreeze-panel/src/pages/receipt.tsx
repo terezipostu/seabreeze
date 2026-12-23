@@ -63,7 +63,7 @@ function Copy({ r, s, qr, copy }: { r: TripRecord; s: Settings | undefined; qr?:
         <div>
           {row(tAz("rec.sender"), r.senderCompanyName)}
           {row(tAz("rec.receiver"), r.receiverCompanyName)}
-          {row(tAz("rec.project"), r.projectName)}
+          {row(tAz("rec.project"), [r.projectName, ...(r.extraProjects ?? []).map(p => p.name)].filter(Boolean).join(" · "))}
           {row(tAz("rec.operator"), r.createdByName)}
           {qr ? (
             <div className="flex items-center justify-end gap-2">
@@ -96,7 +96,7 @@ function Copy({ r, s, qr, copy }: { r: TripRecord; s: Settings | undefined; qr?:
         </tbody>
       </table>
       <div className="mt-2 grid grid-cols-3 border border-[#0b1f3a]">
-        {r.operationType === "scale" ? (
+        {r.operationType === "scale" || r.weightSource === "scale" || mass.netKg != null ? (
           <>
             <div className="border-r border-[#0b1f3a] p-1.5"><div className="text-[9.5px]">{tAz("rec.tare")}</div><div className="text-[14.5px] font-bold">{fmtKg(r.tareKg)}</div></div>
             <div className="border-r border-[#0b1f3a] p-1.5"><div className="text-[9.5px]">{tAz("rec.gross")}</div><div className="text-[14.5px] font-bold">{fmtKg(r.grossKg)}</div></div>

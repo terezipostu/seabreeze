@@ -51,6 +51,7 @@ export interface TripRecord {
   projectId: number | null;
   /** @nullable */
   projectName: string | null;
+  extraProjects?: { id: number; name: string }[];
   /** @nullable */
   documentNo: string | null;
   /**

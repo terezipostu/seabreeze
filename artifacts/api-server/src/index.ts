@@ -1,4 +1,6 @@
 import { reconcileStagingWarehouse } from "./lib/cargo-reconcile";
+import { ensureRecordProjects } from "./lib/record-projects";
+import { repairCargoActs } from "./lib/cargo-act-repair";
 import { createServer } from "node:http";
 import { db, pool } from "@workspace/db";
 import app from "./app";
@@ -57,7 +59,10 @@ shutdownWork.track(seedIfEmpty()
   .catch((err) => logger.error({ err }, "Seed or account roster failed")));
 startHaulingScheduler();
 if (process.env.PUBLIC_APP_URL === "https://test.sbconstruction.az" && Reflect.get(globalThis, Symbol.for("sbstage-entry-1")) === true) {
-  void shutdownWork.track(reconcileStagingWarehouse().catch(() => logger.error("Staging warehouse reconciliation failed")));
+  await ensureRecordProjects();
+  await reconcileStagingWarehouse();
+  await repairCargoActs("stage");
+  await db.transaction(tx => openDispatches(tx));
 }
 
 // Keep the ordinary Express behavior; only new requests during a drain are refused.

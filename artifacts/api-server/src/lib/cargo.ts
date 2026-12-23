@@ -20,7 +20,7 @@ import {
 } from "@workspace/db";
 import { HttpError } from "./http-error";
 import { hasPermission } from "./permissions";
-import { recordScope } from "./records";
+import { outsideBin, recordScope } from "./records";
 import { mergesLeadershipActs, serializeBotMedia } from "./bot-records";
 import { notifyBotSender } from "./bot-notify";
 import { cargoApprovedText, cargoCancelledText } from "./bot-messages";
@@ -95,7 +95,7 @@ const newestFirst = [desc(warehouseCargoTable.createdAt), desc(warehouseCargoTab
  * «Qeydlər» — an operator only the records of its own kind of work.
  */
 function linkedRecordScope(reader: Pick<User, "role" | "botNumberId">): SQL | undefined {
-  return hasPermission(reader, "warehouse.view") ? undefined : recordScope(reader);
+  return hasPermission(reader, "warehouse.view") ? outsideBin : recordScope(reader);
 }
 
 export function canReadCargo(reader: Pick<User, "role" | "botNumberId">): boolean {

@@ -121,7 +121,7 @@ export function refreshCreatedRecord(client: QueryClient, input: import("@worksp
     "/api/dashboard/navigation", "/api/dashboard/summary", "/api/dashboard/construction",
     "/api/dashboard/shift", "/api/reports/scale", "/api/cargo", "/api/cargo/overview", "/api/cargo/count"]);
   if (input.driverName && !input.driverId) keys.add("/api/drivers");
-  if (input.projectName && !input.projectId) keys.add("/api/projects");
+  if ((input.projectName && !input.projectId) || input.additionalProjectNames?.length) keys.add("/api/projects");
   if (input.lines?.some(line => !line.productId)) keys.add("/api/products");
   if ((input.senderCompanyName && !input.senderCompanyId) ||
       (input.receiverCompanyName && !input.receiverCompanyId)) keys.add("/api/companies");

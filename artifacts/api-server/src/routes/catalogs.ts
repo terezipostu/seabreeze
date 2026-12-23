@@ -276,7 +276,8 @@ export function projectsQuery(input: unknown) {
     name: projectsTable.name,
     isActive: projectsTable.isActive,
     createdAt: projectsTable.createdAt,
-    usageCount: sql<number>`(select count(*)::int from ${recordsTable} r where r.project_id = ${projectsTable}.id)`,
+    usageCount: sql<number>`(select count(*)::int from ${recordsTable} r where r.project_id = ${projectsTable}.id)
+      + (select count(*)::int from sb_registration.record_projects rp where rp.project_id = ${projectsTable}.id)`,
   };
   const query = db.select(fields)
     .from(projectsTable)
@@ -390,7 +391,7 @@ router.patch("/projects/:id", requirePermission("catalogs.manage"), async (req, 
     details: set,
   });
   const [{ usageCount }] = await db
-    .select({ usageCount: sql<number>`count(*)::int` })
+    .select({ usageCount: sql<number>`count(*)::int + (select count(*)::int from sb_registration.record_projects rp where rp.project_id = ${row.id})` })
     .from(recordsTable)
     .where(eq(recordsTable.projectId, row.id));
   res.json(UpdateProjectResponse.parse({ ...row, usageCount }));
@@ -409,7 +410,7 @@ router.delete("/projects/:id", requirePermission("catalogs.delete"), async (req,
     label: "Layihə",
     load: async () => (await db.select({ id: projectsTable.id, name: projectsTable.name }).from(projectsTable).where(eq(projectsTable.id, id)))[0],
     usage: async () => {
-      const [{ n }] = await db.select({ n: sql<number>`count(*)::int` }).from(recordsTable).where(eq(recordsTable.projectId, id));
+      const [{ n }] = await db.select({ n: sql<number>`count(*)::int + (select count(*)::int from sb_registration.record_projects rp where rp.project_id = ${id})` }).from(recordsTable).where(eq(recordsTable.projectId, id));
       return n;
     },
     remove: () => db.delete(projectsTable).where(eq(projectsTable.id, id)),

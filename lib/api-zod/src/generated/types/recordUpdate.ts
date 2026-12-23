@@ -39,6 +39,7 @@ export interface RecordUpdate {
   projectId?: number | null;
   /** @nullable */
   projectName?: string | null;
+  additionalProjectNames?: string[];
   /** @nullable */
   documentNo?: string | null;
   /** @nullable */

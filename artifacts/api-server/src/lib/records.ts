@@ -1,8 +1,9 @@
+import { extraProjectRows, insertProjects, prepareProjectEdit, projectChange, resolveExtraProjects, saveProjectEdit, type ExtraProject } from "./record-projects";
 import { catalogName } from "./catalog-aliases";
 import type { TemplateRow } from "./registration-templates";
 import { enforceRestrictions } from "./restrictions";
 import { recordAdmin } from "./record-admin";
-import { operatorExitReading } from "@workspace/scale";
+import { hasCompletedWeighing, operatorExitReading } from "@workspace/scale";
 import { combine, rawRows, runSnapshot, selectedRows, type SummaryQuery } from "./summary-query";
 import { getTableColumns, and, asc, desc, eq, inArray, ne, sql, type SQL } from "drizzle-orm";
 import {
@@ -110,6 +111,7 @@ export type RecordInput = {
   receiverCompanyName?: string | null;
   projectId?: number | null;
   projectName?: string | null;
+  additionalProjectNames?: string[];
   documentNo?: string | null;
   /**
    * Weighbridge records only: every weight taken from the indicator, in the
@@ -690,10 +692,10 @@ function versionFields<T extends number | SQL<number>>(recordId: T, version: num
 
 // ---------------------------------------------------------------- loading & serialization
 
-export async function loadLines(recordIds: number[]): Promise<Map<number, RecordLineRow[]>> {
+export async function loadLines(recordIds: number[], exec: Pick<typeof db, "select"> = db): Promise<Map<number, RecordLineRow[]>> {
   const map = new Map<number, RecordLineRow[]>();
   if (recordIds.length === 0) return map;
-  const rows = await db
+  const rows = await exec
     .select()
     .from(recordLinesTable)
     .where(inArray(recordLinesTable.recordId, recordIds))
@@ -730,19 +732,19 @@ const operatorNo = sql<number | null>`case when records.origin = 'panel' and rec
   then ${registrationRank(sql`records.created_by_id`, sql`records.id`)} end`;
 
 async function loadRecordInfo(recordIds: number[]) {
-  const map = new Map<number, { count: number; operatorNo: number | null }>();
+  const map = new Map<number, { count: number; operatorNo: number | null; extraProjects: ExtraProject[] | null }>();
   if (recordIds.length === 0) return map;
   const c = correctionRequestsTable;
   const pending = db.select({ n: sql`count(*)::int` }).from(c)
     .where(and(eq(c.recordId, recordsTable.id), eq(c.status, "pending")));
-  const rows = await db.select({ id: recordsTable.id, operatorNo, count: sql<number>`(${pending})` })
+  const rows = await db.select({ id: recordsTable.id, operatorNo, extraProjects: extraProjectRows, count: sql<number>`(${pending})` })
     .from(recordsTable).where(inArray(recordsTable.id, recordIds));
   for (const r of rows) map.set(r.id, r);
   return map;
 }
 
 function serializeOne(
-  r: RecordRow & { operatorNo?: number | null },
+  r: RecordRow & { operatorNo?: number | null; extraProjects?: ExtraProject[] | null },
   lines: RecordLineRow[],
   users: Map<number, string>,
   pending: number,
@@ -769,6 +771,7 @@ function serializeOne(
     receiverCompanyName: r.receiverCompanyName,
     projectId: r.projectId,
     projectName: r.projectName,
+    ...(r.extraProjects?.length ? { extraProjects: r.extraProjects } : {}),
     documentNo: r.documentNo,
     order1cNo: r.order1cNo,
     receiptNo: r.receiptNo,
@@ -843,7 +846,7 @@ export function recordRowsQuery(where: SQL | undefined, order: SQL[], limit: num
   const pending = db.select({ n: sql`count(*)::int` }).from(correction)
     .where(and(eq(correction.recordId, r.id), eq(correction.status, "pending")));
   const fields = {
-    ...getTableColumns(r), operatorNo, lines: sql<RecordLineRow[] | null>`(${lines})`,
+    ...getTableColumns(r), operatorNo, extraProjects: extraProjectRows, lines: sql<RecordLineRow[] | null>`(${lines})`,
     author: name(r.createdById), canceller: name(r.cancelledById), pending: sql<number>`(${pending})`,
   };
   const query = db.select(fields).from(r).where(where).orderBy(...order).limit(limit).offset(offset);
@@ -865,7 +868,7 @@ export async function serializeRecords(rows: RecordRow[]) {
   ]);
   return rows.map((r) => {
     const extra = info.get(r.id);
-    return serializeOne({ ...r, operatorNo: extra?.operatorNo ?? null }, lines.get(r.id) ?? [], users, extra?.count ?? 0);
+    return serializeOne({ ...r, operatorNo: extra?.operatorNo ?? null, extraProjects: extra?.extraProjects }, lines.get(r.id) ?? [], users, extra?.count ?? 0);
   });
 }
 
@@ -882,7 +885,7 @@ export async function iterateRecordsForExport(
   let offset = 0;
   for (;;) {
     const rows = await db
-      .select()
+      .select({ ...getTableColumns(recordsTable), extraProjects: extraProjectRows })
       .from(recordsTable)
       .where(where)
       .orderBy(asc(effectiveAt), asc(recordsTable.id))
@@ -890,7 +893,11 @@ export async function iterateRecordsForExport(
       .offset(offset);
     if (!rows.length) break;
     const lines = await loadLines(rows.map((r) => r.id));
-    for (const r of rows) emit(r, lines.get(r.id) ?? []);
+    for (const r of rows) {
+      const projectName = r.extraProjects?.length
+        ? [r.projectName, ...r.extraProjects.map(p => p.name)].filter(Boolean).join(" · ") : r.projectName;
+      emit({ ...r, projectName }, lines.get(r.id) ?? []);
+    }
     offset += rows.length;
     if (rows.length < batch) break;
   }
@@ -984,7 +991,7 @@ export async function createRecord(
 }
 
 export type RegistrationResult = {
-  created: RecordRow;
+  created: RecordRow & { extraProjects?: ExtraProject[] };
   cargo: CargoLinkOutcome | null;
   lineRows: RecordLineRow[];
   frames: ScaleReadingRow[];
@@ -1004,6 +1011,8 @@ export async function createRecordWithCargo(
   options: CreateRecordOptions = {},
 ): Promise<RegistrationResult> {
   const isScale = input.operationType === "scale";
+  if (input.additionalProjectNames?.length && (isScale || actor.role !== "op_excel"))
+    throw new HttpError(403, "Əlavə layihələri qeydiyyat operatoru daxil edə bilər");
   // Asked first: without the confirmation nothing can be weighed, whatever the form says.
   if (isScale && !origin?.skipConnectionCheck) await requireConfirmedConnection(options.connection);
 
@@ -1047,6 +1056,7 @@ export async function createRecordWithCargo(
   await enforceRestrictions(input);
   const { record, lines, guard } = await buildRecordValues(input, actor, rules, undefined, options.prepared);
   await enforceRestrictions(record);
+  const extraProjects = await resolveExtraProjects(input.additionalProjectNames ?? [], record, actor);
   // Use the resolved company and project names, including when the input only carries
   // a catalog ID. All roles allowed to create a record get automatic linking,
   // without granting them permission to relink arbitrary existing cargo.
@@ -1054,14 +1064,14 @@ export async function createRecordWithCargo(
   // Keep the existing timestamps for explicit manual cargo/act links.
   const cargoAt = cargoChoice ? origin?.at : record.entryAt ?? record.exitAt ?? origin?.at;
   if (!cargoChoice) {
-    const direction = automaticCargoDirection(record);
+    const direction = automaticCargoDirection({ ...record, extraProjects });
     if (direction) cargoChoice = { direction };
   }
   const invoice = input.operationType === "invoice" ? cleanName(input.documentNo) : null;
   const templates = actor.role === "op_1c" || actor.role === "op_excel"
     ? submittedTemplates(input, record, lines) : [];
   const save = (exec: Pick<typeof db, "with">, receiptNo: string | null, opening?: OpeningCargo) =>
-    insertRegistration(exec, record, lines, templates, actor, readings, receiptNo, origin, options, invoice, opening);
+    insertRegistration(exec, record, lines, templates, extraProjects, actor, readings, receiptNo, origin, options, invoice, opening);
   return storingReadings(readings, async () => {
     // One PostgreSQL statement is already atomic. Only start a multi-statement
     // transaction when a separate lock, number allocation or cargo link needs it.
@@ -1080,7 +1090,7 @@ export async function createRecordWithCargo(
       const reservation = sql`sb_registration.reserve_v1(${invoice?.toLowerCase() ?? null}::text,
         ${!!opening}::boolean) as reservation(cargo_number)`;
       try {
-        const saved = await insertRegistration(db, record, lines, templates, actor, readings, origin?.receiptNo ?? null,
+        const saved = await insertRegistration(db, record, lines, templates, extraProjects, actor, readings, origin?.receiptNo ?? null,
           origin, options, null, opening, reservation);
         return cargoUnread && !opening ? { ...saved, cargo: { linked: false as const, reason: cargoUnread } } : saved;
       } catch (error) {
@@ -1126,6 +1136,7 @@ function submittedTemplates(input: RecordInput, record: RecordFormValues, lines:
   }
   if (record.vehicleMake) add("makes", input.vehicleMake);
   if (record.projectName) add("projects", input.projectName);
+  for (const name of input.additionalProjectNames ?? []) add("projects", name);
   for (const field of ["senderCompanyName", "receiverCompanyName"] as const) {
     if (!record[field]) continue;
     add("senders", input[field]);
@@ -1141,7 +1152,7 @@ function submittedTemplates(input: RecordInput, record: RecordFormValues, lines:
 // record ID for the reading rows and use their RETURNING keys for the two
 // selected weights. No unweighed intermediate row or follow-up UPDATE.
 async function insertRegistration(
-  exec: Pick<typeof db, "with">, record: RecordFormValues, lines: NewLine[], templates: TemplateRow[], actor: User,
+  exec: Pick<typeof db, "with">, record: RecordFormValues, lines: NewLine[], templates: TemplateRow[], extraProjects: ExtraProject[], actor: User,
   readings: VerifiedReading[], receiptNo: string | null, origin: PostRecordOrigin | undefined,
   { journal, detail }: CreateRecordOptions, invoice: string | null, opening?: OpeningCargo, reservation?: SQL,
 ) {
@@ -1200,6 +1211,7 @@ async function insertRegistration(
   }).returning());
   writes.push(saved);
   const id = savedId;
+  if (extraProjects.length) writes.push(db.$with("saved_projects", {}).as(insertProjects(id, extraProjects)));
   if (record.driverId && record.vehicleId) {
     writes.push(db.$with("driver_link").as(db.update(vehiclesTable)
       .set({ lastDriverId: record.driverId })
@@ -1210,6 +1222,7 @@ async function insertRegistration(
     const changes: FieldChange[] = Object.entries(snapshot({ ...values, order1cNo: null }, lines))
       .filter(([, v]) => v !== null)
       .map(([field, after]) => ({ field, before: null, after }));
+    if (extraProjects.length) changes.push(projectChange([], extraProjects));
     if (gross) changes.push({ field: "grossReading", before: null, after: describeReading(gross) });
     if (tare) changes.push({ field: "tareReading", before: null, after: describeReading(tare) });
     const first = db.$with("first_version").as(db.insert(recordVersionsTable)
@@ -1267,7 +1280,7 @@ async function insertRegistration(
     frames, history, duplicate,
   }).from(saved);
   if (result!.duplicate != null) rejectDuplicate(result!.duplicate);
-  return { created: { ...fields.decode(result!.rows)[0]!, operatorNo: result!.operatorNo },
+  return { created: { ...fields.decode(result!.rows)[0]!, operatorNo: result!.operatorNo, extraProjects },
     lineRows: result!.lineRows, cargo: result!.cargo,
     frames: result!.frames, history: result!.history };
 }
@@ -1290,7 +1303,13 @@ export async function updateRecord(
   const existing = await getRecordRow(id);
   if (!existing) throw new HttpError(404, "Qeyd tapılmadı");
   if (existing.cancelReason === BIN_TAG) throw new HttpError(404, "Qeyd səbətdədir");
-  if (existing.version !== patch.version) throw new HttpError(409, VERSION_CONFLICT);
+  if (existing.version !== patch.version) throw new HttpError(409, VERSION_CONFLICT, { versionConflict: true });
+  const changingType = patch.operationType !== undefined && patch.operationType !== existing.operationType;
+  if (changingType) {
+    if (!recordAdmin(actor)) throw new HttpError(403, "Əməliyyat növünü yalnız administrator dəyişə bilər");
+    if (existing.status === "cancelled") throw new HttpError(400, "Əvvəlcə ləğv edilmiş qeydi bərpa edin");
+    if (patch.operationType === "unassigned") throw new HttpError(400, "Əməliyyat növünü seçin");
+  }
   const oldLines = (await loadLines([id])).get(id) ?? [];
 
   const merged: RecordInput = {
@@ -1334,13 +1353,21 @@ export async function updateRecord(
   if (isHistorical(existing)) return updateHistoricalRecord(existing, oldLines, merged, patch, actor, options);
 
   {
-    // A live weighbridge record is its readings and its receipt number: an edit
-    // cannot turn a document record into one, nor the other way round.
-    if ((existing.operationType === "scale") !== (merged.operationType === "scale"))
-      throw new HttpError(
-        400,
-        "«Tərəzi çəkisi» növü redaktə ilə dəyişdirilmir: çəki yalnız indikatordan oxunur. Səhv qeyd ləğv edilir və yenisi yaradılır",
-      );
+    // Reclassify the same row. Neither the PATCH body nor a paper receipt
+    // can provide an indicator reading or a new receipt number.
+    if (changingType && (existing.operationType === "scale" || merged.operationType === "scale") &&
+        !hasCompletedWeighing(existing)) {
+      throw new HttpError(400, existing.operationType === "scale"
+        ? "Əvvəlcə tərəzi çəkisini və maşının çıxışını tamamlayın"
+        : "Tərəzi çəkisi üçün təsdiqlənmiş Brutto, Tara və qəbz lazımdır. Kağız sənəd üçün «Tərəzi qəbzi» seçin");
+    }
+    if (existing.weightSource === "scale" && (merged.operationType !== "scale" || changingType)) {
+      if (!merged.exitAt) throw new HttpError(400, "Tərəzi ölçüləri saxlanılan sənəddə çıxış vaxtı məcburidir");
+      if (merged.documentWeightKg != null || merged.lines.some(l => l.documentWeightKg != null))
+        throw new HttpError(400, "Çəki tərəzidən alınıb. Əlavə sənəd çəkisi daxil edilmir");
+    }
+    if (changingType && merged.operationType === "machinery" && merged.lines.some(l => l.unit && l.unit !== "pcs"))
+      throw new HttpError(400, "Texnika qeydində vahid «ədəd» olmalıdır. Miqdarı və vahidi yoxlayın");
     const errors = validateRecordInput(merged, existing);
     if (errors.length) throw new HttpError(400, errors.join(". "));
     // An edit or an approved correction that writes the exit time closes the
@@ -1354,18 +1381,22 @@ export async function updateRecord(
   const { record, lines } = await buildRecordValues(merged, actor, FIELD_RULES[merged.operationType], id);
   await enforceRestrictions(record);
   const newVersion = existing.version + 1;
-  const updated = await db.transaction(async (tx) => {
+  const projectEdit = await prepareProjectEdit(id, patch.additionalProjectNames, record, actor);
+  return db.transaction(async (tx) => {
     if (merged.operationType === "invoice" && merged.documentNo) await assertInvoiceNoFree(tx, merged.documentNo, id);
+    if (isOnSite({ ...existing, operationType: record.operationType, exitAt: record.exitAt }) &&
+        (!isOnSite(existing) || record.plateNumber !== existing.plateNumber))
+      await assertNotOnSite(tx, record.plateNumber);
     const [row] = await tx
       .update(recordsTable)
       .set({
         // `record` holds form columns only — weights, reading references, the
         // receipt number and the old order number stay as they are.
         ...record,
-        // Preserve legacy indicator sources on unrelated edits. A previously
-        // weightless invoice may now have an explicit document weight.
-        weightSource: merged.operationType === existing.operationType &&
-          !(existing.weightSource === "none" && record.documentWeightKg != null)
+        // A completed weighing remains the sole mass source even after
+        // reclassification. Reports must not also count kg in the goods.
+        weightSource: existing.weightSource === "scale" || existing.weightSource === "onec" ||
+          (!changingType && !(existing.weightSource === "none" && record.documentWeightKg != null))
           ? existing.weightSource : record.weightSource,
         status: existing.status,
         createdById: existing.createdById,
@@ -1373,21 +1404,28 @@ export async function updateRecord(
       })
       .where(and(eq(recordsTable.id, id), eq(recordsTable.version, existing.version)))
       .returning();
-    if (!row) throw new HttpError(409, VERSION_CONFLICT);
+    if (!row) throw new HttpError(409, VERSION_CONFLICT, { versionConflict: true });
     if (row.status !== "cancelled" && (row.direction !== existing.direction || row.plateNumber !== existing.plateNumber))
       await checkLinkedDispatch(tx, id);
-    await reconcileEditedWarehouseRecord(tx, row, existing, actor);
-    if (patch.lines) {
+    await saveProjectEdit(tx, id, projectEdit);
+    await reconcileEditedWarehouseRecord(tx, row, existing, actor, projectEdit.extras);
+    // A classification-only change must retain the existing line IDs and
+    // spelling. Machinery is the only type that supplies a count and unit.
+    if (patch.lines || (changingType && merged.operationType === "machinery")) {
       await tx.delete(recordLinesTable).where(eq(recordLinesTable.recordId, id));
       if (lines.length)
         await tx.insert(recordLinesTable).values(lines.map((l) => ({ ...l, recordId: id })));
     }
-    return row;
+    const newLines = (await loadLines([id], tx)).get(id) ?? [];
+    const changes = diffSnapshots(snapshot(existing, oldLines), snapshot(row, newLines));
+    if (projectEdit.change) changes.push(projectEdit.change);
+    if (actor.role !== "super_admin") {
+      await tx.insert(recordVersionsTable).values(versionFields(
+        id, newVersion, options.changeType ?? "update", actor, changes, options.reason ?? null,
+      ));
+    }
+    return { updated: row, changes };
   });
-  const newLines = (await loadLines([id])).get(id) ?? [];
-  const changes = diffSnapshots(snapshot(existing, oldLines), snapshot(updated, newLines));
-  await addVersion(id, newVersion, options.changeType ?? "update", actor, changes, options.reason ?? null);
-  return { updated, changes };
 }
 
 /**
@@ -1456,7 +1494,10 @@ async function updateHistoricalRecord(
   const direction: Direction | null =
     type === "entry_decl" ? "in" : type === "release_act" ? "out" : (merged.direction ?? null);
   const newVersion = existing.version + 1;
-  const updated = await db.transaction(async (tx) => {
+  const projectEdit = await prepareProjectEdit(id, patch.additionalProjectNames, {
+    projectId: project?.id ?? null, projectName: catalogName(merged.projectName) ?? project?.name ?? null,
+  }, actor);
+  return db.transaction(async (tx) => {
     const [row] = await tx
       .update(recordsTable)
       .set({
@@ -1485,20 +1526,25 @@ async function updateHistoricalRecord(
       })
       .where(and(eq(recordsTable.id, id), eq(recordsTable.version, existing.version)))
       .returning();
-    if (!row) throw new HttpError(409, VERSION_CONFLICT);
+    if (!row) throw new HttpError(409, VERSION_CONFLICT, { versionConflict: true });
     if (row.status !== "cancelled" && (row.direction !== existing.direction || row.plateNumber !== existing.plateNumber))
       await checkLinkedDispatch(tx, id);
-    await reconcileEditedWarehouseRecord(tx, row, existing, actor);
+    await saveProjectEdit(tx, id, projectEdit);
+    await reconcileEditedWarehouseRecord(tx, row, existing, actor, projectEdit.extras);
     if (patch.lines) {
       await tx.delete(recordLinesTable).where(eq(recordLinesTable.recordId, id));
       if (lines.length) await tx.insert(recordLinesTable).values(lines.map((l) => ({ ...l, recordId: id })));
     }
-    return row;
+    const newLines = (await loadLines([id], tx)).get(id) ?? [];
+    const changes = diffSnapshots(snapshot(existing, oldLines), snapshot(row, newLines));
+    if (projectEdit.change) changes.push(projectEdit.change);
+    if (actor.role !== "super_admin") {
+      await tx.insert(recordVersionsTable).values(versionFields(
+        id, newVersion, options.changeType ?? "update", actor, changes, options.reason ?? null,
+      ));
+    }
+    return { updated: row, changes };
   });
-  const newLines = (await loadLines([id])).get(id) ?? [];
-  const changes = diffSnapshots(snapshot(existing, oldLines), snapshot(updated, newLines));
-  await addVersion(id, newVersion, options.changeType ?? "update", actor, changes, options.reason ?? null);
-  return { updated, changes };
 }
 
 /**
