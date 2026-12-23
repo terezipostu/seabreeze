@@ -80,9 +80,10 @@ export function SearchField({
 
 // Keep keystrokes inside the field, away from large directory tables. The
 // owner only receives an applied value and can remount the field to reset it.
-export function DirectorySearch({ onApply, ...props }: Omit<Props, "value" | "onChange" | "onCommit"> & {
+export function DirectorySearch({ onApply, initialSearch = "", ...props }: Omit<Props, "value" | "onChange" | "onCommit"> & {
   onApply: (text: string) => void;
+  initialSearch?: string;
 }) {
-  const { draft, change, flush } = useFilterDraft({ search: "" }, next => onApply(next.search));
+  const { draft, change, flush } = useFilterDraft({ search: initialSearch }, next => onApply(next.search));
   return <SearchField {...props} value={draft.search} onChange={search => change({ search })} onCommit={flush} />;
 }

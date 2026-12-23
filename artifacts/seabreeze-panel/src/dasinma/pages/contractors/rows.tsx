@@ -1,3 +1,4 @@
+import { useViewState } from "@/lib/view-memory";
 import { templateIndex } from "@/lib/registration-template-search";
 import { searchWriting } from "@/components/sb/writing-assist";
 import { useEffect, useMemo, useState } from "react";
@@ -21,14 +22,17 @@ export default function ContractorRows() {
 
 function FilteredRows({ initial }: { initial: URLSearchParams }) {
   const period = useReportPeriod(initial);
+  // A drill-down has its own explicit filters. Keep it independent from
+  // ordinary menu visits, even when both lead to the same list.
+  const remember = !initial.size;
   const selected = (key: string) => [...new Set(initial.getAll(key).filter(Boolean))].sort();
-  const [contractor, setContractor] = useState(() => selected("contractor"));
-  const [project, setProject] = useState(() => selected("project"));
-  const [category, setCategory] = useState(() => selected("category"));
-  const [fileId, setFileId] = useState(initial.get("fileId") ?? "");
-  const [plate, setPlate] = useState("");
-  const [q, setQ] = useState("");
-  const [debounced, setDebounced] = useState({ plate: "", q: "" });
+  const [contractor, setContractor] = useViewState("contractor", () => selected("contractor"), remember);
+  const [project, setProject] = useViewState("project", () => selected("project"), remember);
+  const [category, setCategory] = useViewState("category", () => selected("category"), remember);
+  const [fileId, setFileId] = useViewState("fileId", initial.get("fileId") ?? "", remember);
+  const [plate, setPlate] = useViewState("plate", "", remember);
+  const [q, setQ] = useViewState("q", "", remember);
+  const [debounced, setDebounced] = useState(() => ({ plate: plate.trim(), q: q.trim() }));
   const filters = useContractorFilters();
 
   useEffect(() => {

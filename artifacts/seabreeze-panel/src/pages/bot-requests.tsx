@@ -54,7 +54,8 @@ export default function BotRequests() {
   const canCargo = can("cargo.view");
   const search = useSearch();
   // A record card of Tərəzi links here with `?cargo=ID`: the cargo list opens with that card.
-  const [type, setType] = useViewState<TypeKey>("type", () => ((new URLSearchParams(search).get("cargo") && canCargo) || !canRequests ? "cargo" : "entry"));
+  const linkedCargo = canCargo && !!new URLSearchParams(search).get("cargo");
+  const [type, setType] = useViewState<TypeKey>("type", linkedCargo || !canRequests ? "cargo" : "entry", !linkedCargo);
   const [status, setStatus] = useViewState<Status>("status", "pending");
   const { page, setPage, filter, applyFilter } = usePagedFilter<DateFilter>({ search: "", dateFrom: "", dateTo: "" });
   const params = { status, ...typeParams(type), ...filterParams(filter, filter.search, page) };

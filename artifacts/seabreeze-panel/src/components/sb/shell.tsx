@@ -1,3 +1,4 @@
+import { useDepartment } from "@/lib/department";
 import logo from "@/assets/seabreeze-logo-alpha.png";
 import { useBreakpoint } from "@/hooks/use-breakpoint";
 import { liveInterval } from "@/lib/live-updates";
@@ -82,6 +83,7 @@ export function Shell({ children }: { children: ReactNode }) {
   const { can, canAny, canOpenCorrections: canCorr, tracksTrips, session } = useAuth();
   const leadership = isLeadershipRole(session.user.role);
   const [location] = useLocation();
+  const { destination } = useDepartment();
   const desktop = useBreakpoint("lg");
   const [drawer, setDrawer] = useState(false);
 
@@ -136,7 +138,7 @@ export function Shell({ children }: { children: ReactNode }) {
     n.show && (
       <Link
         key={n.href}
-        href={n.href}
+        href={location === n.href ? n.href : destination(n.href)}
         data-testid={`link-nav-${n.href.replace(/\//g, "") || "home"}`}
         className={cn(
           "relative -mx-1 flex h-9 items-center gap-2.5 rounded-md px-3 text-[13px] transition-colors",
@@ -213,7 +215,7 @@ export function Shell({ children }: { children: ReactNode }) {
               <b data-testid="text-breadcrumb">{crumb}</b>
             </>}
           </div>
-          <MenuSearch items={[...main, ...admin].filter(n => n.show).map(n => ({ href: n.href, label: t(n.label) }))} />
+          <MenuSearch items={[...main, ...admin].filter(n => n.show).map(n => ({ href: location === n.href ? n.href : destination(n.href), label: t(n.label) }))} />
         </header>}
         <OfflineStrip trips={trips} />
         <NoticeStrip />

@@ -214,7 +214,7 @@ export default function Tv({ scope }: { scope: ReportScopeParameter }) {
   const qc = useQueryClient();
   const { online } = useOffline();
   const q = useGetTvBoard({ scope }, {
-    query: { queryKey: getGetTvBoardQueryKey({ scope }), refetchInterval: REFRESH_MS, refetchIntervalInBackground: true, retry: false },
+    query: { queryKey: getGetTvBoardQueryKey({ scope }), refetchInterval: REFRESH_MS, refetchIntervalInBackground: false, refetchOnWindowFocus: true, retry: false },
   });
 
   // A session that ended, or a right that was taken away: the account is asked about again, and the sign-in or the panel takes over.
@@ -258,8 +258,17 @@ export default function Tv({ scope }: { scope: ReportScopeParameter }) {
   const [turn, setTurn] = useState(0);
   useEffect(() => {
     if (count < 2) return;
-    const id = window.setInterval(() => setTurn((n) => n + 1), PAGE_MS);
-    return () => window.clearInterval(id);
+    let timer: number | undefined;
+    const visibility = () => {
+      window.clearInterval(timer);
+      if (!document.hidden) timer = window.setInterval(() => setTurn(n => n + 1), PAGE_MS);
+    };
+    visibility();
+    document.addEventListener("visibilitychange", visibility);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", visibility);
+    };
   }, [count]);
 
   useEffect(() => {

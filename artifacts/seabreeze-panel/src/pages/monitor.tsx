@@ -153,6 +153,39 @@ export default function Monitor() {
           ))}
         </div>
       )}
+      <BrowserDelivery />
     </Page>
+  );
+}
+
+// Resource Timing is local to the current document and has a finite buffer.
+// Only count measurable, same-origin static files. Do not send URLs or infer
+// a cache hit from a service worker response.
+function BrowserDelivery() {
+  if (typeof performance.getEntriesByType !== "function") return null;
+  let compressed = 0, network = 0, cached = 0, seen = 0;
+  const base = new URL(import.meta.env.BASE_URL + "assets/", location.origin).href;
+  for (const row of performance.getEntriesByType("resource") as PerformanceResourceTiming[]) {
+    if (!row.name.startsWith(base) || !/\.(?:css|js)$/.test(row.name) ||
+        !row.decodedBodySize || !row.encodedBodySize || row.workerStart > 0) continue;
+    seen++;
+    if (row.transferSize === 0) cached++;
+    else if (row.transferSize > 0) {
+      network++;
+      if (row.encodedBodySize < row.decodedBodySize) compressed++;
+    }
+  }
+  return (
+    <section className="sb-card mt-4 p-5 text-sm text-slate-700" data-testid="browser-delivery">
+      <h2 className="mb-2 font-semibold text-slate-900">{bi("Bu brauzerdə yüklənmə", "Загрузка в этом браузере")}</h2>
+      <div className="flex flex-wrap gap-x-6 gap-y-1 tabular-nums">
+        <span>{bi("Şəbəkədən sıxılmış JS və CSS", "Сжатые JS и CSS из сети")} · <b>{network ? compressed + " / " + network : "—"}</b></span>
+        <span>{bi("Brauzer keşindən", "Из кеша браузера")} · <b>{seen ? cached + " / " + seen : "—"}</b></span>
+      </div>
+      <p className="mt-2 text-xs text-slate-500">{bi(
+        "Yalnız bu səhifədə ölçülə bilən fayllar sayılır. Oflayn xidmətin cavabları daxil deyil.",
+        "Учтены только измеримые файлы этой страницы. Ответы офлайн-службы исключены.",
+      )}</p>
+    </section>
   );
 }

@@ -1,3 +1,4 @@
+import { useViewState } from "@/lib/view-memory";
 import { WindowedRows } from "@/components/sb/windowed-body";
 import { DateTimeField } from "@/components/sb/date-time-field";
 import { Fragment, useState } from "react";
@@ -27,13 +28,13 @@ export default function Journal() {
   const qc = useQueryClient();
   const { toast } = useToast();
   const manage = can("journal.manage");
-  const [actor, setActor] = useState("");
-  const [action, setAction] = useState("");
-  const [entity, setEntity] = useState("");
-  const [record, setRecord] = useState("");
-  const [from, setFrom] = useState("");
-  const [to, setTo] = useState("");
-  const [page, setPage] = useState(1);
+  const [actor, setActor] = useViewState("actor", "");
+  const [action, setAction] = useViewState("action", "");
+  const [entity, setEntity] = useViewState("entity", "");
+  const [record, setRecord] = useViewState("record", "");
+  const [from, setFrom] = useViewState("from", "");
+  const [to, setTo] = useViewState("to", "");
+  const [page, setPage] = useViewState("page", 1);
   const [open, setOpen] = useState<number | null>(null);
   const [purge, setPurge] = useState(false);
 

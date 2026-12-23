@@ -15,12 +15,15 @@ export function operatorIndexes(lists?: TemplateLists) {
 }
 
 export const registrationTemplatesKey = ["/api/registration-templates"] as const;
+export const templateRead = {
+  queryKey: registrationTemplatesKey,
+  queryFn: ({ signal }: { signal: AbortSignal }) => customFetch<TemplateLists>(registrationTemplatesKey[0], { signal, responseType: "json", cache: "no-store" }),
+  staleTime: 15_000,
+};
 export function useRegistrationTemplates(enabled: boolean) {
   return useQuery({
-    queryKey: registrationTemplatesKey,
-    queryFn: ({ signal }) => customFetch<TemplateLists>(registrationTemplatesKey[0], { signal, responseType: "json", cache: "no-store" }),
+    ...templateRead,
     enabled,
-    staleTime: 15_000,
     refetchOnReconnect: "always",
     refetchOnWindowFocus: true,
     refetchInterval: liveInterval(30_000),

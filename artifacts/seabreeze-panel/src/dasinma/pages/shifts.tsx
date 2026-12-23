@@ -1,9 +1,10 @@
+import { visibleClock } from "@/lib/visible-clock";
 import { dateParams, type SelectedRange } from "../period-selection";
 import { isLive, liveFreshness } from "@/lib/live-updates";
 import { keepPreviousData, queryOptions, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useReadIntent } from "@/lib/use-read-intent";
 import { useViewState } from "@/lib/view-memory";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 
 import { useAuth } from "@/lib/auth";
 import { getListHaulingShiftsQueryKey, getListHaulingShiftsQueryOptions, useListHaulingShifts, type HaulingShiftStatus } from "@workspace/api-client-react";
@@ -148,10 +149,7 @@ function LeadershipShifts() {
   // Update elapsed time even when the server returns unchanged cached rows.
   // Never replace the actual opening timestamp with a scheduled shift time.
   const [now, setNow] = useState(() => new Date());
-  useEffect(() => {
-    const timer = window.setInterval(() => setNow(new Date()), 5_000);
-    return () => window.clearInterval(timer);
-  }, []);
+  useEffect(() => visibleClock(() => setNow(new Date()), 5_000), []);
   const [pointKeys, setPointKeys] = useViewState<string[]>("pointKeys", []);
   const [pointStatus, setPointStatus] = useViewState<HaulingShiftStatus[]>("pointStatus", []);
   const [detail, setDetail] = useState<PointShiftDetailSelection | null>(null);
@@ -183,9 +181,9 @@ function LeadershipShifts() {
     </button>
   );
   const openPoints = choices.filter(p => p.open !== null);
-  const selected = points.filter(p =>
+  const selected = useMemo(() => points.filter(p =>
     (!pointKeys.length || pointKeys.includes(p.key)) && (!pointStatus.length || pointStatus.includes(p.open === null ? "closed" : "open")),
-  );
+  ), [points, pointKeys, pointStatus]);
   const untimed = sumActivity(selected, "untimed");
   const outside = sumActivity(selected, "outside");
   const openHead = [

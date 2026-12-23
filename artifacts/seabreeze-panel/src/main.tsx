@@ -9,7 +9,7 @@ import { registerServiceWorker } from '@/lib/offline/sw-register';
 import { queryClient } from '@/lib/query-client';
 import { getLang, prepareLanguage } from '@/i18n';
 
-import '@fontsource-variable/inter';
+import './panel-fonts.css';
 import './index.css';
 
 // Every request says which language the screen is in: the server words its errors and names in it.

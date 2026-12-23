@@ -4,7 +4,6 @@ import type { ReactNode, ComponentPropsWithRef } from "react";
 import { Link } from "wouter";
 import { AlertTriangle, ChevronLeft, ChevronRight, Inbox, RotateCw } from "lucide-react";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
-import { Skeleton } from "@/components/ui/skeleton";
 import { t } from "@/i18n";
 import { cn } from "@/lib/utils";
 
@@ -32,7 +31,7 @@ export function btnClass(variant: BtnProps["variant"] = "default", className = "
           ? "border-transparent bg-transparent text-[#30465f] hover:bg-[#eaf2fc]"
           : "border-[#d7e1ed] bg-[#fcfdff] text-[#30465f] hover:bg-[#eaf2fc]";
   return cn(
-    "inline-flex h-8 shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-md border px-3 text-[12.5px] font-semibold transition-colors active:translate-y-px disabled:cursor-not-allowed disabled:opacity-50",
+    "sb-command inline-flex h-8 shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-md border px-3 text-[12.5px] font-semibold transition-colors active:translate-y-px disabled:cursor-not-allowed disabled:opacity-50",
     v,
     className,
   );
@@ -167,16 +166,7 @@ export function ErrorState({ onRetry, text }: { onRetry?: () => void; text?: str
   );
 }
 
-export function SkeletonRows({ rows = 6, className = "" }: { rows?: number; className?: string }) {
-  return (
-    <div className={cn("space-y-2 p-4", className)} data-testid="state-loading">
-      {Array.from({ length: rows }, (_, i) => (
-        <Skeleton key={i} className="h-7 w-full bg-[#e8eef6]" style={{ opacity: 1 - i * 0.1 }} />
-      ))}
-    </div>
-  );
-}
-
+export { SkeletonRows } from "./motion-skeleton";
 export { SkeletonBlock } from "@/components/ui/skeleton";
 
 /** `summary` replaces the left-hand line where the rows are not records (a report counts rows). */

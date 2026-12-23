@@ -1,3 +1,4 @@
+import { barTransform } from "@/lib/chart-motion";
 import { useMemo } from "react";
 import { Link } from "wouter";
 import { addDays, differenceInCalendarDays, isSameMonth } from "date-fns";
@@ -101,8 +102,13 @@ export default function TransportDashboard() {
 
           <Section title={t("tr.dash.fleetStatus")} extra={<span className="rounded bg-[#e4effe] px-2 py-0.5 text-[12.5px] font-bold text-[#1e6fd9]">{total}</span>} testId="section-fleet">
             <div className="px-4 pb-3">
-              <div className="flex h-2.5 overflow-hidden rounded bg-[#edf2f8]">
-                {m.byStatus.map((s) => s.count > 0 && <span key={s.status} style={{ width: `${(s.count / Math.max(1, total)) * 100}%`, background: STATUS_COLOR[s.status] }} />)}
+              <div className="relative h-2.5 overflow-hidden rounded bg-[#edf2f8]">
+                {m.byStatus.map((s, i) => (
+                  <span key={s.status} className="sb-chart-bar absolute inset-0" style={{
+                    transform: barTransform(s.count, total, m.byStatus.slice(0, i).reduce((sum, item) => sum + item.count, 0)),
+                    background: STATUS_COLOR[s.status],
+                  }} />
+                ))}
               </div>
               <div className="mt-3 space-y-2">
                 {m.byStatus.map((s) => (
@@ -154,9 +160,9 @@ export default function TransportDashboard() {
                       <span className="truncate">{x.project.name}</span>
                       <b className="shrink-0">{fmtNum(x.normal + x.overtime)} <span className="font-normal text-[#b08126]">· +{fmtNum(x.overtime)}</span></b>
                     </div>
-                    <div className="flex h-[5px] overflow-hidden rounded bg-[#edf2f8]">
-                      <div className="h-full bg-[#1e6fd9]" style={{ width: `${(x.normal / maxProject) * 100}%`, opacity: 1 - i * 0.14 }} />
-                      <div className="h-full bg-[#e3b45a]" style={{ width: `${(x.overtime / maxProject) * 100}%` }} />
+                    <div className="relative h-[5px] overflow-hidden rounded bg-[#edf2f8]">
+                      <div className="sb-chart-bar absolute inset-0 bg-[#1e6fd9]" style={{ transform: barTransform(x.normal, maxProject), opacity: 1 - i * 0.14 }} />
+                      <div className="sb-chart-bar absolute inset-0 bg-[#e3b45a]" style={{ transform: barTransform(x.overtime, maxProject, x.normal) }} />
                     </div>
                   </div>
                 ))}

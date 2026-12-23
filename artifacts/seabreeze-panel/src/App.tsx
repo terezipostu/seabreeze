@@ -1,3 +1,4 @@
+import { useMotionPolicy } from '@/lib/motion-policy';
 import { lazy, Suspense } from 'react';
 import { QueryClientProvider } from '@tanstack/react-query';
 import { Route, Switch, Router as WouterRouter } from 'wouter';
@@ -15,6 +16,7 @@ const Contractors = lazy(() => import('@/pages/contractors'));
 const BotForm = lazy(() => import('@/pages/bot-form'));
 
 function App() {
+  useMotionPolicy();
   /*
    * A change of language re-creates everything below: no text of the previous
    * language stays on screen, and the address, the session and the chosen

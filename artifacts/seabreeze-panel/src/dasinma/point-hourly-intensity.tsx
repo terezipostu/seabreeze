@@ -27,7 +27,7 @@ export function PointHourlyIntensity({ intensity }: { intensity: ReturnType<type
                 return (
                   <div key={hour} className="sb-hourly-shift-hour" data-peak={hour === peak} title={description} aria-label={description} data-testid={`hourly-intensity-hour-${hour}`}>
                     <span className="sb-hourly-shift-hour-time">{hourLabel(hour)}</span>
-                    <span className="sb-hourly-shift-track" aria-hidden="true"><span className="sb-hourly-shift-bar" style={{ width: `${max > 0 ? 100 * trips / max : 0}%` }} /></span>
+                    <span className="sb-hourly-shift-track" aria-hidden="true"><span className="sb-chart-bar sb-hourly-shift-bar" style={{ transform: `scaleX(${max > 0 ? trips / max : 0})` }} /></span>
                     <b className="sb-hourly-shift-hour-value">{fmtNum(trips)}</b>
                   </div>
                 );

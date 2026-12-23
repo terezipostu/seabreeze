@@ -384,13 +384,13 @@ textarea.sb-input { height: auto; padding: 7px 9px; }
 .sb-table tbody tr { border-top: 1px solid #e7edf4; }
 .sb-table tbody tr.sb-click { cursor: pointer; }
 .sb-table tbody tr.sb-click:hover { background: #edf4fe; }
-.sb-enter { animation: sb-in 145ms cubic-bezier(.2,.75,.25,1); }
+.sb-enter { animation: sb-in 165ms cubic-bezier(.2,.75,.25,1); }
 @keyframes sb-in { from { opacity: .88; } to { opacity: 1; } }
 /* Keep buttons, input targets and sticky rows fixed during the page entrance. */
-.sb-enter h1[data-testid="text-page-title"] { animation: sb-heading-in 150ms cubic-bezier(.2,.75,.25,1); }
+.sb-enter h1[data-testid="text-page-title"] { animation: sb-heading-in 165ms cubic-bezier(.2,.75,.25,1); }
 @keyframes sb-heading-in { from { transform: translateX(-3px); } to { transform: none; } }
 .sb-shell-content > header { backdrop-filter: none; background: #fcfdff; }
-aside.sb-enter { animation-name: sb-drawer-in; }
+aside.sb-enter { animation-name: sb-drawer-in; animation-duration: 145ms; }
 @keyframes sb-drawer-in { from { opacity: .8; transform: translateX(-14px); } to { opacity: 1; transform: none; } }
 .sb-kbd { border: 1px solid #d0dce9; background: #fcfdff; border-radius: 4px; padding: 1px 4px; font-size: 10px; }
 /* Sidebar links: on a wide screen only they scroll, so the logo, the profile block and «Şöbələr» stay in view. */

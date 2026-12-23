@@ -1,3 +1,4 @@
+import { barTransform } from "@/lib/chart-motion";
 import { useViewState } from "@/lib/view-memory";
 import { useMemo } from "react";
 import { format, startOfMonth, subMonths } from "date-fns";
@@ -62,9 +63,9 @@ export default function ReportsPage() {
                   <td className={cn("px-3 py-2 text-right", x.overtime > 0 && "font-bold text-[#b08126]")}>{hrs(x.overtime)}</td>
                   <td className="px-3 py-2 text-right font-bold text-[#1e6fd9]">{azn(x.cost)}</td>
                   <td className="w-[180px] px-3 py-2">
-                    <div className="flex h-[6px] overflow-hidden rounded bg-[#edf2f8]">
-                      <div className="h-full bg-[#1e6fd9]" style={{ width: `${(x.normal / maxP) * 100}%` }} />
-                      <div className="h-full bg-[#e3b45a]" style={{ width: `${(x.overtime / maxP) * 100}%` }} />
+                    <div className="relative h-[6px] overflow-hidden rounded bg-[#edf2f8]">
+                      <div className="sb-chart-bar absolute inset-0 bg-[#1e6fd9]" style={{ transform: barTransform(x.normal, maxP) }} />
+                      <div className="sb-chart-bar absolute inset-0 bg-[#e3b45a]" style={{ transform: barTransform(x.overtime, maxP, x.normal) }} />
                     </div>
                   </td>
                 </tr>

@@ -55,7 +55,7 @@ function DayBars({ days, unit }: { days: { date: string; trips: number; quantity
       <div className="flex h-[140px] items-end gap-[2px]" data-testid="chart-by-day">
         {days.map((d) => (
           <div key={d.date} className="group relative flex h-full min-w-0 flex-1 flex-col justify-end" title={`${fmtD(d.date)} · ${fmtNum(d.trips)} · ${qty(d.quantity)} ${unit}`}>
-            <div className={cn("w-full rounded-t bg-[#1e6fd9] transition-colors group-hover:bg-[#185fbd]", d.quantity === 0 && "bg-[#e6edf6]")} style={{ height: `${Math.max(2, (d.quantity / max) * 100)}%` }} />
+            <div className={cn("sb-chart-bar sb-chart-bar-vertical w-full rounded-t bg-[#1e6fd9] group-hover:bg-[#185fbd]", d.quantity === 0 && "bg-[#e6edf6]")} style={{ transform: `scaleY(${Math.max(0.02, d.quantity / max)})` }} />
           </div>
         ))}
       </div>

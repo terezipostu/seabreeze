@@ -1,3 +1,4 @@
+import { useDepartment } from "@/lib/department";
 import { Dwell } from "@/components/sb/dwell";
 import { useOpenedRecord } from "@/lib/open-record";
 import { useCompanyNames } from "@/lib/writing/scale-companies";
@@ -40,6 +41,7 @@ export default function RecordDetailPage() {
   const { can, canAny, canOpenCorrections, session } = useAuth();
   const L = useLabels();
   const [, go] = useLocation();
+  const { destination } = useDepartment();
   const qc = useQueryClient();
   const { toast } = useToast();
 
@@ -71,7 +73,7 @@ export default function RecordDetailPage() {
     const nf = apiStatus(q.error) === 404;
     return (
       <Page title={t("detail.title", { id })}>
-        <div className="sb-card">{nf ? <EmptyState title={t("detail.notFound")} action={<LinkBtn href="/records">{t("nav.records")}</LinkBtn>} /> : <ErrorState onRetry={() => q.refetch()} />}</div>
+        <div className="sb-card">{nf ? <EmptyState title={t("detail.notFound")} action={<LinkBtn href={destination("/records")}>{t("nav.records")}</LinkBtn>} /> : <ErrorState onRetry={() => q.refetch()} />}</div>
       </Page>
     );
   }
@@ -97,7 +99,7 @@ export default function RecordDetailPage() {
       title={<span className="flex flex-wrap items-center gap-3">{t("detail.title", { id: displayNo })}<span className="text-[20.5px] font-semibold tracking-[.3px] text-[#30465f]">{r.plateNumber}</span></span>}
       sub={
         <span className="flex flex-wrap items-center gap-2">
-          <Link href="/records" className="inline-flex items-center gap-1 text-[#647b96]" data-testid="link-back-records"><ArrowLeft size={12} />{t("nav.records")}</Link>
+          <Link href={destination("/records")} className="inline-flex items-center gap-1 text-[#647b96]" data-testid="link-back-records"><ArrowLeft size={12} />{t("nav.records")}</Link>
           <span className="text-[#b1bfcd]">/</span>{L.op(r.operationType)} · {t("rec.version", { v: r.version })}
         </span>
       }
@@ -358,7 +360,7 @@ export default function RecordDetailPage() {
 function Readings({ record: r, onDone }: { record: RecordDetail; onDone: () => void }) {
   const { can } = useAuth();
   const { toast } = useToast();
-  const m = useSelectFinalWeights();
+  const m = useSelectFinalWeights({ request: { priority: "high" } });
   const chosenAt = useRef(r.version);
   const [pick, setPick] = useState<ScaleReading | null>(null);
   const [err, setErr] = useState<string | null>(null);

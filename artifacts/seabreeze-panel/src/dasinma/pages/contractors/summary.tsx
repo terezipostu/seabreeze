@@ -1,3 +1,4 @@
+import { useViewState } from "@/lib/view-memory";
 import { useMemo, useState } from "react";
 import { Link } from "wouter";
 import { ArrowRight, Boxes, Container, FileSpreadsheet, Truck } from "lucide-react";
@@ -48,9 +49,9 @@ function ResetBar({ resetAt }: { resetAt: string | null | undefined }) {
 export default function ContractorSummary() {
   const { can } = useAuth();
   const period = useReportPeriod();
-  const [contractor, setContractor] = useState<string[]>([]);
-  const [project, setProject] = useState<string[]>([]);
-  const [category, setCategory] = useState<string[]>([]);
+  const [contractor, setContractor] = useViewState<string[]>("contractor", []);
+  const [project, setProject] = useViewState<string[]>("project", []);
+  const [category, setCategory] = useViewState<string[]>("category", []);
   const filters = useContractorFilters();
 
   const params = { dateFrom: period.range.from, dateTo: period.range.to, dateRanges: period.range.dateRanges, contractor: contractor.length ? contractor : undefined, project: project.length ? project : undefined, category: category.length ? category : undefined };

@@ -1,3 +1,4 @@
+import { useViewState } from "@/lib/view-memory";
 import { useState, type FormEvent } from "react";
 import {
   CalendarClock,
@@ -305,7 +306,7 @@ function Accounts() {
   );
 }
 function Schedule() {
-  const [day, setDay] = useState(() => bakuDay(1));
+  const [day, setDay] = useViewState("day", () => bakuDay(1));
   const list = useRead<List<Booking>>(day ? "/staff/bookings?day=" + day : "");
   return (
     <Section

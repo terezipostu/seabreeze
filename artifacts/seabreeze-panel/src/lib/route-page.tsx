@@ -1,6 +1,6 @@
+import { canPrepareRead } from "./entry-hint";
 import { useEffect, useState, type ComponentType } from "react";
-import { SkeletonBlock } from "@/components/ui/skeleton";
-import { t } from "@/i18n";
+import { RouteSkeleton } from "@/components/sb/motion-skeleton";
 import { routeResource, routeModulePath } from "./route-resource";
 
 const routes = new Map<string, () => Promise<unknown> | undefined>();
@@ -32,12 +32,7 @@ export function routePage(load: () => Promise<{ default: ComponentType }>, path?
       return <Page />;
     }
     if (Loading) return <Loading />;
-    return (
-      <div className="sb-route-loading space-y-3" data-testid="page-loading" role="status" aria-label={t("app.loading")}>
-        <SkeletonBlock className="h-10 w-[min(260px,100%)]" />
-        <SkeletonBlock className="h-[320px]" />
-      </div>
-    );
+    return <RouteSkeleton path={path} />;
   }
   return Object.assign(RoutePage, { preload: () => resource.load().catch(() => undefined) });
 }
@@ -49,7 +44,7 @@ export function preloadRoute(path: string) {
 
 /** Warm only a link the user is about to follow. Avoid sweeping across
  * the whole sidebar when the pointer is just travelling past it. */
-export function useRouteIntent() {
+export function useRouteIntent(prepare?: (path: string, hasSearch: boolean) => void) {
   useEffect(() => {
     const base = import.meta.env.BASE_URL.replace(/\/$/, "");
     let timer: number | undefined;
@@ -62,20 +57,24 @@ export function useRouteIntent() {
       if (pending && !(e.relatedTarget instanceof Node && pending.contains(e.relatedTarget))) cancel();
     }
     function intent(event: Event) {
-      if (!(event.target instanceof Element)) return;
+      if (!(event.target instanceof Element) || !canPrepareRead()) return;
       const item = event.target.closest<HTMLElement>("a[href], [data-panel-route]");
       if (!item || item.hasAttribute("download") || item.getAttribute("target")==="_blank") return;
-      if (event.type === "pointerover" && (item === pending ||
-          (navigator as Navigator & {connection?: {saveData?: boolean}}).connection?.saveData)) return;
+      if (event.type === "pointerover" && item === pending) return;
       const href = item.getAttribute("href");
       const path = item.dataset.panelRoute ?? (href?.startsWith(base + "/") ? href.slice(base.length).split(/[?#]/)[0] : undefined);
       if (!path || !routeModulePath(path, routes)) return;
       cancel();
+      const warm = () => {
+        pending = undefined;
+        if (!item.isConnected || !canPrepareRead()) return;
+        void preloadRoute(path);
+        prepare?.(path, !!href?.includes("?"));
+      };
       if (event.type === "pointerover") {
         pending = item;
-        timer = window.setTimeout(() => {pending=undefined; preloadRoute(path);}, 45);
-      }
-      else preloadRoute(path);
+        timer = window.setTimeout(warm, 90);
+      } else warm();
     }
     document.addEventListener("pointerover", intent);
     document.addEventListener("pointerout", leave);
@@ -88,5 +87,5 @@ export function useRouteIntent() {
       document.removeEventListener("pointerdown", intent);
       document.removeEventListener("focusin", intent);
     };
-  }, []);
+  }, [prepare]);
 }

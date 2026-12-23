@@ -41,10 +41,10 @@ input[data-sb-picker][aria-expanded="true"]::-webkit-calendar-picker-indicator {
 }
 .sb-choice-panel[data-side="top"] { --sb-lift: 5px; }
 .sb-choice-panel[data-state="open"], .sb-choice-inline, .sb-filter-row {
-  animation: sb-choice-show 165ms cubic-bezier(.16,.78,.26,1);
+  animation: sb-choice-show 145ms cubic-bezier(.16,.78,.26,1);
 }
 .sb-choice-panel[data-state="closed"] {
-  animation: sb-choice-hide 100ms ease-in forwards;
+  animation: sb-choice-hide 120ms ease-in forwards;
   pointer-events: none;
 }
 .sb-filter-row { transform-origin: top center; }
@@ -112,7 +112,7 @@ input[data-sb-picker][aria-expanded="true"]::-webkit-calendar-picker-indicator {
     opacity: 0;
     transform: translateY(-4px);
     transform-origin: top center;
-    transition: opacity 100ms, transform 100ms, display 100ms allow-discrete, overlay 100ms allow-discrete;
+    transition: opacity 120ms, transform 120ms, display 120ms allow-discrete, overlay 120ms allow-discrete;
   }
   :is(select.sb-input, select.sb-choice-native, .sb-date-panel .rdp-dropdown):open::picker(select) {
     opacity: 1;
@@ -153,6 +153,8 @@ input[data-sb-picker][aria-expanded="true"]::-webkit-calendar-picker-indicator {
   @media (pointer:coarse) {
     :is(select.sb-input, select.sb-choice-native, .sb-date-panel .rdp-dropdown) option { min-height: 40px; }
   }
+  :root[data-sb-motion="lite"] :is(select.sb-input, select.sb-choice-native, .sb-date-panel .rdp-dropdown)::picker(select),
+  :root[data-sb-motion="lite"] :is(select.sb-input, select.sb-choice-native, .sb-date-panel .rdp-dropdown)::picker-icon { transition:none !important; }
   @media (prefers-reduced-motion: reduce), print {
     :is(select.sb-input, select.sb-choice-native, .sb-date-panel .rdp-dropdown)::picker(select),
     :is(select.sb-input, select.sb-choice-native, .sb-date-panel .rdp-dropdown)::picker-icon { transition:none !important; }
@@ -175,7 +177,7 @@ input[data-sb-picker][aria-expanded="true"]::-webkit-calendar-picker-indicator {
   border-radius:2px;
   background:linear-gradient(90deg, transparent, #2983f4, transparent);
   transform:scaleX(0);
-  transition:transform 170ms cubic-bezier(.2,.75,.25,1);
+  transition:transform 110ms cubic-bezier(.2,.75,.25,1);
 }
 [role="tablist"] > button[aria-pressed]::after { background:linear-gradient(90deg, transparent, #ffffffc9, transparent); }
 :is([role="tablist"], [role="group"]:not([data-testid="language-picker"])) > button[aria-pressed="true"]::after,
@@ -190,6 +192,6 @@ input[data-sb-picker][aria-expanded="true"]::-webkit-calendar-picker-indicator {
   height:2px;
   background:#1e6fd9;
   transform:scaleX(0);
-  transition:transform 165ms cubic-bezier(.2,.75,.25,1);
+  transition:transform 110ms cubic-bezier(.2,.75,.25,1);
 }
 .sb-filter-tabs > button[aria-pressed="true"]::after { transform:scaleX(1); }

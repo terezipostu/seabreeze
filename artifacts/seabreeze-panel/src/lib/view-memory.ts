@@ -1,10 +1,13 @@
 import { createContext, useContext, useLayoutEffect, useState } from "react";
 
+export { listAddress } from "./list-history";
+
 // One map per authenticated React tree. No browser storage, record bodies,
 // modal state or unsaved forms. Only opted-in read filters are remembered.
 export const ViewMemory = createContext<Map<string, unknown> | null>(null);
-export function useViewState<T>(field: string, initial: T | (() => T)) {
-  const memory = useContext(ViewMemory);
+export function useViewState<T>(field: string, initial: T | (() => T), remember = true) {
+  const store = useContext(ViewMemory);
+  const memory = remember ? store : null;
   const [key] = useState(() => (typeof location === "undefined" ? "" : location.pathname) + ":" + field);
   const [value, setValue] = useState<T>(() => {
     if (memory?.has(key)) return memory.get(key) as T;
@@ -16,21 +19,6 @@ export function useViewState<T>(field: string, initial: T | (() => T)) {
     if (memory.size > 128) memory.delete(memory.keys().next().value!);
   }, [key, value, memory]);
   return [value, setValue] as const;
-}
-
-const screens = {
-  scale: /^\/(records|reports|daily|on-site|requests|archive-documents|vehicles|journal|corrections|catalogs)?$/,
-  hauling: /^\/dasinma(\/(cekler|novbeler|hesabatlar(\/detalli)?|gundelik-icmal|podratci(\/setirler)?))?$/,
-  warehouse: /^\/anbar(\/muracietler)?$/,
-  transport: /^\/neqliyyat(\/(texnika|sifarisler|saatlar|hesabatlar))?$/,
-};
-
-export function listAddress(dept: keyof typeof screens, path: string, search: string) {
-  if (!screens[dept].test(path)) return;
-  const params = new URLSearchParams(search);
-  for (const k of ["cargo", "open", "detail", "token"]) params.delete(k);
-  const query = params.toString();
-  return query ? path + "?" + query : path;
 }
 
 // Lazy code and data can arrive after navigation. Stop as soon as the offset

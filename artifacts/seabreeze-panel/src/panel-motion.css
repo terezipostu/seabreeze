@@ -83,7 +83,7 @@ input:is([role="combobox"],[list],.sb-search-lookup):not(.sb-search-input,:disab
   border: 0;
   border-radius: 50%;
   cursor: pointer;
-  animation: sb-search-clear-in 130ms ease-out;
+  animation: sb-search-clear-in 100ms ease-out;
 }
 .sb-search-clear:hover, .sb-search-clear:focus-visible { color: #145faa; background: #e4f0ff; }
 @keyframes sb-search-clear-in { from { opacity: 0; transform: scale(.9); } to { opacity: 1; transform: none; } }
@@ -169,15 +169,27 @@ header:has(> .sb-menu-search) > :first-child > b { white-space:nowrap; text-over
   from { opacity:.65; transform:translateY(6px); }
   to { opacity:1; transform:none; }
 }
-.sb-route-loading { animation: sb-loading-in 125ms ease-out; }
-@keyframes sb-loading-in { from { opacity:.4; } to { opacity:1; } }
+/* Keep controls aligned when a short page gains a scrollbar. */
+@media screen {
+  html, .sb-nav-scroll { scrollbar-gutter:stable; }
+}
+.sb-command, button.transition-colors, button[role="tab"] {
+  transition-property:background-color,border-color,color,opacity,translate;
+  transition-duration:100ms;
+}
+:is([role="menu"],[role="listbox"],[role="dialog"])[data-state]:not(.sb-choice-panel) {
+  animation-duration:145ms;
+}
+/* Pulse only one layer per group. The delayed start avoids a flash on a warm route. */
+.sb-skeleton { animation:sb-wait 1.2s 140ms ease-in-out infinite alternate; }
+@keyframes sb-wait { from { opacity:1; } to { opacity:.58; } }
 @media(max-width:640px) {
   .sb-login-orbs i:first-child { top:9%; }
   .sb-login-orbs i:last-child { left:71%; bottom:6%; }
   .sb-login-stage .sb-input { font-size:16px !important; }
 }
 .sb-login-button-slot { height:44px; display:flex; justify-content:center; }
-.sb-login-button { width:100%; height:44px; border-radius:11px; display:flex; align-items:center; justify-content:center; gap:8px; font-size:15px; font-weight:650; color:#fff; background:linear-gradient(120deg,#236ed0,#164d99); box-shadow:0 5px 13px #1e6fd933; transition:transform 140ms ease-out,opacity 140ms ease-out; }
+.sb-login-button { width:100%; height:44px; border-radius:11px; display:flex; align-items:center; justify-content:center; gap:8px; font-size:15px; font-weight:650; color:#fff; background:linear-gradient(120deg,#236ed0,#164d99); box-shadow:0 5px 13px #1e6fd933; transition:transform 100ms ease-out,opacity 100ms ease-out; }
 .sb-login-button:enabled:hover { background:#185fbd; }
 .sb-login-button:enabled:active { transform:scale(.98); }
 .sb-login-button:disabled:not([data-pending="true"]) { opacity:.55; }
@@ -192,15 +204,30 @@ header:has(> .sb-menu-search) > :first-child > b { white-space:nowrap; text-over
 .sb-dashboard-metric:hover { background:#f5f9ff; }
 .sb-metric-row { flex-wrap:wrap; row-gap:4px; }
 .sb-metric-digits { display:inline; font-variant-numeric:tabular-nums; overflow-wrap:anywhere; white-space:normal; }
-.sb-metric-digit { display:inline-block; animation:max-width:100%; animation:sb-metric-in 160ms cubic-bezier(.2,.8,.2,1); }
+.sb-metric-digit { display:inline-block; max-width:100%; animation:sb-metric-in 160ms cubic-bezier(.2,.8,.2,1); }
 @keyframes sb-metric-in { from {opacity:.6;transform:translateY(3px);} to {opacity:1;transform:translateY(0);} }
 @container (max-width:190px) {
   .sb-metric-digits { font-size:clamp(18px,20cqi,1em); }
 }
-.sb-trend-bars button > span {
-  transform-origin:bottom; animation:sb-bar-in 180ms cubic-bezier(.2,.8,.2,1) backwards; animation-delay:inherit;
+/* Keep the track in layout. Only a change to the ratio starts a transition. */
+.sb-trend-bars button > span, .sb-chart-bar {
+  transform-origin:left center;
+  transition:transform 170ms cubic-bezier(.2,.8,.2,1);
 }
-@keyframes sb-bar-in { from { transform:scaleY(0); } to { transform:scaleY(1); } }
+.sb-trend-bars button > span, .sb-chart-bar-vertical { height:100%; transform-origin:bottom; }
+:root[data-sb-motion="lite"] :is(.sb-enter,.sb-enter h1,.sb-trend-bars button > span,.sb-chart-bar,
+  .sb-metric-digit,.sb-skeleton,.animate-pulse,.sb-menu-results,.sb-choice-panel,.sb-choice-inline,
+  .sb-filter-row,.sb-department-card,.sb-login-success,.sb-search-lens,.sb-search-clear,
+  [role="menu"],[role="listbox"],[role="dialog"],[data-radix-popper-content-wrapper] > *) {
+  animation:none !important;
+  transition:none !important;
+}
+:root[data-sb-motion="lite"] .sb-notice::before { animation:none !important; display:none; }
+:root[data-sb-motion="lite"] .sb-login-orbs { display:none; }
+:root[data-sb-motion="lite"] :is(.sb-input,.sb-choice-trigger,.sb-search-lookup) {
+  animation:none !important;
+  transition:none !important;
+}
 @media(prefers-reduced-motion:reduce),print {
   *, *::before, *::after { transition:none !important; animation:none !important; }
 }

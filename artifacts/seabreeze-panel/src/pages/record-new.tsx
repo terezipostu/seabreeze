@@ -17,7 +17,7 @@ import { z } from "zod";
 import { useQueryClient } from "@tanstack/react-query";
 import { ArrowLeft, Check, CheckCircle2, AlertTriangle, CloudOff, LayoutGrid, Plus, Printer, Scale, FileText, Trash2, LogOut as ExitIcon } from "lucide-react";
 import {
-  getCheckDuplicateDocumentQueryKey, getListBotRequestsQueryKey, getListCompaniesQueryKey,
+  getCheckDuplicateDocumentQueryKey,
   getListDriversQueryKey, getListOnSiteVehiclesQueryKey, getListProductsQueryKey, getListProjectsQueryKey,
   getLookupVehicleQueryKey, useCheckDuplicateDocument, useCreateRecord, useListDrivers, useListOnSiteVehicles, useListProducts,
   useListProjects, useLookupVehicle, type BotRequest, type Direction, type OperationType, type RecordInput, type TripRecord, type Unit,
@@ -33,7 +33,7 @@ import { Btn, EmptyState, ErrorState, Field, FormError, FormGroup, Page, Skeleto
 import { LiveIndicator, ScaleReadField, UnconfirmedNotice, lastReading, useScaleReady } from "@/components/sb/scale-read";
 import { MakeField } from "@/components/sb/make-field";
 import { RegistrationTemplateField } from "@/components/sb/registration-template-field";
-import { operatorIndexes, registrationTemplatesKey, useRegistrationTemplates } from "@/lib/registration-templates";
+import { operatorIndexes, useRegistrationTemplates } from "@/lib/registration-templates";
 import { scaleProjectIndex, templateIndex } from "@/lib/registration-template-search";
 import { type TakenReading } from "@/lib/scale";
 import { applyNameCapitals } from "@/lib/person-name";
@@ -42,8 +42,7 @@ import { mergeOnSite, normalizePlate } from "@/lib/offline/local-trip";
 import { offline } from "@/lib/offline/runtime";
 import { prepareRecord } from "@/lib/open-record";
 import { preloadRoute } from "@/lib/route-page";
-import { refreshNavigation } from "@/lib/scale-navigation";
-import { refreshScale } from "@/lib/live-updates";
+import { refreshCreatedRecord } from "@/lib/live-updates";
 import { validAmount } from "@/lib/record-lines";
 import { positiveInt } from "@/lib/url-state";
 import { dispatchProblem, type DispatchChoice } from "@/lib/record-dispatch";
@@ -289,7 +288,7 @@ export default function RecordNew() {
 
   // ---------- plate lookup ----------
   const [lookupPlate, setLookupPlate] = useState("");
-  const lookup = useLookupVehicle({ plate: lookupPlate }, { query: { enabled: lookupPlate.length >= 2, queryKey: getLookupVehicleQueryKey({ plate: lookupPlate }), staleTime: 0 } });
+  const lookup = useLookupVehicle({ plate: lookupPlate }, { request: { priority: "high" }, query: { enabled: lookupPlate.length >= 2, queryKey: getLookupVehicleQueryKey({ plate: lookupPlate }), staleTime: 0 } });
   const appliedFor = useRef("");
   useEffect(() => {
     const d = lookup.data;
@@ -391,7 +390,7 @@ export default function RecordNew() {
     ? (dupDoc === currentDoc && dup.data?.exists ? dup.data.record?.id ?? null : serverDupId)
     : null;
 
-  const create = useCreateRecord({ request: { headers: { "X-SB-Record-Detail": "1" } } });
+  const create = useCreateRecord({ request: { priority: "high", headers: { "X-SB-Record-Detail": "1" } } });
   // A second click or Ctrl+Enter before the screen has redrawn must not send the same record twice.
   // An offline delivery can finish after navigation or an account change.
   // Never populate another session's cache or redirect its current screen.
@@ -626,16 +625,8 @@ export default function RecordNew() {
     const saved = (id: number, detail?: TripRecord) => {
       draft.erase();
       if (!activeForm.current) return;
-      // Never refetch the duplicate check for the number just saved.
-      void refreshScale(qc, "none");
-      // Save & new leaves this form mounted, including when SSE is unavailable.
-      if (operatorTemplates) void qc.invalidateQueries({ queryKey: registrationTemplatesKey });
-      if (data.cargo) void qc.invalidateQueries({ queryKey: [getListBotRequestsQueryKey()[0]] });
+      refreshCreatedRecord(qc, data);
       if (after !== "next") void prepareRecord(qc, id, detail?.createdById === session.user.id ? detail : undefined);
-      refreshNavigation(qc);
-      for (const k of [getListCompaniesQueryKey(), getListProjectsQueryKey(), getListProductsQueryKey(), getListDriversQueryKey()]) {
-        void qc.invalidateQueries({ queryKey: [k[0]], refetchType: "none" });
-      }
       const display = recordDisplayNo(detail ?? { id }, session.user.role);
       if (scaleOperator) scaleSaved(data.plateNumber, display);
       else toast({ title: t("new.saved", { id: display }) });

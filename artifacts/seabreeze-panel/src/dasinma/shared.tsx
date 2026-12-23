@@ -329,7 +329,7 @@ export function Bars({
             </span>
           </div>
           <div className="mt-1 h-1.5 overflow-hidden rounded bg-[#e6edf6]">
-            <div className="h-full rounded bg-[#1e6fd9]" style={{ width: `${Math.max(2, (it.value / max) * 100)}%` }} />
+            <div className="sb-chart-bar h-full rounded bg-[#1e6fd9]" style={{ transform: `scaleX(${max > 0 ? Math.max(0.02, it.value / max) : 0})` }} />
           </div>
         </div>
       ))}

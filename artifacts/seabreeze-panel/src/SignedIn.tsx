@@ -1,6 +1,7 @@
 import { usePanelWriting } from "@/components/sb/writing-assist";
 import { useEntryReady } from '@/components/sb/splash';
-import { lazy, Suspense, useEffect, useRef, type ReactNode } from 'react';
+import { warmOperatorRoute } from '@/lib/operator-intent';
+import { lazy, Suspense, useCallback, useEffect, useRef, type ReactNode } from 'react';
 import { ErrorBoundary } from '@/components/error-boundary';
 import { Redirect, Route, Switch, useLocation } from 'wouter';
 import { useAuth } from '@/lib/auth';
@@ -273,7 +274,6 @@ function FieldRoleApp() {
 }
 
 function DepartmentGate() {
-  useRouteIntent();
   const { department } = useDepartment();
   const online = useOnline();
   useWarmDepartments(online);
@@ -281,6 +281,13 @@ function DepartmentGate() {
   const client = useQueryClient();
   const { id, role } = session.user;
   const scaleAccess = can('records.view');
+  const canCreate = can('records.create.scale') || can('records.create.other');
+  const canLookup = can('catalogs.lookup') || can('catalogs.view');
+  useRouteIntent(useCallback((path: string, search: boolean) => {
+    if (online && department === 'scale' && scaleAccess) {
+      warmOperatorRoute(client, path, search, canCreate, canLookup, role);
+    }
+  }, [client, online, department, scaleAccess, canCreate, canLookup, role]));
   useEffect(() => scaleAccess ? retainShellReads(client, id, role, tracksTrips) : undefined,
     [client, id, role, scaleAccess, tracksTrips]);
   if (can('myrequests.view') && !scaleAccess) return <FieldRoleApp />;

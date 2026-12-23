@@ -1,3 +1,4 @@
+import { ListRefresh } from "@/components/sb/list-refresh";
 import { Link, useLocation } from "wouter";
 import { SearchField } from "@/components/sb/search-field";
 import { FileSpreadsheet, X } from "lucide-react";
@@ -198,6 +199,7 @@ export default function Reports() {
   const params: GetScaleReportParams = { ...filters, page, pageSize: PAGE_SIZE };
 
   const q = useGetScaleReport(params, {
+    request: { priority: "low" },
     query: {
       queryKey: getGetScaleReportQueryKey(params),
       // Live scale events normally refresh this table. Reconcile if
@@ -304,7 +306,8 @@ export default function Reports() {
         </div>
       )}
 
-      <section className="sb-card overflow-hidden" data-testid="report">
+      <ListRefresh pending={q.isPlaceholderData} />
+      <section className="sb-card overflow-hidden" data-testid="report" aria-busy={q.isFetching}>
         {q.isLoading ? (
           <SkeletonRows rows={10} />
         ) : q.isError || !r ? (
@@ -315,9 +318,7 @@ export default function Reports() {
               <h2 className="sb-section" data-testid="text-report-title">{r.title}</h2>
               <span className="text-[12px] text-[#73849a]" data-testid="text-report-period">{fmtD(r.dateFrom)} — {fmtD(r.dateTo)}</span>
             </header>
-            <div className={cn("transition-opacity", q.isPlaceholderData && "opacity-60")}>
-              <ReportTable report={r} labels={labels} />
-            </div>
+            <ReportTable report={r} labels={labels} />
             {r.unitTotals.length > 0 && (
               <p className="border-t border-[#e7edf4] px-4 py-2.5 text-[12.5px] text-[#30465f]" data-testid="text-report-units">
                 <span className="text-[#60758e]">{t("rep.unitTotals")}</span>{" "}

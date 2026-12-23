@@ -15,9 +15,9 @@ export function compressAssets(dir: string): Plugin {
         if (data.length < 1024) continue;
         const dest = path.join(dir, file.fileName);
         writeFileSync(dest + ".br", brotliCompressSync(data, {
-          params: { [constants.BROTLI_PARAM_QUALITY]: 6 },
+          params: { [constants.BROTLI_PARAM_QUALITY]: 11 },
         }));
-        writeFileSync(dest + ".gz", gzipSync(data));
+        writeFileSync(dest + ".gz", gzipSync(data, { level: 9 }));
       }
     },
   };

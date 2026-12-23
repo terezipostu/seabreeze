@@ -26,7 +26,13 @@ export function languagePreload(): Plugin {
         let session: string | undefined;
         const files: Record<string, string> = {};
         for (const file of Object.values(bundle ?? {})) {
-          if (file.type !== 'chunk') continue;
+          if (file.type === 'asset') {
+            if (/\/inter-latin-wght-normal-.*\.woff2$/.test(file.fileName)) files.latin = base + file.fileName;
+            if (/\/inter-latin-ext-wght-normal-.*\.woff2$/.test(file.fileName)) files.ext = base + file.fileName;
+            if (/\/inter-cyrillic-wght-normal-.*\.woff2$/.test(file.fileName)) files.cyrillic = base + file.fileName;
+            if (/\/seabreeze-logo-alpha-.*\.png$/.test(file.fileName)) files.logo = base + file.fileName;
+            continue;
+          }
           if (file.name === 'login') files.login = base + file.fileName;
           if (file.name === 'SignedIn') files.shell = base + file.fileName;
           if (file.name === 'language-picker') files.picker = base + file.fileName;
@@ -92,6 +98,17 @@ export function languagePreload(): Plugin {
               const base = ${JSON.stringify(base).replaceAll('<', '\\u003c')};
               if (!location.pathname.startsWith(base) || document.hidden || !navigator.onLine ||
                   connection?.saveData || connection?.effectiveType?.endsWith("2g")) return;
+              // Warm the two text subsets for the active language; never wait
+              // on them for first paint. Reuse the exact hashed Vite assets.
+              for (const href of [urls.latin, lang === "ru" ? urls.cyrillic : urls.ext, urls.logo]) {
+                if (!href || /^(bot-form\\/|podratci)/.test(location.pathname.slice(base.length))) continue;
+                const link = document.createElement("link");
+                link.rel = "preload";
+                link.as = href === urls.logo ? "image" : "font";
+                if (link.as === "font") { link.crossOrigin = "anonymous"; link.type = "font/woff2"; }
+                link.href = href;
+                document.head.append(link);
+              }
               const path = ("/" + location.pathname.slice(base.length)).replace(/\\/$/, "") || "/";
               const department = sessionStorage.getItem(${JSON.stringify(DEPARTMENT_KEY)});
               const page = department && urls.landing[department];

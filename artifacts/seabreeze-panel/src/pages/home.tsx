@@ -7,6 +7,7 @@ import { liveInterval } from "@/lib/live-updates";
 import { DashboardTail } from "@/components/sb/dashboard-tail";
 import { scaleDetailsBelowFold } from "@/lib/scale-layout";
 import { AnimatedMetric } from "@/components/sb/panel-motion";
+import { MetricSkeleton } from "@/components/sb/motion-skeleton";
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "wouter";
@@ -127,9 +128,9 @@ function Trend({ d }: { d: DashboardSummary }) {
           </div>
           <div className="sb-trend-bars mx-4 mt-3 flex h-[124px] items-end justify-between gap-2 border-b border-[#dce6ef] bg-[repeating-linear-gradient(to_top,transparent_0px,transparent_30px,#e8eef6_31px)]">
             {days.map((x, i) => (
-              <button key={x.date} style={{ animationDelay: i * 24 + "ms" }} onClick={() => setSel(i)} data-testid={`bar-day-${i}`} aria-label={`${fmtD(x.date)}: ${x.entries}`} className={cn("flex h-full flex-1 items-end justify-center gap-1 rounded-t transition-colors", sel === i && "bg-[#eef4fd]")}>
-                <span className={cn("w-[27%] origin-bottom rounded-t-sm transition-transform", sel === i ? "bg-[#1e6fd9]" : "bg-[#4b8bdf]")} style={{ height: `${Math.max(2, (x.entries / maxE) * 92)}%` }} />
-                <span className="w-[27%] rounded-t-sm bg-[#bdd3ed]" style={{ height: `${Math.max(2, (x.netKg / maxT) * 92)}%` }} />
+              <button key={x.date} onClick={() => setSel(i)} data-testid={`bar-day-${i}`} aria-label={`${fmtD(x.date)}: ${x.entries}`} className={cn("flex h-full flex-1 items-end justify-center gap-1 rounded-t transition-colors", sel === i && "bg-[#eef4fd]")}>
+                <span className={cn("w-[27%] origin-bottom rounded-t-sm transition-transform", sel === i ? "bg-[#1e6fd9]" : "bg-[#4b8bdf]")} style={{ transform: `scaleY(${Math.max(0.02, (x.entries / maxE) * 0.92)})` }} />
+                <span className="w-[27%] rounded-t-sm bg-[#bdd3ed]" style={{ transform: `scaleY(${Math.max(0.02, (x.netKg / maxT) * 0.92)})` }} />
               </button>
             ))}
           </div>
@@ -199,7 +200,7 @@ function Breakdown({ d, report }: { d: DashboardSummary; report: (kind: "company
               <b className="shrink-0">{fmtTon(x.netKg)} <span className="font-normal text-[#8192a5]">· {x.count}</span></b>
             </div>
             <div className="h-[5px] rounded bg-[#edf2f8]">
-              <div className="h-full rounded bg-[#1e6fd9]" style={{ width: `${(x.netKg / max) * 100}%`, opacity: 1 - i * 0.14 }} />
+              <div className="sb-chart-bar h-full rounded bg-[#1e6fd9]" style={{ transform: `scaleX(${Math.max(0, x.netKg / max)})`, opacity: 1 - i * 0.14 }} />
             </div>
           </div>
         ))}
@@ -217,8 +218,8 @@ function Breakdown({ d, report }: { d: DashboardSummary; report: (kind: "company
 
 function DashSkeleton() {
   return (
-    <div className="space-y-3" data-testid="state-loading">
-      <SkeletonBlock className="h-[112px] w-full rounded-lg" />
+    <div className="space-y-3" data-testid="state-loading" role="status" aria-label={t("app.loading")}>
+      <MetricSkeleton />
       <div className="grid gap-3 lg:grid-cols-[minmax(0,1.7fr)_minmax(0,1fr)]">
         <SkeletonBlock className="h-[220px] rounded-lg" />
         <SkeletonBlock className="h-[220px] rounded-lg" />

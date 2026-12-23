@@ -1,24 +1,22 @@
+import { visibleClock } from "@/lib/visible-clock";
 import { useSyncExternalStore } from "react";
 
 const readers = new Set<() => void>();
 let second = Math.floor(Date.now() / 1000);
-let timer: number;
+let stopClock: () => void;
 function tick() {
   second = Math.floor(Date.now() / 1000);
   readers.forEach((update) => update());
 }
 function subscribe(update: () => void) {
   if (!readers.size) {
-    tick();
-    timer = window.setInterval(tick, 1000);
-    document.addEventListener("visibilitychange", tick);
+    stopClock = visibleClock(tick, 1000);
   }
   readers.add(update);
   return () => {
     readers.delete(update);
     if (!readers.size) {
-      window.clearInterval(timer);
-      document.removeEventListener("visibilitychange", tick);
+      stopClock();
     }
   };
 }

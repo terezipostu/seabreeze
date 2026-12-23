@@ -1,3 +1,4 @@
+import { ListRefresh } from "@/components/sb/list-refresh";
 import { DateTimeField } from "@/components/sb/date-time-field";
 import type { ReactNode } from "react";
 import { Link, useLocation } from "wouter";
@@ -190,7 +191,7 @@ function DepartmentDaily({ scope }: { scope: ReportScopeParameter }) {
 
   const chosen = isYmd(url.get("date")) ? url.get("date") : "";
   const params: GetDailyDigestParams = { scope, ...(chosen ? { date: chosen } : {}) };
-  const q = useGetDailyDigest(params, { query: {
+  const q = useGetDailyDigest(params, { request: { priority: "low" }, query: {
     queryKey: getGetDailyDigestQueryKey(params),
     refetchInterval: haulingOnly ? HAULING_REFRESH_MS : 60_000,
     refetchOnMount: haulingOnly ? "always" : true,
@@ -241,6 +242,7 @@ function DepartmentDaily({ scope }: { scope: ReportScopeParameter }) {
         {!!current && shown !== current && <Btn onClick={() => show("")} testId="button-daily-current">{t("daily.current")}</Btn>}
       </div>
 
+      <ListRefresh pending={q.isPlaceholderData} />
       {q.isLoading ? (
         <div className="space-y-3" data-testid="state-loading">
           <SkeletonBlock className="h-[170px] w-full rounded-lg" />
@@ -250,7 +252,7 @@ function DepartmentDaily({ scope }: { scope: ReportScopeParameter }) {
       ) : q.isError || !block ? (
         <div className="sb-card"><ErrorState onRetry={() => q.refetch()} /></div>
       ) : (
-        <div className={cn("space-y-6 transition-opacity", q.isPlaceholderData && "opacity-60")}>{block}</div>
+        <div className="space-y-6" aria-busy={q.isFetching}>{block}</div>
       )}
     </Page>
     </>

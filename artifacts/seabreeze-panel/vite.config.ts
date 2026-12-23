@@ -33,11 +33,15 @@ if (!basePath) {
 
 // The local trial keeps a separate output directory and does not install a new service worker.
 const localBuilt = process.env.VITE_SEABREEZE_LOCAL_BUILT === '1';
-const earlySession = localBuilt || process.env.VITE_SEABREEZE_EARLY_SESSION === '1';
+// Start the existing session GET in parallel with the core UI in both
+// release builds. The request is claimed once or discarded by early-session.
+const earlySession = localBuilt || process.env.VITE_SEABREEZE_EARLY_SESSION === '1' ||
+  (process.env.NODE_ENV === 'production' && process.env.VITE_SEABREEZE_EARLY_SESSION !== '0');
 const outDir = path.resolve(import.meta.dirname, localBuilt ? 'dist/local-built' : 'dist/public');
 
 export default defineConfig({
   base: basePath,
+  define: { 'import.meta.env.VITE_SEABREEZE_EARLY_SESSION': JSON.stringify(earlySession ? '1' : '0') },
   plugins: [
     react(),
     tailwindcss(),

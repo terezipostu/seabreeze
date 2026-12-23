@@ -1,3 +1,4 @@
+import { useViewState } from "@/lib/view-memory";
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Building2, CarFront, Plus, RotateCcw, ShieldBan, UserRound } from "lucide-react";
@@ -23,8 +24,8 @@ export default function Blacklist() {
   const [kind, setKind] = useState<Kind>("plate");
   const [label, setLabel] = useState("");
   const [reason, setReason] = useState("");
-  const [search, setSearch] = useState("");
-  const [page, setPage] = useState(1);
+  const [search, setSearch] = useViewState("search", "");
+  const [page, setPage] = useViewState("page", 1);
   const [release, setRelease] = useState<Restriction | null>(null);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState("");

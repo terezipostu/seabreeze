@@ -32,7 +32,7 @@ function useExit(record: TripRecord, onClose: () => void) {
   const { toast } = useToast();
   // A background refresh must never silently advance this form's lock.
   const [version] = useState(record.version);
-  const m = useRegisterExit();
+  const m = useRegisterExit({ request: { priority: "high" } });
   const [err, setErr] = useState<string | null>(null);
   /** The exit is on the server: the lists that show the trip are read again. */
   const done = () => {

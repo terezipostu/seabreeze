@@ -1,3 +1,4 @@
+import { useViewState } from "@/lib/view-memory";
 import { useCompanyNames } from "@/lib/writing/scale-companies";
 import { writing, searchWriting } from "@/components/sb/writing-assist";
 import { templateIndex } from "@/lib/registration-template-search";
@@ -80,8 +81,8 @@ function DeleteCardBtn({ tripCount, onClick, testId, className }: { tripCount: n
 export default function Vehicles() {
   const { can, canAny } = useAuth();
   const [, go] = useLocation();
-  const [tab, setTab] = useState<"vehicles" | "drivers">("vehicles");
-  const [q, setQ] = useState("");
+  const [tab, setTab] = useViewState<"vehicles" | "drivers">("tab", "vehicles");
+  const [q, setQ] = useViewState("q", "");
   const [vEdit, setVEdit] = useState<Vehicle | "new" | null>(null);
   const [dEdit, setDEdit] = useState<Driver | "new" | null>(null);
   const vp = q ? { q } : undefined;
@@ -107,7 +108,7 @@ export default function Vehicles() {
       <Tabs value={tab} onChange={(k) => setTab(k as "vehicles" | "drivers")} items={[{ key: "vehicles", label: <><Truck size={14} />{t("veh.tabVehicles")}</> }, { key: "drivers", label: <><UserRound size={14} />{t("veh.tabDrivers")}</> }]} />
       <section className="sb-card overflow-hidden">
         <div className="border-b border-[#e1e9f3] p-3">
-          <DirectorySearch {...searchWriting("query", searchNames)} className="w-full sm:w-[280px]" onApply={setQ} placeholder={t("common.search")} testId="input-search-vehicles" />
+          <DirectorySearch initialSearch={q} {...searchWriting("query", searchNames)} className="w-full sm:w-[280px]" onApply={setQ} placeholder={t("common.search")} testId="input-search-vehicles" />
         </div>
         {tab === "vehicles" ? (
           vehicles.isLoading ? <SkeletonRows /> : vehicles.isError ? <ErrorState onRetry={() => vehicles.refetch()} /> : !vehicles.data?.length ? <EmptyState title={t("veh.empty")} icon={<Truck size={20} />} /> : (

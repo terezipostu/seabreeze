@@ -1,3 +1,4 @@
+import { useDepartment } from "@/lib/department";
 import logo from "@/assets/seabreeze-logo-alpha.png";
 import { useBreakpoint } from "@/hooks/use-breakpoint";
 import { isLive } from "@/lib/live-updates";
@@ -85,6 +86,7 @@ export function HaulingShell({ children }: { children: ReactNode }) {
   const { can, session } = useAuth();
   const leadership = isHaulingLeadership(session.user.role);
   const [location] = useLocation();
+  const { destination } = useDepartment();
   const compactShifts = leadership && (location === `${BASE}/novbeler` || location === `${BASE}/novbeler/`);
   const desktop = useBreakpoint("lg");
   const [drawer, setDrawer] = useState(false);
@@ -144,7 +146,7 @@ export function HaulingShell({ children }: { children: ReactNode }) {
               {g.items.map((n) => (
                 <Link
                   key={n.href}
-                  href={n.href}
+                  href={location === n.href ? n.href : destination(n.href)}
                   data-testid={`link-nav-${n.href.replace(BASE, "").replace(/^\//, "").replace(/\//g, "-") || "home"}`}
                   className={cn(
                     "relative -mx-1 flex h-9 items-center gap-2.5 rounded-md px-3 text-[13px] transition-colors",

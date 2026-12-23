@@ -1,3 +1,4 @@
+import { useViewState } from "@/lib/view-memory";
 import { useEffect, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { CheckCircle2 } from "lucide-react";
@@ -28,7 +29,7 @@ const asRows = (list: HaulingMatchReview[]) => list.map((r) => ({ id: r.id, toke
  */
 export default function Reviews() {
   const qc = useQueryClient();
-  const [page, setPage] = useState(1);
+  const [page, setPage] = useViewState("page", 1);
   const [picked, setPicked] = useState<Set<number>>(new Set());
   const [targets, setTargets] = useState<Record<number, number>>({});
   const [pending, setPending] = useState<Pending | null>(null);

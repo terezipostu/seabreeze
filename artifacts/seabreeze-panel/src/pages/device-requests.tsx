@@ -1,3 +1,4 @@
+import { useViewState } from "@/lib/view-memory";
 import { refreshNavigation } from "@/lib/scale-navigation";
 import { useState, type ReactNode } from "react";
 import { useQueryClient } from "@tanstack/react-query";
@@ -42,7 +43,7 @@ const DECISION: Record<Decision, { title: TKey; text: TKey; confirm: TKey; done:
 export default function DeviceRequests() {
   const qc = useQueryClient();
   const { toast } = useToast();
-  const [tab, setTab] = useState<Tab>("pending");
+  const [tab, setTab] = useViewState<Tab>("tab", "pending");
   const params = { status: tab };
   const q = useListDevices(params, { query: { queryKey: getListDevicesQueryKey(params), refetchInterval: tab === "pending" ? 30_000 : false } });
   const count = useCountDeviceRequests({ query: { queryKey: getCountDeviceRequestsQueryKey(), refetchInterval: 30_000, retry: false } });

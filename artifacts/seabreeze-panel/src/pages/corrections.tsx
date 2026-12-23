@@ -1,3 +1,4 @@
+import { useViewState } from "@/lib/view-memory";
 import { writing } from "@/components/sb/writing-assist";
 import { liveInterval, refreshScale } from "@/lib/live-updates";
 import { useState } from "react";
@@ -18,8 +19,8 @@ import { Btn, EmptyState, ErrorState, Field, FormError, Modal, ModalFooter, Page
 export default function Corrections() {
   const { can } = useAuth();
   const L = useLabels();
-  const [tab, setTab] = useState<CorrectionStatus>("pending");
-  const [page, setPage] = useState(1);
+  const [tab, setTab] = useViewState<CorrectionStatus>("tab", "pending");
+  const [page, setPage] = useViewState("page", 1);
   const [review, setReview] = useState<{ req: CorrectionRequest; mode: "approve" | "reject" } | null>(null);
   const params: ListCorrectionRequestsParams = { status: tab, page, pageSize: 30 };
   const q = useListCorrectionRequests(params, { query: { queryKey: getListCorrectionRequestsQueryKey(params), refetchInterval: liveInterval(30_000) } });

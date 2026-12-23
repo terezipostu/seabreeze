@@ -5,7 +5,7 @@ import { DateTimeField } from "@/components/sb/date-time-field";
  * so these screens do not show the ADS status banner; instead every page
  * carries a one-line source note.
  */
-import { useState } from "react";
+import { useViewState } from "@/lib/view-memory";
 import { FileSpreadsheet } from "lucide-react";
 import { getGetContractorReportFiltersQueryKey, useGetContractorReportFilters } from "@workspace/api-client-react";
 import { t, tk, type TKey } from "@/i18n";
@@ -25,17 +25,18 @@ const REPORT_PERIODS: ReportPeriodKey[] = ["all", "month", "lastMonth", "year", 
  * imported history («Bütün dövr») rather than today / this week.
  */
 export function useReportPeriod(initial?: URLSearchParams) {
-  const [keys, setKeys] = useState<ReportPeriodKey[]>(() => {
+  const remember = !initial?.size;
+  const [keys, setKeys] = useViewState<ReportPeriodKey[]>("periodKeys", () => {
     const requested = initial?.getAll("periodKey") ?? [];
     const selected = REPORT_PERIODS.filter(k => k !== "all" && requested.includes(k));
     if (selected.length) return selected;
     return initial?.get("dateFrom") && initial.get("dateTo") ? ["custom"] : ["all"];
-  });
-  const [custom, setCustom] = useState(() => {
+  }, remember);
+  const [custom, setCustom] = useViewState("periodRange", () => {
     const from = initial?.get("customFrom") || initial?.get("dateFrom");
     const to = initial?.get("customTo") || initial?.get("dateTo");
     return from && to && Number.isFinite(Date.parse(from)) && Number.isFinite(Date.parse(to)) ? { from, to } : periodRange("month");
-  });
+  }, remember);
   const setKey = (key: ReportPeriodKey) => setKeys(current => {
     if (key === "all" || current.includes("all")) return [key];
     if (current.length === 1 && current[0] === key) return ["all"];

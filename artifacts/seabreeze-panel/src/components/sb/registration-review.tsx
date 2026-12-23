@@ -24,7 +24,7 @@ function useCheck<T>(endpoint: string, input: object | null, online: boolean, wa
     const timer = window.setTimeout(() => {
       deadline = window.setTimeout(() => controller.abort(), 6000);
       void customFetch<T>("/api/checks/" + endpoint, {
-        method: "POST", headers: { "Content-Type": "application/json" }, body: key,
+        priority: "high", method: "POST", headers: { "Content-Type": "application/json" }, body: key,
         signal: controller.signal, responseType: "json", cache: "no-store",
       }).then(result => {
         if (active) setResponse({ key, result });

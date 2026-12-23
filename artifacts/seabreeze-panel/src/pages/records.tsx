@@ -1,10 +1,13 @@
+import { isLive } from "@/lib/live-updates";
+import { useQueryClient } from "@tanstack/react-query";
+import { ListRefresh } from "@/components/sb/list-refresh";
 import { templateIndex } from "@/lib/registration-template-search";
 import { searchWriting } from "@/components/sb/writing-assist";
 import { DateTimeField } from "@/components/sb/date-time-field";
 import { useMemo, useState } from "react";
 import { Download, Filter, Plus, Search, X } from "lucide-react";
 import {
-  Direction, OperationType, RecordOrigin, RecordStatus, RecordWithoutParameter, getListRecordsQueryKey, useListRecords,
+  Direction, OperationType, RecordOrigin, RecordStatus, RecordWithoutParameter, getListRecordsQueryKey, getListRecordsQueryOptions, useListRecords,
   type ListRecordsParams,
 } from "@workspace/api-client-react";
 import { useAuth } from "@/lib/auth";
@@ -138,6 +141,12 @@ export default function Records() {
   const canExport = canAny("records.export.full", "records.export.own7d");
   const canCreate = canAny("records.create.scale", "records.create.other");
   const d = list.data;
+  const qc = useQueryClient();
+  function prepare(target: number) {
+    if (!isLive() || list.isPlaceholderData || !d || Math.abs(target - d.page) !== 1 ||
+        target < 1 || target > Math.ceil(d.total / d.pageSize)) return;
+    return qc.prefetchQuery({ ...getListRecordsQueryOptions({ ...params, page: target }), retry: false });
+  }
 
   return (
     <Page
@@ -154,7 +163,8 @@ export default function Records() {
         </>
       }
     >
-      <section className="sb-card overflow-hidden">
+      <ListRefresh pending={list.isPlaceholderData} />
+      <section className="sb-card overflow-hidden" aria-busy={list.isFetching}>
         <div className="flex flex-wrap gap-2 border-b border-[#e1e9f3] p-3">
           <SearchField {...searchWriting("query", searchNames)} className="w-full sm:w-[335px]" value={qText} onChange={setQText} onCommit={commitSearch} placeholder={t("list.searchPh")} testId="input-search" />
           <DateTimeField type="date" value={dateFrom} onChange={(e) => set({ dateFrom: e.target.value || null })} className="sb-input !h-8 !w-[140px]" aria-label={t("common.dateFrom")} title={t("common.dateFrom")} data-testid="input-date-from" />
@@ -212,11 +222,9 @@ export default function Records() {
         ) : !d.items.length ? (
           <EmptyState title={t("list.emptyTitle")} text={t("list.emptyText")} icon={<Search size={20} />} action={<Btn onClick={clear}>{t("common.clear")}</Btn>} />
         ) : (
-          <div className={cn("transition-opacity", list.isFetching && "opacity-70")}>
-            <RecordsTable items={d.items} extra={extra} />
-          </div>
+          <RecordsTable items={d.items} extra={extra} />
         )}
-        {d && d.total > 0 && <Pager page={d.page} pageSize={d.pageSize} total={d.total} shown={d.items.length} onPage={(p) => url.set({ page: p > 1 ? p : null })} />}
+        {d && d.total > 0 && <Pager onPrepare={prepare} page={d.page} pageSize={d.pageSize} total={d.total} shown={d.items.length} onPage={(p) => url.set({ page: p > 1 ? p : null })} />}
       </section>
     </Page>
   );

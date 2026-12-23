@@ -1,5 +1,5 @@
 import { liveFreshness } from './live-updates';
-import { QueryClient } from '@tanstack/react-query';
+import { QueryClient, type Query } from '@tanstack/react-query';
 
 /**
  * One client for the whole panel. Requests wait while the server cannot be
@@ -41,7 +41,7 @@ queryClient.setQueryDefaults(['/api/notices/current'], { staleTime: 5_000 });
 // Bound the many distinct page/search variants retained after their last
 // observer goes away. The offline store and unsent operations are separate.
 for (const endpoint of [
-  '/api/records', '/api/hauling/receipts', '/api/hauling/shifts',
+  '/api/hauling/receipts', '/api/hauling/shifts',
   '/api/warehouse/requests', '/api/bot/requests', '/api/cargo',
 ]) {
   queryClient.setQueryDefaults([endpoint], { gcTime: 90_000 });
@@ -51,3 +51,49 @@ for (const endpoint of [
 for (const endpoint of ['/api/hauling/receipts', '/api/hauling/shifts', '/api/records/on-site']) {
   queryClient.setQueryDefaults([endpoint], { staleTime: liveFreshness() });
 }
+
+// A cached page must match all filters. Lists can reuse an answer while
+// their live stream covers it. Detail, edit and approval reads stay fresh.
+for (const endpoint of ['/api/records', '/api/reports/scale', '/api/reports/daily']) {
+  queryClient.setQueryDefaults([endpoint], {
+    staleTime: liveFreshness(),
+    gcTime: 90_000,
+    refetchOnWindowFocus: true,
+  });
+}
+
+// Search-as-you-type, paging and long sessions can create hundreds of
+// variants before time-based eviction runs. Never evict observed, fetching,
+// paused, offline reference, or auth data. A Set retains last-use order.
+export function boundListCache(client: QueryClient, limit = 32) {
+  const cache = client.getQueryCache();
+  const recent = new Set<Query>();
+  const lists = new Set([
+    '/api/records', '/api/hauling/receipts', '/api/hauling/shifts',
+    '/api/warehouse/requests', '/api/bot/requests', '/api/cargo',
+    '/api/reports/scale', '/api/reports/daily', '/api/vehicles/lookup',
+    '/api/records/duplicate-check', '/api/hauling/dashboard', '/api/cargo/overview',
+    '/api/dashboard/summary', '/api/dashboard/construction', '/api/dashboard/shift',
+  ]);
+  const unsubscribe = cache.subscribe(event => {
+    const q = event.query;
+    if (!lists.has(q.queryKey[0] as string)) return;
+    if (event.type === 'removed' || event.type === 'observerAdded') {
+      recent.delete(q);
+      return;
+    }
+    if (event.type !== 'observerRemoved' && event.type !== 'updated') return;
+    recent.delete(q);
+    if (q.getObserversCount() || q.state.fetchStatus !== 'idle' || cache.get(q.queryHash) !== q) return;
+    recent.add(q);
+    if (recent.size > limit) {
+      const oldest = recent.values().next().value;
+      if (oldest) {
+        recent.delete(oldest);
+        if (!oldest.getObserversCount() && oldest.state.fetchStatus === 'idle') cache.remove(oldest);
+      }
+    }
+  });
+  return () => { unsubscribe(); recent.clear(); };
+}
+boundListCache(queryClient);

@@ -1,3 +1,5 @@
+import { visibleClock } from "@/lib/visible-clock";
+import { useViewState } from "@/lib/view-memory";
 import { useEffect, useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { customFetch } from "@workspace/api-client-react";
@@ -46,10 +48,7 @@ const root = "/api/writing/";
 const size = 20;
 function ResetTime({ at }: { at: string }) {
   const [now, setNow] = useState(Date.now);
-  useEffect(() => {
-    const id = window.setInterval(() => setNow(Date.now()), 15000);
-    return () => window.clearInterval(id);
-  }, []);
+  useEffect(() => visibleClock(() => setNow(Date.now()), 15000), []);
   const minutes = Math.max(0, Math.ceil((Date.parse(at) - now) / 60000));
   return (
     <strong>
@@ -115,12 +114,12 @@ export default function WritingAdmin() {
   const d = result.data;
   const [rule, edit] = useState<Rule | null>(null);
   const [settings, configure] = useState<Pick<Snapshot, "enabled" | "external" | "dailyLimit"> | null>(null);
-  const [filter, setFilter] = useState("all");
-  const [q, search] = useState("");
-  const [page, select] = useState(1);
+  const [filter, setFilter] = useViewState("filter", "all");
+  const [q, search] = useViewState("q", "");
+  const [page, select] = useViewState("page", 1);
   const [msg, report] = useState("");
   const [saving, busy] = useState(false);
-  const [log, history] = useState(false);
+  const [log, history] = useViewState("log", false);
   const rows = useMemo(() => {
     const key = q.trim().toLocaleLowerCase("az");
     return (

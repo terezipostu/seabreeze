@@ -1,3 +1,4 @@
+import { barTransform } from "@/lib/chart-motion";
 import { useViewState } from "@/lib/view-memory";
 import { useMemo } from "react";
 import { isSameMonth, isSameWeek } from "date-fns";
@@ -119,9 +120,9 @@ export default function HoursPage() {
                   <span className="truncate">{operator(x.id)} <span className="text-[#8a9bb0]">· {t("tr.r.workDays", { n: x.days.size })}</span></span>
                   <b className="shrink-0">{fmtNum(x.n + x.o)} <span className="font-normal text-[#b08126]">· +{fmtNum(x.o)}</span></b>
                 </div>
-                <div className="flex h-[5px] overflow-hidden rounded bg-[#edf2f8]">
-                  <div className="h-full bg-[#1e6fd9]" style={{ width: `${(x.n / maxOp) * 100}%`, opacity: 1 - i * 0.1 }} />
-                  <div className="h-full bg-[#e3b45a]" style={{ width: `${(x.o / maxOp) * 100}%` }} />
+                <div className="relative h-[5px] overflow-hidden rounded bg-[#edf2f8]">
+                  <div className="sb-chart-bar absolute inset-0 bg-[#1e6fd9]" style={{ transform: barTransform(x.n, maxOp), opacity: 1 - i * 0.1 }} />
+                  <div className="sb-chart-bar absolute inset-0 bg-[#e3b45a]" style={{ transform: barTransform(x.o, maxOp, x.n) }} />
                 </div>
               </div>
             ))}

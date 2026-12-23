@@ -43,54 +43,97 @@ export function refreshScale(client: QueryClient, refetchType: "active" | "none"
   });
 }
 
-/** Do not cancel a slow background response on every write. Keep one
- * trailing refresh per query instance, including hints during its first load.
- * Object identity keeps queued work out of any subsequent login. */
+/** Merge a local save with the server signal which follows it. The server
+ * sends topics, not record ids. Never guess which row a remote edit changed.
+ * Invalidate immediately, coalesce only background reads, and leave one
+ * trailing refresh when the signal arrived during an older request. */
+type Selector = (q: Query) => boolean;
+const activeSchedulers = new WeakMap<QueryClient, (match: Selector) => void>();
+const report = /^\/api\/(?:reports\/|dashboard\/(?!navigation)|cargo\/overview|hauling\/dashboard)/;
+
 export function createLiveRefresh(client: QueryClient) {
   const cache = client.getQueryCache();
   const pending = new Set<Query>();
-  let scheduled = false;
-  const flush = () => {
-    scheduled = false;
-    const ready = new Set<Query>();
-    for (const query of pending) {
-      if (query.state.fetchStatus !== "idle") continue;
-      pending.delete(query);
-      ready.add(query);
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let started = 0;
+  function schedule(delay = 200) {
+    if (timer !== undefined || !pending.size) return;
+    if (!started) started = Date.now();
+    timer = setTimeout(flush, delay);
+  }
+  function flush() {
+    timer = undefined;
+    if (typeof document !== "undefined" && document.hidden) {
+      pending.clear(); // already invalidated, resync on visibility
+      started = 0;
+      return;
     }
-    // Inactive pages are invalidated too, but only active ones fetch.
-    if (ready.size) void client.invalidateQueries(
-      { predicate: q => ready.has(q) }, { cancelRefetch: false },
-    );
-  };
+    const deferReports = Date.now() - started < 1600 && (client.isMutating() > 0 ||
+      client.isFetching({ predicate: q => /^\/api\/(records|scale|vehicles\/lookup)(\/|$)/.test(String(q.queryKey[0])) }) > 0);
+    let waiting = false;
+    const ready = new Set<Query>();
+    for (const q of pending) {
+      if (q.state.fetchStatus !== "idle") continue;
+      if (deferReports && report.test(String(q.queryKey[0]))) { waiting = true; continue; }
+      pending.delete(q);
+      ready.add(q);
+    }
+    if (!pending.size) started = 0;
+    if (waiting) schedule(150);
+    if (ready.size) void client.invalidateQueries({ predicate: q => ready.has(q) }, { cancelRefetch: false });
+  }
   const unsubscribe = cache.subscribe(event => {
     if (!pending.has(event.query)) return;
     if (event.type === "removed") pending.delete(event.query);
-    else if (event.type === "updated" && event.query.state.fetchStatus === "idle" && !scheduled) {
-      scheduled = true;
-      queueMicrotask(flush);
-    }
+    else if (event.type === "updated" && event.query.state.fetchStatus === "idle") schedule(40);
   });
+  const queue = (match: Selector) => {
+    for (const q of cache.getAll()) {
+      if (!match(q)) continue;
+      if (q.meta?.idleDashboard && !q.getObserversCount()) {
+        cache.remove(q);
+        continue;
+      }
+      q.invalidate();
+      if (q.isActive() || q.state.fetchStatus !== "idle") pending.add(q);
+    }
+    schedule();
+  };
+  activeSchedulers.set(client, queue);
   return {
     refresh(topics = Object.keys(scopes)) {
-      for (const query of cache.getAll()) {
-        if (!affected(query.queryKey[0], topics, query.queryKey[1])) continue;
-        // A speculative first visit has no previous screen to preserve.
-        // Drop it (including an unfinished read) instead of flashing known
-        // stale figures on entry. Mounted screens keep their trailing refresh.
-        if (query.meta?.idleDashboard && !query.getObserversCount()) {
-          cache.remove(query);
-          continue;
-        }
-        pending.add(query);
-      }
-      flush();
+      queue(q => affected(q.queryKey[0], topics, q.queryKey[1]));
     },
     dispose() {
+      if (activeSchedulers.get(client) === queue) activeSchedulers.delete(client);
+      clearTimeout(timer);
       unsubscribe();
       pending.clear();
     },
   };
+}
+
+/** A create cannot alter every existing ticket. Only mark the new ticket's
+ * collections, affected references and summaries. Do not repeat an old
+ * duplicate check or overwrite the edit version of an unrelated record. */
+export function refreshCreatedRecord(client: QueryClient, input: import("@workspace/api-client-react").RecordInput) {
+  const keys = new Set(["/api/records", "/api/records/on-site", "/api/registration-templates",
+    "/api/dashboard/navigation", "/api/dashboard/summary", "/api/dashboard/construction",
+    "/api/dashboard/shift", "/api/reports/scale", "/api/cargo", "/api/cargo/overview", "/api/cargo/count"]);
+  if (input.driverName && !input.driverId) keys.add("/api/drivers");
+  if (input.projectName && !input.projectId) keys.add("/api/projects");
+  if (input.lines?.some(line => !line.productId)) keys.add("/api/products");
+  if ((input.senderCompanyName && !input.senderCompanyId) ||
+      (input.receiverCompanyName && !input.receiverCompanyId)) keys.add("/api/companies");
+  if (input.cargo) keys.add("/api/bot/requests");
+  const match = (q: Query) => {
+    const key = q.queryKey[0];
+    return keys.has(key as string) || (key === "/api/reports/daily" || key === "/api/reports/tv") &&
+      affected(key, ["scale"], q.queryKey[1]);
+  };
+  const enqueue = activeSchedulers.get(client);
+  if (enqueue) enqueue(match);
+  else void client.invalidateQueries({ predicate: match });
 }
 
 /** One stream per visible signed-in panel. A missed signal is repaired by
