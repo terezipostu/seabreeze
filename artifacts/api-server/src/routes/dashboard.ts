@@ -40,24 +40,57 @@ type SummaryStats = {
 
 /** The cards, seven fixed calendar days and rankings share one snapshot.
  * Exits use their own time, even if the vehicle entered before the window. */
-function summaryStats(start: Date, end: Date, weekStart: Date) {
+function summaryStats(start: Date, end: Date, weekStart: Date, panel = false) {
   const r = recordsTable;
   const inDay = and(notCancelled, placedBetween(start, end));
-  const top = (key: typeof r.senderCompanyName | typeof r.projectName | typeof r.operationType, byType = false) => sql`
+  const fullTop = (key: typeof r.senderCompanyName | typeof r.projectName | typeof r.operationType, byType = false) => sql`
     (select coalesce(json_agg(g), '[]'::json) from (
       select ${key} as key, count(*)::int as count, coalesce(sum(${weightExpr}), 0)::float as "netKg"
       from ${r} where ${inDay} ${byType ? sql`` : sql`and ${key} is not null`}
       group by ${key} order by count(*) desc ${byType ? sql`` : sql`, sum(${weightExpr}) desc limit 8`}
     ) g)`;
+  // Only the panel opts out of the two unused material leaders. Keep
+  // the complete material-share calculation for every other API caller.
   const selected = sql`select ${sources}, ${r.projectName} as project, ${r.direction} as direction
     from ${r} where ${inDay}`;
-  return rawRows<SummaryStats>(sql`
-    with items as (
+  // The panel's company, project and operation rankings share a single
+  // pass over active tickets. OFFSET 0 keeps a ticket's mass calculation
+  // below GROUPING SETS, including the correlated document-line subtotal.
+  const ranked = panel ? sql`ranked as (
+      select sender, project, operation, count(*)::int as n, sum(kg) as kg
+      from (
+        select ${r.senderCompanyName} as sender, ${r.projectName} as project,
+          ${r.operationType} as operation, ${weightExpr} as kg
+        from ${r} where ${inDay} offset 0
+      ) weights group by grouping sets ((sender), (project), (operation))
+    )` : sql`items as (
       select ticket, project, direction, name as product,
         coalesce(sum(coalesce(part_scale, part_document, part_historical)), 0) as kg
       from (${materialShares(selected)}) allocated where name is not null
       group by ticket, project, direction, name
-    )
+    )`;
+  const panelTop = (key: "sender" | "project" | "operation") => {
+    const col = sql.identifier(key);
+    return sql`(select coalesce(json_agg(g), '[]'::json) from (
+      select ${col} as key, n as count, kg::float as "netKg"
+      from ranked where ${col} is not null
+      order by n desc ${key === "operation" ? sql`, operation` : sql`, kg desc, ${col} limit 8`}
+    ) g)`;
+  };
+  const leaders = panel ? sql`'[]'::json as materials, '[]'::json as pairs` : sql`
+           (select coalesce(json_agg(g), '[]'::json) from (
+             select product as key, count(*)::int as count, sum(kg)::float as "netKg"
+             from items where direction <> 'out'
+             group by product order by sum(kg) desc, count(*) desc limit 1
+           ) g) as materials,
+           (select coalesce(json_agg(g), '[]'::json) from (
+             select project as "projectName", product as "productName",
+                    count(*)::int as count, sum(kg)::float as "netKg"
+             from items where project is not null
+             group by project, product order by sum(kg) desc, count(*) desc limit 1
+           ) g) as pairs`;
+  return rawRows<SummaryStats>(sql`
+    with ${ranked}
     select (select row_to_json(f) from (${figuresQuery(start, end)}) f) as figures,
            (select count(*)::int from ${r} where ${onSiteCondition}) as on_site,
            (select count(*)::int from ${correctionRequestsTable}
@@ -72,20 +105,10 @@ function summaryStats(start: Date, end: Date, weekStart: Date) {
              select (${r.exitAt} at time zone 'Asia/Baku')::date as day, count(*)::int as exits
              from ${r} where ${exitedBetween(weekStart, end)} group by 1
            ) g) as exits,
-           ${top(r.senderCompanyName)} as companies,
-           ${top(r.projectName)} as projects,
-           ${top(r.operationType, true)} as types,
-           (select coalesce(json_agg(g), '[]'::json) from (
-             select product as key, count(*)::int as count, sum(kg)::float as "netKg"
-             from items where direction <> 'out'
-             group by product order by sum(kg) desc, count(*) desc limit 1
-           ) g) as materials,
-           (select coalesce(json_agg(g), '[]'::json) from (
-             select project as "projectName", product as "productName",
-                    count(*)::int as count, sum(kg)::float as "netKg"
-             from items where project is not null
-             group by project, product order by sum(kg) desc, count(*) desc limit 1
-           ) g) as pairs
+           ${panel ? panelTop("sender") : fullTop(r.senderCompanyName)} as companies,
+           ${panel ? panelTop("project") : fullTop(r.projectName)} as projects,
+           ${panel ? panelTop("operation") : fullTop(r.operationType, true)} as types,
+           ${leaders}
   `);
 }
 
@@ -132,21 +155,25 @@ router.get("/dashboard/summary", requirePermission("dashboard.full"), async (req
     return;
   }
   const { dateFrom, dateTo } = periodOf(q.success ? q.data : {}, new Date());
-  res.json(res.locals.summary?.() ?? await readSummary(req.sessionId, scaleSummary(req.user!.role, dateFrom, dateTo)));
+  res.json(res.locals.summary?.() ?? await readSummary(req.sessionId, scaleSummary(req.user!.role, dateFrom, dateTo, req.query.projection === "panel")));
 });
 
-export function scaleSummary(role: string, dateFrom: string, dateTo: string) {
-  return { key: ["dashboard", role, dateFrom, dateTo], run: () => runDashboard(scaleQuery(dateFrom, dateTo)) };
+export function scaleSummary(role: string, dateFrom: string, dateTo: string, panel = false) {
+  // Keep existing prepared-login keys for full reads. A projected response
+  // must never satisfy a concurrent full API request, even for the same user.
+  const key = ["dashboard", role, dateFrom, dateTo];
+  if (panel) key.push("panel");
+  return { key, run: () => runDashboard(scaleQuery(dateFrom, dateTo, panel)) };
 }
 
-export function scaleQuery(dateFrom: string, dateTo: string) {
+export function scaleQuery(dateFrom: string, dateTo: string, panel = false) {
   const start = bakuDayStart(dateFrom);
   const end = bakuDayEnd(dateTo);
   const weekStartStr = addDays(dateTo, -6);
   const weekStart = bakuDayStart(weekStartStr);
 
   return combine([
-    summaryStats(start, end, weekStart),
+    summaryStats(start, end, weekStart, panel),
     recordPageQuery(onSiteCondition, [asc(sql`coalesce(${recordsTable.entryAt}, ${recordsTable.createdAt})`)], 12),
     recordPageQuery(lt(effectiveAt, end), [desc(effectiveAt), desc(recordsTable.id)], 10),
     overlappingQuery(dateFrom, dateTo),

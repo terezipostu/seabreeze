@@ -145,6 +145,9 @@ export function dashboardSnapshot(req: Request, sid: string): SessionRead | Sess
       const q = GetDashboardSummaryQueryParams.safeParse(req.query);
       if (!q.success || dateProblem(q.data)) return;
       const { dateFrom, dateTo } = periodOf(q.data, new Date());
+      // Coalesce identical multi-day reads in the route after authentication,
+      // instead of embedding every large aggregate in a session statement.
+      if (dateFrom !== dateTo) return;
       return {
         permissions: ["dashboard.full"], matches: u => constructionRole(u) && hasPermission(u, "records.view"),
         query: constructionQuery(dateFrom, dateTo),
@@ -157,7 +160,10 @@ export function dashboardSnapshot(req: Request, sid: string): SessionRead | Sess
       const q = GetDashboardSummaryQueryParams.safeParse(req.query);
       if (!q.success || dateProblem(q.data)) return;
       const { dateFrom, dateTo } = periodOf(q.data, new Date());
-      if (!shift) return { permissions: ["dashboard.full"], query: scaleQuery(dateFrom, dateTo) };
+      if (!shift) {
+        if (dateFrom !== dateTo) return;
+        return { permissions: ["dashboard.full"], query: scaleQuery(dateFrom, dateTo, req.query.projection === "panel") };
+      }
       if (!q.data.date && !q.data.dateFrom && !q.data.dateTo) return;
       // Correlate every count and row with the session in this same statement.
       return {

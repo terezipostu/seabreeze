@@ -44,7 +44,7 @@ export function preloadRoute(path: string) {
 
 /** Warm only a link the user is about to follow. Avoid sweeping across
  * the whole sidebar when the pointer is just travelling past it. */
-export function useRouteIntent(prepare?: (path: string, hasSearch: boolean) => void) {
+export function useRouteIntent(prepare?: (path: string, hasSearch: boolean, activated: boolean) => void) {
   useEffect(() => {
     const base = import.meta.env.BASE_URL.replace(/\/$/, "");
     let timer: number | undefined;
@@ -58,6 +58,7 @@ export function useRouteIntent(prepare?: (path: string, hasSearch: boolean) => v
     }
     function intent(event: Event) {
       if (!(event.target instanceof Element) || !canPrepareRead()) return;
+      if (event instanceof MouseEvent && (event.button > 0 || event.altKey || event.ctrlKey || event.shiftKey || event.metaKey)) return;
       const item = event.target.closest<HTMLElement>("a[href], [data-panel-route]");
       if (!item || item.hasAttribute("download") || item.getAttribute("target")==="_blank") return;
       if (event.type === "pointerover" && item === pending) return;
@@ -69,7 +70,7 @@ export function useRouteIntent(prepare?: (path: string, hasSearch: boolean) => v
         pending = undefined;
         if (!item.isConnected || !canPrepareRead()) return;
         void preloadRoute(path);
-        prepare?.(path, !!href?.includes("?"));
+        prepare?.(path, !!href?.includes("?"), event.type === "pointerdown" || event.type === "click");
       };
       if (event.type === "pointerover") {
         pending = item;
@@ -80,12 +81,14 @@ export function useRouteIntent(prepare?: (path: string, hasSearch: boolean) => v
     document.addEventListener("pointerout", leave);
     document.addEventListener("pointerdown", intent);
     document.addEventListener("focusin", intent);
+    document.addEventListener("click", intent, true);
     return () => {
       cancel();
       document.removeEventListener("pointerover", intent);
       document.removeEventListener("pointerout", leave);
       document.removeEventListener("pointerdown", intent);
       document.removeEventListener("focusin", intent);
+      document.removeEventListener("click", intent, true);
     };
   }, [prepare]);
 }

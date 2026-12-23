@@ -3,6 +3,7 @@ import { ConstructionDashboard } from "@/components/sb/construction-dashboard";
 import { useBreakpoint } from "@/hooks/use-breakpoint";
 import { shiftQuery } from "@/lib/department-queries";
 import { useViewState } from "@/lib/view-memory";
+import { useWarmScalePeriods } from "@/lib/use-scale-periods";
 import { liveInterval } from "@/lib/live-updates";
 import { DashboardTail } from "@/components/sb/dashboard-tail";
 import { scaleDetailsBelowFold } from "@/lib/scale-layout";
@@ -29,6 +30,7 @@ import NotFound from "./not-found";
 
 export default function Home() {
   const { can, session } = useAuth();
+  useWarmScalePeriods(session);
   if (can("dashboard.full") && isLeadershipRole(session.user.role)) return <LeadershipHome />;
   if (can("dashboard.full")) return <ManagementDashboard />;
   if (can("dashboard.shift")) return <ShiftHome />;
@@ -59,7 +61,8 @@ function DashboardPeriodFilter({ picker, period, operator = false }: ReturnType<
         const { from, to } = periodRange(key);
         const dates = { dateFrom: from, dateTo: to };
         if (operator) return qc.prefetchQuery({ ...shiftQuery(dates), retry: false });
-        return qc.prefetchQuery({ ...getGetDashboardSummaryQueryOptions(dates), retry: false });
+        const panel = { ...dates, projection: "panel" };
+        return qc.prefetchQuery({ ...getGetDashboardSummaryQueryOptions(panel), queryKey: getGetDashboardSummaryQueryKey(dates), retry: false });
       }} />
       {!operator && <p className="text-[11.5px] text-[#60758e]" data-testid="text-dashboard-period-note">{t("dash.periodNote", { from: fmtD(period.dateFrom), to: fmtD(period.dateTo) })}</p>}
     </div>
@@ -256,7 +259,8 @@ function ManagementDashboard() {
   const { picker, period } = useDashboardPeriod();
   const queryKey = getGetDashboardSummaryQueryKey(period);
   const enabled = useDashboardEnabled(queryKey);
-  const q = useGetDashboardSummary(period, { query: { queryKey, enabled, refetchInterval: liveInterval(30_000) } });
+  const panel = { ...period, projection: "panel" };
+  const q = useGetDashboardSummary(panel, { query: { queryKey, enabled, refetchInterval: liveInterval(30_000) } });
   const d = q.data;
   return (
     <Page

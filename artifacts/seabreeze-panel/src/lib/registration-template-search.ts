@@ -6,7 +6,7 @@ export const TEMPLATE_KINDS: readonly TemplateKind[] = ["products", "projects", 
 const clean = (s: string) => s.trim().replace(/\s+/g, " ");
 const nameKey = (s: string) => clean(s).toLocaleLowerCase("az");
 const plateKey = (s: string) => s.toUpperCase().replace(/[\s\-_.]/g, "").replace(/İ/g, "I");
-const fold = (s: string) => nameKey(s).replace(/ı/g, "i").replace(/ə/g, "e").normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+const foldKey = (key: string) => key.replace(/ı/g, "i").replace(/ə/g, "e").normalize("NFD").replace(/[\u0300-\u036f]/g, "");
 export type SearchEntry = { value: string; search: string };
 
 /** Keep the full catalogue and imported spellings searchable. An operator
@@ -30,20 +30,19 @@ export function scaleProjectMatches(index: readonly SearchEntry[], value: string
  * transliterated or rewritten; only the search key is accent-insensitive. */
 export function templateIndex(existing: readonly string[], templates: readonly string[], kind: TemplateKind): SearchEntry[] {
   const key = kind === "plates" ? plateKey : nameKey;
-  const search = kind === "plates" ? plateKey : fold;
   const seen = new Set<string>();
   const out: SearchEntry[] = [];
   for (const raw of [...existing, ...templates]) {
     const value = raw.trim(), k = key(value);
     if (!k || seen.has(k)) continue;
-    seen.add(k); out.push({ value, search: search(value) });
+    seen.add(k); out.push({ value, search: kind === "plates" ? k : foldKey(k) });
   }
   return out;
 }
 
 /** The entire uploaded list is searchable. Only up to 30 matches enter DOM. */
 export function matchTemplates(index: readonly SearchEntry[], value: string, kind: TemplateKind, limit = 30): string[] {
-  const q = kind === "plates" ? plateKey(value) : fold(value);
+  const q = kind === "plates" ? plateKey(value) : foldKey(nameKey(value));
   const exact: string[] = [], starts: string[] = [], contains: string[] = [];
   for (const row of index) {
     if (row.search === q) exact.push(row.value);

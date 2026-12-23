@@ -36,22 +36,28 @@ export function overviewQuery<T>(params: string) {
   };
 }
 
+export function scaleDashboardRequest(role: string, can: (perm: string) => boolean, dates: Period) {
+  if (can("records.view")) {
+    if (can("dashboard.full")) {
+      if (isLeadershipRole(role)) return { kind: "construction", ...constructionQuery(dates) };
+      const params = { ...dates, projection: "panel" } as const;
+      return {
+        kind: "scale",
+        queryKey: getGetDashboardSummaryQueryKey(dates),
+        queryFn: ({ signal }: { signal: AbortSignal }) => getDashboardSummary(params, { signal }),
+      };
+    }
+    if (can("dashboard.shift")) return { kind: "shift", ...shiftQuery(dates) };
+  }
+  return undefined;
+}
+
 // The picker, initial session and a confirmed click share the exact keys
 // used by mounted screens. Saved filters have their own separate keys.
 function dashboardRequest(department: Department, role: string, can: (perm: string) => boolean) {
   const today = bakuYmd();
   const dates = { dateFrom: today, dateTo: today };
-  if (department === "scale" && can("records.view")) {
-    if (can("dashboard.full")) {
-      if (isLeadershipRole(role)) return { kind: "construction", ...constructionQuery(dates) };
-      return {
-        kind: "scale",
-        queryKey: getGetDashboardSummaryQueryKey(dates),
-        queryFn: ({ signal }: { signal: AbortSignal }) => getDashboardSummary(dates, { signal }),
-      };
-    }
-    if (can("dashboard.shift")) return { kind: "shift", ...shiftQuery(dates) };
-  }
+  if (department === "scale") return scaleDashboardRequest(role, can, dates);
   if (department === "hauling" && can("hauling.view")) {
     const params = isLeadershipRole(role) ? dates : {};
     return {

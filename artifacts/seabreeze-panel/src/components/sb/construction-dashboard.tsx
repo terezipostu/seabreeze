@@ -20,6 +20,7 @@ import { ErrorState, Page, SkeletonBlock } from "./ui";
 import "./construction-dashboard.css";
 
 const pageSize = 6;
+const azOrder = new Intl.Collator("az");
 const empty: ConstructionGroup[] = [];
 
 function Overview({ total, badge }: { total: Figures; badge: string }) {
@@ -78,7 +79,7 @@ function ProjectsTable({ data, badge, open, all, setAll, catalog, reset }: {
   ];
   const { column, dir } = sort;
   const items = (all ? data.items : data.active).slice().sort((a, b) =>
-    (column === "name" ? a.name.localeCompare(b.name, "az") : a[column] - b[column]) * dir || a.id - b.id);
+    (column === "name" ? azOrder.compare(a.name, b.name) : a[column] - b[column]) * dir || a.id - b.id);
   const max = Math.max(0, ...items.map(p => p.scaleKg));
   const page = Math.min(position, Math.max(0, Math.ceil(items.length / pageSize) - 1));
   const start = page * pageSize;
@@ -196,9 +197,18 @@ export function ConstructionDashboard({ picker, period }: {
   const [all, setAll] = useState(false);
   const [view, setView] = useState<ProjectView>();
   const summary = useMemo(() => summarize(rows, filters), [rows, filters]);
-  const materials = useMemo(() => [...new Set([...rows.flatMap(row => row.materials.map(m => m.name)), ...filters.materials])]
-    .sort((a, b) => a.localeCompare(b, "az")).map(key => ({ key, label: key || t("construction.missing") })), [rows, filters.materials]);
-  const operations = [...new Set<string>([...OP_TYPES_SELECTABLE, ...rows.map(r => r.operation), ...filters.operations])];
+  const materials = useMemo(() => {
+    const names = new Set<string>();
+    for (const row of rows) for (const m of row.materials) names.add(m.name);
+    for (const name of filters.materials) names.add(name);
+    return [...names].sort(azOrder.compare).map(key => ({ key, label: key || t("construction.missing") }));
+  }, [rows, filters.materials]);
+  const operations = useMemo(() => {
+    const kinds = new Set<string>(OP_TYPES_SELECTABLE);
+    for (const row of rows) kinds.add(row.operation);
+    for (const op of filters.operations) kinds.add(op);
+    return [...kinds];
+  }, [rows, filters.operations]);
   const badge = t(`hl.p.${picker.key}`);
   const caption = periodCaption(picker.range);
   const open = (id: number) => setView({ id, catalog: false });
