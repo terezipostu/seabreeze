@@ -1,5 +1,5 @@
 import { useOpenedRecord } from "@/lib/open-record";
-import { ticketMass } from "@workspace/scale";
+import { receiptOperator, ticketMass } from "@workspace/scale";
 import logo from "@/assets/seabreeze-logo-alpha.png";
 import { useState, type ReactNode } from "react";
 import { Link, useParams } from "wouter";
@@ -64,7 +64,7 @@ function Copy({ r, s, qr, copy }: { r: TripRecord; s: Settings | undefined; qr?:
           {row(tAz("rec.sender"), r.senderCompanyName)}
           {row(tAz("rec.receiver"), r.receiverCompanyName)}
           {row(tAz("rec.project"), [r.projectName, ...(r.extraProjects ?? []).map(p => p.name)].filter(Boolean).join(" · "))}
-          {row(tAz("rec.operator"), r.createdByName)}
+          {row(tAz("rec.operator"), receiptOperator(r))}
           {qr ? (
             <div className="flex items-center justify-end gap-2">
               <div className="text-right text-[10px] text-[#5a6d83]">

@@ -1,4 +1,4 @@
-import { ticketMass } from "@workspace/scale";
+import { receiptOperator, ticketMass } from "@workspace/scale";
 import type { SettingsRow } from "@workspace/db";
 import type { serializeRecordById } from "./records";
 import { asset } from "./pdf-assets";
@@ -84,7 +84,7 @@ export async function renderRecordPdf(r: RecordData, settings: Pick<SettingsRow,
   labels("Əməliyyat", OPERATION_TYPE_LABELS[r.operationType], "İstiqamət", r.direction ? DIRECTION_LABELS[r.direction] : null);
   labels("Giriş", formatBakuDateTime(r.entryAt), "Çıxış", formatBakuDateTime(r.exitAt));
   labels("Maşın nömrəsi", r.plateNumber, "Marka", r.vehicleMake);
-  labels("Sürücü", r.driverName, "Operator", r.createdByName);
+  labels("Sürücü", r.driverName, "Operator", receiptOperator(r));
   labels("Göndərən", r.senderCompanyName, "Qəbul edən", r.receiverCompanyName);
   labels("Layihə", [r.projectName, ...(r.extraProjects ?? []).map(p => p.name)].filter(Boolean).join(" · ") || null, "Sənəd №", r.documentNo);
   labels("Qəbz №", receipt, "1C №", r.order1cNo);
