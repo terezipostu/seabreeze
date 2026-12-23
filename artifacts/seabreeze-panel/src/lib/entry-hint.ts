@@ -12,17 +12,16 @@ export function canPrepareRead() {
 export const DEPARTMENT_PREFIX = { hauling: "/dasinma", transport: "/neqliyyat", warehouse: "/anbar" } as const;
 
 export function entryHint(department: Department | null, path: string) {
-  if (department === null) return "picker";
+  if (department === null) return;
   const home = department === "scale" ? "/" : department === "transport" ? null : DEPARTMENT_PREFIX[department];
   if (home && (path.replace(/\/$/, "") || "/") === home) return department;
   return undefined;
 }
 
-// Only an early session restore can ask for the department choices.
-// A deep link (including one with no remembered department) stays ordinary.
+// Code warming also supports transport, which has no dashboard summary.
 export function overviewHint(department: Department | null, path: string) {
   const home = path.replace(/\/$/, "") || "/";
-  if (!department) return home === "/" ? "picker" : undefined;
+  if (!department) return;
   if (department === "transport") return home === DEPARTMENT_PREFIX.transport ? department : undefined;
   return entryHint(department, path);
 }

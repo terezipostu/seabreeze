@@ -8,7 +8,6 @@ import type { ConstructionGroup } from "@workspace/scale";
 import type { Department } from "./department";
 import { bakuYmd } from "./baku-time";
 import { isLeadershipRole } from "./leadership";
-import { onLiveReady } from "./live-updates";
 
 type Period = { dateFrom: string; dateTo: string };
 
@@ -75,19 +74,21 @@ function dashboardRequest(department: Department, role: string, can: (perm: stri
 
 export function startDashboardRead(
   client: QueryClient, department: Department, role: string, can: (perm: string) => boolean,
-  idle = false,
+  previewSession?: AuthSession,
 ) {
   if (!onlineManager.isOnline()) return;
   const request = dashboardRequest(department, role, can);
   if (!request) return;
-  if (idle) {
-    const existing = client.getQueryCache().find({ queryKey: request.queryKey, exact: true });
-    if (existing && (!existing.meta?.landingChoice || existing.getObserversCount() ||
-        existing.state.fetchStatus !== "idle")) return;
+  const existing = client.getQueryCache().find({ queryKey: request.queryKey, exact: true });
+  if (existing && (existing.getObserversCount() || existing.state.fetchStatus !== "idle")) return;
+  if (previewSession) {
+    const current = client.getQueryState<AuthSession>(getGetMeQueryKey());
+    if (current?.data !== previewSession || current.status !== "success" ||
+        current.isInvalidated || current.fetchStatus !== "idle") return;
   }
   return client.prefetchQuery<unknown>({
     queryKey: request.queryKey, queryFn: request.queryFn,
-    ...(idle ? { retry: false, staleTime: 0, meta: { idleDashboard: true } } : {}),
+    ...(previewSession ? { retry: false, meta: { idleDashboard: true } } : {}),
   });
 }
 
@@ -138,89 +139,4 @@ export function receiveSession(
     }
   }
   return session;
-}
-
-// A visible picker overlaps the user's decision with at most two summary
-// requests. Never poll in the background or speculate about saved filters.
-export function prepareChoices(
-  client: QueryClient, session: Pick<AuthSession, "permissions" | "user">,
-  choices: Department[], visible: () => boolean,
-) {
-  const queue = [...new Set(choices)];
-  let stopped = false;
-  const allowed = new Set<string>(session.permissions);
-  const can = (permission: string) => allowed.has(permission);
-  const next = async () => {
-    while (!stopped && queue.length && visible() && onlineManager.isOnline()) {
-      const current = client.getQueryState<AuthSession>(getGetMeQueryKey());
-      if (current?.data !== session || current.status !== "success" || current.isInvalidated ||
-          current.fetchStatus !== "idle") return;
-      const department = queue.shift()!;
-      await startDashboardRead(client, department, session.user.role, can);
-      // Leave already-started requests alone. A mounted observer can now own
-      // them, and the normal query cache cancellation handles sign-out.
-    }
-  };
-  void next();
-  void next();
-  return () => { stopped = true; };
-}
-
-// A fast selection can close the chooser before it has filled the cache.
-// Wait for a verified session, a live stream and foreground work. Sidebar
-// counts and the sync trigger may overlap the same two background reads allowed in the chooser.
-export function prepareFirstVisits(
-  client: QueryClient, session: AuthSession, choices: Department[],
-  visible: () => boolean, live: () => boolean,
-) {
-  if (!choices.length) return () => {};
-  let stopped = false;
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  // A choice can predate the live connection. Leave the fast-click window
-  // alone, then use the normal two idle reads to cover any missed changes.
-  const seeded = client.getQueryCache().getAll().find(q => q.meta?.landingChoice);
-  const resumeAt = seeded ? seeded.state.dataUpdatedAt + 1_200 : 0;
-  const deadline = setTimeout(stop, 6_000);
-  const offLive = onLiveReady(schedule);
-  const offQuery = client.getQueryCache().subscribe(event => {
-    if (event.type === "removed" || (event.type === "updated" && event.query.state.fetchStatus === "idle")) schedule();
-  });
-  const offMutation = client.getMutationCache().subscribe(event => {
-    if (event.type === "removed" || (event.type === "updated" && event.mutation.state.status !== "pending")) schedule();
-  });
-  function stop() {
-    stopped = true;
-    clearTimeout(timer);
-    clearTimeout(deadline);
-    offLive();
-    offQuery();
-    offMutation();
-  }
-  function schedule() {
-    // Coalesce completions and let a newly mounted screen start its reads.
-    if (!stopped && timer === undefined && live()) {
-      timer = setTimeout(next, Math.max(32, resumeAt - Date.now()));
-    }
-  }
-  function next() {
-    timer = undefined;
-    if (stopped || !visible() || !onlineManager.isOnline()) return stop();
-    const me = client.getQueryState<AuthSession>(getGetMeQueryKey());
-    if (me?.data !== session || me.status !== "success") return stop();
-    if (!live() || me.isInvalidated || me.fetchStatus !== "idle" ||
-        client.isMutating({ predicate: m => !m.meta?.backgroundRefresh }) ||
-        client.isFetching({ predicate: q => !q.meta?.departmentBadge })) return;
-
-    // Unsubscribe before prefetching so our own writes cannot re-arm the queue.
-    stop();
-    const can = (permission: string) => session.permissions.includes(permission);
-    let reads = 0;
-    for (const department of new Set(choices)) {
-      if (!startDashboardRead(client, department, session.user.role, can, true)) continue;
-      reads++;
-      if (reads === 2) break;
-    }
-  }
-  schedule();
-  return stop;
 }

@@ -5,6 +5,7 @@ import { hasPermission, type Permission } from "./permissions";
 // Data-free hints only. All reads still go through the ordinary authenticated endpoints.
 const scope = {
   scale: ["records.view", "dashboard.full", "dashboard.shift", "corrections.review"],
+  prints: ["records.view", "records.print"],
   requests: ["bot.requests.view", "cargo.view", "warehouse.view", "myrequests.view"],
   hauling: ["hauling.view"],
 } satisfies Record<string, Permission[]>;
@@ -65,6 +66,17 @@ export const subscribe: RequestHandler = (req, res) => {
 export const notifyWrites: RequestHandler = (req, res, next) => {
   if (["POST", "PUT", "PATCH", "DELETE"].includes(req.method)) {
     res.once("finish", () => { if (res.statusCode < 300) forgetSharedReads(); });
+    // A reserved number or a logged print does not change shipments, stock
+    // or weights. Refresh print histories without broadcasting a record ID.
+    if (req.method === "POST") {
+      if (/^\/offline\/receipt-ranges\/?$/.test(req.path)) return next();
+      const print = /^\/records\/\d+\/receipt-prints\/?$/.test(req.path) ||
+        (/^\/offline\/operations\/?$/.test(req.path) && req.body?.kind === "print");
+      if (print) {
+        res.once("finish", () => { if (res.statusCode >= 200 && res.statusCode < 300) changed("prints"); });
+        return next();
+      }
+    }
     const group = req.path.split("/")[1];
     const scale = ["records", "correction-requests", "offline"].includes(group);
     const catalog = group === "projects" || group === "products";

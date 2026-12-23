@@ -3,7 +3,7 @@ import { onlineManager, useQueryClient } from "@tanstack/react-query";
 import { getGetMeQueryKey, type AuthSession } from "@workspace/api-client-react";
 import { periodRange } from "@/dasinma/period-selection";
 import { canPrepareRead } from "./entry-hint";
-import { isLive } from "./live-updates";
+import { isLive, periodOwner } from "./live-updates";
 import { scaleDashboardRequest } from "./department-queries";
 
 // Only after the visible dashboard is ready. Sequential reads share the picker
@@ -36,7 +36,7 @@ export function useWarmScalePeriods(session: AuthSession) {
       if (!active || active.state.status !== "success" || active.state.isInvalidated) return;
       if (cache.find({ queryKey: view.queryKey, exact: true })) return schedule(i + 1, 50);
       void client.prefetchQuery<unknown>({
-        queryKey: view.queryKey, queryFn: view.queryFn, retry: false, meta: { idleDashboard: true },
+        queryKey: view.queryKey, queryFn: view.queryFn, retry: false, meta: { idleDashboard: true, warmPeriod: periodOwner(auth.data) },
       }).then(() => schedule(i + 1, 80));
     }
     schedule(0, 300);

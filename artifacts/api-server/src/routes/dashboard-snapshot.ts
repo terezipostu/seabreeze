@@ -45,11 +45,14 @@ function shiftFor(dateFrom: string, dateTo: string) {
 // The browser can only request a department. Dates, scope and applicable
 // variants come from the server. No arbitrary URL or filters are executed.
 function firstDashboard(req: Request): SessionRead[] | undefined {
+  // Checking the session is on the critical path of every initial visit.
+  // Keep large aggregates out of its SQL plan, even for remembered sessions.
+  // The selected screen will issue its normal authorized read afterwards.
+  if (process.env.SEABREEZE_SESSION_DASHBOARD !== "1") return;
   const hint = req.get("X-SB-Start");
   const version = req.get("X-SB-Overview");
   if ((version !== "1" && version !== "2") || pool.waitingCount ||
-      (process.env.SEABREEZE_ENTRY_READS ?? process.env.SEABREEZE_LOCAL_POOL) !== "1" ||
-      process.env.SEABREEZE_SESSION_DASHBOARD === "0") return;
+      (process.env.SEABREEZE_ENTRY_READS ?? process.env.SEABREEZE_LOCAL_POOL) !== "1") return;
   const day = bakuDateString(new Date());
   const period = { dateFrom: day, dateTo: day };
   const view = (kind: "scale" | "construction" | "shift" | "hauling" | "warehouse-all", plan: SessionRead): SessionRead => {
@@ -88,7 +91,7 @@ function firstDashboard(req: Request): SessionRead[] | undefined {
   // A local first visit may include the other default views in the same
   // statement. The variants per department are mutually exclusive.
   // Keep ordinary restores and busy servers on the single-view path.
-  const choices = version === "2" && process.env.SEABREEZE_SESSION_CHOICES !== "0" &&
+  const choices = version === "2" && process.env.SEABREEZE_SESSION_CHOICES === "1" &&
     pool.totalCount - pool.idleCount < 6;
   if (choices && (hint === "scale" || hint === "hauling" || hint === "warehouse" ||
       hint === "transport" || hint === "picker")) {

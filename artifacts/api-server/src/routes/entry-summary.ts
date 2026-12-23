@@ -15,17 +15,17 @@ export function entrySummaries(user: User, hint: string, now: Date): Summary[] {
   const today = bakuDateString(now);
   const dates = { dateFrom: today, dateTo: today };
   const choices: Summary[] = [];
-  if ((hint === "hauling" || hint === "picker") && can(user, "hauling.view")) {
+  if (hint === "hauling" && can(user, "hauling.view")) {
     const leadership = user.role === "manager" || user.role === "top_manager";
     choices.push(haulingSummary(user.role, GetHaulingDashboardQueryParams.parse(leadership ? dates : {})));
   }
-  if ((hint === "scale" || hint === "picker") && can(user, "records.view")) {
+  if (hint === "scale" && can(user, "records.view")) {
     if (can(user, "dashboard.full")) choices.push(constructionRole(user)
-      ? constructionSummary(user.role, today, today) : scaleSummary(user.role, today, today));
+      ? constructionSummary(user.role, today, today) : scaleSummary(user.role, today, today, true));
     else if (can(user, "dashboard.shift")) choices.push(operatorSummary(user, dates, now));
   }
-  if ((hint === "warehouse" || hint === "picker") && choices.length < 2 && can(user, "warehouse.view")) {
-    choices.push(warehouseSummary(user, ListCargoQueryParams.parse({ ...dates, page: "1" })));
+  if (hint === "warehouse" && can(user, "warehouse.view")) {
+    choices.push(warehouseSummary(user, ListCargoQueryParams.parse({ page: "1" })));
   }
   return choices;
 }

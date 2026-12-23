@@ -4,9 +4,9 @@ import { useLocation } from "wouter";
 import { ChevronDown, ChevronRight, Container, Grid2x2, Lock, Scale, Tractor, Warehouse } from "lucide-react";
 import { Popover, PopoverAnchor, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { useQueryClient } from "@tanstack/react-query";
-import { prepareChoices, prepareFirstVisits, startDashboardRead } from "@/lib/department-queries";
-import { isLive } from "@/lib/live-updates";
-import { canPrepareRead, DEPARTMENT_PREFIX, limitedNetwork } from "@/lib/entry-hint";
+import { startDashboardRead } from "@/lib/department-queries";
+import { useReadIntent } from "@/lib/use-read-intent";
+import { DEPARTMENT_PREFIX, limitedNetwork } from "@/lib/entry-hint";
 import { preloadRoute } from "@/lib/route-page";
 import { useAuth } from "@/lib/auth";
 import { useDepartment, type Department } from "@/lib/department";
@@ -40,34 +40,16 @@ const RESERVE_CELLS = 4;
 
 const departmentPath = (d: Department) => d === "scale" ? "/" : DEPARTMENT_PREFIX[d];
 
-/** Let the current screen finish first. Only an active live connection can
- * keep a prepared first visit current while the user is in another department. */
+/** Stagger code-only preparation while the picker is visible. Inside a
+ * department the shared route-intent handler warms the targeted link. */
 export function useWarmDepartments(online: boolean) {
   const { session } = useAuth();
-  const client = useQueryClient();
-  const { department, resume } = useDepartment();
+  const { department } = useDepartment();
   const permissions = session.permissions;
   useEffect(() => {
-    if (!online || !canPrepareRead()) return;
-    if (!department && !client.getQueryCache().getAll().find(q => q.meta?.landingChoice)) return;
+    if (!online || department || limitedNetwork()) return;
     if (permissions.includes("myrequests.view") && !permissions.includes("records.view")) return;
-    const candidates = CARDS.filter(c => c.department !== department && c.department !== "transport"
-      && permissions.includes(c.perm) && !resume(c.department)).map(c => c.department);
-    return prepareFirstVisits(client, session, candidates, canPrepareRead, isLive);
-  }, [client, department, online, permissions, resume, session]);
-  useEffect(() => {
-    if (!online || limitedNetwork()) return;
-    if (permissions.includes("myrequests.view") && !permissions.includes("records.view")) return;
-    const choices = CARDS.filter(c => c.department !== department && permissions.includes(c.perm));
-    // Let the browser fetch permitted home code at low priority. Keep module
-    // execution staggered below, and leave the data queue independent.
-    // The login chooser already prepares dashboard data. Don't compete
-    // with that first frame by starting every home download on sign-in.
-    if (department && canPrepareRead()) {
-      for (const choice of choices) {
-        document.dispatchEvent(new CustomEvent("sb:prepare-home", { detail: choice.department }));
-      }
-    }
+    const choices = CARDS.filter(c => permissions.includes(c.perm));
     const paths = choices.map(c => departmentPath(c.department));
     let stopped = false;
     let loading = false;
@@ -141,29 +123,14 @@ export function DepartmentCards({ variant, onPicked, openedBy = "click" }: {
   const leadership = isLeadershipRole(session.user.role);
   const { department: current, resume } = useDepartment();
   const client = useQueryClient();
-  useEffect(() => {
-    // The popover stays mounted during its closing animation.
-    if (!openedBy || !canPrepareRead()) return;
-    const choices = CARDS.filter(c => c.department !== current && !resume(c.department)
-      && session.permissions.includes(c.perm)).map(c => c.department);
-    const prepare = () => {
-      if (!canPrepareRead()) return;
-      if (variant !== "window") {
-        // A burst of switches can fill all HTTP/1.1 slots with API reads.
-        // Start the small permitted home modules while the menu is open,
-        // before any new speculative reads. Cached imports do no work.
-        for (const choice of choices) void preloadRoute(departmentPath(choice));
-        if (client.isFetching() + client.isMutating() > 2) return;
-      }
-      return prepareChoices(client, session, choices, canPrepareRead);
-    };
-    // A click, tap or keyboard action is deliberate. A pointer merely crossing
-    // the sidebar should not start two database reads.
-    if (openedBy === "click") return prepare();
-    let stop: (() => void) | undefined;
-    const timer = window.setTimeout(() => { stop = prepare(); }, 120);
-    return () => { window.clearTimeout(timer); stop?.(); };
-  }, [client, current, resume, session, openedBy, variant]);
+  const [path] = useLocation();
+  // Warm only the targeted dashboard. A remembered list or deep link
+  // must not start a query for a screen that will never be shown.
+  const intent = useReadIntent<Department>(d => {
+    if (!openedBy || current === d || resume(d) || client.isMutating()) return;
+    if (d === "scale" && path !== "/" && !Object.values(DEPARTMENT_PREFIX).some(p => path.startsWith(p))) return;
+    return startDashboardRead(client, d, session.user.role, can, session);
+  });
   const pick = useDepartmentPick();
   /** The window shows square cards in a row; the sidebar menu is a vertical list, one department per line. */
   const list = variant !== "window";
@@ -198,6 +165,7 @@ export function DepartmentCards({ variant, onPicked, openedBy = "click" }: {
             <button
               type="button"
               onClick={() => { pick(department); onPicked?.(); }}
+              {...intent(department, isCurrent)}
               data-panel-route={departmentPath(department)}
               aria-current={isCurrent ? "true" : undefined}
               data-testid={testId}

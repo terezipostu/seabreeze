@@ -15,7 +15,6 @@ import { LanguagePicker } from "@/components/sb/language-picker";
 import { getLang, t, type TKey } from "@/i18n";
 import { apiStatus, apiErrorMessage } from "@/lib/format";
 import { clearStoredDepartment } from "@/lib/department";
-import { entryRequest } from "@/lib/entry-hint";
 import { useOffline } from "@/lib/offline/hooks";
 import { offline } from "@/lib/offline/runtime";
 import { SignedIn } from "@/lib/entry-pages";
@@ -78,7 +77,7 @@ export default function LoginPage() {
   const passwordInput = useRef<HTMLInputElement>(null);
   const [missingUser, setMissingUser] = useState(false);
   const [missingPassword, setMissingPassword] = useState(false);
-  const login = useLogin({ request: entryRequest(null) });
+  const login = useLogin();
   const { online } = useOffline();
   /** Set when the form comes back with the profile name filled in: the cursor belongs in the password field. */
   const toPassword = useRef(false);

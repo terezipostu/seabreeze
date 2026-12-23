@@ -1,6 +1,7 @@
 import { Dwell } from "@/components/sb/dwell";
 import { ConstructionDashboard } from "@/components/sb/construction-dashboard";
 import { useBreakpoint } from "@/hooks/use-breakpoint";
+import { PeriodRefresh } from "@/components/sb/period-refresh";
 import { shiftQuery } from "@/lib/department-queries";
 import { useViewState } from "@/lib/view-memory";
 import { useWarmScalePeriods } from "@/lib/use-scale-periods";
@@ -265,7 +266,7 @@ function ManagementDashboard() {
   return (
     <Page
       title={<><span className="hidden sm:inline">{t("dash.title")}</span><span className="sm:hidden">{t("dash.mobileHello")}</span></>}
-      sub={t("app.name")}
+      sub={<>{t("app.name")}<PeriodRefresh active={q.isRefetching && !!d} /></>}
     >
       <DashboardPeriodFilter picker={picker} period={period} />
       {!enabled || q.isLoading ? (
@@ -328,7 +329,7 @@ function ShiftHome() {
   const s = q.data;
   const canCreate = canAny("records.create.scale", "records.create.other");
   return (
-    <Page title={t("shift.title")} sub={session.user.fullName}>
+    <Page title={t("shift.title")} sub={<>{session.user.fullName}<PeriodRefresh active={q.isRefetching && !!s} /></>}>
       <DashboardPeriodFilter picker={picker} period={period} operator />
       {canCreate && (
         <Link href="/records/new" data-testid="link-shift-new-record" className="group mb-3 flex items-center justify-between overflow-hidden rounded-lg border border-[#1e6fd9] bg-[#1E6FD9] px-5 py-5 text-[#f7fbff] transition-colors hover:bg-[#185fbd]">

@@ -1,6 +1,6 @@
 import type { FirstSession } from "./department-queries";
 import { customFetch } from "@workspace/api-client-react/custom-fetch";
-import { canPrepareRead, entryRequest, overviewHint, screenHint } from "./entry-hint";
+import { canPrepareRead, entryHint, entryRequest, screenHint } from "./entry-hint";
 import { readStoredDepartment } from "./stored-department";
 import { preparePanelStorage } from "./offline/storage";
 import { CHANNEL, SESSION_CHANGED } from "./offline/session-channel";
@@ -35,8 +35,8 @@ function begin() {
   let language = "az";
   try { if (localStorage.getItem("sb.lang") === "ru") language = "ru"; } catch { /* default */ }
   const department = readStoredDepartment();
-  const hint = overviewHint(department, "/" + path);
-  const landing = department ?? ("picker" as const);
+  // Only request a snapshot for the restored home, never for the chooser.
+  const hint = entryHint(department, "/" + path);
   const response = customFetch<FirstSession>("/api/auth/me", {
     signal: controller.signal,
     cache: "no-store",
@@ -69,7 +69,7 @@ function begin() {
     return response.then(session => changed ? undefined : ({
       session,
       department: hint && !signal.aborted && canPrepareRead() && url === location.href &&
-        performance.now() - started < 2500 && department === readStoredDepartment() ? landing : null,
+        performance.now() - started < 2500 && department === readStoredDepartment() ? department : null,
     }), error => {
       if (changed && !signal.aborted) return undefined;
       throw error;

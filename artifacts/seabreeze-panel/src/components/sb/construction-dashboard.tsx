@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowDown, ArrowUp, ArrowUpDown, ChevronDown, ChevronLeft, ChevronRight, PackageOpen } from "lucide-react";
+import { PeriodRefresh } from "./period-refresh";
 import type { ConstructionFigures, ConstructionGroup } from "@workspace/scale";
 import { PeriodPicker, periodCaption, periodRange, type PeriodControl } from "@/dasinma/shared";
 import { t } from "@/i18n";
@@ -242,11 +243,12 @@ export function ConstructionDashboard({ picker, period }: {
   const filterKey = JSON.stringify([period, filters]);
   const materialKey = JSON.stringify([period, filters.projects, filters.operations]);
   const showMaterials = summary.breakdown.items.length > 0;
-  return <Page title={t("construction.title")} sub={
+  return <Page title={t("construction.title")} sub={<>
     <button className="inline-flex items-center gap-1.5 text-[#526982]" disabled={!q.data} onClick={catalog} data-testid="construction-catalog">
       SeaBreeze Construction · <b className="font-semibold text-[#1763c5]">{t("construction.count", { n: projects.length })}</b><ChevronDown size={13} />
     </button>
-  }>
+    <PeriodRefresh active={q.isRefetching && !!q.data} />
+  </>}>
     <div className="sb-construction">
       {q.data ? <Overview total={summary.total} badge={badge} /> : !q.isError && <SkeletonBlock className="h-[140px]" />}
       <section className="sb-card p-3.5" data-testid="dashboard-period-filter">

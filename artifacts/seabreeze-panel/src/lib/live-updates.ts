@@ -1,7 +1,10 @@
+import type { AuthSession } from "@workspace/api-client-react";
 import { useEffect } from "react";
 import { type Query, type QueryClient, useQueryClient } from "@tanstack/react-query";
 
 const scopes = {
+  // Print history belongs to record detail only. No ids travel in the event.
+  prints: /^\/api\/records\/\d+$/,
   scale: /^\/api\/(records|projects|products|registration-templates|correction-requests|dashboard|cargo|reports\/scale)(\/|$)/,
   requests: /^\/api\/(bot\/requests|warehouse|my\/requests|cargo|dashboard\/navigation)(\/|$)/,
   hauling: /^\/api\/hauling\/(?!contractor-reports)/,
@@ -51,6 +54,17 @@ type Selector = (q: Query) => boolean;
 const activeSchedulers = new WeakMap<QueryClient, (match: Selector) => void>();
 const report = /^\/api\/(?:reports\/|dashboard\/(?!navigation)|cargo\/overview|hauling\/dashboard)/;
 
+// Only the two preloaded scale periods have this tag. They are disposable
+// on a stream gap, account/role change or permission change.
+export function periodOwner(session?: AuthSession) {
+  return session && JSON.stringify([session.user.id, session.user.role, session.permissions]);
+}
+
+function discardWarmPeriods(client: QueryClient, owner?: string) {
+  client.removeQueries({ predicate: q => !!q.meta?.warmPeriod && q.meta.warmPeriod !== owner &&
+    !q.getObserversCount() });
+}
+
 export function createLiveRefresh(client: QueryClient) {
   const cache = client.getQueryCache();
   const pending = new Set<Query>();
@@ -83,6 +97,11 @@ export function createLiveRefresh(client: QueryClient) {
     if (ready.size) void client.invalidateQueries({ predicate: q => ready.has(q) }, { cancelRefetch: false });
   }
   const unsubscribe = cache.subscribe(event => {
+    if (event.query.queryKey[0] === "/api/auth/me" && (event.type === "updated" || event.type === "removed")) {
+      const auth = event.query.state;
+      discardWarmPeriods(client, event.type === "updated" && auth.status === "success" && !auth.isInvalidated
+        ? periodOwner(auth.data as AuthSession) : undefined);
+    }
     if (!pending.has(event.query)) return;
     if (event.type === "removed") pending.delete(event.query);
     else if (event.type === "updated" && event.query.state.fetchStatus === "idle") schedule(40);
@@ -90,7 +109,12 @@ export function createLiveRefresh(client: QueryClient) {
   const queue = (match: Selector) => {
     for (const q of cache.getAll()) {
       if (!match(q)) continue;
-      if (q.meta?.idleDashboard && !q.getObserversCount()) {
+      // A write should not turn every busy period switch into a cold load.
+      // Keep only a completed snapshot. The next observer immediately
+      // revalidates those same dates in place, with a visible status.
+      if (q.meta?.idleDashboard && !q.getObserversCount() &&
+          (!q.meta.warmPeriod || q.state.status !== "success" || q.state.fetchStatus !== "idle" ||
+           q.meta.warmPeriod !== periodOwner(client.getQueryData<AuthSession>(["/api/auth/me"])))) {
         cache.remove(q);
         continue;
       }
@@ -152,6 +176,7 @@ export function useLiveUpdates(enabled: boolean) {
       source?.close();
       source = undefined;
       connectedAt = undefined;
+      discardWarmPeriods(qc);
     };
     const failed = () => {
       const wasLive = isLive();

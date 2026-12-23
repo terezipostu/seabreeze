@@ -13,7 +13,16 @@ if (!process.env.DATABASE_URL) {
 // The local panel often connects over a WAN. Retain recently used sockets
 // across short pauses without reserving clients or increasing the pool limit.
 const localPanel = process.env.SEABREEZE_LOCAL_POOL === "1";
+// The VPS runs repeated short, complex statements. Avoid recompiling each
+// one with LLVM. Match staging for this application's connections only,
+// preserving explicit PostgreSQL options and other deployments.
+const vps = localPanel && process.env.NODE_ENV === "production" &&
+  (process.env.PUBLIC_APP_URL === "https://sbconstruction.az" ||
+   process.env.PUBLIC_APP_URL === "https://test.sbconstruction.az");
+const appOptions = vps && !process.env.PGOPTIONS && !/[?&]options=/i.test(process.env.DATABASE_URL)
+  ? { options: "-c jit=off" } : {};
 export const pool = new Pool({
+  ...appOptions,
   connectionString: process.env.DATABASE_URL,
   ...(localPanel ? { idleTimeoutMillis: 120_000, keepAlive: true } : {}),
 });
