@@ -16,8 +16,6 @@ type Detail = Pick<TripRecord, "id" | "operationType" | "status" | "direction" |
     lines: Pick<TripRecord["lines"][number],"id" | "productName" | "quantity" | "unit" | "unitText" | "documentWeightKg">[];
   };
 
-const quantity = new Intl.NumberFormat("az-AZ", { maximumFractionDigits: 12 });
-
 export function WarehouseRecordDetail({ cargoId, records, initialId }: { cargoId: number; records: CargoRecord[]; initialId?: number }) {
   const [selected, select] = useState(initialId ?? records[0].recordId);
   const linked = records.find(r => r.recordId === selected) ?? records[0];
@@ -76,7 +74,7 @@ export function WarehouseRecordDetail({ cargoId, records, initialId }: { cargoId
             </tr></thead>
             <tbody>{r.lines.map(line => <tr key={line.id} className="border-t">
               <td className="p-2 [overflow-wrap:anywhere]">{line.productName || "—"}</td>
-              <td className="p-2 text-right tabular-nums">{line.quantity == null ? "—" : quantity.format(Number(line.quantity))}</td>
+              <td className="p-2 text-right tabular-nums">{line.quantity ?? "—"}</td>
               <td className="p-2">{line.unitText || (line.unit ? L.unit(line.unit) : "—")}</td>
               <td className="p-2 text-right">{fmtKg(line.documentWeightKg)}</td>
             </tr>)}</tbody>
@@ -111,7 +109,7 @@ export function WarehouseDispatchDetail({ id }: { id: number }) {
       </tr></thead>
       <tbody>{q.data.map((line, i) => <tr key={i} className="border-t">
         <td className="p-2 [overflow-wrap:anywhere]">{line.name}</td>
-        <td className="p-2 text-right">{line.quantity == null ? "—" : quantity.format(line.quantity)}</td>
+        <td className="p-2 text-right">{line.quantity ?? "—"}</td>
         <td className="p-2">{line.unitText || (line.unit ? L.unit(line.unit) : "—")}</td>
         <td className="whitespace-pre-wrap p-2">{line.note}{line.review && <div className="text-amber-800">{ru ? "Требует проверки" : "Dəqiqləşdirilməlidir"}</div>}</td>
       </tr>)}</tbody>
