@@ -147,6 +147,12 @@ export function WarehouseRepairReport({ onOpen }: { onOpen: (id:number) => void 
       <p className="my-2 font-semibold">{ru ? "При переносе отмечено для проверки" : "Yeniləmə zamanı yoxlama üçün ayrılıb"} · {s.review}</p>
       <ul className="max-h-52 overflow-auto">{q.data!.reviews.slice(0,show).map(item => {
         const text = item.kind === "cargo" ? (ru ? "Разные направления" : "Müxtəlif istiqamətlər") :
+          item.reason === "source_unit" ? (ru ? "Уточните единицу измерения" : "Ölçü vahidini dəqiqləşdirin") :
+          item.reason === "missing_unit" ? (ru ? "Единица не указана" : "Mənbədə vahid göstərilməyib") :
+          item.reason === "unnamed_amount" ? (ru ? "Количество без наименования" : "Miqdarın hansı mala aid olduğu bilinmir") :
+          item.reason === "number_format" ? (ru ? "Уточните формат числа" : "Rəqəmin yazılışını dəqiqləşdirin") :
+          item.reason === "changed_source" ? (ru ? "Исходные данные изменились" : "İlkin məlumat dəyişib") :
+          item.reason === "specification" ? (ru ? "Проверьте описание товара" : "Malın təsvirini dəqiqləşdirin") :
           item.reason === "line_weight" ? (ru ? "Общий вес" : "Ortaq çəki") :
           item.reason.includes("conflict") ? (ru ? "Расхождение количества" : "Miqdar uyğunsuzluğu") :
           (ru ? "Уточните товар и количество" : "Malı və miqdarı dəqiqləşdirin");

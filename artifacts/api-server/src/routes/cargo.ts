@@ -82,7 +82,7 @@ router.get("/cargo/repair/report", requirePermission("warehouse.view"), async (r
     res.status(403).json({ error: "İcazə yoxdur" });
     return;
   }
-  const { rows } = await db.execute(sql`select summary, reviews from sb_registration.cargo_act_repair where key='v1'`);
+  const { rows } = await db.execute(sql`select summary, reviews from sb_registration.cargo_act_repair where key='v2'`);
   res.json(rows[0] ?? null);
 });
 

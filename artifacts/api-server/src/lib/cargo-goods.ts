@@ -49,6 +49,7 @@ function total(g: CargoGoods) {
 export function splitCargoGoods(source: CargoGoods, known: (name: string) => boolean): Result {
   const raw = source.name.trim();
   if (!raw) return null;
+  if (/^(?:konteyner|kran|avtokran|qüllə kran[ıi]?)\s+\d+(?:[.,]\d+)?\s*(?:m|metr|t|ton)$/iu.test(raw)) return null;
   if (raw.length > 1000) return { review: "oversize" };
   const normalized = raw.replace(adjacent, "$1;");
   const words = normalized.split(/\s+(?:və|ve)\s+|\s+\/\s+|[;|+\n•]|(?<!\d),|,(?!\d)/iu).map(s => s.trim());

@@ -1,11 +1,15 @@
+import { restoreFirstGoods, retireFirstGoodsProducts } from "./cargo-act-restore";
 import type { NodePgClient } from "drizzle-orm/node-postgres";
 import { pool, type Unit } from "@workspace/db";
+import { archiveGoods } from "./warehouse-archive";
+import { POST_REGISTER_SHA } from "./imports/post-register";
 import { FIELD_MAX } from "./field-limits";
 import { goodsKey, splitCargoGoods, type CargoGoods } from "./cargo-goods";
 
 type Client = Extract<NodePgClient, { release: unknown }>;
 type Review = { kind: "cargo" | "line"; id: number; recordId?: number; reason: string };
 type Stored = CargoGoods & {
+  sheetRow: number | null;
   id: number; recordId: number; note: string | null; version: number;
   productId: number | null; weight: number | null; order: number; operation: string;
 };
@@ -13,7 +17,7 @@ type Edit = { id: number; version: number; note: string | null; lines: (CargoGoo
 type Product = { id: number; name: string; active: boolean };
 const conflict = (): never => { throw new Error("CARGO_REPAIR_CONFLICT"); };
 
-async function repairLines(c: Client, reviews: Review[]) {
+async function repairLines(c: Client, reviews: Review[], skippedIds: number[] = []) {
   const catalog = (await c.query<Product>("select id,name,is_active as active from public.products")).rows;
   const names = new Map<string,Product|null>();
   const ids = new Map<number,string>();
@@ -26,13 +30,15 @@ async function repairLines(c: Client, reviews: Review[]) {
   // Never find a cargo from a plate, copied product string, or document number.
   const lines = (await c.query<Stored>(`
     select l.id,l.record_id as "recordId",l.product_id as "productId",l.product_name as name,
+      case when r.origin='historical_excel' and r.import_session_id in
+        (select session_id from public.import_files where sha256=$1) then r.import_row_no end as "sheetRow",
       l.quantity,l.unit,l.unit_text as "unitText",l.document_weight_kg as weight,
       l.sort_order as "order",r.note,r.version,r.operation_type as operation
     from public.warehouse_cargo_records x
     join public.records r on r.id=x.record_id
     join public.record_lines l on l.record_id=r.id
     where r.status <> 'cancelled'
-    order by r.id,l.sort_order,l.id`)).rows;
+    order by r.id,l.sort_order,l.id`, [POST_REGISTER_SHA])).rows;
   const groups = new Map<number, Stored[]>();
   for (const l of lines) {
     let group = groups.get(l.recordId);
@@ -43,10 +49,25 @@ async function repairLines(c: Client, reviews: Review[]) {
   let goodsChanged = 0, goodsAdded = 0, totalsPreserved = 0;
   const missing = new Map<string, { name: string; unit: Unit | null }>();
   for (const [id, group] of groups) {
+    if (skippedIds.includes(id)) {
+      reviews.push({kind:"line", id:group[0]!.id, recordId:id, reason:"changed_source"});
+      continue;
+    }
+    // This source wrapped the quantity onto the next line. Accept only the
+    // original neighbouring pair, with both catalog references still intact.
+    const pair = group.filter(l => {
+      if (l.sheetRow !== 623 || l.weight !== null || l.operation === "machinery" ||
+          (l.productId !== null && ids.get(l.productId) !== goodsKey(l.name))) return false;
+      const plan = archiveGoods(l, true);
+      return plan && "parts" in plan && !plan.parts.some(p => names.get(goodsKey(p.name)) === null);
+    });
+    const adjacent = pair.length === 2 && pair[0]!.quantity === 1.5 && pair[1]!.quantity === 50 &&
+      group.indexOf(pair[1]!) === group.indexOf(pair[0]!) + 1;
     const edit: Edit = { id, version: group[0]!.version, note: group[0]!.note, lines: [] };
     let changed = false;
     for (const l of group) {
-      const next = splitCargoGoods(l, n => !!names.get(goodsKey(n)));
+      const assessed = archiveGoods(l,adjacent);
+      const next = assessed === undefined ? splitCargoGoods(l, n => !!names.get(goodsKey(n))) : assessed;
       const issue = !next ? null : "review" in next ? next.review :
         l.operation === "machinery" && (next.parts.length > 1 || next.parts[0]?.unit !== "pcs") ? "machinery_rule" :
         next.parts.length > 1 && l.weight !== null ? "line_weight" :
@@ -61,9 +82,11 @@ async function repairLines(c: Client, reviews: Review[]) {
         continue;
       }
       changed = true;
+      if (assessed && "flag" in assessed && assessed.flag)
+        reviews.push({kind:"line", id:l.id, recordId:id, reason:assessed.flag});
       goodsChanged++;
       goodsAdded += next.parts.length - 1;
-      if (note !== edit.note) totalsPreserved++;
+      if (note !== edit.note && next.note?.startsWith("Ümumi miqdar")) totalsPreserved++;
       edit.note = note;
       for (const [i, p] of next.parts.entries()) {
         const k = goodsKey(p.name);
@@ -194,7 +217,7 @@ export async function repairCargoActs(scope: "stage" | "live") {
     await c.query("select pg_advisory_xact_lock(760056)");
     await c.query(`create table if not exists sb_registration.cargo_act_repair (
       key text primary key, applied_at timestamptz not null default now(), summary jsonb not null, reviews jsonb not null)`);
-    const already = (await c.query("select summary from sb_registration.cargo_act_repair where key='v1'")).rows[0];
+    const already = (await c.query("select summary from sb_registration.cargo_act_repair where key='v2'")).rows[0];
     if (already) {
       await c.query("commit");
       return already.summary;
@@ -206,11 +229,13 @@ export async function repairCargoActs(scope: "stage" | "live") {
       public.warehouse_cargo,public.warehouse_cargo_records,public.warehouse_cargo_history in share row exclusive mode`);
     await c.query(`create table if not exists sb_registration.cargo_act_changes (
       entity text not null, id int not null, previous jsonb, replacement jsonb not null, primary key(entity,id))`);
+    const first = await restoreFirstGoods(c);
     const reviews: Review[] = [];
     const directions = await repairDirections(c, reviews);
-    const goods = await repairLines(c, reviews);
-    const summary = { ...directions, ...goods, review: reviews.length };
-    await c.query("insert into sb_registration.cargo_act_repair(key,summary,reviews) values ('v1',$1::jsonb,$2::jsonb)",
+    const goods = await repairLines(c, reviews, first.skipped);
+    await retireFirstGoodsProducts(c);
+    const summary = { restored: first.restored, ...directions, ...goods, review: reviews.length };
+    await c.query("insert into sb_registration.cargo_act_repair(key,summary,reviews) values ('v2',$1::jsonb,$2::jsonb)",
       [JSON.stringify(summary),JSON.stringify(reviews)]);
     await c.query("commit");
     return summary;
