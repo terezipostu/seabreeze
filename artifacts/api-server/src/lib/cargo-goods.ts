@@ -87,7 +87,7 @@ export function splitCargoGoods(source: CargoGoods, known: (name: string) => boo
   // Soft separators can be part of a product's specification. Require
   // separate catalog evidence if not confirmed by amounts on every item.
   if (measured.length < parts.length && !sharedExample && !parts.every(p => known(p.name)) &&
-      !(/^[^,;+|\n•]+(?:[;|\n•][^,;+|\n•]+)+$/.test(normalized) && parts.every(p => /^\p{L}[\p{L}\s-]*$/u.test(p.name)))) {
+      !(/^[^,;+|\n•]+(?:[;|•][^,;+|\n•]+)+$/.test(normalized) && parts.every(p => /^\p{L}[\p{L}\s-]*$/u.test(p.name)))) {
     return { review: "unconfirmed_list" };
   }
   const final = parts[parts.length - 1]!;

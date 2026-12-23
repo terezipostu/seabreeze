@@ -278,6 +278,7 @@ export function CargoBoard({ variant, title, sub, canDecide = false, canExport =
   const [allDates, setAllDates] = useViewState("cargo.allDates", true);
   const period = usePeriod("today");
   // A record card of Tərəzi sends here with `?cargo=ID`: that cargo's card opens over the list.
+  const [focusRecord, setFocusRecord] = useState<number>();
   const [openId, setOpenId] = useState<number | null>(() => {
     const id = Number(new URLSearchParams(search).get("cargo"));
     return Number.isInteger(id) && id > 0 ? id : null;
@@ -329,6 +330,7 @@ export function CargoBoard({ variant, title, sub, canDecide = false, canExport =
 
   const close = () => {
     setOpenId(null);
+    setFocusRecord(undefined);
     if (search) go(location, { replace: true });
   };
 
@@ -351,7 +353,7 @@ export function CargoBoard({ variant, title, sub, canDecide = false, canExport =
 
   const items = q.data?.items ?? [];
   const row = (warehouse ? overview.data?.items : items)?.find((c) => c.id === openId) ?? null;
-  const current = detail.data ?? null;
+  const current = detail.data?.id === openId ? detail.data : null;
   const pending = count.data?.pending ?? 0;
   const dispatchCount = count.data?.dispatch ?? 0;
   const tabs: { key: CargoList; label: ReactNode }[] = CARGO_LISTS.map((key) => ({
@@ -382,7 +384,7 @@ export function CargoBoard({ variant, title, sub, canDecide = false, canExport =
       )}
     >
       {warehouse ? (
-        <><WarehouseRepairReport onOpen={setOpenId} />
+        <><WarehouseRepairReport onOpen={(id,rid) => { setFocusRecord(rid); setOpenId(id); }} />
         <WarehouseOverviewContent direction={warehouseDirection} onDirection={v => { setWarehouseDirection(v); setPage(1); }}
           period={warehousePeriod} query={overview} onPrepare={prepareOverview} onPage={setPage} onOpen={setOpenId} /></>
       ) : (
@@ -466,7 +468,7 @@ export function CargoBoard({ variant, title, sub, canDecide = false, canExport =
           <div className="max-h-[75dvh] overflow-y-auto pr-1" data-testid="card-cargo">
             {current ? (
               <>
-                <CargoCard cargo={current} variant={variant} />
+                <CargoCard cargo={current} variant={variant} focusRecord={focusRecord} />
                 {steps.length > 0 && (
                   <ModalFooter>
                     {steps.map((action) => (
@@ -505,7 +507,7 @@ export function CargoBoard({ variant, title, sub, canDecide = false, canExport =
 }
 
 /** One cargo: who sent it, the invoice pages, the Tərəzi records linked to it with their weights, and what happened to it. */
-function CargoCard({ cargo, variant }: { cargo: CargoDetail; variant: Variant }) {
+function CargoCard({ cargo, variant, focusRecord }: { cargo: CargoDetail; variant: Variant; focusRecord?: number }) {
   const bot = cargo.origin === "bot";
   const { dispatch } = cargo;
   return (
@@ -545,7 +547,7 @@ function CargoCard({ cargo, variant }: { cargo: CargoDetail; variant: Variant })
 
       <div className="mt-3 border-t border-[#e7edf4] pt-3" data-testid="section-cargo-records">
         <div className="sb-label mb-2 text-[11.5px]">{t(variant === "scale" ? "wh.col.records" : "wh.col.documents")} · {cargo.records.length}</div>
-        {cargo.records.length ? (variant === "warehouse" ? <WarehouseRecordDetail key={cargo.id} cargoId={cargo.id} records={cargo.records} /> : <LinkedRecords records={cargo.records} variant={variant} />) : (
+        {cargo.records.length ? (variant === "warehouse" ? <WarehouseRecordDetail key={cargo.id} initialId={focusRecord} cargoId={cargo.id} records={cargo.records} /> : <LinkedRecords records={cargo.records} variant={variant} />) : (
           <div className="text-[12.5px] text-[#8a99aa]">{t(variant === "scale" ? "wh.card.noRecords" : "wh.card.noDocuments")}</div>
         )}
       </div>

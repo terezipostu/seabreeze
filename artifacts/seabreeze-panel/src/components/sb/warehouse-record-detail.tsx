@@ -1,4 +1,3 @@
-import { Link } from "wouter";
 import { useAuth } from "@/lib/auth";
 import { getLang } from "@/i18n";
 import { useState, type ReactNode } from "react";
@@ -19,8 +18,8 @@ type Detail = Pick<TripRecord, "id" | "operationType" | "status" | "direction" |
 
 const quantity = new Intl.NumberFormat("az-AZ", { maximumFractionDigits: 12 });
 
-export function WarehouseRecordDetail({ cargoId, records }: { cargoId: number; records: CargoRecord[] }) {
-  const [selected, select] = useState(records[0].recordId);
+export function WarehouseRecordDetail({ cargoId, records, initialId }: { cargoId: number; records: CargoRecord[]; initialId?: number }) {
+  const [selected, select] = useState(initialId ?? records[0].recordId);
   const linked = records.find(r => r.recordId === selected) ?? records[0];
   const id = linked.recordId;
   const L = useLabels();
@@ -123,13 +122,15 @@ export function WarehouseDispatchDetail({ id }: { id: number }) {
 type RepairReport = {
   summary: { recordsChanged: number; botChanged: number; cargoChanged: number; goodsChanged: number;
     goodsAdded: number; goodsExamined: number; totalsPreserved: number; review: number };
-  reviews: { kind: "cargo" | "line"; id: number; recordId?: number; reason: string }[];
+  corrected: { cargoId: number; recordId: number }[];
+  reviews: { cargoId?:number | null; kind: "cargo" | "line"; id: number; recordId?: number; reason: string }[];
 };
 
-export function WarehouseRepairReport({ onOpen }: { onOpen: (id:number) => void }) {
+export function WarehouseRepairReport({ onOpen }: { onOpen: (id:number, recordId?: number) => void }) {
   const { session } = useAuth();
   const ru = getLang() === "ru";
   const [opened, toggle] = useState(false);
+  const [count, more] = useState(20);
   const [show, showMore] = useState(20);
   const allowed = ["admin", "super_admin"].includes(session.user.role);
   const q = useQuery({
@@ -144,6 +145,14 @@ export function WarehouseRepairReport({ onOpen }: { onOpen: (id:number) => void 
     {opened && (q.isError ? <ErrorState onRetry={() => void q.refetch()} /> : q.isLoading ? <SkeletonRows rows={2} /> : s ? <>
       <p className="mt-3">{ru ? "Выход · Записи" : "Çıxışa dəyişən qeydlər"} {s.recordsChanged} · {ru ? "Заявки" : "Müraciətlər"} {s.botChanged} · {ru ? "Грузы" : "Yüklər"} {s.cargoChanged}</p>
       <p className="mt-1">{ru ? "Проверено строк" : "Yoxlanmış mal sətirləri"} {s.goodsExamined} · {ru ? "Исправлено" : "Düzəldilib"} {s.goodsChanged} · {ru ? "Добавлено" : "Əlavə edilib"} {s.goodsAdded} · {ru ? "Сохранено итогов" : "Ümumi miqdarı saxlanıb"} {s.totalsPreserved}</p>
+      {!!q.data?.corrected?.length && <div className="mt-3">
+        <p className="font-semibold">{ru ? "Записи с исправленными товарами" : "Mal sətirləri düzəldilmiş qeydlər"} · {q.data.corrected.length}</p>
+        <div className="mt-1 flex flex-wrap gap-1.5">{q.data.corrected.slice(0,count).map(item =>
+          <button type="button" key={item.recordId} className="rounded border border-blue-200 px-2 py-1 text-blue-800 hover:bg-blue-50"
+            onClick={() => onOpen(item.cargoId,item.recordId)}>{t("wh.card.record",{ id:item.recordId })}</button>)}
+          {q.data.corrected.length > count && <button type="button" onClick={() => more(count+50)} className="text-blue-700 underline">{ru ? "Показать ещё" : "Daha çox göstər"}</button>}
+        </div>
+      </div>}
       <p className="my-2 font-semibold">{ru ? "При переносе отмечено для проверки" : "Yeniləmə zamanı yoxlama üçün ayrılıb"} · {s.review}</p>
       <ul className="max-h-52 overflow-auto">{q.data!.reviews.slice(0,show).map(item => {
         const text = item.kind === "cargo" ? (ru ? "Разные направления" : "Müxtəlif istiqamətlər") :
@@ -159,7 +168,9 @@ export function WarehouseRepairReport({ onOpen }: { onOpen: (id:number) => void 
         return <li key={item.kind+item.id} className="border-t py-1.5">
           {item.kind === "cargo" ? <button type="button" className="font-medium text-blue-700 underline" onClick={() => onOpen(item.id)}>
             {ru ? "Груз" : "Yük"} #{item.id}</button> :
-            <Link className="font-medium text-blue-700 underline" href={`/records/${item.recordId}`}>{t("wh.card.record",{ id: item.recordId! })} · {ru ? "строка" : "sətir"} #{item.id}</Link>}
+            <button type="button" className="font-medium text-blue-700 underline disabled:text-slate-600 disabled:no-underline"
+              disabled={!item.cargoId} onClick={() => item.cargoId && onOpen(item.cargoId,item.recordId)}>
+              {t("wh.card.record",{ id: item.recordId! })} · {ru ? "строка" : "sətir"} #{item.id}</button>}
           {" · "}{text}
         </li>;
       })}</ul>

@@ -82,7 +82,20 @@ router.get("/cargo/repair/report", requirePermission("warehouse.view"), async (r
     res.status(403).json({ error: "İcazə yoxdur" });
     return;
   }
-  const { rows } = await db.execute(sql`select summary, reviews from sb_registration.cargo_act_repair where key='v2'`);
+  const { rows } = await db.execute(sql`
+    with linked as (
+      select r.id as rid,min(x.cargo_id) as cid
+      from public.warehouse_cargo_records x join public.records r on r.id=x.record_id
+      where r.status <> 'cancelled' group by r.id
+    )
+    select a.summary,
+      coalesce((select jsonb_agg(v.item || jsonb_build_object('cargoId',l.cid) order by v.pos)
+        from jsonb_array_elements(a.reviews) with ordinality v(item,pos)
+        left join linked l on l.rid=(v.item->>'recordId')::int),'[]'::jsonb) as reviews,
+      coalesce((select jsonb_agg(jsonb_build_object('recordId',d.rid,'cargoId',d.cid) order by d.rid)
+        from linked d join sb_registration.cargo_act_changes h on h.id=d.rid where h.entity='goods'),
+        '[]'::jsonb) as corrected
+    from sb_registration.cargo_act_repair a where a.key='v2'`);
   res.json(rows[0] ?? null);
 });
 

@@ -21,6 +21,12 @@ async function repairLines(c: Client, reviews: Review[], skippedIds: number[] = 
   const catalog = (await c.query<Product>("select id,name,is_active as active from public.products")).rows;
   const names = new Map<string,Product|null>();
   const ids = new Map<number,string>();
+  const exact = new Map(catalog.map(p => [p.name,p]));
+  // Exact spelling takes precedence over a case-insensitive collision.
+  const lookup = (name: string) => {
+    const match = exact.get(name) ?? names.get(goodsKey(name));
+    return match?.active === false ? null : match;
+  };
   for (const p of catalog) {
     const k = goodsKey(p.name);
     names.set(k, names.has(k) || !p.active ? null : p);
@@ -59,7 +65,7 @@ async function repairLines(c: Client, reviews: Review[], skippedIds: number[] = 
       if (l.sheetRow !== 623 || l.weight !== null || l.operation === "machinery" ||
           (l.productId !== null && ids.get(l.productId) !== goodsKey(l.name))) return false;
       const plan = archiveGoods(l, true);
-      return plan && "parts" in plan && !plan.parts.some(p => names.get(goodsKey(p.name)) === null);
+      return plan && "parts" in plan && !plan.parts.some(p => lookup(p.name) === null);
     });
     const adjacent = pair.length === 2 && pair[0]!.quantity === 1.5 && pair[1]!.quantity === 50 &&
       group.indexOf(pair[1]!) === group.indexOf(pair[0]!) + 1;
@@ -67,12 +73,12 @@ async function repairLines(c: Client, reviews: Review[], skippedIds: number[] = 
     let changed = false;
     for (const l of group) {
       const assessed = archiveGoods(l,adjacent);
-      const next = assessed === undefined ? splitCargoGoods(l, n => !!names.get(goodsKey(n))) : assessed;
+      const next = assessed === undefined ? splitCargoGoods(l, n => !!lookup(n)) : assessed;
       const issue = !next ? null : "review" in next ? next.review :
         l.operation === "machinery" && (next.parts.length > 1 || next.parts[0]?.unit !== "pcs") ? "machinery_rule" :
         next.parts.length > 1 && l.weight !== null ? "line_weight" :
         l.productId !== null && ids.get(l.productId) !== goodsKey(l.name) ? "linked_product" :
-        next.parts.some(p => names.get(goodsKey(p.name)) === null) ? "ambiguous_product" : null;
+        next.parts.some(p => lookup(p.name) === null) ? "ambiguous_product" : null;
       const note = next && "note" in next && next.note ?
         [edit.note, next.note].filter(Boolean).join("\n") : edit.note;
       const tooLong = note && note !== edit.note && note.length > FIELD_MAX.note;
@@ -95,7 +101,7 @@ async function repairLines(c: Client, reviews: Review[], skippedIds: number[] = 
           if (!known) missing.set(k, { name: p.name, unit: p.unit });
           else if (known.unit !== p.unit) known.unit = null;
         }
-        edit.lines.push({ ...p, id: i === 0 ? l.id : null, productId: names.get(k)?.id ?? null });
+        edit.lines.push({ ...p, id: i === 0 ? l.id : null, productId: lookup(p.name)?.id ?? null });
       }
     }
     if (changed) edits.push(edit);
