@@ -28,6 +28,7 @@ import { cn } from "@/lib/utils";
 import { EmptyState, ErrorState, LinkBtn, Page, Section, SkeletonBlock } from "@/components/sb/ui";
 import { RecordsCards, RecordsTable } from "@/components/sb/records";
 import NotFound from "./not-found";
+import "./home-phone.css";
 
 export default function Home() {
   const { can, session } = useAuth();
@@ -57,7 +58,7 @@ function LeadershipHome() {
 function DashboardPeriodFilter({ picker, period, operator = false }: ReturnType<typeof useDashboardPeriod> & { operator?: boolean }) {
   const qc = useQueryClient();
   return (
-    <div className="sb-card mb-3 space-y-2 p-3" data-testid="dashboard-period-filter">
+    <div className="sb-scale-period sb-card mb-3 space-y-2 p-3" data-testid="dashboard-period-filter">
       <PeriodPicker period={picker} testId="dashboard-period" onPrepare={key => {
         const { from, to } = periodRange(key);
         const dates = { dateFrom: from, dateTo: to };
@@ -118,12 +119,12 @@ function Trend({ d }: { d: DashboardSummary }) {
   const maxT = Math.max(1, ...days.map((x) => x.netKg));
   const cur = days[sel] ?? days[days.length - 1];
   return (
-    <Section title={t("dash.last7")} className="h-full" extra={days.length ? <span className="text-[11.5px] text-[#73849a]">{fmtD(days[0].date)} – {fmtD(days[days.length - 1].date)}</span> : null}>
+    <Section title={t("dash.last7")} className="sb-scale-trend h-full" extra={days.length ? <span className="text-[11.5px] text-[#73849a]">{fmtD(days[0].date)} – {fmtD(days[days.length - 1].date)}</span> : null}>
       {!days.length ? (
         <EmptyState title={t("dash.noData")} />
       ) : (
         <>
-          <div className="flex items-center justify-between px-4">
+          <div className="sb-scale-legend flex items-center justify-between px-4">
             <div className="flex gap-3 text-[10px] text-[#64768e]">
               <span><i className="mr-1 inline-block h-2 w-2 rounded-sm bg-[#1e6fd9]" />{t("dash.entriesLegend")}</span>
               <span><i className="mr-1 inline-block h-2 w-2 rounded-sm bg-[#b8d0ed]" />{t("dash.tonLegend")}</span>
@@ -132,7 +133,7 @@ function Trend({ d }: { d: DashboardSummary }) {
           </div>
           <div className="sb-trend-bars mx-4 mt-3 flex h-[124px] items-end justify-between gap-2 border-b border-[#dce6ef] bg-[repeating-linear-gradient(to_top,transparent_0px,transparent_30px,#e8eef6_31px)]">
             {days.map((x, i) => (
-              <button key={x.date} onClick={() => setSel(i)} data-testid={`bar-day-${i}`} aria-label={`${fmtD(x.date)}: ${x.entries}`} className={cn("flex h-full flex-1 items-end justify-center gap-1 rounded-t transition-colors", sel === i && "bg-[#eef4fd]")}>
+              <button key={x.date} onClick={() => setSel(i)} data-testid={`bar-day-${i}`} aria-pressed={sel === i} aria-label={`${fmtD(x.date)}: ${x.entries} ${t("dash.entriesLegend")}, ${fmtTon(x.netKg)} ${t("common.ton")}`} className={cn("flex h-full flex-1 items-end justify-center gap-1 rounded-t transition-colors", sel === i && "bg-[#eef4fd]")}>
                 <span className={cn("w-[27%] origin-bottom rounded-t-sm transition-transform", sel === i ? "bg-[#1e6fd9]" : "bg-[#4b8bdf]")} style={{ transform: `scaleY(${Math.max(0.02, (x.entries / maxE) * 0.92)})` }} />
                 <span className="w-[27%] rounded-t-sm bg-[#bdd3ed]" style={{ transform: `scaleY(${Math.max(0.02, (x.netKg / maxT) * 0.92)})` }} />
               </button>
@@ -152,7 +153,7 @@ function Trend({ d }: { d: DashboardSummary }) {
 function OnSiteWidget({ d }: { d: DashboardSummary }) {
   const list = d.onSiteVehicles.slice(0, 4);
   return (
-    <Section title={t("dash.onSite")} extra={<span className="rounded bg-[#e4effe] px-2 py-0.5 text-[12.5px] font-bold text-[#1e6fd9]" data-testid="text-onsite-count">{d.vehiclesOnSite}</span>}>
+    <Section className="sb-scale-onsite" title={t("dash.onSite")} extra={<span className="rounded bg-[#e4effe] px-2 py-0.5 text-[12.5px] font-bold text-[#1e6fd9]" data-testid="text-onsite-count">{d.vehiclesOnSite}</span>}>
       <div className="flex-1 px-4 pb-1">
         <div className="mb-2 text-[10px] text-[#8392a6]">{t("dash.onSiteSub")}</div>
         {!list.length && <p className="py-6 text-center text-[12.5px] text-[#8392a6]">{t("onsite.empty")}</p>}
@@ -187,10 +188,10 @@ function Breakdown({ d, report }: { d: DashboardSummary; report: (kind: "company
   const data = raw.slice(0, 5);
   const max = Math.max(1, ...data.map((x) => x.netKg));
   return (
-    <Section title={t("dash.breakdown")} extra={<span className="text-[10px] text-[#8192a5]">{t("common.ton")}</span>}>
+    <Section className="sb-scale-breakdown" title={t("dash.breakdown")} extra={<span className="text-[10px] text-[#8192a5]">{t("common.ton")}</span>}>
       <div className="mx-4 flex gap-3 border-b border-[#e5ecf4]">
         {(["company", "project", "type"] as const).map((k) => (
-          <button key={k} onClick={() => setMode(k)} data-testid={`tab-breakdown-${k}`} className={cn("border-b-2 pb-2 text-[11.5px]", mode === k ? "border-[#1e6fd9] font-semibold text-[#1e6fd9]" : "border-transparent text-[#8090a5]")}>
+          <button key={k} onClick={() => setMode(k)} aria-pressed={mode === k} data-testid={`tab-breakdown-${k}`} className={cn("border-b-2 pb-2 text-[11.5px]", mode === k ? "border-[#1e6fd9] font-semibold text-[#1e6fd9]" : "border-transparent text-[#8090a5]")}>
             {k === "company" ? t("dash.byCompany") : k === "project" ? t("dash.byProject") : t("dash.byType")}
           </button>
         ))}
@@ -274,7 +275,7 @@ function ManagementDashboard() {
       ) : q.isError || !d ? (
         <div className="sb-card"><ErrorState onRetry={() => q.refetch()} /></div>
       ) : (
-        <div className="space-y-3">
+        <div className="sb-scale-overview space-y-3">
           <Metrics d={d} />
           <Section title={t("hist.historicalWeight")}>
             <div className="px-4 pb-4"><b className="text-[27px]" data-testid="metric-historical-weight">{fmtKg(d.historicalKgToday)} <span className="text-[13.5px]">{t("common.kg")}</span></b><p className="mt-1 text-[12.5px] text-[#60758e]">{t("hist.historicalNote")} · {t("hist.count.records")}: {fmtNum(d.historicalRecordsToday)}</p></div>
@@ -296,14 +297,14 @@ function ManagementDashboard() {
             height={wide ? 350 : 700}
           >
             <div className="grid grid-cols-1 gap-3 lg:grid-cols-[minmax(0,1.7fr)_minmax(0,1fr)]">
-              <Section title={t("dash.recent")} extra={<Link href="/records" className="text-[11.5px] font-semibold text-[#1e6fd9]" data-testid="link-all-records">{t("dash.seeAll")} →</Link>}>
+              <Section className="sb-scale-recent" title={t("dash.recent")} extra={<Link href="/records" className="text-[11.5px] font-semibold text-[#1e6fd9]" data-testid="link-all-records">{t("dash.seeAll")} →</Link>}>
                 {!d.recentRecords.length ? <EmptyState title={t("dash.noData")} /> : (
                   wide ? <RecordsTable items={d.recentRecords.slice(0, 6)} /> : <RecordsCards items={d.recentRecords.slice(0, 5)} />
                 )}
               </Section>
               <Breakdown d={d} report={(kind) => reportHref(kind, period)} />
             </div>
-            <div className="flex items-center justify-between text-[10.5px] text-[#8a9bb0]">
+            <div className="sb-scale-footer flex items-center justify-between text-[10.5px] text-[#8a9bb0]">
               <span>{t("dash.footer")}</span>
               <Link className="text-[#1e6fd9]" href="/records/new">{t("nav.newRecord")} →</Link>
             </div>
@@ -349,7 +350,7 @@ function ShiftHome() {
         <div className="sb-card"><ErrorState onRetry={() => q.refetch()} /></div>
       ) : (
         <>
-          <div className={cn("mb-3 grid grid-cols-2 overflow-hidden rounded-lg border border-[#d8e3ef] bg-[#fcfdff]", tracksTrips ? "md:grid-cols-5" : "md:grid-cols-4")}>
+          <div className={cn("sb-shift-metrics mb-3 grid grid-cols-2 overflow-hidden rounded-lg border border-[#d8e3ef] bg-[#fcfdff]", tracksTrips ? "md:grid-cols-5" : "md:grid-cols-4")}>
             {[
               [t("shift.records"), fmtNum(s.recordsCount)],
               [t("shift.entries"), fmtNum(s.entries)],
@@ -363,7 +364,7 @@ function ShiftHome() {
               </div>
             ))}
           </div>
-          <Section title={t("shift.recent")} extra={<Link href="/records" className="text-[11.5px] font-semibold text-[#1e6fd9]">{t("dash.seeAll")} →</Link>}>
+          <Section className="sb-scale-recent" title={t("shift.recent")} extra={<Link href="/records" className="text-[11.5px] font-semibold text-[#1e6fd9]">{t("dash.seeAll")} →</Link>}>
             {!s.recentRecords.length ? (
               <EmptyState title={t("shift.empty")} icon={<ListChecks size={20} />} action={canCreate ? <LinkBtn href="/records/new" variant="primary"><Plus size={13} />{t("nav.newRecord")}</LinkBtn> : undefined} />
             ) : (

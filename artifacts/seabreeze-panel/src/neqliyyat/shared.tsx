@@ -1,3 +1,4 @@
+import { columnLabels } from "@/components/sb/column-labels";
 import { WindowedBody } from "@/components/sb/windowed-body";
 import { AnimatedMetric } from "@/components/sb/panel-motion";
 import { type ReactNode } from "react";
@@ -43,7 +44,7 @@ export function Select({ value, onChange, children, testId, className }: { value
 export function Table({ head, children, right = [] }: { head: string[]; children: ReactNode; right?: number[] }) {
   return (
     <div className="overflow-x-auto">
-      <table className="sb-table w-full">
+      <table className="sb-table sb-stacked w-full" style={columnLabels(head)}>
         <thead>
           <tr>{head.map((h, i) => <th key={i} className={cn("px-3 py-2.5", right.includes(i) && "text-right")}>{h}</th>)}</tr>
         </thead>

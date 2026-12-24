@@ -1,3 +1,5 @@
+import { useBreakpoint } from "@/hooks/use-breakpoint";
+import { PhoneFilters } from "./phone";
 import { templateIndex } from "@/lib/registration-template-search";
 import { useEffect, useMemo, useState } from "react";
 import type { WritingKind } from "@/lib/writing";
@@ -69,6 +71,7 @@ export function pointReceiptsQuery(selection: PointShiftDetailSelection, page = 
 /** A receipt-style read-only list; the selected point and period are captured
  * at the click, independently of the parent screen's subsequent live refresh. */
 export function PointShiftDetail({ selection, onClose }: { selection: PointShiftDetailSelection; onClose: () => void }) {
+  const desktop = useBreakpoint("lg");
   const [page, setPage] = useState(1);
   const [draft, setDraft] = useState<ColumnFilters>({});
   const [applied, setApplied] = useState<ColumnFilters>(draft);
@@ -122,15 +125,16 @@ export function PointShiftDetail({ selection, onClose }: { selection: PointShift
       data-testid={`point-shift-${key}`}
     />
   );
-  const column = (label: string, key: ColumnKey, type: "text" | "number" = "text") => (
-    <div className={`space-y-1.5 ${type === "number" ? "min-w-[80px]" : "min-w-[112px]"}`}>
+  const column = (label: string, key: ColumnKey, type: "text" | "number" = "text") => ({
+    label,
+    field: <div className={`space-y-1.5 ${type === "number" ? "min-w-[80px]" : "min-w-[112px]"}`}>
       <div>{label}</div>
       {input(key, label, type)}
-    </div>
-  );
-  const head = [
+    </div>,
+  });
+  const columns = [
     column(t("hl.col.receiptNo"), "filterReceiptNo"),
-    <div className="w-[284px] min-w-[284px] space-y-1.5">
+    { label: t("hl.sh.detailDateTime"), field: <div className="hl-time w-[284px] min-w-[284px] space-y-1.5">
       <div>{t("hl.sh.detailDateTime")}</div>
       {/* Native date/time controls need separate, bounded tracks inside one
           table header. Two full-width inline inputs would overflow into the
@@ -139,7 +143,7 @@ export function PointShiftDetail({ selection, onClose }: { selection: PointShift
         <div className="min-w-0">{input("filterDate", t("hl.col.date"), "date")}</div>
         <div className="min-w-0">{input("filterTime", t("hl.sh.detailTime"), "time")}</div>
       </div>
-    </div>,
+    </div> },
     column(t("hl.col.plate"), "filterPlate"),
     column(t("hl.col.driver"), "filterDriver"),
     column(t("hl.col.card"), "filterCard"),
@@ -153,26 +157,33 @@ export function PointShiftDetail({ selection, onClose }: { selection: PointShift
     column(t("hl.col.shiftNo"), "filterShift"),
     column(t("hl.col.operator"), "filterOperator"),
     column(t("hl.col.printCount"), "filterPrintCount", "number"),
-    <div className="min-w-[132px] space-y-1.5">
+    { label: t("hl.col.source"), field: <div className="min-w-[132px] space-y-1.5">
       <div>{t("hl.col.source")}</div>
       <MultiSelect fullWidth className="!h-[30px] px-2 text-left font-normal" ariaLabel={t("hl.col.source")} value={draft.filterSource ?? []}
         onChange={filterSource => setDraft(prev => ({ ...prev, filterSource }))} testId="point-shift-filterSource">
         <option value="">{t("common.all")}</option>
         {SOURCES.map(source => <option key={source} value={source}>{sourceLabel(source)}</option>)}
       </MultiSelect>
-    </div>,
+    </div> },
     column(t("hl.col.note"), "filterNote"),
   ];
+  const head = columns.map(c => desktop ? c.field : c.label);
+  const filterActions = (
+    <div className="flex flex-wrap items-center justify-between gap-2 text-[12px] text-[#60758e]">
+      <span>{t("hl.sh.detailColumnFilters")}</span>
+      <Btn onClick={clearFilters} disabled={!hasFilters(draft) && !hasFilters(applied)} testId="clear-point-shift-filters">{t("hl.sh.detailClearFilters")}</Btn>
+    </div>
+  );
   return (
     <Dialog open onOpenChange={open => { if (!open) onClose(); }}>
-      <DialogContent className="w-[96vw] max-w-[1440px] grid-cols-[minmax(0,1fr)] gap-3 border-[#dce5ef] bg-[#fcfdff] p-5 text-[#0b1f3a] sm:rounded-xl" data-testid="dialog-point-shift-detail">
+      <DialogContent className="hl-detail w-[96vw] max-w-[1440px] grid-cols-[minmax(0,1fr)] gap-3 border-[#dce5ef] bg-[#fcfdff] p-5 text-[#0b1f3a] sm:rounded-xl" data-testid="dialog-point-shift-detail">
         <DialogHeader className="pr-8">
           <DialogTitle className="text-[18px] font-bold">{selection.name} — {t("hl.sh.detailTitle")}</DialogTitle>
           <DialogDescription className="text-[12.5px] text-[#6f8298]">{description}</DialogDescription>
         </DialogHeader>
         {data && (
           <>
-            <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+            <div className="hl-figures grid grid-cols-1 gap-2 sm:grid-cols-3">
               {[{ label: t("hl.sh.registrationTrips"), value: fmtNum(data.trips) }, { label: t("hl.col.quantity"), value: data.totals.length ? totalsText(data.totals) : "0" }, { label: t("hl.dash.uniqueVehicles"), value: fmtNum(data.vehicles) }].map(m => (
                 <div key={m.label} className="min-w-0 rounded-md border border-[#dce5ef] bg-[#f3f7fc] px-3 py-2">
                   <div className="text-[11.5px] font-medium text-[#60758e]">{m.label}</div>
@@ -183,12 +194,14 @@ export function PointShiftDetail({ selection, onClose }: { selection: PointShift
             {mismatch && <p className="rounded-md border border-[#eeddb7] bg-[#fff8e8] px-3 py-2 text-[12px] text-[#79581a]" data-testid="point-shift-source-mismatch">{t("hl.sh.detailSourceMismatch")}</p>}
           </>
         )}
-        <div className="flex flex-wrap items-center justify-between gap-2 text-[12px] text-[#60758e]">
-          <span>{t("hl.sh.detailColumnFilters")}</span>
-          <Btn onClick={clearFilters} disabled={!hasFilters(draft) && !hasFilters(applied)} testId="clear-point-shift-filters">{t("hl.sh.detailClearFilters")}</Btn>
-        </div>
+        {desktop ? filterActions : <PhoneFilters count={Object.values(draft).filter(v => v?.length).length}>
+          {filterActions}
+          <div className="hl-detail-filters">
+            {columns.map(c => <div key={c.label}>{c.field}</div>)}
+          </div>
+        </PhoneFilters>}
         <div className="min-w-0 overflow-hidden rounded-md border border-[#dce5ef]">
-            <Table head={head} right={[9, 10, 14]} testId="table-point-shift-receipts">
+            <Table head={head} phone={{ primary: [0, 1, 2, 9] }} right={[9, 10, 14]} testId="table-point-shift-receipts">
               {(!data || data.total === 0) && (
                 <tr><td colSpan={head.length}>
                   <DataState isLoading={query.isLoading} isError={query.isError} refetch={() => void query.refetch()} empty={!!data && data.total === 0}>{null}</DataState>
@@ -215,7 +228,7 @@ export function PointShiftDetail({ selection, onClose }: { selection: PointShift
                   <Td>{r.note ?? "—"}</Td>
                 </tr>
               ))}
-              {data && data.total > 0 && <tr className="border-t border-[#dce5ef] bg-[#f3f7fc] font-semibold">
+              {data && data.total > 0 && <tr className="hl-detail-total border-t border-[#dce5ef] bg-[#f3f7fc] font-semibold">
                 <td colSpan={9} className="px-3 py-2">{t("hl.sh.leadSum")}</td>
                 <Td right>{data.totals.length ? totalsText(data.totals) : "0"}</Td><Td right>{fmtNum(data.trips)}</Td>
                 <td colSpan={6} />

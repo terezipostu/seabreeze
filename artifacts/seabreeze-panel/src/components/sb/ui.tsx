@@ -1,6 +1,6 @@
 import { useReadIntent, type PrepareRead } from "@/lib/use-read-intent";
 import { DateTimeField } from "./date-time-field";
-import type { ReactNode, ComponentPropsWithRef } from "react";
+import { useRef, type ReactNode, type ComponentPropsWithRef } from "react";
 import { Link } from "wouter";
 import { AlertTriangle, ChevronLeft, ChevronRight, Inbox, RotateCw } from "lucide-react";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
@@ -56,7 +56,7 @@ export function LinkBtn({ href, children, variant = "default", className, testId
 export function Section({ title, extra, children, className = "", testId }: { title: ReactNode; extra?: ReactNode; children: ReactNode; className?: string; testId?: string }) {
   return (
     <section className={cn("sb-card flex flex-col", className)} data-testid={testId}>
-      <div className="flex items-center justify-between gap-2 px-4 py-3">
+      <div className="sb-section-head flex items-center justify-between gap-2 px-4 py-3">
         <h2 className="sb-section">{title}</h2>
         {extra}
       </div>
@@ -123,7 +123,7 @@ export function FormGroup({ number, title, children, extra }: { number: string; 
 export function Page({ title, sub, actions, children }: { title: ReactNode; sub?: ReactNode; actions?: ReactNode; children: ReactNode }) {
   return (
     <div className="sb-enter">
-      <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+      <div className="sb-page-head mb-4 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <div className="min-w-0">
           <h1 className="text-[25px] font-bold leading-8 tracking-[-.7px] sm:text-[27px]" data-testid="text-page-title">{title}</h1>
           {sub && <p className="mt-0.5 text-[12.5px] text-[#73849a]">{sub}</p>}
@@ -171,17 +171,28 @@ export { SkeletonBlock } from "@/components/ui/skeleton";
 
 /** `summary` replaces the left-hand line where the rows are not records (a report counts rows). */
 export function Pager({ page, pageSize, total, shown, onPage, onPrepare, summary }: { onPrepare?: PrepareRead<number>; page: number; pageSize: number; total: number; shown: number; onPage: (p: number) => void; summary?: string }) {
+  const footer = useRef<HTMLElement>(null);
+  const go = (next: number) => {
+    // Only explicit paging starts at the top of the list. Refresh and Back
+    // keep the existing per-page view memory.
+    if (window.matchMedia("(max-width: 63.999rem)").matches) {
+      const list = footer.current?.closest("section, .sb-card");
+      const start = list?.querySelector("table, [role=list]") ?? list;
+      if (start && start.getBoundingClientRect().top < 0) start.scrollIntoView({ block: "start" });
+    }
+    onPage(next);
+  };
   const intent = useReadIntent(onPrepare);
   const pages = Math.max(1, Math.ceil(total / pageSize));
   return (
-    <footer className="flex flex-wrap items-center justify-between gap-2 border-t border-[#dce5ef] px-4 py-2.5 text-[11.5px] text-[#798da5]">
+    <footer ref={footer} className="sb-pager flex flex-wrap items-center justify-between gap-2 border-t border-[#dce5ef] px-4 py-2.5 text-[11.5px] text-[#798da5]">
       <span data-testid="text-paging">{summary ?? t("common.pageOf", { shown, total })}</span>
       <div className="flex items-center gap-2">
-        <Btn className="h-7 px-2" {...intent(page - 1, page <= 1)} disabled={page <= 1} onClick={() => onPage(page - 1)} testId="button-prev-page">
+        <Btn className="h-7 px-2" {...intent(page - 1, page <= 1)} disabled={page <= 1} title={t("common.prev")} onClick={() => go(page - 1)} testId="button-prev-page">
           <ChevronLeft size={13} />
         </Btn>
         <span className="rounded bg-[#e2edfc] px-2 py-1 font-semibold text-[#1e6fd9]">{t("common.page", { page, pages })}</span>
-        <Btn className="h-7 px-2" {...intent(page + 1, page >= pages)} disabled={page >= pages} onClick={() => onPage(page + 1)} testId="button-next-page">
+        <Btn className="h-7 px-2" {...intent(page + 1, page >= pages)} disabled={page >= pages} title={t("common.next")} onClick={() => go(page + 1)} testId="button-next-page">
           <ChevronRight size={13} />
         </Btn>
       </div>
@@ -204,7 +215,7 @@ export function Modal({ open, onClose, title, description, children, wide }: { o
 }
 
 export function ModalFooter({ children }: { children: ReactNode }) {
-  return <div className="mt-4 flex justify-end gap-2 border-t border-[#e3eaf3] pt-3">{children}</div>;
+  return <div className="sb-modal-footer mt-4 flex justify-end gap-2 border-t border-[#e3eaf3] pt-3">{children}</div>;
 }
 
 export function FormError({ message }: { message?: string | null }) {

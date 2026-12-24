@@ -1,3 +1,4 @@
+import { columnLabels } from "./column-labels";
 import { WarehouseDispatchDetail, WarehouseRecordDetail, WarehouseRepairReport } from "./warehouse-record-detail";
 import { useBreakpoint } from "@/hooks/use-breakpoint";
 import { refreshNavigation } from "@/lib/scale-navigation";
@@ -205,7 +206,7 @@ function WarehouseOverviewContent({ direction, onDirection, period, query, onPag
   return (
     <>
       <Tabs value={direction} onChange={onDirection} items={tabs} />
-      <div className="mb-3 grid grid-cols-1 gap-3 sm:grid-cols-3" data-testid="warehouse-cargo-summary">
+      <div className="sb-cargo-summary mb-3 grid grid-cols-1 gap-3 sm:grid-cols-3" data-testid="warehouse-cargo-summary">
         {metrics.map(({ key, label, Icon, color }) => (
           <section key={key} className="flex min-h-[120px] flex-col justify-between gap-2 rounded-lg border border-[#e2e9f2] bg-[#edf2f8] px-4 py-3" data-testid={`warehouse-cargo-metric-${key}`}>
             <Icon size={23} strokeWidth={1.8} style={{ color }} />
@@ -217,7 +218,7 @@ function WarehouseOverviewContent({ direction, onDirection, period, query, onPag
       <div className="mb-3"><PeriodPicker period={period} testId="warehouse-cargo-period" onPrepare={key => onPrepare(1, key)} /></div>
       <section className="sb-card overflow-hidden" data-testid={`list-cargo-overview-${direction}`}>
         <div className="overflow-x-auto">
-          <table className="sb-table w-full min-w-[640px]">
+          <table className="sb-table sb-warehouse-overview sb-stacked w-full min-w-[640px]" style={columnLabels(columns.map(h => t(h)))}>
             <thead><tr>
               {columns.map(h =>
                 <th key={h} className={cn("px-4 py-2.5", h === "wh.overview.weight" && "text-right")}>{t(h)}</th>

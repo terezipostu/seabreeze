@@ -1,7 +1,9 @@
 import { ListRefresh } from "@/components/sb/list-refresh";
+import "@/components/sb/scale-phone.css";
 import { Link, useLocation } from "wouter";
 import { SearchField } from "@/components/sb/search-field";
 import { FileSpreadsheet, X } from "lucide-react";
+import { PhoneFilters } from "@/dasinma/phone";
 import {
   Direction, OperationType, getGetScaleReportQueryKey, useGetScaleReport,
   type GetScaleReportParams, type ScaleReport, type ScaleReportColumn, type ScaleReportRow,
@@ -75,11 +77,11 @@ function ReportTable({ report, labels }: { report: ScaleReport; labels: Record<s
 
   return (
     <div className="min-w-0 overflow-x-auto">
-      <table className="sb-table w-full" data-testid="table-report">
+      <table className="sb-table sb-figure-rows w-full" data-testid="table-report">
         <thead>
           <tr>
             {columns.map((c) => (
-              <th key={c.key} className={cn("px-3 py-2.5", NUMERIC.has(c.type) && "!text-right")}>{c.label}</th>
+              <th scope="col" key={c.key} className={cn("px-3 py-2.5", NUMERIC.has(c.type) && "!text-right")}>{c.label}</th>
             ))}
           </tr>
         </thead>
@@ -108,6 +110,8 @@ function ReportTable({ report, labels }: { report: ScaleReport; labels: Record<s
                   return (
                     <td
                       key={c.key}
+                      data-caption={c.label}
+                      data-field={c.key}
                       className={cn(
                         "px-3 py-2",
                         NUMERIC.has(c.type) && "text-right tabular-nums",
@@ -128,9 +132,9 @@ function ReportTable({ report, labels }: { report: ScaleReport; labels: Record<s
             );
           })}
           {hasTotals && (
-            <tr className="!border-t-2 !border-[#cfdbe9] bg-[#f4f7fb] font-bold" data-testid="row-report-total">
+            <tr className="sb-figure-total !border-t-2 !border-[#cfdbe9] bg-[#f4f7fb] font-bold" data-testid="row-report-total">
               {columns.map((c, ci) => (
-                <td key={c.key} className={cn("px-3 py-2.5", NUMERIC.has(c.type) && "text-right tabular-nums")}>
+                <td key={c.key} data-caption={ci > 0 ? c.label : undefined} data-field={c.key} className={cn("px-3 py-2.5", NUMERIC.has(c.type) && "text-right tabular-nums")}>
                   {ci === 0 ? t("hl.rp.total") : c.key in totals ? cellText(c, totals[c.key]) : ""}
                 </td>
               ))}
@@ -210,7 +214,7 @@ export default function Reports() {
     },
   });
   const r = q.data;
-  const narrowed = !!(operationType && typed) || !!direction || !!company || !!project || !!product || !!plate;
+  const activeCount = [typed && operationType, direction, company, project, product, plate].filter(Boolean).length;
   const clear = () => url.set({ operationType: null, direction: null, companyId: null, companyLabel: null, projectId: null, projectLabel: null, productId: null, productLabel: null, plate: null, page: null });
 
   const canExport = can("records.export.full");
@@ -245,7 +249,7 @@ export default function Reports() {
         <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
           <PeriodPicker period={period} />
           {kind === "period" && (
-            <div className="flex items-center gap-2">
+            <div className="sb-report-group flex flex-wrap items-center gap-2">
               <span className="text-[12px] text-[#60758e]">{t("rep.groupBy")}</span>
               <div className="flex gap-1 rounded-md border border-[#d7e1ed] bg-[#fcfdff] p-1" role="tablist" aria-label={t("rep.groupBy")}>
                 {GROUPS.map((g) => (
@@ -265,23 +269,25 @@ export default function Reports() {
             </div>
           )}
         </div>
-        <div className="flex flex-wrap items-center gap-2">
-          {typed && (
-            <Select popover={leadership} value={operationType ?? ""} onChange={(v) => url.set({ operationType: v || null, page: null })} testId="select-report-type" ariaLabel={t("rec.type")} className="!h-8">
-              <option value="">{t("rec.type")}</option>
-              {types.map((o) => <option key={o} value={o}>{L.op(o)}</option>)}
+        <PhoneFilters count={activeCount}>
+          <div className="sb-trip-filters flex flex-wrap items-center gap-2">
+            {typed && (
+              <Select popover={leadership} value={operationType ?? ""} onChange={(v) => url.set({ operationType: v || null, page: null })} testId="select-report-type" ariaLabel={t("rec.type")} className="!h-8">
+                <option value="">{t("rec.type")}</option>
+                {types.map((o) => <option key={o} value={o}>{L.op(o)}</option>)}
+              </Select>
+            )}
+            <Select popover={leadership} value={direction ?? ""} onChange={(v) => url.set({ direction: v || null, page: null })} testId="select-report-direction" ariaLabel={t("rec.direction")} className="!h-8">
+              <option value="">{t("rec.direction")}</option>
+              {DIRECTIONS.map((o) => <option key={o} value={o}>{L.dir(o)}</option>)}
             </Select>
-          )}
-          <Select popover={leadership} value={direction ?? ""} onChange={(v) => url.set({ direction: v || null, page: null })} testId="select-report-direction" ariaLabel={t("rec.direction")} className="!h-8">
-            <option value="">{t("rec.direction")}</option>
-            {DIRECTIONS.map((o) => <option key={o} value={o}>{L.dir(o)}</option>)}
-          </Select>
-          <CatalogPicker kind="company" value={company} onChange={pick("companyId")} placeholder={t("pick.company")} testId="pick-company" className="w-full sm:w-[210px]" />
-          <CatalogPicker kind="project" value={project} onChange={pick("projectId")} placeholder={t("pick.project")} testId="pick-project" className="w-full sm:w-[210px]" />
-          <CatalogPicker kind="product" value={product} onChange={pick("productId")} placeholder={t("pick.product")} testId="pick-product" className="w-full sm:w-[210px]" />
-          <SearchField compact className="w-full sm:w-[150px]" value={plateText} onChange={text => setPlateText(text.toUpperCase())} onCommit={text => commitPlate(text.toUpperCase())} placeholder={t("list.plateFilter")} data-writing-off="" testId="input-report-plate" />
-          {narrowed && <Btn onClick={clear} variant="ghost" testId="button-report-clear"><X size={13} />{t("common.clear")}</Btn>}
-        </div>
+            <CatalogPicker kind="company" value={company} onChange={pick("companyId")} placeholder={t("pick.company")} testId="pick-company" className="w-full sm:w-[210px]" />
+            <CatalogPicker kind="project" value={project} onChange={pick("projectId")} placeholder={t("pick.project")} testId="pick-project" className="w-full sm:w-[210px]" />
+            <CatalogPicker kind="product" value={product} onChange={pick("productId")} placeholder={t("pick.product")} testId="pick-product" className="w-full sm:w-[210px]" />
+            <SearchField compact className="w-full sm:w-[150px]" value={plateText} onChange={text => setPlateText(text.toUpperCase())} onCommit={text => commitPlate(text.toUpperCase())} placeholder={t("list.plateFilter")} data-writing-off="" testId="input-report-plate" />
+            {activeCount > 0 && <Btn onClick={clear} variant="ghost" testId="button-report-clear"><X size={13} />{t("common.clear")}</Btn>}
+          </div>
+        </PhoneFilters>
       </section>
 
       {kind === "discrepancies" && r && r.issues.length > 0 && (
@@ -295,7 +301,7 @@ export default function Reports() {
                 role="tab"
                 aria-selected={on}
                 onClick={() => url.set({ issue: i.key || null, page: null })}
-                className={cn("flex h-8 items-center gap-2 rounded-md border px-3 text-[12.5px] font-semibold transition-colors", on ? "border-[#1e6fd9] bg-[#1e6fd9] text-white" : "border-[#d7e1ed] bg-[#fcfdff] text-[#30465f] hover:bg-[#eaf2fc]")}
+                className={cn("flex h-8 items-center gap-2 rounded-md border px-3 text-[12.5px] font-semibold transition-colors max-lg:h-auto max-lg:min-h-11 max-lg:max-w-full max-lg:py-1", on ? "border-[#1e6fd9] bg-[#1e6fd9] text-white" : "border-[#d7e1ed] bg-[#fcfdff] text-[#30465f] hover:bg-[#eaf2fc]")}
                 data-testid={`tab-issue-${i.key || "all"}`}
               >
                 {i.label}

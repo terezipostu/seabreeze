@@ -897,7 +897,7 @@ export default function RecordNew() {
               </>}
             </div>
           )}
-          <div className="sb-card mb-3 flex flex-wrap items-center gap-1.5 p-2.5">
+          <div className="sb-entry-options sb-card mb-3 flex flex-wrap items-center gap-1.5 p-2.5">
             <span className="mr-1 whitespace-nowrap text-[11.5px] font-semibold">{t("new.opType")}</span>
             {allowed.map((o) => (
               <button
@@ -931,7 +931,7 @@ export default function RecordNew() {
                       : "Əməliyyatın baş verdiyi tarixi və saatı Bakı vaxtı ilə seçin. Qeyd seçilmiş tarixin hesabatına düşəcək."}
                   </p>
                 )}
-                <div className="grid grid-cols-2 gap-x-3 gap-y-2 md:grid-cols-4">
+                <div className="sb-trip-fields grid grid-cols-2 gap-x-3 gap-y-2 md:grid-cols-4">
                   {show("direction") && (
                     <Field label={label("direction")} required={req("direction")}>
                       <select {...form.register("direction", {
@@ -990,7 +990,7 @@ export default function RecordNew() {
                     {operatorTemplates ? (
                       <RegistrationTemplateField
                         kind="plates" index={indexes.plates} value={watch.plateNumber ?? ""}
-                        id="f-plateNumber" autoFocus
+                        id="f-plateNumber" autoFocus={!window.matchMedia("(max-width: 63.999rem) and (pointer: coarse)").matches}
                         inputProps={plateField}
                         onPick={raw => {
                           const p = registrationPlate(raw);
@@ -1003,7 +1003,7 @@ export default function RecordNew() {
                     ) : (
                     <input
                       id="f-plateNumber"
-                      autoFocus
+                      autoFocus={!window.matchMedia("(max-width: 63.999rem) and (pointer: coarse)").matches}
                       {...plateField}
                       className={cn(inputCls(err.plateNumber), "sb-search-lookup font-semibold tracking-[.4px]")}
                       placeholder="10-AB-123"
@@ -1132,7 +1132,7 @@ export default function RecordNew() {
                   <>
                     <div className="space-y-2">
                       {lines.fields.map((f, i) => (
-                        <div key={f.id} className={cn("grid items-start gap-2", hideAmounts ? "grid-cols-[minmax(0,1fr)_24px]" : "grid-cols-[1fr_72px_86px_24px] md:grid-cols-[1fr_84px_96px_24px]")}>
+                        <div key={f.id} className={cn("sb-goods-line grid items-start gap-2", hideAmounts ? "grid-cols-[minmax(0,1fr)_24px]" : "grid-cols-[1fr_72px_86px_24px] md:grid-cols-[1fr_84px_96px_24px]")}>
                           <WritingField value={watch.lines?.[i]?.productName ?? ""}>
                             <Field label={label("productName")} required={req("productName")} error={err.lines?.[i]?.productName?.message}>
                               {operatorTemplates ? (

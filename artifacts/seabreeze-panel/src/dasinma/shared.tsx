@@ -1,7 +1,7 @@
 import { DAY, PERIODS, periodRange, selectedPeriod, type PeriodKey, type SelectedRange } from "./period-selection";
 import { useReadIntent, type PrepareRead } from "@/lib/use-read-intent";
 import { bakuYmd } from "@/lib/baku-time";
-import { WindowedBody } from "@/components/sb/windowed-body";
+import { HaulingRows, type PhoneColumns } from "./phone";
 import { useViewState } from "@/lib/view-memory";
 import { liveInterval } from "@/lib/live-updates";
 import { DateTimeField } from "@/components/sb/date-time-field";
@@ -16,6 +16,7 @@ import { t, type TKey } from "@/i18n";
 import { cn } from "@/lib/utils";
 import { isLeadershipRole } from "@/lib/leadership";
 import { FilterSelect } from "@/components/sb/filter-select";
+import "./period-phone.css";
 
 export { bakuYmd };
 export const BASE = "/dasinma";
@@ -85,8 +86,8 @@ export function PeriodPicker({ period, testId = "period", onPrepare }: {
   const selected = allDates?.selected ? undefined : period.key;
   const buttonClass = (active: boolean) => cn("h-7 rounded px-2.5 text-[12px] font-semibold transition-colors", active ? "bg-[#1e6fd9] text-white" : "text-[#4a607a] hover:bg-[#eaf2fc]");
   return (
-    <div className="flex flex-wrap items-center gap-2">
-      <div className="flex flex-wrap gap-1 rounded-md border border-[#d7e1ed] bg-[#fcfdff] p-1" role="group">
+    <div className="sb-period-picker flex flex-wrap items-center gap-2">
+      <div className="sb-period-presets flex flex-wrap gap-1 rounded-md border border-[#d7e1ed] bg-[#fcfdff] p-1" role="group">
         {allDates && (
           <button type="button" aria-pressed={allDates.selected} onClick={allDates.onSelect}
             data-testid={`button-${testId}-all`} className={buttonClass(allDates.selected)}>
@@ -108,13 +109,19 @@ export function PeriodPicker({ period, testId = "period", onPrepare }: {
         ))}
       </div>
       {selected === "custom" && (
-        <div className="sb-filter-row flex min-w-0 flex-wrap items-center gap-1.5">
-          <DateTimeField clearable={false} type="date" className="sb-input !h-[31px] !w-[140px]" value={period.custom.from} max={period.custom.to} onChange={(e) => period.setCustom({ ...period.custom, from: e.target.value || period.custom.from })} aria-label={t("hl.p.from")} data-testid="input-period-from" />
+        <div className="sb-period-dates sb-filter-row flex min-w-0 flex-wrap items-center gap-1.5">
+          <label className="sb-period-bound">
+            <span>{t("hl.p.from")}</span>
+            <DateTimeField clearable={false} type="date" className="sb-input" value={period.custom.from} max={period.custom.to} onChange={(e) => period.setCustom({ ...period.custom, from: e.target.value || period.custom.from })} aria-label={t("hl.p.from")} data-testid="input-period-from" />
+          </label>
           <span className="text-[12.5px] text-[#7a8da4]">—</span>
-          <DateTimeField clearable={false} type="date" className="sb-input !h-[31px] !w-[140px]" value={period.custom.to} min={period.custom.from} onChange={(e) => period.setCustom({ ...period.custom, to: e.target.value || period.custom.to })} aria-label={t("hl.p.to")} data-testid="input-period-to" />
+          <label className="sb-period-bound">
+            <span>{t("hl.p.to")}</span>
+            <DateTimeField clearable={false} type="date" className="sb-input" value={period.custom.to} min={period.custom.from} onChange={(e) => period.setCustom({ ...period.custom, to: e.target.value || period.custom.to })} aria-label={t("hl.p.to")} data-testid="input-period-to" />
+          </label>
         </div>
       )}
-      <span className="text-[12px] text-[#7a8da4]" data-testid="text-period-range">{period.caption ?? `${fmtD(period.range.from)} — ${fmtD(period.range.to)}`}</span>
+      <span className="sb-period-caption text-[12px] text-[#7a8da4]" data-testid="text-period-range">{period.caption ?? `${fmtD(period.range.from)} — ${fmtD(period.range.to)}`}</span>
     </div>
   );
 }
@@ -180,7 +187,7 @@ export function totalsMetric(totals: UnitLine[] | undefined): { value: ReactNode
 export function UnitTabs({ units, value, onChange }: { units: Array<string | null>; value: string | null; onChange: (u: string | null) => void }) {
   if (units.length < 2) return null;
   return (
-    <div className="no-print flex flex-wrap items-center gap-1 rounded-md border border-[#d7e1ed] bg-[#fcfdff] p-1" role="tablist" aria-label={t("hl.col.unit")} data-testid="tabs-unit">
+    <div className="hl-units no-print flex flex-wrap items-center gap-1 rounded-md border border-[#d7e1ed] bg-[#fcfdff] p-1" role="tablist" aria-label={t("hl.col.unit")} data-testid="tabs-unit">
       {units.map((u, i) => (
         <button
           key={i}
@@ -234,14 +241,14 @@ export function MissingMark() {
 
 // ------------------------------------------------------------------ tables & states
 
-export function Table({ head, children, right = [], testId }: { head: ReactNode[]; children: ReactNode; right?: number[]; testId?: string }) {
+export function Table({ head, children, right = [], testId, phone }: { head: ReactNode[]; children: ReactNode; right?: number[]; testId?: string; phone?: PhoneColumns }) {
   return (
-    <div className="min-w-0 overflow-x-auto" data-testid={testId}>
+    <div className={cn("hl-table min-w-0 overflow-x-auto", head.every(h => typeof h === "string") && "hl-cards")} data-testid={testId}>
       <table className="sb-table w-full">
         <thead>
-          <tr>{head.map((h, i) => <th key={i} className={cn("px-3 py-2.5", right.includes(i) && "!text-right")}>{h}</th>)}</tr>
+          <tr>{head.map((h, i) => <th key={i} scope="col" className={cn("px-3 py-2.5", right.includes(i) && "!text-right")}>{h}</th>)}</tr>
         </thead>
-        <WindowedBody columns={head.length}>{children}</WindowedBody>
+        <HaulingRows head={head} phone={phone}>{children}</HaulingRows>
       </table>
     </div>
   );
@@ -269,7 +276,7 @@ export function Metric({ label, value, unit, note, icon: Icon, accent, tone, tes
 
   if (iconPlacement === "bottom") {
     return (
-      <div className="sb-dashboard-metric flex h-full min-w-0 flex-col p-4" data-testid={testId}>
+      <div className="hl-metric sb-dashboard-metric flex h-full min-w-0 flex-col p-4" data-testid={testId}>
         <span className="mb-3 text-[11.5px] font-medium text-[#60758e]">{label}</span>
         {metricValue}
         {/* Both the period badge and the illustration share the bottom edge.
@@ -285,7 +292,7 @@ export function Metric({ label, value, unit, note, icon: Icon, accent, tone, tes
   }
 
   return (
-    <div className="sb-dashboard-metric min-w-0 p-4" data-testid={testId}>
+    <div className="hl-metric sb-dashboard-metric min-w-0 p-4" data-testid={testId}>
       <div className="mb-3 flex items-center justify-between">
         <span className="text-[11.5px] font-medium text-[#60758e]">{label}</span>
         <Icon size={iconSize} className={cn("text-[#7e9cc0]", iconSize !== 15 && "ml-2 shrink-0")} strokeWidth={1.7} />
@@ -314,7 +321,7 @@ export function Bars({
   const max = maxOverride ?? Math.max(1, ...items.map((i) => i.value));
   const tripsWord = tripsLabel ?? t("hl.ov.trips").toLowerCase().replace(/\s*\(.*\)/, "");
   return (
-    <div className="space-y-2 px-4 pb-4" data-testid={testId}>
+    <div className="hl-bars space-y-2 px-4 pb-4" data-testid={testId}>
       {items.map((it, i) => (
         <div key={`${it.label}-${i}`} className="min-w-0">
           <div className="flex items-baseline justify-between gap-2 text-[12px]">
@@ -372,7 +379,7 @@ export function ExportButtons({ excelPath, disabled, testId = "export" }: { exce
   const { can } = useAuth();
   if (!can("hauling.export")) return null;
   return (
-    <div className="no-print flex items-center gap-2">
+    <div className="hl-export no-print flex items-center gap-2">
       <a
         href={disabled ? undefined : `${apiBase}${excelPath}`}
         target="_blank"

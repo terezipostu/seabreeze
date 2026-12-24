@@ -152,7 +152,7 @@ export default function RecordDetailPage() {
         </div>
       )}
 
-      <div className="grid grid-cols-1 gap-3 lg:grid-cols-[1fr_320px]">
+      <div className="sb-trip-detail grid grid-cols-1 gap-3 lg:grid-cols-[1fr_320px]">
         <div className="space-y-3">
           <section className="sb-card p-4">
             <div className="mb-4 flex flex-wrap items-center gap-2">
@@ -216,16 +216,16 @@ export default function RecordDetailPage() {
           <Section title={t("detail.lines")} extra={<span className="text-[11.5px] text-[#7a8da4]">{r.lines.length}</span>}>
             {!r.lines.length ? <p className="px-4 pb-4 text-[12.5px] text-[#7a8da4]">—</p> : (
               <div className="overflow-x-auto">
-                <table className="sb-table w-full">
+                <table className="sb-table sb-figure-rows sb-goods-rows w-full">
                   <thead><tr><th className="px-4 py-2">#</th><th className="px-4">{t("rec.product")}</th><th className="px-4 text-right">{t("rec.quantity")}</th><th className="px-4">{t("rec.unit")}</th>{lineWeights && <th className="px-4 text-right">{t("rec.docWeight")}</th>}</tr></thead>
                   <tbody>
                     {r.lines.map((l, i) => (
                       <tr key={l.id} data-testid={`row-line-${l.id}`}>
                         <td className="px-4 py-2 text-[#8292a8]">{i + 1}</td>
                         <td className="px-4 font-semibold">{l.productName}</td>
-                        <td className="px-4 text-right">{l.quantity ?? "—"}</td>
-                        <td className="px-4">{l.unitText ?? (l.unit ? L.unit(l.unit) : "—")}</td>
-                        {lineWeights && <td className="px-4 text-right">{fmtKg(l.documentWeightKg)}</td>}
+                        <td className="px-4 text-right" data-caption={t("rec.quantity")}>{l.quantity ?? "—"}</td>
+                        <td className="px-4" data-caption={t("rec.unit")}>{l.unitText ?? (l.unit ? L.unit(l.unit) : "—")}</td>
+                        {lineWeights && <td className="px-4 text-right" data-caption={t("rec.docWeight")}>{fmtKg(l.documentWeightKg)}</td>}
                       </tr>
                     ))}
                   </tbody>
@@ -242,8 +242,14 @@ export default function RecordDetailPage() {
                 <KV label={t("imp.row")} value={r.source.rowNo ?? "—"} />
               </div>
               {r.source.hasFile ? can("imports.run") && <a className="inline-block text-[13.5px] font-semibold text-[#1e6fd9]" href={`${apiBase}/imports/${r.source.sessionId}/file`} data-testid="link-record-source-file">{t("hist.originalFile")}</a> : <p className="text-[12.5px] text-[#60758e]">{t("hist.noFileSource")}</p>}
-              <div className="overflow-x-auto"><table className="sb-table w-full"><thead><tr><th className="px-3 py-2">{t("imp.header")}</th><th className="px-3">{t("hist.original")}</th><th className="px-3">{t("hist.correction")}</th></tr></thead><tbody>
-                {r.source.cells.map((cell, i) => <tr key={i}><td className="px-3 py-2">{r.source!.headers[i] || `#${i + 1}`}</td><td className="px-3 !whitespace-normal break-words">{cell || "—"}</td><td className="px-3 !whitespace-normal break-words">{r.source!.fixes?.[String(i)] ?? "—"}</td></tr>)}
+              <div className="overflow-x-auto"><table className="sb-table sb-figure-rows w-full"><thead><tr><th className="px-3 py-2">{t("imp.header")}</th><th className="px-3">{t("hist.original")}</th><th className="px-3">{t("hist.correction")}</th></tr></thead><tbody>
+                {r.source.cells.map((cell, i) => (
+                  <tr key={i}>
+                    <td className="px-3 py-2">{r.source!.headers[i] || `#${i + 1}`}</td>
+                    <td data-caption={t("hist.original")} className="px-3 !whitespace-normal break-words">{cell || "—"}</td>
+                    <td data-caption={t("hist.correction")} className="px-3 !whitespace-normal break-words">{r.source!.fixes?.[String(i)] ?? "—"}</td>
+                  </tr>
+                ))}
               </tbody></table></div>
             </div>
           </Section>}
@@ -282,9 +288,9 @@ export default function RecordDetailPage() {
 
         <div className="space-y-3">
           {isScale ? (
-            <section className="overflow-hidden rounded-lg border border-[#bad1ee] bg-[#f9fcff]" data-testid="panel-weights">
+            <section className="sb-trip-weight overflow-hidden rounded-lg border border-[#bad1ee] bg-[#f9fcff]" data-testid="panel-weights">
               <div className="border-b border-[#d8e5f4] bg-[#e9f2fe] px-4 py-3 text-[13.5px] font-bold">{t("detail.weights")}</div>
-              <div className="space-y-2 p-3">
+              <div className="sb-trip-mass space-y-2 p-3">
                 <div className="flex items-center justify-between rounded-md border border-[#dbe7f5] bg-[#fcfdff] px-3 py-2"><span className="sb-label">{t("rec.gross")}</span><b className="text-[22.5px] tracking-[-.5px]" data-testid="text-gross">{fmtKg(r.grossKg)}</b></div>
                 <div className="flex items-center justify-between rounded-md border border-[#dbe7f5] bg-[#fcfdff] px-3 py-2"><span className="sb-label">{t("rec.tare")}</span><b className="text-[22.5px] tracking-[-.5px]" data-testid="text-tare">{fmtKg(r.tareKg)}</b></div>
                 <div className="rounded-md border border-[#c0d7f6] bg-[#e2efff] p-3">
@@ -295,7 +301,7 @@ export default function RecordDetailPage() {
               </div>
             </section>
           ) : (
-            <section className="sb-card p-4" data-testid="panel-weights">
+            <section className="sb-trip-weight sb-card p-4" data-testid="panel-weights">
               <div className="sb-label">{t("rec.docWeight")}</div>
               <div className="mt-1 text-[28px] font-bold tracking-[-1px]">{fmtKg(mass.kg)}</div>
               <p className="mt-2 text-[11.5px] text-[#6e86a3]">{t("rec.weightSource")}: <b>{fromQuantity ? t("rec.fromQuantity") : L.ws(r.weightSource)}</b></p>
@@ -646,7 +652,7 @@ function EditDialog({ record: r, onClose, onDone, logged }: { record: RecordDeta
         </div>
       )}
       <div className="max-h-[60vh] space-y-3 overflow-y-auto pr-1">
-        <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+        <div className="sb-trip-edit grid grid-cols-2 gap-3 md:grid-cols-4">
           {admin && (
             <Field label={t("rec.type")} span="col-span-2" required hint={typeHint}>
               <select value={operationType} className="sb-input" data-testid="edit-operation-type"
@@ -701,19 +707,31 @@ function EditDialog({ record: r, onClose, onDone, logged }: { record: RecordDeta
           <div className="sb-label mb-1">{t("detail.lines")}</div>
           <div className="space-y-2">
             {lines.map((l, i) => (
-              <div key={i} className="grid grid-cols-[1fr_70px_90px_90px_24px] gap-2">
-                <Input {...writing("material")} value={l.productName} onChange={(e) => setLines((ls) => ls.map((x, j) => (j === i ? { ...x, productName: e.target.value } : x)))} placeholder={t("rec.product")} data-testid={`edit-line-product-${i}`} />
-                <Input inputMode="decimal" value={l.quantity} onChange={(e) => setLines((ls) => ls.map((x, j) => (j === i ? { ...x, quantity: e.target.value } : x)))} placeholder={t("rec.quantity")} className="text-right" />
-                <select value={l.unit} onChange={(e) => setLines((ls) => ls.map((x, j) => (j === i ? { ...x, unit: e.target.value } : x)))} className="sb-input">
-                  {/* A historical line whose unit is not one of the panel's units: the source spelling stands for "none chosen". */}
-                  <option value="">{l.unitText !== null && l.sourceUnit === "" ? l.unitText : "—"}</option>{(L.meta?.units ?? []).map((u) => <option key={u.key} value={u.key}>{u.key === l.sourceUnit && l.unitText !== null ? l.unitText : u.label}</option>)}
-                </select>
-                <Input inputMode="decimal" disabled={noDocWeight && !l.documentWeightKg} value={l.documentWeightKg} onChange={(e) => setLines((ls) => ls.map((x, j) => (j === i ? { ...x, documentWeightKg: e.target.value } : x)))} placeholder={t("common.kg")} className="text-right" />
+              <div key={i} className="sb-trip-line-edit grid grid-cols-[1fr_70px_90px_90px_24px] gap-2">
+                <label className="contents">
+                  <span className="hidden">{t("rec.product")}</span>
+                  <Input {...writing("material")} value={l.productName} onChange={(e) => setLines((ls) => ls.map((x, j) => (j === i ? { ...x, productName: e.target.value } : x)))} placeholder={t("rec.product")} data-testid={`edit-line-product-${i}`} />
+                </label>
+                <label className="contents">
+                  <span className="hidden">{t("rec.quantity")}</span>
+                  <Input inputMode="decimal" value={l.quantity} onChange={(e) => setLines((ls) => ls.map((x, j) => (j === i ? { ...x, quantity: e.target.value } : x)))} placeholder={t("rec.quantity")} className="text-right" />
+                </label>
+                <label className="contents">
+                  <span className="hidden">{t("rec.unit")}</span>
+                  <select value={l.unit} onChange={(e) => setLines((ls) => ls.map((x, j) => (j === i ? { ...x, unit: e.target.value } : x)))} className="sb-input">
+                    {/* A historical line whose unit is not one of the panel's units: the source spelling stands for "none chosen". */}
+                    <option value="">{l.unitText !== null && l.sourceUnit === "" ? l.unitText : "—"}</option>{(L.meta?.units ?? []).map((u) => <option key={u.key} value={u.key}>{u.key === l.sourceUnit && l.unitText !== null ? l.unitText : u.label}</option>)}
+                  </select>
+                </label>
+                <label className="contents">
+                  <span className="hidden">{t("rec.docWeight")}</span>
+                  <Input inputMode="decimal" disabled={noDocWeight && !l.documentWeightKg} value={l.documentWeightKg} onChange={(e) => setLines((ls) => ls.map((x, j) => (j === i ? { ...x, documentWeightKg: e.target.value } : x)))} placeholder={t("common.kg")} className="text-right" />
+                </label>
                 <button type="button" onClick={() => setLines((ls) => ls.filter((_, j) => j !== i))} disabled={lines.length <= 1} className="text-[#b45b58] disabled:opacity-30" aria-label={t("new.removeLine")}><Trash2 size={13} /></button>
               </div>
             ))}
           </div>
-          <button type="button" onClick={() => setLines((ls) => [...ls, emptyEditLine()])} className="mt-1.5 text-[11.5px] font-semibold text-[#1e6fd9]">{t("new.addLine")}</button>
+          <button type="button" onClick={() => setLines((ls) => [...ls, emptyEditLine()])} className="sb-trip-add-line mt-1.5 text-[11.5px] font-semibold text-[#1e6fd9]">{t("new.addLine")}</button>
         </div>
         <Field label={t("rec.note")} hint={logged ? t("detail.logged") : undefined}><textarea rows={2} value={f.note} onChange={set("note")} className="sb-input" {...writing("text", companies.index)} data-testid="edit-note" /></Field>
       </div>

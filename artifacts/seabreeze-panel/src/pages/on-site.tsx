@@ -43,10 +43,10 @@ export default function OnSite() {
         </div>
         {items.length ? (
           <div className="overflow-x-auto">
-            <table className="sb-table w-full">
+            <table className="sb-table sb-trip-rows sb-onsite-rows w-full">
               <thead>
                 <tr>
-                  {[t("rec.plate"), t("rec.type"), t("rec.sender"), t("rec.product"), t("rec.entryAt"), t("onsite.elapsed"), ""].map((h, i) => <th key={i} className="px-4 py-2.5">{h}</th>)}
+                  {[t("rec.plate"), t("rec.type"), t("rec.sender"), t("rec.product"), t("rec.entryAt"), t("onsite.elapsed"), ""].map((h, i) => <th scope="col" key={i} className="px-4 py-2.5">{h}</th>)}
                 </tr>
               </thead>
               <WindowedRows columns={7} items={items}>
@@ -55,19 +55,22 @@ export default function OnSite() {
                   const href = hrefOf(row);
                   const id = r.id > 0 ? String(r.id) : `local-${row.local?.key ?? ""}`;
                   return (
-                    <tr key={id} className={cn(href && "sb-click")} onClick={href ? () => go(href) : undefined} data-testid={`row-onsite-${id}`}>
-                      <td className="px-4 py-2.5 font-semibold tracking-[.3px]">
+                    <tr key={id} className={cn(href && "sb-click")} onClick={href ? () => go(href) : undefined}
+                      tabIndex={href ? 0 : undefined}
+                      onKeyDown={e => { if (href && e.key === "Enter" && e.target === e.currentTarget) go(href); }}
+                      data-testid={`row-onsite-${id}`}>
+                      <td className="sb-trip-plate px-4 py-2.5 font-semibold tracking-[.3px]">
                         {r.plateNumber}
                         {r.id <= 0 && row.local?.state === "pending" && <span className="ml-2 align-middle"><Pill tone="onsite" testId="pill-onsite-local">{t("off.os.local")}</Pill></span>}
                       </td>
-                      <td className="px-4 !text-[11.5px] text-[#637a94]">{L.op(r.operationType)}</td>
-                      <td className="max-w-[180px] truncate px-4">{r.senderCompanyName ?? "—"}</td>
-                      <td className="max-w-[150px] truncate px-4">{lineSummary(r)}</td>
-                      <td className="px-4 text-[#657990]">{fmtDT(r.entryAt)}</td>
-                      <td className="px-4">
+                      <td className="sb-trip-type px-4 lg:!text-[11.5px] print:!text-[11.5px] text-[#637a94]">{L.op(r.operationType)}</td>
+                      <td data-caption={t("rec.sender")} className="max-w-[180px] truncate px-4">{r.senderCompanyName ?? "—"}</td>
+                      <td data-caption={t("rec.product")} className="max-w-[150px] truncate px-4">{lineSummary(r)}</td>
+                      <td className="sb-trip-date px-4 text-[#657990]">{fmtDT(r.entryAt)}</td>
+                      <td className="sb-trip-duration px-4">
                         <Dwell start={r.entryAt ?? r.createdAt} />
                       </td>
-                      <td className="px-4 text-right" onClick={(e) => e.stopPropagation()}>
+                      <td className="sb-trip-action px-4 text-right" onClick={(e) => e.stopPropagation()}>
                         {can("records.exit") && <Btn onClick={() => setExitFor(r)} testId={`button-exit-${id}`}><ExitIcon size={12} />{t("detail.registerExit")}</Btn>}
                       </td>
                     </tr>

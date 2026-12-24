@@ -37,7 +37,11 @@ export function ConstructionFilter({ label, choices, value, onApply, name }: {
         </button>
       </PopoverTrigger>
       <PopoverContent align="start" collisionPadding={8} aria-label={label}
-        className="sb-choice-panel flex flex-col gap-2 bg-white p-2 text-[#0b1f3a]"
+        onOpenAutoFocus={e => {
+          // A touch selection shouldn't summon the software keyboard until search is tapped.
+          if (window.matchMedia("(max-width: 63.999rem) and (pointer: coarse)").matches) e.preventDefault();
+        }}
+        className="sb-choice-panel sc-filter-popover flex flex-col gap-2 bg-white p-2 text-[#0b1f3a]"
         style={{ width: "min(var(--radix-popover-trigger-width), 100vw - 16px)", maxHeight: "min(380px, var(--radix-popover-content-available-height))" }}>
         <SearchField {...searchWriting(name === "projects" ? "project" : name === "materials" ? "material" : "option", names)} testId={id + "-search"} value={search} onChange={setSearch} placeholder={t("common.search")} aria-label={label} />
         <div key={search} className="min-h-0 overflow-y-auto">
@@ -70,7 +74,7 @@ export function ProjectDialog({ view, rows, filters, period, onChange, onSelect 
     const list = searchChoices(projects, search, p => p.name);
     return <Modal open wide title={t("construction.catalog")} description="SeaBreeze Construction" onClose={close}>
       <SearchField {...searchWriting("project")} testId="catalog-lookup" value={search} onChange={setSearch} placeholder={t("construction.lookup")} />
-      <div key={search} className="grid max-h-[55dvh] overflow-y-auto sm:grid-cols-2">
+      <div key={search} className="sc-catalog-list grid max-h-[55dvh] overflow-y-auto sm:grid-cols-2">
         {list.map(p => <button key={p.id} className="flex items-center gap-2 border-b p-2 text-left text-[13px] hover:bg-[#eaf2fc]"
           onClick={() => onChange({ id: p.id, catalog: true })}>
           <span className="w-6 shrink-0 text-right text-[#61768e]">{p.id}.</span>
@@ -86,7 +90,7 @@ export function ProjectDialog({ view, rows, filters, period, onChange, onSelect 
   const labels = [t("shift.entries"), t("shift.exits"), t("dash.scaleTon"), t("dash.docTon")];
   const weights = [fmtNum(total.entries), fmtNum(total.exits), fmtTon(total.scaleKg), fmtTon(total.documentKg)];
   return <Modal open wide title={items[0]!.name} description={`SeaBreeze Construction · № ${view.id} · ${period} · ${t("daily.col.records")} ${fmtNum(total.records)} · ${t("construction.sum")} ${fmtTon(total.scaleKg + total.documentKg)} ${t("common.ton")} · ${t("construction.docs", { n: fmtNum(total.documents) })}`} onClose={close}>
-    <div className="max-h-[55dvh] overflow-y-auto">
+    <div className="sc-detail-grid max-h-[55dvh] overflow-y-auto">
       <div className="grid grid-cols-2 gap-2 rounded-md bg-[#f3f7fd] p-3 sm:grid-cols-4">
         {labels.map((label, i) => <div key={label}>
           <span className="text-[12px] text-[#536a88]">{label}</span>

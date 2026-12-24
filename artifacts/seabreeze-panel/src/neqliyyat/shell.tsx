@@ -1,9 +1,10 @@
+import { MobileNavigation } from "@/components/sb/mobile-navigation";
 import logo from "@/assets/seabreeze-logo-alpha.png";
 import { useBreakpoint } from "@/hooks/use-breakpoint";
 import { MenuSearch } from "@/components/sb/menu-search";
 import { useEffect, useState, type ReactNode } from "react";
 import { Link, useLocation } from "wouter";
-import { BarChart3, ClipboardList, LayoutGrid, Menu, Timer, Tractor, X } from "lucide-react";
+import { BarChart3, ClipboardList, LayoutGrid, Menu, Timer, Tractor } from "lucide-react";
 import { DepartmentsMenu } from "@/components/sb/department-cards";
 import { NoticeStrip } from "@/components/sb/notice-strip";
 import { OwnProfileBlock } from "@/components/sb/profile";
@@ -36,7 +37,7 @@ export function TransportShell({ children }: { children: ReactNode }) {
   const desktop = useBreakpoint("lg");
   const [drawer, setDrawer] = useState(false);
 
-  useEffect(() => setDrawer(false), [location, desktop]);
+  useEffect(() => { if (desktop) setDrawer(false); }, [desktop]);
 
   const isActive = (href: string) => (href === BASE ? location === BASE || location === `${BASE}/` : location === href || location.startsWith(href + "/"));
   const current = NAV.find((n) => isActive(n.href));
@@ -74,21 +75,16 @@ export function TransportShell({ children }: { children: ReactNode }) {
   return (
     <div className="min-h-[100dvh] bg-[#F3F7FC] text-[#0B1F3A]">
       {desktop && <aside className="fixed bottom-0 left-0 top-0 z-30 hidden w-[272px] overflow-y-auto border-r border-[#dce5ef] bg-[#eaf0f8] lg:block">{sidebar}</aside>}
-      {!desktop && drawer && (
-        <div className="fixed inset-0 z-50 lg:hidden">
-          <div className="absolute inset-0 bg-[#0b1f3a]/30" onClick={() => setDrawer(false)} />
-          <aside className="sb-enter absolute bottom-0 left-0 top-0 w-[250px] overflow-y-auto border-r border-[#dce5ef] bg-[#eaf0f8]">
-            <button className="absolute right-3 top-3 rounded p-1 text-[#526982]" onClick={() => setDrawer(false)} data-testid="button-close-drawer" aria-label={t("common.close")}>
-              <X size={16} />
-            </button>
-            {sidebar}
-          </aside>
-        </div>
+      {!desktop && (
+        <MobileNavigation drawer={drawer} setDrawer={setDrawer} current={current?.href}
+          items={NAV.map(n => ({ href: n.href, icon: n.icon, label: t(n.label) }))}>
+          {sidebar}
+        </MobileNavigation>
       )}
-      <div className="lg:ml-[272px]">
+      <div className="sb-mobile-content lg:ml-[272px]">
         <header className="sticky top-0 z-20 flex h-[54px] items-center justify-between border-b border-[#dde5ef] bg-[#fcfdff]/95 px-4 backdrop-blur sm:px-6">
           <div className="flex items-center gap-2 text-[12.5px]">
-            <button className="-ml-1 mr-1 rounded p-1.5 text-[#30465f] hover:bg-[#eaf2fc] lg:hidden" onClick={() => setDrawer(true)} aria-label={t("nav.menu")} data-testid="button-open-drawer">
+            <button className="-ml-1 mr-1 rounded p-1.5 text-[#30465f] hover:bg-[#eaf2fc] lg:hidden" onClick={() => setDrawer(true)} aria-haspopup="dialog" aria-expanded={drawer} aria-label={t("nav.menu")} data-testid="button-open-drawer">
               <Menu size={18} />
             </button>
             <img src={logo} alt={t("app.company")} className="mr-1 h-6 w-auto lg:hidden" />

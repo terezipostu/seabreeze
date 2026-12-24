@@ -1,3 +1,4 @@
+import { MobileNavigation } from "@/components/sb/mobile-navigation";
 import { useDepartment } from "@/lib/department";
 import logo from "@/assets/seabreeze-logo-alpha.png";
 import { useBreakpoint } from "@/hooks/use-breakpoint";
@@ -5,7 +6,7 @@ import { liveInterval } from "@/lib/live-updates";
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import { Link, useLocation } from "wouter";
 import {
-  Wallet, CalendarClock, Ban, Trash2, Laptop, Activity, Sparkles, LayoutGrid, Plus, List, Truck, CheckCheck, Users, BookOpen, ScrollText, FileUp, UserCog, Settings, Menu, X, Scale, Hourglass, BarChart3, CalendarDays,
+  Wallet, CalendarClock, Ban, Trash2, Laptop, Activity, Sparkles, LayoutGrid, Plus, List, Truck, CheckCheck, Users, BookOpen, ScrollText, FileUp, UserCog, Settings, Menu, Scale, Hourglass, BarChart3, CalendarDays,
   MonitorSmartphone, Megaphone, MessageSquareText, Phone, Receipt, PenLine,
 } from "lucide-react";
 import { customFetch, getListOnSiteVehiclesQueryKey, useListOnSiteVehicles } from "@workspace/api-client-react";
@@ -87,7 +88,7 @@ export function Shell({ children }: { children: ReactNode }) {
   const desktop = useBreakpoint("lg");
   const [drawer, setDrawer] = useState(false);
 
-  useEffect(() => setDrawer(false), [location, desktop]);
+  useEffect(() => { if (desktop) setDrawer(false); }, [desktop]);
 
   const canDevices = can("devices.review");
   const canBotReq = canAny("bot.requests.view", "bot.requests.decide");
@@ -191,22 +192,17 @@ export function Shell({ children }: { children: ReactNode }) {
       <SidebarCounts visible={desktop || drawer} home={location === "/"} trips={trips}
         access={{ canCorr, canDevices, canBotReq, canCargo }}>
         {desktop && <aside className="no-print fixed bottom-0 left-0 top-0 z-30 hidden w-[272px] overflow-y-auto border-r border-[#dce5ef] bg-[#eaf0f8] lg:block">{sidebar}</aside>}
-        {!desktop && drawer && (
-          <div className="no-print fixed inset-0 z-50 lg:hidden">
-            <div className="absolute inset-0 bg-[#0b1f3a]/30" onClick={() => setDrawer(false)} />
-            <aside className="sb-enter absolute bottom-0 left-0 top-0 w-[250px] overflow-y-auto border-r border-[#dce5ef] bg-[#eaf0f8]">
-              <button className="absolute right-3 top-3 rounded p-1 text-[#526982]" onClick={() => setDrawer(false)} data-testid="button-close-drawer" aria-label={t("common.close")}>
-                <X size={16} />
-              </button>
-              {sidebar}
-            </aside>
-          </div>
+        {!desktop && (
+          <MobileNavigation drawer={drawer} setDrawer={setDrawer} current={location === "/records/new" ? undefined : current?.href}
+            items={main.filter(n => n.show).map(n => ({ href: n.href, icon: n.icon, label: t(n.label) }))}>
+            {sidebar}
+          </MobileNavigation>
         )}
       </SidebarCounts>
       <div className="sb-shell-content lg:ml-[272px]">
         {!(desktop && leadership && location === "/") && <header className="no-print sticky top-0 z-20 flex h-[54px] items-center justify-between border-b border-[#dde5ef] bg-[#fcfdff]/95 px-4 backdrop-blur sm:px-6">
           <div className="flex items-center gap-2 text-[12.5px]">
-            <button className="-ml-1 mr-1 rounded p-1.5 text-[#30465f] hover:bg-[#eaf2fc] lg:hidden" onClick={() => setDrawer(true)} aria-label={t("nav.menu")} data-testid="button-open-drawer">
+            <button className="-ml-1 mr-1 rounded p-1.5 text-[#30465f] hover:bg-[#eaf2fc] lg:hidden" onClick={() => setDrawer(true)} aria-haspopup="dialog" aria-expanded={drawer} aria-label={t("nav.menu")} data-testid="button-open-drawer">
               <Menu size={18} />
             </button>
             <img src={logo} alt={t("app.company")} className="mr-1 h-6 w-auto lg:hidden" />

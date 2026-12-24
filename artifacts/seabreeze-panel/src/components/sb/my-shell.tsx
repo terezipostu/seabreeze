@@ -9,7 +9,7 @@ import { OwnProfileBlock } from "./profile";
  */
 export function MyShell({ children }: { children: ReactNode }) {
   return (
-    <div className="min-h-[100dvh] bg-[#F3F7FC] text-[#0B1F3A]" data-testid="my-shell">
+    <div className="sb-field-shell min-h-[100dvh] bg-[#F3F7FC] text-[#0B1F3A]" data-testid="my-shell">
       <header className="sticky top-0 z-20 flex h-[60px] items-center justify-between gap-3 border-b border-[#dde5ef] bg-[#fcfdff]/95 px-4 backdrop-blur sm:px-6">
         <img src={logo} alt={t("app.company")} className="h-8 w-auto" />
         <OwnProfileBlock className="max-w-[60%]" />

@@ -1,3 +1,4 @@
+import { PhoneFilters } from "../phone";
 import { dateParams } from "../period-selection";
 import { useQueryClient } from "@tanstack/react-query";
 import { Link } from "wouter";
@@ -51,7 +52,7 @@ export default function Dashboard() {
   return (
     <Page title={t(leadership ? "hl.dash.leaderTitle" : "hl.dash.title")} sub={leadership ? t("hl.dash.periodSub", { period: selected }) : t("hl.dash.sub")}>
       <StatusBanner />
-      <div className={cn("mb-4 grid gap-px overflow-hidden rounded-[9px] border border-[#dce5ef] bg-[#dce5ef]", leadership ? "grid-cols-1 min-[480px]:grid-cols-2 xl:grid-cols-4" : "grid-cols-2 sm:grid-cols-4")}>
+      <div className={cn("hl-metrics mb-4 grid gap-px overflow-hidden rounded-[9px] border border-[#dce5ef] bg-[#dce5ef]", leadership ? "grid-cols-1 min-[480px]:grid-cols-2 xl:grid-cols-4" : "grid-cols-2 sm:grid-cols-4")}>
         {leadership ? <>
           <div className="bg-[#fcfdff]"><Metric label={t("hl.dash.leaderUnloadsLabel")} value={d ? fmtNum(d.unloads) : "—"} icon={DumpingTruckIcon} iconSize={50.625} iconPlacement="bottom" accent note={<PeriodBadge>{selected}</PeriodBadge>} noteClassName="whitespace-normal overflow-visible" testId="metric-unloads" /></div>
           <div className="bg-[#fcfdff]"><Metric label={t("hl.dash.quantity")} value={d ? (d.totals.length ? total.value : qty(0)) : "—"} unit={total.unit} unitClassName={total.unit === "m³" ? "text-[17.25px]" : undefined} icon={VolumeMeasurementIcon} iconSize={50.625} iconPlacement="bottom" note={<PeriodBadge>{selected}</PeriodBadge>} noteClassName="whitespace-normal overflow-visible" testId="metric-quantity" /></div>
@@ -70,23 +71,25 @@ export default function Dashboard() {
             const input = { ...params, ...dateParams(period.preview(key)) };
             return qc.prefetchQuery({ ...getGetHaulingDashboardQueryOptions(input), retry: false });
           }} />
-          <div className="grid grid-cols-3 gap-2">
-            <div className="min-w-0 space-y-1">
-              <span className="sb-label">{t("hl.dash.from")}</span>
-              <NameSelect field="project" label="hl.dash.from" options={filters.names?.projects} value={filters.state.project}
-                set={filters.set} layout="dashboard" testId="dashboard" />
+          <PhoneFilters count={filters.state.project.length + filters.state.point.length + filters.state.transportType.length}>
+            <div className="hl-fields grid grid-cols-3 gap-2">
+              <div className="min-w-0 space-y-1">
+                <span className="sb-label">{t("hl.dash.from")}</span>
+                <NameSelect field="project" label="hl.dash.from" options={filters.names?.projects} value={filters.state.project}
+                  set={filters.set} layout="dashboard" testId="dashboard" />
+              </div>
+              <div className="min-w-0 space-y-1">
+                <span className="sb-label">{t("hl.dash.to")}</span>
+                <NameSelect field="point" label="hl.dash.to" options={filters.names?.points} value={filters.state.point}
+                  set={filters.set} layout="dashboard" testId="dashboard" />
+              </div>
+              <div className="min-w-0 space-y-1">
+                <span className="sb-label">{t("hl.dash.material")}</span>
+                <NameSelect field="transportType" label="hl.dash.material" options={filters.names?.transportTypes} value={filters.state.transportType}
+                  set={filters.set} layout="dashboard" testId="dashboard" />
+              </div>
             </div>
-            <div className="min-w-0 space-y-1">
-              <span className="sb-label">{t("hl.dash.to")}</span>
-              <NameSelect field="point" label="hl.dash.to" options={filters.names?.points} value={filters.state.point}
-                set={filters.set} layout="dashboard" testId="dashboard" />
-            </div>
-            <div className="min-w-0 space-y-1">
-              <span className="sb-label">{t("hl.dash.material")}</span>
-              <NameSelect field="transportType" label="hl.dash.material" options={filters.names?.transportTypes} value={filters.state.transportType}
-                set={filters.set} layout="dashboard" testId="dashboard" />
-            </div>
-          </div>
+          </PhoneFilters>
         </section>
       )}
       {!enabled || q.isLoading ? (
@@ -101,7 +104,7 @@ export default function Dashboard() {
             {leadership && d!.unloads === 0 && d!.points.every((point) => point.vehicles === 0 && point.totals.length === 0) && (
               <div className="border-t border-[#e7edf4] px-4 py-3 text-[12px] text-[#60758e]" data-testid="dashboard-no-matching-operations">{t("hl.noDataText")}</div>
             )}
-            <div className="grid gap-px border-t border-[#e7edf4] bg-[#e7edf4]" style={{ gridTemplateColumns: leadership ? "repeat(auto-fill, minmax(min(100%, 240px), 1fr))" : "repeat(auto-fit, minmax(min(100%, 240px), 1fr))", gridAutoRows: leadership ? "145px" : undefined }} data-testid="dashboard-points-grid">
+            <div className="hl-points grid gap-px border-t border-[#e7edf4] bg-[#e7edf4]" style={{ gridTemplateColumns: leadership ? "repeat(auto-fill, minmax(min(100%, 240px), 1fr))" : "repeat(auto-fit, minmax(min(100%, 240px), 1fr))", gridAutoRows: leadership ? "145px" : undefined }} data-testid="dashboard-points-grid">
               {visiblePoints.map((p, i) => (
                 <div key={p.extId ?? `none-${i}`} className="min-w-0 bg-[#fcfdff] p-4" data-testid={`point-${p.extId ?? "none"}`}>
                   <div className={cn("flex items-start justify-between gap-2", leadership && "h-[34px] min-h-[34px]")}>
@@ -114,7 +117,7 @@ export default function Dashboard() {
                     {p.openShiftNo !== null ? `${p.operatorName ?? "—"} · ${fmtTime(p.openShiftSince)} ${t("hl.dash.since")} · ${elapsed(p.openShiftSince)}` : "\u00a0"}
                   </div>}
                   {leadership ? (
-                    <div className="mt-3 grid grid-cols-3 gap-2 text-center">
+                    <div className="hl-figures mt-3 grid grid-cols-3 gap-2 text-center">
                       <div className="min-w-0">
                         <PointHeading label={t("hl.dash.pointUnloads")} unit={t("hl.dash.pointTripUnit")} />
                         <b className="block text-[20.5px] tracking-[-.5px] text-[#1e6fd9]">{fmtNum(p.unloads)}</b>
@@ -128,7 +131,7 @@ export default function Dashboard() {
                         <b className="block text-[20.5px] tracking-[-.5px]">{fmtNum(p.vehicles)}</b>
                       </div>
                     </div>
-                  ) : <div className="mt-3 grid grid-cols-3 gap-2">
+                  ) : <div className="hl-figures mt-3 grid grid-cols-3 gap-2">
                     <div className="min-w-0"><div className="sb-label text-[10.5px]">{t("hl.dash.unloads")}</div><b className="text-[20.5px] tracking-[-.5px] text-[#1e6fd9]">{fmtNum(p.unloads)}</b></div>
                     <div className="min-w-0" data-testid={`point-quantity-${p.extId ?? "none"}`}>
                       <div className="sb-label text-[10.5px]">{t("hl.dash.quantity")}</div>
@@ -173,7 +176,7 @@ export default function Dashboard() {
 
 function RecentReceipts({ rows }: { rows: HaulingReceipt[] }) {
   return (
-    <Table head={[t("hl.col.receiptNo"), t("hl.col.date"), t("hl.col.plate"), t("hl.col.driver"), t("hl.col.project"), t("hl.col.type"), t("hl.col.quantity"), t("hl.col.trips"), t("hl.col.point"), t("hl.col.source")]} right={[6, 7]} testId="table-recent">
+    <Table head={[t("hl.col.receiptNo"), t("hl.col.date"), t("hl.col.plate"), t("hl.col.driver"), t("hl.col.project"), t("hl.col.type"), t("hl.col.quantity"), t("hl.col.trips"), t("hl.col.point"), t("hl.col.source")]} right={[6, 7]} testId="table-recent" phone={{ primary: [0, 2, 4, 6] }}>
       {rows.map((r) => (
         <tr key={r.id} data-testid={`row-recent-${r.id}`}>
           <Td><b>{r.receiptNo ?? "—"}</b>{r.missingInSource && <MissingMark />}</Td>

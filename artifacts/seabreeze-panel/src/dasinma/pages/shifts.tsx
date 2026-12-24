@@ -71,7 +71,7 @@ function OriginalShifts() {
             <h2 className="sb-section">{t("hl.sh.openNow")}</h2>
             <span className="ml-auto rounded bg-[#e5f4ee] px-1.5 py-0.5 text-[11.5px] font-semibold text-[#26775e]">{open.data.total}</span>
           </div>
-          <Table head={head} right={[5, 6]} testId="table-open-shifts">{open.data.items.map(row)}</Table>
+          <Table head={head} phone={{ primary: [0, 1, 3, 7] }} right={[5, 6]} testId="table-open-shifts">{open.data.items.map(row)}</Table>
         </section>
       )}
       <div className="mb-3 flex flex-col gap-2">
@@ -86,7 +86,7 @@ function OriginalShifts() {
       </div>
       <section className="sb-card">
         <DataState isLoading={list.isLoading} isError={list.isError} refetch={() => void list.refetch()} empty={!!data && data.items.length === 0}>
-          <Table head={head} right={[5, 6]} testId="table-shifts">{data?.items.map(row)}</Table>
+          <Table head={head} phone={{ primary: [0, 1, 3, 7] }} right={[5, 6]} testId="table-shifts">{data?.items.map(row)}</Table>
           {data && <Pager page={data.page} pageSize={data.pageSize} total={data.total} shown={data.items.length} onPage={setPage} onPrepare={prepare} />}
         </DataState>
       </section>
@@ -208,7 +208,7 @@ function LeadershipShifts() {
           <h2 className="sb-section">{t("hl.sh.leadOpen")}</h2>
           <span className="ml-auto rounded bg-[#e5f4ee] px-1.5 py-0.5 text-[11.5px] font-semibold text-[#26775e]">{activity.data ? openPoints.length : "—"}</span>
         </div>
-          <Table head={openHead} right={[5, 6]} testId="table-open-shifts">
+          <Table head={openHead} phone={{ primary: [0, 1, 4, 5, 6, 7] }} right={[5, 6]} testId="table-open-shifts">
             {openPoints.length === 0 && <tr><td colSpan={openHead.length} className="px-3 py-2 text-center text-[#60758e]"><PointTableState loading={activity.isLoading} error={activity.isError} retry={() => void activity.refetch()} /></td></tr>}
             {openPoints.map(p => (
               <tr key={p.key} className="sb-click" onClick={() => setDetail(selectionFor(p, "open"))} data-testid={`row-active-point-${p.pointNo}`}>
@@ -230,7 +230,7 @@ function LeadershipShifts() {
           if (!isLive()) return;
           return qc.prefetchQuery({ ...activityQuery(period.preview(key)), retry: false });
         }} />
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="hl-fields flex flex-wrap items-center gap-2">
           <MultiSelect value={pointKeys} onChange={setPointKeys} testId="select-shifts-point" ariaLabel={t("hl.col.point")}>
             <option value="">{t("hl.col.point")}: {t("common.all")}</option>
             {pointKeys.filter(key => !choices.some(p => p.key === key)).map(key => <option key={key} value={key}>—</option>)}

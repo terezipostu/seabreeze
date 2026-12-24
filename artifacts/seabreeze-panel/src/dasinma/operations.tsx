@@ -1,3 +1,4 @@
+import { PhoneFilters } from "./phone";
 import { liveInterval } from "@/lib/live-updates";
 import { followRenames } from "./filter-names";
 import { useViewState } from "@/lib/view-memory";
@@ -98,25 +99,28 @@ export function NameFilters({ filters, testId, only, children, leadershipReport 
     <NameSelect key={field} field={field} label={label} options={options} value={filters.state[field]}
       set={filters.set} testId={testId} layout={leadershipReport ? "report" : "list"} />
   );
+  const count = Object.values(filters.state).filter(v => v.length > 0).length;
   if (leadershipReport) {
     return (
-      <div className={cn(LEADERSHIP_REPORT_WIDTH, "grid grid-cols-2 gap-2 sm:grid-cols-3 min-[1280px]:grid-cols-[minmax(0,1.5fr)_minmax(0,1.1fr)_minmax(0,1.2fr)_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)]")} data-testid="leadership-report-filters">
-        {nameSelect("project", "hl.dash.from", names?.projects)}
-        {nameSelect("point", "hl.dash.to", names?.points)}
-        {nameSelect("transportType", "hl.f.type", names?.transportTypes)}
-        <SearchField compact className="w-full" placeholder={t("hl.f.plate")} value={filters.state.plate}
-          onChange={text => filters.set("plate", text)} onCommit={text => filters.commitPlate(text.trim())} data-writing-off="" testId={`input-${testId}-plate`} />
-        {nameSelect("contractor", "hl.f.contractor", names?.contractors)}
-        <MultiSelect fullWidth className="min-w-0 w-full" value={filters.state.source} onChange={v => filters.set("source", v)} testId={`select-${testId}-source`} ariaLabel={t("hl.f.source")}>
-          <option value="">{t("hl.f.source")}: {t("common.all")}</option>
-          {SOURCES.map(s => <option key={s} value={s}>{sourceLabel(s)}</option>)}
-        </MultiSelect>
-        {children}
-      </div>
+      <PhoneFilters count={count}>
+        <div className={cn("hl-fields", LEADERSHIP_REPORT_WIDTH, "grid grid-cols-2 gap-2 sm:grid-cols-3 min-[1280px]:grid-cols-[minmax(0,1.5fr)_minmax(0,1.1fr)_minmax(0,1.2fr)_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)]")} data-testid="leadership-report-filters">
+          {nameSelect("project", "hl.dash.from", names?.projects)}
+          {nameSelect("point", "hl.dash.to", names?.points)}
+          {nameSelect("transportType", "hl.f.type", names?.transportTypes)}
+          <SearchField compact className="w-full" placeholder={t("hl.f.plate")} value={filters.state.plate}
+            onChange={text => filters.set("plate", text)} onCommit={text => filters.commitPlate(text.trim())} data-writing-off="" testId={`input-${testId}-plate`} />
+          {nameSelect("contractor", "hl.f.contractor", names?.contractors)}
+          <MultiSelect fullWidth className="min-w-0 w-full" value={filters.state.source} onChange={v => filters.set("source", v)} testId={`select-${testId}-source`} ariaLabel={t("hl.f.source")}>
+            <option value="">{t("hl.f.source")}: {t("common.all")}</option>
+            {SOURCES.map(s => <option key={s} value={s}>{sourceLabel(s)}</option>)}
+          </MultiSelect>
+          {children}
+        </div>
+      </PhoneFilters>
     );
   }
-  return (
-    <div className="flex flex-wrap items-center gap-2">
+  const fields = (
+    <div className="hl-fields flex flex-wrap items-center gap-2">
       {!only && (
         <SearchField compact className="w-full sm:w-[155px]" placeholder={t("hl.f.plate")} value={filters.state.plate}
           onChange={text => filters.set("plate", text)} onCommit={text => filters.commitPlate(text.trim())} data-writing-off="" testId={`input-${testId}-plate`} />
@@ -131,6 +135,7 @@ export function NameFilters({ filters, testId, only, children, leadershipReport 
       {children}
     </div>
   );
+  return only ? fields : <PhoneFilters count={count}>{fields}</PhoneFilters>;
 }
 
 // ------------------------------------------------------------------ where an operation is known from

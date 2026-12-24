@@ -1,4 +1,5 @@
 import { ListRefresh } from "@/components/sb/list-refresh";
+import "@/components/sb/scale-phone.css";
 import { DateTimeField } from "@/components/sb/date-time-field";
 import type { ReactNode } from "react";
 import { Link, useLocation } from "wouter";
@@ -51,6 +52,7 @@ function ScaleBlock({ scale }: { scale: DailyScale }) {
         <Table
           head={[t("daily.col.shift"), t("daily.col.records"), t("daily.col.entries"), t("daily.col.exits"), t("daily.col.scaleKg"), t("daily.col.documentKg"), t("daily.col.historicalKg"), t("daily.col.cancelled")]}
           right={[1, 2, 3, 4, 5, 6, 7]}
+          phone={{ primary: [0, 1, 2, 3, 4] }}
           testId="table-daily-shifts"
         >
           {scale.shifts.map((s) => (
@@ -226,7 +228,7 @@ function DepartmentDaily({ scope }: { scope: ReportScopeParameter }) {
       }
     >
       {!haulingOnly && <p className="mb-2 text-[11.5px] text-[#60758e]" data-testid="text-daily-day-note">{t("daily.dayNote")}</p>}
-      <div className="no-print mb-3 flex flex-wrap items-center gap-2" data-testid="daily-controls">
+      <div className="sb-daily-navigation no-print mb-3 flex flex-wrap items-center gap-2" data-testid="daily-controls">
         <Btn className="px-2" onClick={() => show(addDays(shown, -1))} disabled={!shown} title={t("daily.prev")} testId="button-daily-prev"><ChevronLeft size={14} /></Btn>
         <DateTimeField
           clearable={false}

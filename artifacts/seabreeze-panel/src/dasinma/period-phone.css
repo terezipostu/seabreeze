@@ -1,0 +1,70 @@
+.sb-period-bound { display: contents; }
+.sb-period-bound > span { display: none; }
+.sb-period-bound input.sb-input { width: 140px; height: 31px; }
+
+/* Seven presets, or eight where "all dates" is available. Keep every
+   shortcut in view and let longer translations wrap within a touch target. */
+@media screen and (max-width: 63.999rem) {
+  .sb-period-picker {
+    width: 100%;
+    min-width: 0;
+    gap: 6px;
+  }
+  .sb-period-presets {
+    display: grid;
+    width: 100%;
+    grid-template-columns: repeat(12, minmax(0, 1fr));
+    gap: 3px;
+    border-radius: 10px;
+    background: #f2f6fb;
+  }
+  .sb-period-presets > button {
+    grid-column: span 3;
+    min-height: 44px;
+    height: auto;
+    line-height: 1.18;
+    padding: 4px 2px;
+    font-size: 13px;
+    text-wrap: balance;
+    overflow-wrap: anywhere;
+    border-radius: 7px;
+  }
+  .sb-period-presets > button:nth-child(5):nth-last-child(3),
+  .sb-period-presets > button:nth-child(5):nth-last-child(3) ~ button {
+    grid-column: span 4;
+  }
+  .sb-period-dates {
+    width: 100%;
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 145px), 1fr));
+  }
+  .sb-period-dates > span { display: none; }
+  .sb-period-bound { display: grid; gap: 4px; min-width: 0; }
+  .sb-period-bound > span { display: block; font-size: 12px; color: #526982; }
+  .sb-period-bound input.sb-input {
+    width: 100%;
+    min-width: 0;
+    height: 44px;
+    font-size: 16px;
+    padding-inline: 6px;
+    font-variant-numeric: tabular-nums;
+  }
+  .sb-period-caption {
+    color: #526982;
+    font-size: 13px;
+    line-height: 1.4;
+    font-variant-numeric: tabular-nums;
+  }
+}
+@media screen and (min-width: 48rem) and (max-width: 63.999rem) {
+  .sb-period-presets {
+    display: flex;
+  }
+  .sb-period-presets > button { flex: 1 1 74px; }
+  .sb-period-dates { max-width: 350px; }
+}
+@media screen and (max-width: 22.5rem) {
+  .sb-period-presets > button { font-size: 12px; }
+  .sb-period-dates { grid-template-columns: minmax(0, 1fr); }
+  .sb-period-bound { grid-template-columns: 74px minmax(0, 1fr); align-items: center; }
+}

@@ -1,3 +1,4 @@
+import { columnLabels } from "./column-labels";
 import { useAuth } from "@/lib/auth";
 import { getLang } from "@/i18n";
 import { useState, type ReactNode } from "react";
@@ -67,7 +68,7 @@ export function WarehouseRecordDetail({ cargoId, records, initialId }: { cargoId
           {field(t("rec.docWeight"), fmtKg(linked.documentWeightKg))}
         </dl>
         <div className="overflow-auto rounded-lg border">
-          <table className="w-full text-left text-xs">
+          <table className="sb-stacked w-full text-left text-xs" style={columnLabels([t("rec.product"), t("rec.quantity"), t("rec.unit"), t("rec.docWeight")])}>
             <thead className="bg-slate-50 text-slate-600"><tr>
               <th className="p-2">{t("rec.product")}</th><th className="p-2 text-right">{t("rec.quantity")}</th>
               <th className="p-2">{t("rec.unit")}</th><th className="p-2 text-right">{t("rec.docWeight")}</th>
@@ -101,7 +102,7 @@ export function WarehouseDispatchDetail({ id }: { id: number }) {
   if (q.isError) return <ErrorState onRetry={() => void q.refetch()} />;
   if (!q.data) return <SkeletonRows rows={2} />;
   return <div className="mt-3 overflow-auto rounded-lg border" data-testid="wh-dispatch-items">
-    <table className="w-full text-left text-sm">
+    <table className="sb-stacked w-full text-left text-sm" style={columnLabels([t("rec.product"), t("rec.quantity"), t("rec.unit"), t("rec.note")])}>
       <caption className="p-2 text-left font-semibold">{ru ? "По акту" : "Akt üzrə"}</caption>
       <thead className="bg-slate-50 text-xs"><tr>
         <th className="p-2">{t("rec.product")}</th><th className="p-2 text-right">{t("rec.quantity")}</th>

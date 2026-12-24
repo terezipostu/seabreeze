@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
+import { useBreakpoint } from "@/hooks/use-breakpoint";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { t } from "@/i18n";
 import { qty } from "./shared";
@@ -12,12 +13,13 @@ function formatShare(share: number): string {
 }
 
 export function PointFillGrid({ ranking }: { ranking: readonly FillGridPoint[] }) {
+  const desktop = useBreakpoint("lg");
   const body = useRef<HTMLDivElement>(null);
   const [bounds, setBounds] = useState<{ height: number; width: number } | null>(null);
   const [requestedPage, setRequestedPage] = useState(1);
   useLayoutEffect(() => {
     const el = body.current;
-    if (!el) return;
+    if (!el || !desktop) return;
     const measure = () => {
       const height = el.clientHeight, width = el.clientWidth;
       setBounds(previous => previous?.height === height && previous.width === width ? previous : { height, width });
@@ -30,18 +32,18 @@ export function PointFillGrid({ ranking }: { ranking: readonly FillGridPoint[] }
     const observer = new ResizeObserver(measure);
     observer.observe(el);
     return () => observer.disconnect();
-  }, []);
+  }, [desktop]);
   const height = bounds?.height ?? null;
   const width = bounds?.width ?? null;
   const rowHeight = fillGridRowHeight(width);
-  const size = fillGridPageSize(height, width);
+  const size = desktop ? fillGridPageSize(height, width) : 6;
   const data = fillGridPage(ranking, requestedPage, size);
   // Keep paging within the new result set after live data or filters change.
   useEffect(() => {
     if (requestedPage !== data.page) setRequestedPage(data.page);
   }, [requestedPage, data.page]);
   const rows = Math.max(1, Math.ceil(data.items.length / 2));
-  const dense = height !== null && (height - (rows - 1) * 2) / rows < 36;
+  const dense = desktop && height !== null && (height - (rows - 1) * 2) / rows < 36;
   return (
     <div className="sb-point-fill-grid" data-dense={dense} data-testid="point-fill-grid" style={{ "--fill-grid-rows": Math.min(5, Math.max(1, Math.ceil(data.count / 2))) } as CSSProperties}>
       <div className="sb-point-fill-grid-body" ref={body}>

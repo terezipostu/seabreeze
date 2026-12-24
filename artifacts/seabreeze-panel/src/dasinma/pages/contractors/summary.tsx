@@ -76,7 +76,7 @@ export default function ContractorSummary() {
       <ResetBar resetAt={d?.resetAt} />
       <div className="no-print mb-3 flex flex-col gap-2">
         <ReportPeriodPicker period={period} />
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="hl-fields flex flex-wrap items-center gap-2">
           <MultiSelect value={contractor} onChange={setContractor} testId="select-cr-summary-contractor" ariaLabel={t("hl.cr.f.contractor")}>
             <option value="">{t("hl.cr.f.contractor")}: {t("common.all")}</option>
             {filters.data?.contractors.map((c) => <option key={c} value={c}>{c}</option>)}

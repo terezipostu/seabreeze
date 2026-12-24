@@ -69,7 +69,11 @@ export default function ReportDetail() {
       <StatusBanner />
       <PrintHeader title={`${t("hl.rp.title")} · ${title}`} from={range.from} to={range.to} dateRanges={range.dateRanges} />
       <div className="no-print mb-3 flex flex-col gap-2">
-        <div className="flex flex-wrap gap-1 rounded-md border border-[#d7e1ed] bg-[#fcfdff] p-1" role="tablist" data-testid="tabs-report-kind">
+        <select className="hl-kind sb-input" aria-label={t("hl.rp.title")} value={kind}
+          onChange={e => { if (isKind(e.target.value)) pick(e.target.value); }}>
+          {KINDS.map(k => <option key={k} value={k}>{t(`hl.rp.k.${k}` as TKey)}</option>)}
+        </select>
+        <div className="hl-kind-tabs flex flex-wrap gap-1 rounded-md border border-[#d7e1ed] bg-[#fcfdff] p-1" role="tablist" data-testid="tabs-report-kind">
           {KINDS.map((k) => (
             <button key={k} type="button" onClick={() => pick(k)} data-testid={`tab-kind-${k}`} className={cn("h-7 rounded px-2.5 text-[12px] font-semibold transition-colors", kind === k ? "bg-[#1e6fd9] text-white" : "text-[#4a607a] hover:bg-[#eaf2fc]")}>
               {t(`hl.rp.k.${k}` as TKey)}
@@ -87,7 +91,7 @@ export default function ReportDetail() {
         </div>
         <DataState isLoading={q.isLoading} isError={q.isError} refetch={() => void q.refetch()} empty={!!d && d.rows.length === 0}>
           {d && (
-            <Table head={d.columns.map(heading)} right={right} testId="table-report">
+            <Table head={d.columns.map(heading)} right={right} testId="table-report" phone={{ primary: d.columns.length > 6 ? [0, 1, ...right.slice(0, 2)] : undefined }}>
               {d.rows.map((row, i) => (
                 <tr key={i} data-testid={`row-report-${i}`}>
                   {d.columns.map((c, ci) => (

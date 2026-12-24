@@ -65,6 +65,7 @@ function FilteredRows({ initial }: { initial: URLSearchParams }) {
   const showFromTo = !!data?.items.some((r) => r.fromPlace || r.toPlace);
   const showCompany = !!data?.items.some((r) => r.companyName && r.companyName !== r.contractorName);
 
+  const plateIdx = 3 + (showCompany ? 1 : 0) + (showFromTo ? 2 : 0);
   // Keep the 50-row grid stable while only the draft search text changes.
   const table = useMemo(() => (
     <Table
@@ -73,10 +74,8 @@ function FilteredRows({ initial }: { initial: URLSearchParams }) {
         ...(showFromTo ? [t("hl.cr.col.from"), t("hl.cr.col.to")] : []), t("hl.cr.col.plate"), t("hl.cr.col.trips"), t("hl.cr.col.volume"),
         ...(hasCategories ? [t("hl.cr.col.category")] : []), t("hl.cr.col.source"),
       ]}
-      right={(() => {
-        const plateIdx = 3 + (showCompany ? 1 : 0) + (showFromTo ? 2 : 0);
-        return [plateIdx + 1, plateIdx + 2];
-      })()}
+      right={[plateIdx + 1, plateIdx + 2]}
+      phone={{ primary: [0, 1, plateIdx, plateIdx + 2] }}
       testId="table-cr-rows"
     >
       {data?.items.map((r) => (
@@ -97,7 +96,7 @@ function FilteredRows({ initial }: { initial: URLSearchParams }) {
         </tr>
       ))}
     </Table>
-  ), [data?.items, showCompany, showFromTo, hasCategories]);
+  ), [data?.items, showCompany, showFromTo, hasCategories, plateIdx]);
 
   return (
     <Page title={t("hl.cr.rw.title")} sub={t("hl.cr.rw.sub")} actions={<ExportButtons excelPath={exportPath} disabled={!data || data.total === 0} testId="cr-rows" />}>
@@ -105,7 +104,7 @@ function FilteredRows({ initial }: { initial: URLSearchParams }) {
       <SourceNote />
       <div className="no-print mb-3 flex flex-col gap-2">
         <ReportPeriodPicker period={period} />
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="hl-fields flex flex-wrap items-center gap-2">
           <SearchField {...searchWriting("query", searchNames)} className="w-full sm:flex-1 sm:basis-[240px]" value={q} onChange={setQ}
             placeholder={t("hl.cr.f.search")} testId="input-cr-rows-search" />
           <SearchField compact className="w-full sm:w-[155px]" value={plate} onChange={setPlate}

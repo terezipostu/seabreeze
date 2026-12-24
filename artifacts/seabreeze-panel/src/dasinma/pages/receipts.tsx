@@ -50,6 +50,7 @@ export default function Receipts() {
       head={[t("hl.col.receiptNo"), t("hl.col.date"), t("hl.col.plate"), t("hl.col.driver"), t("hl.col.card"), t("hl.col.project"), t("hl.col.type"), t("hl.col.quantity"), t("hl.col.trips"), t("hl.col.point"), t("hl.col.contractor"), t("hl.col.shiftNo"), t("hl.col.printCount"), t("hl.col.source")]}
       right={[7, 8, 12]}
       testId="table-receipts"
+      phone={{ primary: [0, 1, 2, 5, 6, 7] }}
     >
       {data?.items.map((r) => (
         <tr key={r.id} className="sb-click" onClick={() => setOpened(r.id)} data-testid={`row-receipt-${r.id}`}>

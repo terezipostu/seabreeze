@@ -50,8 +50,8 @@ export function useReportPeriod(initial?: URLSearchParams) {
 
 export function ReportPeriodPicker({ period, testId = "cr-period" }: { period: ReturnType<typeof useReportPeriod>; testId?: string }) {
   return (
-    <div className="flex flex-wrap items-center gap-2">
-      <div className="flex flex-wrap gap-1 rounded-md border border-[#d7e1ed] bg-[#fcfdff] p-1" role="group">
+    <div className="sb-period-picker flex flex-wrap items-center gap-2">
+      <div className="hl-contract-period sb-period-presets flex flex-wrap gap-1 rounded-md border border-[#d7e1ed] bg-[#fcfdff] p-1" role="group">
         {REPORT_PERIODS.map((k) => (
           <button
             key={k}
@@ -66,13 +66,19 @@ export function ReportPeriodPicker({ period, testId = "cr-period" }: { period: R
         ))}
       </div>
       {period.keys.includes("custom") && (
-        <div className="sb-filter-row flex min-w-0 flex-wrap items-center gap-1.5">
-          <DateTimeField clearable={false} type="date" className="sb-input !h-[31px] !w-[140px]" value={period.custom.from} max={period.custom.to} onChange={(e) => period.setCustom({ ...period.custom, from: e.target.value || period.custom.from })} aria-label={t("hl.p.from")} data-testid="input-cr-period-from" />
+        <div className="sb-period-dates sb-filter-row flex min-w-0 flex-wrap items-center gap-1.5">
+          <label className="sb-period-bound">
+            <span>{t("hl.p.from")}</span>
+            <DateTimeField clearable={false} type="date" className="sb-input" value={period.custom.from} max={period.custom.to} onChange={(e) => period.setCustom({ ...period.custom, from: e.target.value || period.custom.from })} aria-label={t("hl.p.from")} data-testid="input-cr-period-from" />
+          </label>
           <span className="text-[12.5px] text-[#7a8da4]">—</span>
-          <DateTimeField clearable={false} type="date" className="sb-input !h-[31px] !w-[140px]" value={period.custom.to} min={period.custom.from} onChange={(e) => period.setCustom({ ...period.custom, to: e.target.value || period.custom.to })} aria-label={t("hl.p.to")} data-testid="input-cr-period-to" />
+          <label className="sb-period-bound">
+            <span>{t("hl.p.to")}</span>
+            <DateTimeField clearable={false} type="date" className="sb-input" value={period.custom.to} min={period.custom.from} onChange={(e) => period.setCustom({ ...period.custom, to: e.target.value || period.custom.to })} aria-label={t("hl.p.to")} data-testid="input-cr-period-to" />
+          </label>
         </div>
       )}
-      <span className="text-[12px] text-[#7a8da4]" data-testid="text-cr-period-range">
+      <span className="sb-period-caption text-[12px] text-[#7a8da4]" data-testid="text-cr-period-range">
         {period.range.from && period.range.to ? periodCaption({ from: period.range.from, to: period.range.to, dateRanges: period.range.dateRanges }) : t("hl.cr.p.allRange")}
       </span>
     </div>

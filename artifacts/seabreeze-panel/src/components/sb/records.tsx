@@ -11,6 +11,7 @@ import { useAuth } from "@/lib/auth";
 import { apiBase, fmtD, fmtDT, fmtKg, recordDisplayNo } from "@/lib/format";
 import { getLang, t } from "@/i18n";
 import { Pill } from "./ui";
+import "./scale-phone.css";
 
 /**
  * Human status of a trip. The stored status only says whether the record is
@@ -111,11 +112,11 @@ export const RecordsTable = memo(function RecordsTable({ items, extra = false }:
   if (extra) cols.push(t("rec.project"), t("rec.documentNo"));
   return (
     <div className="overflow-x-auto">
-      <table className="sb-table w-full">
+      <table className="sb-table sb-trip-rows sb-record-rows w-full">
         <thead>
           <tr>
             {cols.map((c, i) => (
-              <th key={c} className={`px-3 py-2.5 ${i === 7 ? "text-right" : ""}`}>
+              <th scope="col" key={c} className={`px-3 py-2.5 ${i === 7 ? "text-right" : ""}`}>
                 {i === 5 && showImportedGoods ? (
                   <div className={`${goodsGrid} min-w-[240px]`}>
                     <span>{c}</span>
@@ -148,7 +149,7 @@ export const RecordsTable = memo(function RecordsTable({ items, extra = false }:
               onClick={() => open(r.id)}
               onKeyDown={(e) => e.key === "Enter" && open(r.id)}
             >
-              <td className="px-3 py-[8px] text-[11.5px] text-[#8292a8]">
+              <td className="sb-trip-number px-3 py-[8px] text-[11.5px] text-[#8292a8]">
                 #{recordDisplayNo(r, user.role)}
                 {pdfAllowed && r.id > 0 && (
                   <a href={`${apiBase}/records/${r.id}/pdf`} download={`SeaBreeze-${r.id}.pdf`}
@@ -162,28 +163,28 @@ export const RecordsTable = memo(function RecordsTable({ items, extra = false }:
                   <span className="block max-w-[115px] truncate" title={r.createdByName}>{r.createdByName}</span>
                 )}
               </td>
-              <td className="px-3 text-[#657990]">{r.entryAt || r.exitAt ? fmtDT(r.entryAt ?? r.exitAt) : fmtD(r.operationDate)}</td>
-              <td className="px-3 font-semibold tracking-[.3px]">
+              <td className="sb-trip-date px-3 text-[#657990]">{r.entryAt || r.exitAt ? fmtDT(r.entryAt ?? r.exitAt) : fmtD(r.operationDate)}</td>
+              <td className="sb-trip-plate px-3 font-semibold tracking-[.3px]">
                 {r.plateNumber}
                 {r.isOnSite && <span className="ml-1.5 inline-block h-1.5 w-1.5 rounded-full bg-[#23a17c] align-middle" title={t("rec.onSite")} />}
               </td>
-              <td className="px-3 !text-[11.5px] text-[#637a94]">{L.op(r.operationType)}{r.origin === "historical_excel" && <span className="mt-1 block text-[10px]">{t("hist.origin.historical_excel")}</span>}</td>
-              <td className="max-w-[170px] truncate px-3 !text-[11.5px]">{r.senderCompanyName ?? "—"}</td>
+              <td className="sb-trip-type px-3 lg:!text-[11.5px] print:!text-[11.5px] text-[#637a94]">{L.op(r.operationType)}{r.origin === "historical_excel" && <span className="mt-1 block text-[10px]">{t("hist.origin.historical_excel")}</span>}</td>
+              <td data-caption={t("rec.sender")} className="max-w-[170px] truncate px-3 lg:!text-[11.5px] print:!text-[11.5px]">{r.senderCompanyName ?? "—"}</td>
               {showImportedGoods && r.origin === "historical_excel" && r.lines.length > 0 ? (
-                <td className="max-w-[330px] px-3 !text-[11.5px]"><ImportedGoods record={r} labels={L} /></td>
+                <td data-caption={t("rec.product")} className="max-w-[330px] px-3 lg:!text-[11.5px] print:!text-[11.5px]"><ImportedGoods record={r} labels={L} /></td>
               ) : (
-                <td className="max-w-[150px] truncate px-3 !text-[11.5px]">{lineSummary(r)}</td>
+                <td data-caption={t("rec.product")} className="max-w-[150px] truncate px-3 lg:!text-[11.5px] print:!text-[11.5px]">{lineSummary(r)}</td>
               )}
-              <td className="px-3"><DirectionValue labels={L} dir={r.direction} /></td>
-              <td className="px-3 text-right font-semibold">{fmtKg(recordNet(r))}</td>
-              {tracksTrips && <td className="px-3"><StatusValue labels={L} record={r} id={r.id} /></td>}
+              <td className="sb-trip-direction px-3"><DirectionValue labels={L} dir={r.direction} /></td>
+              <td className="sb-trip-net px-3 text-right font-semibold" data-unit={t("common.kg")}>{fmtKg(recordNet(r))}</td>
+              {tracksTrips && <td className="sb-trip-status px-3"><StatusValue labels={L} record={r} id={r.id} /></td>}
               {extra && (
                 <>
-                  <td className="max-w-[160px] truncate px-3 !text-[11.5px]"
+                  <td data-caption={t("rec.project")} className="max-w-[160px] truncate px-3 lg:!text-[11.5px] print:!text-[11.5px]"
                     title={r.extraProjects?.length ? [r.projectName, ...r.extraProjects.map(p => p.name)].join(" · ") : undefined}>
                     {r.projectName ?? "—"}{r.extraProjects?.length ? ` · +${r.extraProjects.length}` : ""}
                   </td>
-                  <td className="px-3 !text-[11.5px]">{r.documentNo ?? "—"}</td>
+                  <td data-caption={t("rec.documentNo")} className="px-3 lg:!text-[11.5px] print:!text-[11.5px]">{r.documentNo ?? "—"}</td>
                 </>
               )}
             </tr>

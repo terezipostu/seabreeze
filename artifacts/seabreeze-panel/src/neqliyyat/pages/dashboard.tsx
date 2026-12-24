@@ -10,7 +10,7 @@ import { EmptyState, Page, Section } from "@/components/sb/ui";
 import { orderAmountInMonth, type MachineStatus } from "../data";
 import { useTransport } from "../store";
 import { BASE } from "../shell";
-import { DirectionPill, MachineStatusPill, Metric, azn, hrs, periodLabel } from "../shared";
+import { DirectionPill, MachineStatusPill, Metric, Table, azn, hrs, periodLabel } from "../shared";
 
 const STATUS_ORDER: MachineStatus[] = ["working", "idle", "repair", "rented_out"];
 const STATUS_COLOR: Record<MachineStatus, string> = { working: "#1e6fd9", idle: "#b8cde8", repair: "#d98a84", rented_out: "#4fb38f" };
@@ -127,27 +127,20 @@ export default function TransportDashboard() {
 
           <Section className="min-w-0" title={t("tr.dash.recentHours")} extra={<Link href={`${BASE}/saatlar`} className="text-[11.5px] font-semibold text-[#1e6fd9]" data-testid="link-all-hours">{t("tr.nav.hours")} →</Link>}>
             {!m.recent.length ? <EmptyState title={t("tr.h.empty")} /> : (
-              <div className="overflow-x-auto">
-                <table className="sb-table w-full">
-                  <thead>
-                    <tr><th className="px-3 py-2.5">{t("tr.h.date")}</th><th className="px-3 py-2.5">{t("tr.h.machine")}</th><th className="px-3 py-2.5">{t("tr.h.operator")}</th><th className="px-3 py-2.5 text-right">{t("tr.h.normal")}</th><th className="px-3 py-2.5 text-right">{t("tr.h.overtime")}</th></tr>
-                  </thead>
-                  <tbody>
-                    {m.recent.map((h) => {
-                      const mc = machine(h.machineId);
-                      return (
-                        <tr key={h.id} data-testid={`row-recent-hours-${h.id}`}>
-                          <td className="px-3 py-2">{fmtD(h.date)}</td>
-                          <td className="px-3 py-2 font-semibold">{mc ? `${mc.code} · ${mc.name}` : "—"}</td>
-                          <td className="px-3 py-2">{operator(h.operatorId)}</td>
-                          <td className="px-3 py-2 text-right">{hrs(h.normalHours)}</td>
-                          <td className={cn("px-3 py-2 text-right", h.overtimeHours > 0 && "font-bold text-[#b08126]")}>{h.overtimeHours ? hrs(h.overtimeHours) : "—"}</td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              </div>
+              <Table head={[t("tr.h.date"), t("tr.h.machine"), t("tr.h.operator"), t("tr.h.normal"), t("tr.h.overtime")]} right={[3, 4]}>
+                {m.recent.map((h) => {
+                  const mc = machine(h.machineId);
+                  return (
+                    <tr key={h.id} data-testid={`row-recent-hours-${h.id}`}>
+                      <td className="px-3 py-2">{fmtD(h.date)}</td>
+                      <td className="px-3 py-2 font-semibold">{mc ? `${mc.code} · ${mc.name}` : "—"}</td>
+                      <td className="px-3 py-2">{operator(h.operatorId)}</td>
+                      <td className="px-3 py-2 text-right">{hrs(h.normalHours)}</td>
+                      <td className={cn("px-3 py-2 text-right", h.overtimeHours > 0 && "font-bold text-[#b08126]")}>{h.overtimeHours ? hrs(h.overtimeHours) : "—"}</td>
+                    </tr>
+                  );
+                })}
+              </Table>
             )}
           </Section>
 

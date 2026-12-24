@@ -117,6 +117,8 @@ export const az = {
   "nav.users": "İstifadəçilər",
   "nav.settings": "Tənzimləmələr",
   "nav.groupAdmin": "İdarəetmə",
+  "mobile.onSite": "Ərazidə",
+  "mobile.machines": "Texnika",
   "nav.menu": "Menyu",
   "nav.logout": "Çıxış et",
   "nav.departments": "Şöbələr",

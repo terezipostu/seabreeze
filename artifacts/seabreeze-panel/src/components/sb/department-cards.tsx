@@ -188,7 +188,7 @@ export function DepartmentCards({ variant, onPicked, openedBy = "click" }: {
       })}
       {variant === "window" &&
         Array.from({ length: RESERVE_CELLS }, (_, i) => (
-          <li key={`reserve-${i}`} data-testid={`tile-dept-empty-${i + 1}`} className={cn("flex items-center justify-center rounded-lg border border-dashed border-[#c9d6e6] bg-[#f7fafd] px-2 text-center", cell)}>
+          <li key={`reserve-${i}`} data-testid={`tile-dept-empty-${i + 1}`} className={cn("sb-reserve-dept flex items-center justify-center rounded-lg border border-dashed border-[#c9d6e6] bg-[#f7fafd] px-2 text-center", cell)}>
             <span className="text-[13.5px] font-semibold text-[#8a9bb0]" data-testid={`text-dept-soon-${i + 1}`}>{t("dept.soon")}</span>
           </li>
         ))}

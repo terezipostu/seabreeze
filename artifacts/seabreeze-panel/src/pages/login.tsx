@@ -182,7 +182,7 @@ export default function LoginPage() {
                     <UserIcon size={15} className="absolute left-3 top-3 text-[#8396ac]" />
                     <input
                       ref={usernameInput} id="login-username" name="username" defaultValue={startUsername}
-                      autoFocus autoComplete="username" required aria-invalid={missingUser}
+                      autoFocus={!window.matchMedia("(max-width: 63.999rem) and (pointer: coarse)").matches} autoCapitalize="none" spellCheck={false} autoComplete="username" required aria-invalid={missingUser}
                       aria-describedby={missingUser ? "login-username-error" : undefined}
                       onInput={() => { if (missingUser) setMissingUser(false); }}
                       className="sb-input !h-10 !pl-9 !text-[14.5px]" data-testid="input-username"

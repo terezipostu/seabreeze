@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowDown, ArrowUp, ArrowUpDown, ChevronDown, ChevronLeft, ChevronRight, PackageOpen } from "lucide-react";
+import { ArrowDown, ArrowUp, ArrowUpDown, ChevronDown, ChevronLeft, ChevronRight, PackageOpen, SlidersHorizontal } from "lucide-react";
 import { PeriodRefresh } from "./period-refresh";
 import type { ConstructionFigures, ConstructionGroup } from "@workspace/scale";
 import { PeriodPicker, periodCaption, periodRange, type PeriodControl } from "@/dasinma/shared";
-import { t } from "@/i18n";
+import { getLang, t } from "@/i18n";
+import { useBreakpoint } from "@/hooks/use-breakpoint";
 import { useDashboardEnabled } from "@/lib/auth";
 import { constructionQuery } from "@/lib/department-queries";
 import { NO_FILTERS, summarize, projects, toggleMaterial, weightOf, type Figures, type Project, type WeightKey, type Filters, type Material } from "@/lib/construction";
@@ -25,6 +26,8 @@ const azOrder = new Intl.Collator("az");
 const empty: ConstructionGroup[] = [];
 
 function Overview({ total, badge }: { total: Figures; badge: string }) {
+  const phone = !useBreakpoint("md");
+  const documents = t("construction.docs", { n: fmtNum(total.documents) });
   const metrics = [
     { label: t("dash.entries"), value: fmtNum(total.entries), icon: <CheckpointIcon size={50} /> },
     { label: t("dash.exits"), value: fmtNum(total.exits), icon: <HaulingFleetIcon size={50} /> },
@@ -33,9 +36,13 @@ function Overview({ total, badge }: { total: Figures; badge: string }) {
   ];
   return <section className="sb-card sc-metrics" aria-live="polite">
     {metrics.map(({ label, value, icon }, i) => <div key={label} data-testid={`metric-${i}`}>
-      <span>{label}{i === 3 && <span data-testid="document-count"> · {t("construction.docs", { n: fmtNum(total.documents) })}</span>}</span>
-      <strong><AnimatedMetric value={value} />{i > 1 && <small>{t("common.ton")}</small>}</strong>
-      <span className="sc-badge">{badge}</span>
+      <span>{phone && i > 1 ? `${i === 2 ? t("ws.scale") : t("ws.document")} · ${t("common.ton")}` : label}
+        {!phone && i === 3 && <span data-testid="document-count"> · {documents}</span>}
+      </span>
+      <strong data-long={value.length > 8}><AnimatedMetric value={value} />{!phone && i > 1 && <small>{t("common.ton")}</small>}</strong>
+      {phone && i === 3
+        ? <span className="sc-badge" data-testid="document-count">{documents}</span>
+        : <span className="sc-badge">{badge}</span>}
       <div className="sc-art">{icon}</div>
     </div>)}
   </section>;
@@ -67,18 +74,45 @@ type Breakdown = ReturnType<typeof summarize>;
 type OpenProject = (id: number) => void;
 type Column = "name" | keyof ConstructionFigures;
 
+/** Each project remains one tap target. Keep all six measures visible,
+ * including zeroes, without pinching a ten-column table to fit a phone. */
+function ProjectCard({ project: p, open }: { project: Project; open: OpenProject }) {
+  const quantity = fmtQuantities(p.quantities);
+  return <button type="button" className="sc-project-card" onClick={() => open(p.id)}>
+    <span className="sc-project-name"><small>№ {p.id}</small><b>{p.name}</b><ChevronRight size={18} aria-hidden /></span>
+    <span className="sc-counts">
+      <span>{t("daily.col.records")}<b>{fmtNum(p.records)}</b></span>
+      <span>{t("construction.entries")}<b>{fmtNum(p.entries)}</b></span>
+      <span>{t("construction.exits")}<b>{fmtNum(p.exits)}</b></span>
+      <span>{t("mobile.onSite")}<b className={p.onSite ? "sc-on" : "sc-off"}>{fmtNum(p.onSite)}</b></span>
+    </span>
+    <span className="sc-weights">
+      <span>{t("ws.scale")}<b>{fmtTon(p.scaleKg)} {t("common.ton")}</b></span>
+      <span>{t("ws.document")}<b>{fmtTon(p.documentKg)} {t("common.ton")}</b></span>
+    </span>
+    {quantity && <span className="sc-quantity">{t("rec.quantity")} <b>{quantity}</b></span>}
+  </button>;
+}
+
 function ProjectsTable({ data, badge, open, all, setAll, catalog, reset }: {
   data: Breakdown; badge: string; open: OpenProject; all: boolean; setAll: (v: boolean) => void;
   catalog: () => void; reset: () => void;
 }) {
   const [sort, setSort] = useState<{ column: Column; dir: number }>({ column: "entries", dir: -1 });
   const [position, setPosition] = useState(0);
+  const wide = useBreakpoint("md");
+  const cards = useRef<HTMLDivElement>(null);
   const columns: [Column, string][] = [
     ["name", t("hl.col.project")], ["records", t("daily.col.records")], ["entries", t("construction.entries")],
     ["exits", t("construction.exits")], ["onSite", t("status.onSite")],
     ["scaleKg", `${t("ws.scale")} (${t("common.ton")})`], ["documentKg", `${t("ws.document")} (${t("common.ton")})`],
   ];
   const { column, dir } = sort;
+  const changeSort = (key: Column) => {
+    setSort({ column: key, dir: column === key ? -dir : key === "name" ? 1 : -1 });
+    setPosition(0);
+  };
+  const Direction = dir < 0 ? ArrowDown : ArrowUp;
   const items = (all ? data.items : data.active).slice().sort((a, b) =>
     (column === "name" ? azOrder.compare(a.name, b.name) : a[column] - b[column]) * dir || a.id - b.id);
   const max = Math.max(0, ...items.map(p => p.scaleKg));
@@ -92,15 +126,12 @@ function ProjectsTable({ data, badge, open, all, setAll, catalog, reset }: {
         {showAll ? t("common.all") : t("construction.active")} ({showAll ? data.items.length : data.active.length})
       </button>)}
     </Heading>
-    {items.length ? <div className="sc-table"><table aria-label={t("construction.projects")}>
+    {items.length ? (wide ? <div className="sc-table"><table aria-label={t("construction.projects")}>
       <thead><tr><th>№</th>
         {columns.map(([key, label]) => {
           const Icon = column !== key ? ArrowUpDown : dir < 0 ? ArrowDown : ArrowUp;
           return <th key={key} aria-sort={column !== key ? "none" : dir < 0 ? "descending" : "ascending"}>
-            <button onClick={() => {
-              setSort({ column: key, dir: column === key ? -dir : key === "name" ? 1 : -1 });
-              setPosition(0);
-            }}>{label}<Icon size={12} aria-hidden /></button>
+            <button onClick={() => changeSort(key)}>{label}<Icon size={12} aria-hidden /></button>
           </th>;
         })}
         <th className="sc-amount">{t("rec.quantity")}</th>
@@ -116,13 +147,32 @@ function ProjectsTable({ data, badge, open, all, setAll, catalog, reset }: {
         <td className="sc-amount" data-label={t("rec.quantity")}>{fmtQuantities(p.quantities) || "—"}</td>
         <td><ChevronRight size={13} aria-hidden /></td>
       </tr>)}</tbody>
-    </table></div> : <div className="sc-empty">
+    </table></div> : <div className="sc-project-cards" ref={cards}>
+      <div className="sc-sort">
+        <label id="sc-sort-label" htmlFor="sc-sort-key">{getLang() === "ru" ? "Сортировка" : "Sırala"}</label>
+        <select id="sc-sort-key" aria-labelledby="sc-sort-label" className="sb-input" value={column} onChange={e => changeSort(e.target.value as Column)}>
+          {columns.map(([key, label]) => <option key={key} value={key}>{label}</option>)}
+        </select>
+        <button type="button" onClick={() => changeSort(column)}
+          aria-label={getLang() === "ru"
+            ? (dir < 0 ? "Сортировать по возрастанию" : "Сортировать по убыванию")
+            : (dir < 0 ? "Artan sıra ilə düz" : "Azalan sıra ilə düz")}>
+          <Direction size={18} aria-hidden />
+        </button>
+      </div>
+      {shown.map(p => <ProjectCard key={p.id} project={p} open={open} />)}
+    </div>) : <div className="sc-empty">
       <PackageOpen size={23} /><span>{t("construction.empty")}</span>
       <button className="sc-link" onClick={reset}>{t("construction.reset")}</button>
     </div>}
     <div className="sc-foot">
       <span>{items.length ? `${start + 1}–${start + shown.length}` : 0} / {t("construction.count", { n: items.length })}</span>
-      <Pager page={page} count={items.length} set={setPosition} />
+      <Pager page={page} count={items.length} set={next => {
+        setPosition(next);
+        // Six project cards may fill more than a screen on phones.
+        if (cards.current && cards.current.getBoundingClientRect().top < 0)
+          cards.current.scrollIntoView({ block: "start" });
+      }} />
       <button className="sc-link" onClick={catalog}>{t("construction.catalog")} <ChevronRight size={13} /></button>
     </div>
   </section>;
@@ -195,6 +245,7 @@ export function ConstructionDashboard({ picker, period }: {
   const q = useQuery({ ...query, enabled, refetchInterval: liveInterval(30_000) });
   const rows = q.data?.rows ?? empty;
   const [filters, setFilters] = useViewState<Filters>("construction.filters", NO_FILTERS);
+  const [filtersOpen, setFiltersOpen] = useState(false);
   const [all, setAll] = useState(false);
   const [view, setView] = useState<ProjectView>();
   const summary = useMemo(() => summarize(rows, filters), [rows, filters]);
@@ -239,27 +290,43 @@ export function ConstructionDashboard({ picker, period }: {
     apply({ ...filters, materials }, materials.length ? analysis.current?.getBoundingClientRect().height : undefined);
   };
   const reset = () => { apply(NO_FILTERS); picker.setKey("today"); };
-  const scoped = picker.key !== "today" || filters.projects.length || filters.materials.length || filters.operations.length;
+  const selectedCount = filters.projects.length + filters.materials.length + filters.operations.length;
+  const selectedNames = [
+    filters.projects.length === 1 ? projectChoices.find(p => p.key === filters.projects[0])?.label
+      : filters.projects.length && `${t("hl.col.project")} (${filters.projects.length})`,
+    filters.materials.length === 1 ? filters.materials[0] || t("construction.missing")
+      : filters.materials.length && `${t("bot.req.material")} (${filters.materials.length})`,
+    filters.operations.length === 1 ? op(filters.operations[0])
+      : filters.operations.length && `${t("rec.type")} (${filters.operations.length})`,
+  ].filter(Boolean).join(" · ");
+  const scoped = picker.key !== "today" || selectedCount > 0;
   const filterKey = JSON.stringify([period, filters]);
   const materialKey = JSON.stringify([period, filters.projects, filters.operations]);
   const showMaterials = summary.breakdown.items.length > 0;
   return <Page title={t("construction.title")} sub={<>
-    <button className="inline-flex items-center gap-1.5 text-[#526982]" disabled={!q.data} onClick={catalog} data-testid="construction-catalog">
+    <button className="sc-catalog inline-flex items-center gap-1.5 text-[#526982]" disabled={!q.data} onClick={catalog} data-testid="construction-catalog">
       SeaBreeze Construction · <b className="font-semibold text-[#1763c5]">{t("construction.count", { n: projects.length })}</b><ChevronDown size={13} />
     </button>
     <PeriodRefresh active={q.isRefetching && !!q.data} />
   </>}>
     <div className="sb-construction">
-      {q.data ? <Overview total={summary.total} badge={badge} /> : !q.isError && <SkeletonBlock className="h-[140px]" />}
-      <section className="sb-card p-3.5" data-testid="dashboard-period-filter">
+      {q.data ? <Overview total={summary.total} badge={badge} /> : !q.isError && <SkeletonBlock className="sc-overview-loading h-[140px]" />}
+      <section className="sb-card sc-filters p-3.5" data-testid="dashboard-period-filter">
         <div className="sc-period flex flex-wrap items-center justify-between gap-2">
           <PeriodPicker period={{ ...picker, caption }} testId="dashboard-period" onPrepare={key => {
             const { from, to } = periodRange(key);
             return qc.prefetchQuery({ ...constructionQuery({ dateFrom: from, dateTo: to }), retry: false });
           }} />
+          <button type="button" className="sc-filter-toggle" aria-controls="sc-filter-fields" aria-expanded={filtersOpen}
+            onClick={() => setFiltersOpen(!filtersOpen)}>
+            <SlidersHorizontal size={15} aria-hidden />{t("list.moreFilters")}
+            {selectedCount > 0 && <b>{selectedCount}</b>}
+            <ChevronDown size={16} aria-hidden />
+          </button>
           <button className={scoped ? "sc-link" : "sc-link invisible"} disabled={!scoped} onClick={reset} data-testid="construction-reset">{t("construction.reset")}</button>
         </div>
-        <div className="mt-3 grid gap-3 md:grid-cols-3">
+        {!filtersOpen && selectedNames && <p className="sc-filter-summary">{selectedNames}</p>}
+        <div id="sc-filter-fields" data-open={filtersOpen} className="mt-3 grid gap-3 md:grid-cols-3">
           <ConstructionFilter name="projects" label={t("hl.col.project")} value={filters.projects} choices={projectChoices}
             onApply={projects => apply({ ...filters, projects })} />
           <ConstructionFilter name="materials" label={t("bot.req.material")} value={filters.materials} choices={materials}

@@ -1,3 +1,4 @@
+import { useBreakpoint } from "@/hooks/use-breakpoint";
 import { useEffect, useId, useImperativeHandle, useRef, useState, type ComponentPropsWithRef } from "react";
 import { Popover, PopoverAnchor, PopoverContent } from "@/components/ui/popover";
 import { t } from "@/i18n";
@@ -17,7 +18,9 @@ export function DateTimeField({ ref, clearable = true, ...props }: Props) {
   const [panel, setPanel] = useState(picker.current);
   const [initial, setInitial] = useState<string | null>(null);
   const [native, setNative] = useState(false);
-  const enabled = !props.disabled && !props.readOnly && !native;
+  // Phone date controls invoke the OS calendar and clock on touch.
+  const wide = useBreakpoint("md");
+  const enabled = wide && !props.disabled && !props.readOnly && !native;
   const open = enabled && initial !== null;
   const keyboard = useRef(false);
   const close = () => setInitial(null);

@@ -120,6 +120,8 @@ export const part1 = {
   "nav.users": "Пользователи",
   "nav.settings": "Настройки",
   "nav.groupAdmin": "Управление",
+  "mobile.onSite": "На месте",
+  "mobile.machines": "Техника",
   "nav.menu": "Меню",
   "nav.logout": "Выйти",
   "nav.departments": "Отделы",

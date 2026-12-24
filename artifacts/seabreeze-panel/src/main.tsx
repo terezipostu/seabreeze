@@ -11,6 +11,7 @@ import { getLang, prepareLanguage } from '@/i18n';
 
 import './panel-fonts.css';
 import './index.css';
+import './mobile.css';
 
 // Every request says which language the screen is in: the server words its errors and names in it.
 setLanguageGetter(getLang);
