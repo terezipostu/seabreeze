@@ -36,6 +36,7 @@ const Blacklist = routePage(() => import('@/pages/blacklist'), '/blacklist');
 const Recycle = routePage(() => import('@/pages/recycle'), '/recycle');
 const ActiveDevices = routePage(() => import('@/pages/active-devices'), '/active-devices');
 const Monitor = routePage(() => import('@/pages/monitor'), '/monitor');
+const ScaleBilling = routePage(() => import('@/pages/scale-billing'), '/scale-billing');
 const WritingAdmin = routePage(() => import('@/pages/writing-admin'), '/writing-admin');
 const pageModules = {
   recordNew: () => import('@/pages/record-new'),
@@ -196,6 +197,9 @@ function Router() {
           <Route path="/recycle">{role === "super_admin" ? <Recycle /> : <Redirect to="/" replace />}</Route>
           <Route path="/active-devices">{role === "admin" || role === "super_admin" ? <ActiveDevices /> : <Redirect to="/" replace />}</Route>
           <Route path="/monitor">{role === "admin" || role === "super_admin" ? <Monitor /> : <Redirect to="/" replace />}</Route>
+          <Route path="/scale-billing">
+            {role === "admin" || role === "super_admin" ? <ScaleBilling /> : <Redirect to="/" replace />}
+          </Route>
           <Route path="/writing-admin">
             {role === "admin" || role === "super_admin" ? <WritingAdmin /> : <Redirect to="/" replace />}
           </Route>

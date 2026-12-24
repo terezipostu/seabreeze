@@ -5,7 +5,8 @@ import { type Query, type QueryClient, useQueryClient } from "@tanstack/react-qu
 const scopes = {
   // Print history belongs to record detail only. No ids travel in the event.
   prints: /^\/api\/records\/\d+$/,
-  scale: /^\/api\/(records|projects|products|registration-templates|correction-requests|dashboard|cargo|reports\/scale)(\/|$)/,
+  billing: /^\/api\/scale-billing(\/|$)/,
+  scale: /^\/api\/(records|scale-billing|projects|products|registration-templates|correction-requests|dashboard|cargo|reports\/scale)(\/|$)/,
   requests: /^\/api\/(bot\/requests|warehouse|my\/requests|cargo|dashboard\/navigation)(\/|$)/,
   hauling: /^\/api\/hauling\/(?!contractor-reports)/,
 };

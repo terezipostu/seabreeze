@@ -111,6 +111,7 @@ export const part1 = {
   "nav.recycle": "Корзина",
   "nav.active-devices": "Активные устройства",
   "nav.monitor": "Состояние сервера",
+  "nav.billing": "Платное взвешивание",
   "nav.writing": "Искусственный интеллект",
   "nav.catalogs": "Справочники",
   "nav.journal": "Журнал действий",

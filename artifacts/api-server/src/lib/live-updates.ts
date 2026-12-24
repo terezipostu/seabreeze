@@ -1,3 +1,4 @@
+import { recordAdmin } from "./record-admin";
 import { forgetSharedReads } from "./shared-read";
 import type { RequestHandler, Response } from "express";
 import { hasPermission, type Permission } from "./permissions";
@@ -9,13 +10,13 @@ const scope = {
   requests: ["bot.requests.view", "cargo.view", "warehouse.view", "myrequests.view"],
   hauling: ["hauling.view"],
 } satisfies Record<string, Permission[]>;
-type Topic = keyof typeof scope;
+type Topic = keyof typeof scope | "billing";
 const clients = new Map<Response, Set<Topic>>();
 const pending = new Set<Topic>();
 let flush: NodeJS.Timeout | undefined;
 
 export function changed(topic: Topic) {
-  forgetSharedReads();
+  if (topic !== "billing") forgetSharedReads();
   if (!clients.size) return;
   pending.add(topic);
   flush ??= setTimeout(() => {
@@ -37,8 +38,9 @@ export function closeLiveStreams() {
 }
 
 export const subscribe: RequestHandler = (req, res) => {
-  const allowed = new Set((Object.keys(scope) as Topic[]).filter(k =>
+  const allowed = new Set<Topic>((Object.keys(scope) as (keyof typeof scope)[]).filter(k =>
     scope[k].some(permission => hasPermission(req.user!, permission))));
+  if (recordAdmin(req.user!)) allowed.add("billing");
   if (!allowed.size) {
     res.status(403).json({ error: "Bu əməliyyat üçün icazəniz yoxdur" });
     return;
@@ -65,6 +67,7 @@ export const subscribe: RequestHandler = (req, res) => {
 
 export const notifyWrites: RequestHandler = (req, res, next) => {
   if (["POST", "PUT", "PATCH", "DELETE"].includes(req.method)) {
+    if (/^\/scale-billing(?:\/|$)/.test(req.path)) return next(); // Admin-only ledger events come from the route.
     res.once("finish", () => { if (res.statusCode < 300) forgetSharedReads(); });
     // A reserved number or a logged print does not change shipments, stock
     // or weights. Refresh print histories without broadcasting a record ID.

@@ -103,6 +103,13 @@ export function localRecord(op: OfflineOp, catalogs: Catalogs): TripRecord {
     receiverCompanyName: receiver.name,
     projectId: project.id,
     projectName: project.name,
+    ...(input.additionalProjectNames?.length ? {
+      extraProjects: input.additionalProjectNames.map((text, i) => {
+        const name = scaleProjectName(cleanName(text) ?? "");
+        const row = resolve(null, name, catalogs.projects);
+        return { id: row.id ?? -(i + 1), name: row.name ?? name };
+      }),
+    } : {}),
     documentNo: cleanName(input.documentNo),
     order1cNo: null,
     receiptNo: op.receiptNo ?? null,

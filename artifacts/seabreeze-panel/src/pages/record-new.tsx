@@ -6,7 +6,7 @@ import { useCompanyNames } from "@/lib/writing/scale-companies";
 import { AddProjectRow, RemoveProjectRow } from "@/components/sb/edit-project-rows";
 import { WritingField } from "@/components/sb/writing-feedback";
 import { isWritingChange, writing } from "@/components/sb/writing-assist";
-import { operatorFirstReading } from "@workspace/scale";
+import { operatorFirstReading, scaleProjectName } from "@workspace/scale";
 import { ignorePlateKey, registrationPlate } from "@/lib/registration-plate";
 import { registrationClock, registrationInstant, registrationTimeField, type RegistrationTime } from "@/lib/registration-time";
 import { DateTimeField } from "@/components/sb/date-time-field";
@@ -77,6 +77,23 @@ const schema = z.object({
   lines: z.array(lineSchema),
 });
 type Values = z.infer<typeof schema>;
+function projectErrors(v: Values) {
+  const label = (s: string) => scaleProjectName(s.normalize("NFC").trim().replace(/\s+/gu, " "));
+  const primary = label(v.project);
+  const used = new Set([primary.toLocaleLowerCase("az")]);
+  const folded = new Set([primary.toLowerCase()]);
+  return v.extraProjects.map(({ name }) => {
+    const normalized = label(name);
+    const key = normalized.toLocaleLowerCase("az");
+    const common = normalized.toLowerCase();
+    const duplicate = used.has(key) || folded.has(common);
+    used.add(key);
+    folded.add(common);
+    return !key ? t("common.required") : duplicate
+      ? (getLang() === "ru" ? "Проект уже указан" : "Bu layihə artıq seçilib") : null;
+  });
+}
+
 type FieldName = Exclude<keyof Values, "lines" | "extraProjects">;
 
 const fieldMap: [string, FieldName][] = [
@@ -202,6 +219,7 @@ export default function RecordNew() {
   // taking precedence over an administrator's historical exit in reports.
   const adminDocument = adminTime && op !== "scale";
   const scaleOperator = session.user.role === "op_1c" && op === "scale";
+  const projectRowsAllowed = documentOperator || scaleOperator;
   const operatorTime = !adminTime;
   const timeField = registrationTimeField(op, direction);
   const atExit = timeField === "exitAt";
@@ -482,6 +500,7 @@ export default function RecordNew() {
   // Ignore clock ticks and fresh form defaults. A captured weight alone
   // is already valuable and must survive closing an unfinished form.
   const hasWork = scaleOperator && (!!editedTime || !!readings.length || !!dispatch || !!sourceId ||
+    !!watch.extraProjects?.some(p => p?.name?.trim()) ||
     fieldMap.some(([, k]) => k !== "entryAt" && k !== "exitAt" && !!watch[k]?.trim()) ||
     !!watch.lines?.some(line => line && Object.values(line).some(value => !!value?.trim())));
   const current = hasWork ? form.getValues() : null;
@@ -500,6 +519,7 @@ export default function RecordNew() {
   const protect = !!(scaleOperator && current && activeReading && meta.data && !saving && !pendingPlate && recovery?.kind !== "previous");
   const readyToSave = !!(!review.restricted && protect && current && !staleTime && (!editedTime || registrationInstant(editedTime, new Date()))
     && (!firstWeight || readings.every(r => r.kind === firstWeight)) && (netKg == null || netKg >= 0)
+    && (!current.extraProjects?.length || (!!current.project.trim() && !projectErrors(current).some(Boolean)))
     && fieldMap.every(([k, field]) => !req(k) || !!current[field].trim())
     && (!show("productName") || (
       (!req("productName") || current.lines.length > 0 && current.lines.every(line => !!line.productName.trim()))
@@ -530,19 +550,13 @@ export default function RecordNew() {
       if (!ok) { form.setError(k, { message: t("common.required") }); bad = true; }
     };
     for (const [rk, fk] of fieldMap) if (req(rk)) need(fk, String(v[fk]).trim() !== "");
-    if (documentOperator && v.extraProjects.length) {
+    if (projectRowsAllowed && v.extraProjects.length) {
       need("project", !!v.project.trim());
-      const key = (s: string) => s.normalize("NFC").trim().replace(/\s+/gu, " ").toLocaleLowerCase("az");
-      const used = new Set([key(v.project)]);
-      v.extraProjects.forEach(({ name }, i) => {
-        const k = key(name);
-        const message = !k ? t("common.required") : used.has(k)
-          ? (getLang() === "ru" ? "Проект уже указан" : "Bu layihə artıq seçilib") : null;
+      projectErrors(v).forEach((message, i) => {
         if (message) {
           form.setError(`extraProjects.${i}.name`, { message });
           bad = true;
         }
-        used.add(k);
       });
     }
     if (firstWeight && (!readings.length || readings.some(r => r.kind !== firstWeight))) {
@@ -602,7 +616,7 @@ export default function RecordNew() {
     if (show("senderCompany")) { data.senderCompanyName = str(v.senderCompany); if (senderId) data.senderCompanyId = senderId; }
     if (show("receiverCompany")) { data.receiverCompanyName = str(v.receiverCompany); if (receiverId) data.receiverCompanyId = receiverId; }
     if (show("project")) { data.projectName = str(v.project); if (projectId) data.projectId = projectId; }
-    if (documentOperator && show("project") && v.extraProjects.length)
+    if (projectRowsAllowed && show("project") && v.extraProjects.length)
       data.additionalProjectNames = v.extraProjects.map(p => p.name.trim());
     if (show("documentNo")) data.documentNo = str(v.documentNo);
     if (op === "scale") data.readings = readings;
@@ -1081,14 +1095,14 @@ export default function RecordNew() {
                     {show("project") && (
                       <div className="min-w-0">
                         <WritingField value={watch.project ?? ""}>
-                          <Field label={label("project")} required={req("project") || (documentOperator && !!projectRows.fields.length)} error={err.project?.message}>
+                          <Field label={label("project")} required={req("project") || (projectRowsAllowed && !!projectRows.fields.length)} error={err.project?.message}>
                             <RegistrationTemplateField kind="projects" templatesOnly={operatorTemplates} index={indexes.projects} value={watch.project ?? ""}
                               inputProps={form.register("project")}
                               onPick={value => form.setValue("project", value, { shouldDirty: true, shouldValidate: true })}
                               className={inputCls(err.project)} data-testid="input-project" />
                           </Field>
                         </WritingField>
-                        {documentOperator && <>
+                        {projectRowsAllowed && <>
                           {projectRows.fields.map((row, i) => (
                             <div key={row.id} className="mt-2 flex items-end gap-1">
                               <div className="min-w-0 flex-1">

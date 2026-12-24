@@ -1,4 +1,5 @@
 import { reconcileStagingWarehouse } from "./lib/cargo-reconcile";
+import { ensureScaleBilling } from "./lib/scale-billing";
 import { ensureRecordProjects } from "./lib/record-projects";
 import { repairCargoActs } from "./lib/cargo-act-repair";
 import { createServer } from "node:http";
@@ -60,6 +61,7 @@ shutdownWork.track(seedIfEmpty()
 startHaulingScheduler();
 if (process.env.PUBLIC_APP_URL === "https://test.sbconstruction.az" && Reflect.get(globalThis, Symbol.for("sbstage-entry-1")) === true) {
   await ensureRecordProjects();
+  await ensureScaleBilling();
   await reconcileStagingWarehouse();
   await repairCargoActs("stage");
   await db.transaction(tx => openDispatches(tx));

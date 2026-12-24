@@ -80,6 +80,12 @@ describe("the server's spelling rules, mirrored", () => {
 describe("a record made here", () => {
   const r = localRecord(recordOp(), catalogs);
 
+  test("keeps additional projects on the offline trip until sync", () => {
+    const trip = localRecord(recordOp({ record: { ...input, additionalProjectNames: [" marina ", "Casino"] } }), catalogs);
+    assert.deepEqual(trip.extraProjects, [{ id: 3, name: "Marina" }, { id: -2, name: "Royale Casino" }]);
+    assert.equal(trip.projectName, "Yeni layihə");
+  });
+
   test("has no server id yet, and carries its receipt number and its maker", () => {
     assert.equal(r.id, -3);
     assert.equal(r.receiptNo, "26-000501");

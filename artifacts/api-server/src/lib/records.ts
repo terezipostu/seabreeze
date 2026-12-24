@@ -1011,8 +1011,8 @@ export async function createRecordWithCargo(
   options: CreateRecordOptions = {},
 ): Promise<RegistrationResult> {
   const isScale = input.operationType === "scale";
-  if (input.additionalProjectNames?.length && (isScale || actor.role !== "op_excel"))
-    throw new HttpError(403, "Əlavə layihələri qeydiyyat operatoru daxil edə bilər");
+  if (input.additionalProjectNames?.length && actor.role !== (isScale ? "op_1c" : "op_excel"))
+    throw new HttpError(403, "Əlavə layihələri yalnız müvafiq operator daxil edə bilər");
   // Asked first: without the confirmation nothing can be weighed, whatever the form says.
   if (isScale && !origin?.skipConnectionCheck) await requireConfirmedConnection(options.connection);
 

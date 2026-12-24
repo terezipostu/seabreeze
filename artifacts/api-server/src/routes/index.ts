@@ -1,3 +1,4 @@
+import scaleBillingRouter from "./scale-billing";
 import checksRouter from "./checks";
 import contractorsRouter from "./contractors";
 import receiptQrRouter from "./receipt-qr";
@@ -43,6 +44,7 @@ router.use("/checks", checksRouter);
 router.use("/contractors", contractorsRouter);
 router.use(notifyWrites);
 router.use("/ops", opsRouter);
+router.use("/scale-billing", scaleBillingRouter);
 router.use(metaRouter);
 router.use(usersRouter);
 router.use(catalogsRouter);

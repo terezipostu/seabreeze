@@ -92,7 +92,15 @@ function unreadableBody(err: unknown): string | null {
 }
 
 const errorHandler: ErrorRequestHandler = (err, req, res, _next) => {
-  if (/^\/api\/(?:bot\/(?:form|pdf|webhook)|contractors|ops|checks)(?:[/?]|$)/i.test(req.originalUrl)) {
+  // A tariff or ledger entry retains its source even after cancellation.
+  // Explain the reference instead of reporting a database failure on delete.
+  const pg = err?.cause ?? err;
+  if (!res.headersSent && pg?.code === "23503" && /^billing_(rules|entries)_(project|company|record)_id_fkey$/.test(pg.constraint)) {
+    answerInLanguage(req, res);
+    res.status(409).json({ error: "Bu məlumat tərəzi tarifi və ya ödəniş tarixçəsi ilə bağlıdır. Silmək mümkün deyil." });
+    return;
+  }
+  if (/^\/api\/(?:bot\/(?:form|pdf|webhook)|contractors|ops|scale-billing|checks)(?:[/?]|$)/i.test(req.originalUrl)) {
     // JSON parser errors can contain the sender's entire request body.
     req.log?.error({ event: "private.http.error" }, "Request failed");
   } else {

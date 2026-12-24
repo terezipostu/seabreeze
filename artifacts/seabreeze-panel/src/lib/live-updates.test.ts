@@ -7,6 +7,10 @@ import { readFreshness, affected, refreshScale, createLiveRefresh, liveInterval 
 test("live hints select only their read models and fail back to polling", () => {
   assert.equal(liveInterval(5000)(), 5000);
   assert.ok(affected("/api/records/on-site", ["scale"]));
+  assert.ok(affected("/api/scale-billing", ["scale"]));
+  assert.ok(affected("/api/scale-billing", ["billing"]));
+  assert.ok(!affected("/api/dashboard", ["billing"]));
+  assert.ok(!affected("/api/records", ["billing"]));
   assert.ok(affected("/api/products", ["scale"]));
   assert.ok(affected("/api/projects", ["scale"]));
   assert.ok(affected("/api/dashboard/navigation", ["scale"]));
@@ -48,7 +52,9 @@ test("live updates invalidate only the matching daily and TV cache entries", () 
   }
 });
 
-const tick = () => new Promise<void>(resolve => setTimeout(resolve, 0));
+// Live refresh batches background reads for 200 ms. Resolve the current
+// request before advancing the clock for its trailing refresh.
+const tick = () => new Promise<void>(resolve => setImmediate(resolve));
 function slowList(client: QueryClient, endpoint: string) {
   const key = [endpoint, { page: 1 }];
   client.setQueryData(key, 0);
@@ -76,7 +82,8 @@ test("saving invalidates lists without reloading the form that is closing", asyn
   }
 });
 
-test("live bursts finish slow reads and queue just one fresh read per affected active list", async () => {
+test("live bursts finish slow reads and queue just one fresh read per affected active list", async t => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
   const client = new QueryClient();
   const updates = createLiveRefresh(client);
   const scale = slowList(client, "/api/records");
@@ -84,6 +91,7 @@ test("live bursts finish slow reads and queue just one fresh read per affected a
   const hauling = slowList(client, "/api/hauling/receipts");
   try {
     updates.refresh(["scale", "requests"]);
+    t.mock.timers.tick(200);
     for (let i = 0; i < 30; i++) updates.refresh(["scale"]);
     assert.equal(scale.reads.length, 1);
     assert.equal(scale.reads[0]!.signal.aborted, false);
@@ -91,6 +99,7 @@ test("live bursts finish slow reads and queue just one fresh read per affected a
     scale.reads[0]!.finish(1);
     await tick();
     assert.equal(client.getQueryData(scale.key), 1);
+    t.mock.timers.tick(200);
     assert.equal(scale.reads.length, 2, "a slow warehouse list must not block scale");
     scale.reads[1]!.finish(2);
     warehouse.reads[0]!.finish(3);
@@ -105,12 +114,14 @@ test("live bursts finish slow reads and queue just one fresh read per affected a
   }
 });
 
-test("a pending refresh cannot restart a read after logout or a switch of department", async () => {
+test("a pending refresh cannot restart a read after logout or a switch of department", async t => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
   const client = new QueryClient();
   const updates = createLiveRefresh(client);
   const oldList = slowList(client, "/api/hauling/receipts");
-  updates.refresh(["hauling"]); updates.refresh(["hauling"]);
+  updates.refresh(["hauling"]); t.mock.timers.tick(200); updates.refresh(["hauling"]);
   oldList.unsubscribe();
+  t.mock.timers.tick(200);
   await tick();
   assert.equal(oldList.reads.length, 1);
   assert.equal(client.getQueryState(oldList.key)?.isInvalidated, true);
@@ -118,9 +129,10 @@ test("a pending refresh cannot restart a read after logout or a switch of depart
   const newList = slowList(client, "/api/hauling/receipts");
   await tick();
   assert.equal(newList.reads.length, 0);
-  updates.refresh(["hauling"]); updates.refresh(["hauling"]);
+  updates.refresh(["hauling"]); t.mock.timers.tick(200); updates.refresh(["hauling"]);
   updates.dispose();
   newList.reads[0]!.finish(1);
+  t.mock.timers.tick(200);
   await tick();
   assert.equal(newList.reads.length, 1);
   newList.unsubscribe(); client.clear();
@@ -159,7 +171,8 @@ test("a live change discards unobserved idle dashboards, including pending resul
   } finally { updates.dispose(); client.clear(); }
 });
 
-test("an observed dashboard is still refreshed in place after an idle read", async () => {
+test("an observed dashboard is still refreshed in place after an idle read", async t => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
   const client = new QueryClient();
   const updates = createLiveRefresh(client);
   const key = ["/api/dashboard/summary", "seen"];
@@ -170,12 +183,14 @@ test("an observed dashboard is still refreshed in place after an idle read", asy
   const unsubscribe = active.subscribe(() => {});
   try {
     updates.refresh(["scale"]);
+    t.mock.timers.tick(200);
     await tick();
     assert.equal(client.getQueryData(key), 2);
   } finally { unsubscribe(); updates.dispose(); client.clear(); }
 });
 
-test("an operator write refreshes both project-scoped home and all-project reports", async () => {
+test("an operator write refreshes both project-scoped home and all-project reports", async t => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
   const client = new QueryClient();
   const updates = createLiveRefresh(client);
   const queries = ["/api/dashboard/construction", "/api/reports/scale"].map(endpoint => slowList(client, endpoint));
@@ -183,6 +198,7 @@ test("an operator write refreshes both project-scoped home and all-project repor
     updates.refresh(["hauling"]);
     for (const q of queries) assert.equal(q.reads.length, 0);
     updates.refresh(["scale"]);
+    t.mock.timers.tick(200);
     for (const q of queries) {
       assert.equal(q.reads.length, 1);
       q.reads[0]!.finish(42);

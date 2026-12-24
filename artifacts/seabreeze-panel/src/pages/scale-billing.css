@@ -1,0 +1,58 @@
+/* The total stays visible above the account, tariff and transaction views. */
+.sb-billing-overview {
+  display:grid;
+  grid-template-columns:repeat(auto-fit,minmax(min(100%,215px),1fr));
+  gap:12px;
+}
+.sb-billing-stat {
+  display:flex;
+  flex-direction:column;
+  justify-content:space-between;
+  gap:8px;
+  padding:14px 16px;
+  color:#465f7b;
+  min-width:0;
+}
+.sb-billing-stat:first-child {
+  background:linear-gradient(110deg,#eaf3ff,#f5faff);
+  border-color:#c6daf5;
+  color:#185ba7;
+}
+.sb-billing-stat strong {
+  font-size:clamp(18px,1.6vw,24px);
+  color:#102c4f;
+  letter-spacing:-.025em;
+  overflow-wrap:anywhere;
+}
+.sb-billing-stat:first-child strong {color:#125ab7}
+.sb-billing-table {
+  width:100%;
+  border-collapse:collapse;
+  text-align:left;
+  color:#324b65;
+  font-size:13px;
+}
+.sb-billing-table th {
+  background:#f3f7fc;
+  color:#52708d;
+  font-size:12px;
+  font-weight:500;
+  white-space:nowrap;
+}
+.sb-billing-table td,.sb-billing-table th {
+  padding:11px 15px;
+  border-top:1px solid #e4ecf5;
+}
+.sb-billing-table tbody tr:hover {background:#f7faff}
+.sb-billing-table .money {text-align:right;white-space:nowrap}
+.sb-billing-table .name {min-width:150px;max-width:290px;overflow-wrap:anywhere}
+.sb-billing-table .actions {text-align:right;width:1%}
+.sb-billing-table .secondary {font-size:12px;color:#61788f;margin-top:3px;overflow-wrap:anywhere}
+@media (min-width:550px) and (max-width:1220px) {
+  .sb-billing-overview {grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media (max-width:549px) {
+  .sb-billing-overview {grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
+  .sb-billing-stat {padding:10px;gap:5px}
+  .sb-billing-stat strong {font-size:16px}
+}

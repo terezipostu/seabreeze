@@ -108,6 +108,7 @@ export const az = {
   "nav.recycle": "Səbət",
   "nav.active-devices": "Aktiv cihazlar",
   "nav.monitor": "Serverin vəziyyəti",
+  "nav.billing": "Ödənişli tərəzi xidməti",
   "nav.writing": "Süni intellekt",
   "nav.catalogs": "Soraqçalar",
   "nav.journal": "Fəaliyyət jurnalı",

@@ -5,7 +5,7 @@ import { liveInterval } from "@/lib/live-updates";
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import { Link, useLocation } from "wouter";
 import {
-  CalendarClock, Ban, Trash2, Laptop, Activity, Sparkles, LayoutGrid, Plus, List, Truck, CheckCheck, Users, BookOpen, ScrollText, FileUp, UserCog, Settings, Menu, X, Scale, Hourglass, BarChart3, CalendarDays,
+  Wallet, CalendarClock, Ban, Trash2, Laptop, Activity, Sparkles, LayoutGrid, Plus, List, Truck, CheckCheck, Users, BookOpen, ScrollText, FileUp, UserCog, Settings, Menu, X, Scale, Hourglass, BarChart3, CalendarDays,
   MonitorSmartphone, Megaphone, MessageSquareText, Phone, Receipt, PenLine,
 } from "lucide-react";
 import { customFetch, getListOnSiteVehiclesQueryKey, useListOnSiteVehicles } from "@workspace/api-client-react";
@@ -118,6 +118,7 @@ export function Shell({ children }: { children: ReactNode }) {
     { href: "/recycle", label: "nav.recycle", icon: Trash2, show: session.user.role === "super_admin" },
     { href: "/active-devices", label: "nav.active-devices", icon: Laptop, show: session.user.role === "admin" || session.user.role === "super_admin" },
     { href: "/monitor", label: "nav.monitor", icon: Activity, show: session.user.role === "admin" || session.user.role === "super_admin" },
+    { href: "/scale-billing", label: "nav.billing", icon: Wallet, show: session.user.role === "admin" || session.user.role === "super_admin" },
     { href: "/writing-admin", label: "nav.writing", icon: Sparkles, show: session.user.role === "admin" || session.user.role === "super_admin" },
     { href: "/journal", label: "nav.journal", icon: ScrollText, show: journalOk },
     { href: "/imports", label: "nav.imports", icon: FileUp, show: can("imports.run") },
